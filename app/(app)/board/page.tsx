@@ -595,7 +595,14 @@ export default function BoardPage() {
 
       {/* Workspace — a work queue by customer, over the same filtered rows */}
       {viewMode === "workspace" && (
-        <BoardWorkspace rows={openInvoiceRows} comments={communications ?? []} />
+        <BoardWorkspace
+          rows={openInvoiceRows}
+          comments={communications ?? []}
+          orgName={orgSettings?.displayName ?? orgSettings?.name}
+          orgLogoUrl={orgSettings?.logoUrl}
+          refresh={refresh}
+          toast={toast}
+        />
       )}
 
       {/* Legend */}

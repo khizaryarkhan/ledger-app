@@ -10,11 +10,26 @@
  *   wait  — waiting on the customer or an owner (has a wake date where known)
  *   idle  — nothing due yet
  *
+ * COLLECTABLE vs BLOCKED. Overdue money is only worth chasing when a person can
+ * act on it today. Money that is disputed, covered by a live commitment, held
+ * for retention or with a colleague is BLOCKED: chasing it is noise at best and
+ * a complaint at worst. The queue is ranked by what can be collected, not by
+ * the raw balance.
+ *
+ * Money is never added across currencies: every total is a per-currency map.
+ * (Only the ranking score adds them, as a unitless number, to put customers in
+ * order; it is never shown.)
+ *
  * Dates are YYYY-MM-DD strings compared as strings ("A date is a date").
  */
 import { computeNextAction, NA_CADENCE_DAYS, type NextAction } from "@/lib/next-action";
 
 export const WORKSPACE_NOW_RANK = 55;
+const BROKEN_BAND_RANK = 88;      // "call" tier and above: broken commitment, reply, add email
+const AGE_CAP_DAYS = 90;
+const BROKEN_BOOST = 1.5;
+
+export type Money = Record<string, number>;
 
 export type WorkspaceInvoice = {
   id: string;
@@ -28,7 +43,7 @@ export type WorkspaceInvoice = {
   dueDate: string | null;          // YYYY-MM-DD
   email: string | null;
   stageLabel: string;
-  promiseDate: string | null;
+  promiseDate: string | null;      // stored field name; shown to people as a commitment date
   hasOpenDispute: boolean;
   escalatedToName: string | null;
   lastChaseDay: string | null;     // YYYY-MM-DD, viewer's local day of last outbound email/chase
@@ -47,13 +62,30 @@ export type WakeInfo = {
   pct?: number;                    // progress through the wait, 4..100
 };
 
+export type InvoiceClass = "collect" | "disputed" | "committed" | "owner" | "held" | "notdue";
+
+export type CollectInfo = {
+  coll: Money;                     // overdue, and a person can act on it today
+  disputed: Money;
+  committed: Money;                // covered by a live commitment date
+  withOwner: Money;                // escalated to a colleague
+  held: Money;                     // retention: waiting for sign-off
+  blocked: Money;                  // all four above, per currency
+  collectIds: string[];            // invoice ids that are collectable
+  oldest: number;                  // oldest collectable invoice, days overdue
+  broken: boolean;                 // a collectable invoice whose commitment date has passed
+  score: number;                   // ranking only, unitless
+};
+
 export type WorkspaceCustomer = {
   custId: string;
   name: string;
   section: WorkspaceSection;
   rank: number;
+  band: number;                    // 2 = urgent, 1 = needs you, 0 = everything else
   items: WorkspaceItem[];          // most urgent first
-  total: Record<string, number>;   // per currency, never added across currencies
+  total: Money;                    // everything open, per currency
+  ci: CollectInfo;
   top: NextAction;
   wake: WakeInfo | null;
 };
@@ -67,6 +99,14 @@ export function addDaysYmd(ymd: string, n: number): string {
 export function diffDaysYmd(a: string, b: string): number {
   const p = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
   return Math.round((p(a) - p(b)) / 86_400_000);
+}
+
+function addTo(m: Money, ccy: string, v: number): void { m[ccy] = (m[ccy] ?? 0) + v; }
+export function sumMoney(m: Money): number { return Object.values(m).reduce((s, v) => s + v, 0); }
+export function mergeMoney(list: Money[]): Money {
+  const out: Money = {};
+  for (const m of list) for (const [c, v] of Object.entries(m)) addTo(out, c, v);
+  return out;
 }
 
 export function actionFor(inv: WorkspaceInvoice, today: string): NextAction {
@@ -84,13 +124,45 @@ export function actionFor(inv: WorkspaceInvoice, today: string): NextAction {
   });
 }
 
+/** Can a person do something useful about this invoice today? */
+export function classifyInvoice(inv: WorkspaceInvoice, today: string): InvoiceClass {
+  if (inv.days <= 0) return "notdue";
+  if (inv.hasOpenDispute || inv.stageLabel === "Disputed") return "disputed";
+  if (inv.promiseDate && inv.promiseDate >= today) return "committed";
+  if (inv.stageLabel === "Escalated" && inv.escalatedToName) return "owner";
+  if (inv.stageLabel === "Retention") return "held";
+  return "collect";
+}
+
+export function collectInfo(invoices: WorkspaceInvoice[], today: string): CollectInfo {
+  const o: CollectInfo = {
+    coll: {}, disputed: {}, committed: {}, withOwner: {}, held: {}, blocked: {},
+    collectIds: [], oldest: 0, broken: false, score: 0,
+  };
+  for (const inv of invoices) {
+    const c = classifyInvoice(inv, today);
+    if (c === "notdue") continue;
+    if (c === "collect") {
+      addTo(o.coll, inv.currency, inv.bal);
+      o.collectIds.push(inv.id);
+      o.oldest = Math.max(o.oldest, inv.days);
+      if (inv.promiseDate && inv.promiseDate < today) o.broken = true;
+      continue;
+    }
+    addTo(c === "disputed" ? o.disputed : c === "committed" ? o.committed : c === "owner" ? o.withOwner : o.held, inv.currency, inv.bal);
+    addTo(o.blocked, inv.currency, inv.bal);
+  }
+  o.score = sumMoney(o.coll) * (1 + Math.min(o.oldest, AGE_CAP_DAYS) / AGE_CAP_DAYS) * (o.broken ? BROKEN_BOOST : 1);
+  return o;
+}
+
 /** When a customer who needs nothing today comes back, and why. */
 export function wakeFor(items: WorkspaceItem[], section: WorkspaceSection, today: string): WakeInfo | null {
   if (section === "now") return null;
   const lead = items[0];
-  const promised = items.filter(i => i.inv.promiseDate && i.inv.promiseDate >= today);
+  const committed = items.filter(i => i.inv.promiseDate && i.inv.promiseDate >= today);
   if (lead.action.type === "await" && lead.inv.promiseDate && lead.inv.promiseDate >= today) {
-    const date = promised.map(i => i.inv.promiseDate as string).sort()[0];
+    const date = committed.map(i => i.inv.promiseDate as string).sort()[0];
     return { date: addDaysYmd(date, 1), why: "Check the money arrived" };
   }
   if (lead.inv.stageLabel === "Escalated" && lead.inv.escalatedToName) {
@@ -124,8 +196,8 @@ export function buildWorkspace(invoices: WorkspaceInvoice[], today: string): Wor
       .map(inv => ({ inv, action: actionFor(inv, today) }))
       .sort((a, b) => b.action.rank - a.action.rank || b.inv.bal - a.inv.bal);
     const top = items[0].action;
-    const total: Record<string, number> = {};
-    for (const i of items) total[i.inv.currency] = (total[i.inv.currency] ?? 0) + i.inv.bal;
+    const total: Money = {};
+    for (const i of items) addTo(total, i.inv.currency, i.inv.bal);
     const chasedToday = items.some(i => i.inv.lastChaseDay === today);
     const section: WorkspaceSection =
       top.rank >= WORKSPACE_NOW_RANK ? "now"
@@ -133,23 +205,77 @@ export function buildWorkspace(invoices: WorkspaceInvoice[], today: string): Wor
       : top.rank > 0 ? "wait"
       : "idle";
     out.push({
-      custId, name: items[0].inv.custName, section, rank: top.rank, items, total, top,
-      wake: wakeFor(items, section, today),
+      custId, name: items[0].inv.custName, section, rank: top.rank,
+      band: top.rank >= BROKEN_BAND_RANK ? 2 : top.rank >= WORKSPACE_NOW_RANK ? 1 : 0,
+      items, total, top, ci: collectInfo(list, today), wake: wakeFor(items, section, today),
     });
   });
   const order: Record<WorkspaceSection, number> = { now: 0, done: 1, wait: 2, idle: 3 };
-  const money = (c: WorkspaceCustomer) => Object.values(c.total).reduce((s, v) => s + v, 0);
   return out.sort((a, b) =>
-    order[a.section] - order[b.section] || b.rank - a.rank || money(b) - money(a) || a.name.localeCompare(b.name));
+    order[a.section] - order[b.section] || b.band - a.band || b.ci.score - a.ci.score
+    || b.rank - a.rank || sumMoney(b.total) - sumMoney(a.total) || a.name.localeCompare(b.name));
 }
 
-/** The next seven days, for the "week ahead" strip: who comes back on each. */
-export function weekAhead(customers: WorkspaceCustomer[], today: string, days = 7): { date: string; names: string[] }[] {
-  const cols = Array.from({ length: days }, (_, k) => ({ date: addDaysYmd(today, k), names: [] as string[] }));
+export type ComingKind = "commitment" | "chase" | "due";
+
+export type ComingEvent = {
+  date: string;
+  custId: string;
+  name: string;
+  kind: ComingKind;
+  amount: Money;
+  count: number;
+};
+
+const COMING_ORDER: Record<ComingKind, number> = { commitment: 0, chase: 1, due: 2 };
+
+/**
+ * The next days as real events a person can open: a commitment date to check,
+ * a chase that comes due again, an invoice about to fall due. Disputed invoices
+ * schedule nothing. Today is included, so nothing due today is missed.
+ */
+export function comingUp(customers: WorkspaceCustomer[], today: string, days = 7): ComingEvent[] {
+  const end = addDaysYmd(today, days);
+  const events: ComingEvent[] = [];
   for (const c of customers) {
-    if (c.section === "now" || !c.wake?.date) continue;
-    const col = cols.find(x => x.date === c.wake!.date);
-    if (col) col.names.push(c.name);
+    const commit = new Map<string, { amount: Money; count: number }>();
+    const due = new Map<string, { amount: Money; count: number }>();
+    const bump = (m: Map<string, { amount: Money; count: number }>, date: string, inv: WorkspaceInvoice) => {
+      const e = m.get(date) ?? { amount: {}, count: 0 };
+      addTo(e.amount, inv.currency, inv.bal); e.count++; m.set(date, e);
+    };
+    for (const { inv } of c.items) {
+      if (inv.hasOpenDispute || inv.stageLabel === "Disputed") continue;
+      if (inv.promiseDate && inv.promiseDate >= today && inv.promiseDate <= end) bump(commit, inv.promiseDate, inv);
+      else if (inv.days <= 0 && inv.dueDate && inv.dueDate >= today && inv.dueDate <= end) bump(due, inv.dueDate, inv);
+    }
+    commit.forEach((e, date) => events.push({ date, custId: c.custId, name: c.name, kind: "commitment", amount: e.amount, count: e.count }));
+    due.forEach((e, date) => events.push({ date, custId: c.custId, name: c.name, kind: "due", amount: e.amount, count: e.count }));
+    if (c.wake?.pct !== undefined && c.wake.date && c.wake.date >= today && c.wake.date <= end) {
+      const amount = sumMoney(c.ci.coll) > 0 ? c.ci.coll : c.total;
+      events.push({ date: c.wake.date, custId: c.custId, name: c.name, kind: "chase", amount, count: c.items.length });
+    }
   }
-  return cols;
+  return events.sort((a, b) => a.date.localeCompare(b.date) || COMING_ORDER[a.kind] - COMING_ORDER[b.kind] || a.name.localeCompare(b.name));
+}
+
+/**
+ * Customers who only need a plain reminder: their top action is an email and
+ * they have collectable invoices with an address. Sending them together is one
+ * confirmed step instead of one trip per customer.
+ */
+export function batchCandidates(customers: WorkspaceCustomer[]): { custIds: string[]; invoiceIds: string[]; amount: Money } {
+  const custIds: string[] = [];
+  const invoiceIds: string[] = [];
+  const amounts: Money[] = [];
+  for (const c of customers) {
+    if (c.section !== "now" || c.top.type !== "email") continue;
+    const ids = c.items.filter(i => c.ci.collectIds.includes(i.inv.id) && i.inv.email).map(i => i.inv);
+    if (ids.length === 0) continue;
+    custIds.push(c.custId);
+    const m: Money = {};
+    for (const inv of ids) { invoiceIds.push(inv.id); addTo(m, inv.currency, inv.bal); }
+    amounts.push(m);
+  }
+  return { custIds, invoiceIds, amount: mergeMoney(amounts) };
 }
