@@ -44,7 +44,7 @@ function localDay(ts: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function toWorkspaceInvoices(rows: BoardRow[], comments: any[]): WorkspaceInvoice[] {
+export function toWorkspaceInvoices(rows: BoardRow[], comments: any[]): WorkspaceInvoice[] {
   const chases: Record<string, number> = {};
   const lastOut: Record<string, number> = {};
   const lastIn: Record<string, number> = {};

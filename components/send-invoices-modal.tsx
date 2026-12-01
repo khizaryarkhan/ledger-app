@@ -36,8 +36,12 @@ export type SendRow = {
  * what it did on a real board. The merge case it was built for (a novated
  * project, a shared auditor) survives as an explicit, named opt-in.
  */
-export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent, toast }: {
+export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent, toast, initialBody }: {
   rows: SendRow[];
+  /** A message already written elsewhere (the Customer Inbox composer). When
+   *  set it wins over the org's default template, which would otherwise
+   *  replace it a moment after the window opens. */
+  initialBody?: string;
   ccy: string;
   orgName?: string;
   logoUrl?: string | null;
@@ -62,7 +66,7 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
       .then((tpls: { id: string; name: string; subject: string; body: string; isDefault?: boolean }[]) => {
         setEmailTemplates(tpls);
         const def = tpls.find(t => t.isDefault);
-        if (def) { setSubject(def.subject); setBody(def.body); }
+        if (def) { setSubject(def.subject); if (!initialBody) setBody(def.body); }
       })
       .catch(() => {});
   }, []);
@@ -95,7 +99,7 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
   // customer's ref in every other customer's email too. Never resolve {ref} to
   // a literal value client-side — the server is the single source of truth.
   const [subject, setSubject] = useState(`Open Invoices — Ref {ref}`);
-  const [body, setBody] = useState(
+  const [body, setBody] = useState(initialBody ??
     `Hi,\n\nPlease find attached a statement of your open invoices along with copies of each invoice for your reference.\nCould you please share the expected payment dates at your earliest convenience?\nFeel free to reach out if you have any questions.`
   );
   const [attachPdf, setAttachPdf] = useState(true);

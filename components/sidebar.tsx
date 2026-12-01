@@ -173,6 +173,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       label: "OPERATIONS",
       items: [
         { href: "/board", label: "Collections Board", icon: Kanban },
+        { href: "/conversations", label: "Customer Inbox", icon: MessageSquare },
         { href: "/automations", label: "Automations", icon: Zap },
         { href: "/responses", label: "Customer Responses", icon: MessageSquare, count: counts.responses, urgent: true },
         { href: "/inbox", label: "Communication Notes", icon: Inbox, count: counts.inbox },

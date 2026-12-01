@@ -3692,6 +3692,34 @@ different organisations.
   `billingEmail` wins over the customer's, so an invoice with no own contact falls back to the customer email and
   groups with whatever shares that domain.
 
+## Customer Inbox: every customer as one conversation (2026-12-01)
+
+`/conversations` (Receivables sidebar, "Customer Inbox"). Prototyped as artifacts first (the Customer Responses screen
+was judged "like Windows 95": every row red, three identical buttons, no context). It is ADDITIVE: `/inbox`
+(flat Communications list) and `/responses` (old dispute list) are untouched.
+
+- **One thread per customer, built by `lib/conversation-thread.ts` (pure, 18 tests).** Sources are existing:
+  `communications` (emails both ways, `Note`, `Phone`/`Meeting`, `StageChange`, the `Dispute` lines the dispute route
+  writes), `invoice_disputes` and `invoice_promises` (both from `GET /api/responses`). `Promise`/`Portal`-channel comms are
+  skipped because the commitment card already shows them.
+- **One email to N invoices is N rows sharing a `refNumber`; the thread shows it once** with every invoice chip. Disputes or
+  commitments that arrived together fold into one card (`recordIds` keeps every id, so Acknowledge/Resolve act on all).
+- **No read tracking exists, so nothing is called "unread".** The badge is `awaiting`: customer messages and open disputes
+  since our last reply. An acknowledged dispute (Under Review) counts as answered.
+- **Status is derived, not stored.** "Needs me" = Workspace section `now` OR awaiting > 0 (reuses `buildWorkspace`, so the
+  next step and collectable/blocked agree with the Board). There is NO snooze or "mark done" yet: they need a stored
+  per-customer state (a table) and were left out rather than faked in the browser.
+- **Sending reuses `SendInvoicesModal`** (new optional `initialBody` prop, which wins over the org's default template). So
+  one email per customer entity, its own `{ref}`, CC the rep and the attachments toggles all apply, and the review step is real.
+  Notes/calls post to `/api/communications` (customer-level, no invoice); a commitment posts one `/api/invoices/[id]/promises`
+  per ticked invoice; a dispute is acknowledged/closed through `PATCH /api/disputes/[id]`. "Invoice stands" closes it as Rejected.
+- Replies reach the app only via the IMAP poll (`/api/email/sync-inbox`, manual or nightly), matched to the outbound email
+  by message id, so the thread is not real-time and a fresh email that answers nothing of ours may never appear.
+- **Not built / not verified**: snooze, mark done, tagging a colleague (a note is team-only but notifies nobody), attachments
+  on messages (the app does not store them), average days-to-pay in the history panel. The page was typechecked and the
+  whole suite passes, but it has NOT been opened in a browser against real data (the dev login could not be completed here).
+  `openBal` is duplicated from `app/(app)/board/page.tsx` (not exported); keep them in step.
+
 ## Key domain concepts
 
 - **Collections Board** (`app/(app)/board/`, `components/board-list.tsx`): the

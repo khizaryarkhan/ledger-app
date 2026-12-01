@@ -120,6 +120,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/board", owner: "receivables" },
   { path: "/invoices", owner: "receivables" },
   { path: "/inbox", owner: "receivables" },
+  { path: "/conversations", owner: "receivables" },
   { path: "/tasks", owner: "receivables" },
   { path: "/automations", owner: "receivables" },
   { path: "/responses", owner: "receivables" },
