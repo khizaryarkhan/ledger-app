@@ -25,6 +25,7 @@ export type BoardRow = {
   projName: string | null;
   regionName: string | null;
   repName: string | null;
+  repEmail?: string | null; // for "CC the rep" in the send window
   stageLabel: string;
   bal: number;
   days: number;

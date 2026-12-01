@@ -26,6 +26,9 @@ const Schema = z.object({
   subject: noCRLF(1, 500),
   body: z.string().min(1).max(50_000),
   cc: noCRLF(0, 1000).optional(),
+  /** "CC the rep": the server looks up each email's rep itself. An address is
+   *  never taken from the request, so this cannot be used to copy someone else. */
+  ccRep: z.boolean().default(false),
   attachPdf: z.boolean().default(true),
   attachStatement: z.boolean().default(true),
   includePortal: z.boolean().default(true),
@@ -44,8 +47,8 @@ export async function POST(req: Request) {
   try { data = Schema.parse(await req.json()); }
   catch (e: any) { return bad(e?.issues?.[0]?.message ?? "Invalid request"); }
 
-  const { groups, skippedNoEmail, notFound } =
-    await buildSendGroups(orgId!, data.invoiceIds, data.mergeDomains, data.toOverrides);
+  const { groups, skippedNoEmail, notFound, repsWithoutEmail } =
+    await buildSendGroups(orgId!, data.invoiceIds, data.mergeDomains, data.toOverrides, data.ccRep);
 
   const sendable = groups.filter(g => g.to);
   if (!sendable.length) return bad("None of these invoices have an email address on file");
@@ -84,5 +87,5 @@ export async function POST(req: Request) {
   // the run, and the client also fires one best-effort nudge.
   await inngest.send({ name: "batch/chunk-run", data: { jobId: job.id, orgId: orgId! } }).catch(() => {});
 
-  return ok({ jobId: job.id, emails: sendable.length, skippedNoEmail, notFound });
+  return ok({ jobId: job.id, emails: sendable.length, skippedNoEmail, notFound, repsWithoutEmail });
 }

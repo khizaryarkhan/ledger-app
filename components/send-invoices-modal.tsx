@@ -18,6 +18,10 @@ export type SendRow = {
   bal: number;
   days: number;
   email: string | null;
+  /** The rep for this row (project's rep, else the customer's). Optional: only
+   *  used to show who "CC the rep" will copy. The server looks reps up itself. */
+  repName?: string | null;
+  repEmail?: string | null;
 };
 
 /**
@@ -67,6 +71,21 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
   const [tos, setTos] = useState<Record<string, string>>({});
   const toFor = (g: SendGroup<SendRow>) => (tos[g.key] ?? g.emails.join(", ")).trim();
   const [cc, setCc] = useState("");
+  // "CC the rep" is a per-viewer convenience, remembered between sends. Storage
+  // can be unavailable, so it only ever sets the starting value.
+  const [ccRep, setCcRep] = useState<boolean>(() => {
+    try { return localStorage.getItem("send-cc-rep") === "1"; } catch { return false; }
+  });
+  const toggleCcRep = (v: boolean) => {
+    setCcRep(v);
+    try { localStorage.setItem("send-cc-rep", v ? "1" : "0"); } catch { /* optional */ }
+  };
+  const repInfo = useMemo(() => {
+    const named = new Map<string, boolean>();           // rep name -> has an email
+    sendable.forEach(g => g.rows.forEach(r => { if (r.repName) named.set(r.repName, (named.get(r.repName) ?? false) || !!r.repEmail); }));
+    const names = [...named.keys()];
+    return { names, missing: names.filter(n => !named.get(n)) };
+  }, [sendable]);
   // {ref} is a live placeholder, filled server-side (lib/bulk-send.ts) with the
   // SAME reference that gets stored as the communication's refNumber. This used
   // to be a literal ref baked in here client-side (genEmailRef(), shown once as
@@ -101,7 +120,7 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           invoiceIds: sendable.flatMap(g => g.rows.map(r => r.inv.id)),
-          subject, body, cc: cc || undefined,
+          subject, body, cc: cc || undefined, ccRep,
           attachPdf, attachStatement, includePortal,
           mergeDomains: [...mergedDomains],
           toOverrides: tos,
@@ -114,6 +133,9 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
       const jobId = d.jobId as string;
       setJobId(jobId);
       setTotalToSend(d.emails ?? sendable.length);
+      if (ccRep && Array.isArray(d.repsWithoutEmail) && d.repsWithoutEmail.length) {
+        toast?.(`Not copied: no email on file for ${d.repsWithoutEmail.join(", ")}`, "error");
+      }
       // Best-effort nudge, matching every other chunked start route — the
       // Inngest event is what actually drives the run.
       fetch(`/api/batch/jobs/${jobId}/run-chunk-now`, { method: "POST" }).catch(() => {});
@@ -304,6 +326,17 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
           <div>
             <label className="text-[11px] font-medium text-stone-400">CC {willSplit && <span className="text-stone-600">(applied to every email)</span>}</label>
             <input value={cc} onChange={e => setCc(e.target.value)} placeholder="optional" className={inputCls} />
+            <label className="mt-1.5 flex items-center gap-2 text-[12px] text-stone-300 cursor-pointer">
+              <input type="checkbox" checked={ccRep} onChange={e => toggleCcRep(e.target.checked)}
+                className="w-3.5 h-3.5 rounded border-stone-600 accent-emerald-600 cursor-pointer" />
+              CC the rep
+              <span className="text-stone-500">
+                {repInfo.names.length ? `(${repInfo.names.join(", ")})` : "(the rep on each customer or project)"}
+              </span>
+            </label>
+            {ccRep && repInfo.missing.length > 0 && (
+              <p className="text-[12px] text-amber-400 mt-1">No email address on file for {repInfo.missing.join(", ")}, so they will not be copied.</p>
+            )}
           </div>
           {emailTemplates.length > 0 && (
             <div>

@@ -1,7 +1,33 @@
 import { describe, it, expect } from "vitest";
 import {
-  isConsumerDomain, groupByCustomer, mergeCandidates, applyMerges, uniqEmails,
+  isConsumerDomain, groupByCustomer, mergeCandidates, applyMerges, uniqEmails, mergeCc,
 } from "@/lib/send-grouping";
+
+describe("mergeCc (the CC the rep tick)", () => {
+  it("leaves the typed CC exactly as typed when there is no rep to add", () => {
+    expect(mergeCc("  Boss <boss@x.test>,  pa@x.test ", [], "c@cust.test")).toBe("Boss <boss@x.test>,  pa@x.test");
+    expect(mergeCc("", [], "c@cust.test")).toBeUndefined();
+    expect(mergeCc(undefined, [null, undefined], "c@cust.test")).toBeUndefined();
+  });
+
+  it("adds the rep after what was typed", () => {
+    expect(mergeCc("boss@x.test", ["rep@x.test"], "c@cust.test")).toBe("boss@x.test, rep@x.test");
+    expect(mergeCc(undefined, ["rep@x.test"], "c@cust.test")).toBe("rep@x.test");
+  });
+
+  it("never copies someone twice, in any case", () => {
+    expect(mergeCc("Rep@X.test", ["rep@x.test"], "c@cust.test")).toBe("Rep@X.test");
+    expect(mergeCc(undefined, ["rep@x.test", "REP@x.test"], "c@cust.test")).toBe("rep@x.test");
+  });
+
+  it("never copies the rep on an email already addressed to them", () => {
+    expect(mergeCc(undefined, ["rep@x.test"], "rep@x.test, c@cust.test")).toBeUndefined();
+  });
+
+  it("handles several reps on one email", () => {
+    expect(mergeCc(undefined, ["a@x.test, b@x.test"], "c@cust.test")).toBe("a@x.test, b@x.test");
+  });
+});
 
 const row = (custId: string, custName: string, email: string | null, bal = 100) =>
   ({ custId, custName, email, bal });

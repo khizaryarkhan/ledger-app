@@ -63,6 +63,22 @@ export const uniqEmails = (vals: (string | null | undefined)[]) => {
   return [...set];
 };
 
+/**
+ * The CC line for one email: what the person typed, plus the rep's address when
+ * "CC the rep" is ticked. The typed text is returned EXACTLY as typed (a display
+ * name or odd spacing is the sender's business); the rep's address is only
+ * appended, and only if it is not already in To or CC, so nobody is copied twice
+ * and the customer is never copied on their own email.
+ */
+export function mergeCc(manual: string | undefined | null, repEmails: (string | null | undefined)[], to: string): string | undefined {
+  const typed = (manual ?? "").trim();
+  const have = `${typed} ${to}`.toLowerCase();
+  const add: string[] = [];
+  for (const e of uniqEmails(repEmails)) if (!have.includes(e) && !add.includes(e)) add.push(e);
+  if (add.length === 0) return typed || undefined;
+  return typed ? `${typed}, ${add.join(", ")}` : add.join(", ");
+}
+
 export type GroupableRow = {
   custId: string;
   custName: string;

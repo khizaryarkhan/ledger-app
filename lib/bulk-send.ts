@@ -20,14 +20,15 @@
  */
 
 import { db } from "@/db";
-import { invoices, customers, projects, communications } from "@/db/schema";
+import { invoices, customers, projects, communications, reps } from "@/db/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { summarisePriorReferences, type PriorSend } from "@/lib/prior-references";
 import { sendEmail } from "@/lib/mailer";
 import { renderInvoiceEmail } from "@/lib/ar-email";
 import { buildStatementPdf } from "@/lib/statement-pdf";
 import { fetchInvoicePdfAttachments, MAX_ATTACHMENT_BYTES } from "@/lib/invoice-attachments";
-import { groupByCustomer, mergeCandidates, applyMerges } from "@/lib/send-grouping";
+import { groupByCustomer, mergeCandidates, applyMerges, mergeCc, uniqEmails } from "@/lib/send-grouping";
 import { genEmailRef } from "@/lib/email-ref";
 import { fillTemplate, greetingName } from "@/lib/email-template";
 import { createPortalToken } from "@/lib/portal";
@@ -50,6 +51,10 @@ export type SendJobRow = {
   email: string | null;
   qboId: string | null;
   projectId: string | null;
+  /** The rep for this invoice: its project's rep, else its customer's (the
+   *  Board's own precedence). Read from the database, never from the browser. */
+  repName?: string | null;
+  repEmail?: string | null;
 };
 
 export type SendJobGroup = {
@@ -58,6 +63,9 @@ export type SendJobGroup = {
   custIds: string[];
   to: string;
   rows: SendJobRow[];
+  /** Rep address(es) to CC on THIS email, set only when "CC the rep" was ticked.
+   *  Different emails in one batch can have different reps. */
+  repCc?: string;
 };
 
 export type SendJobOptions = {
@@ -83,9 +91,12 @@ export async function buildSendGroups(
   invoiceIds: string[],
   requestedMerges: string[] = [],
   toOverrides: Record<string, string> = {},
-): Promise<{ groups: SendJobGroup[]; skippedNoEmail: number; notFound: number }> {
-  if (!invoiceIds.length) return { groups: [], skippedNoEmail: 0, notFound: 0 };
+  ccRep = false,
+): Promise<{ groups: SendJobGroup[]; skippedNoEmail: number; notFound: number; repsWithoutEmail: string[] }> {
+  if (!invoiceIds.length) return { groups: [], skippedNoEmail: 0, notFound: 0, repsWithoutEmail: [] };
 
+  const custRep = alias(reps, "cust_rep");
+  const projRep = alias(reps, "proj_rep");
   const invRows = await db
     .select({
       id: invoices.id,
@@ -103,10 +114,18 @@ export async function buildSendGroups(
       custName: customers.name,
       custEmail: customers.email,
       projName: projects.name,
+      custRepId: customers.repId,
+      projRepId: projects.repId,
+      custRepName: custRep.name,
+      custRepEmail: custRep.email,
+      projRepName: projRep.name,
+      projRepEmail: projRep.email,
     })
     .from(invoices)
     .leftJoin(customers, eq(customers.id, invoices.customerId))
     .leftJoin(projects, eq(projects.id, invoices.projectId))
+    .leftJoin(custRep, and(eq(custRep.id, customers.repId), eq(custRep.orgId, orgId)))
+    .leftJoin(projRep, and(eq(projRep.id, projects.repId), eq(projRep.orgId, orgId)))
     .where(and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)));
 
   const notFound = invoiceIds.length - invRows.length;
@@ -129,6 +148,10 @@ export async function buildSendGroups(
       email: r.billingEmail || r.custEmail || null,
       qboId: r.qboId ?? null,
       projectId: r.projectId ?? null,
+      // The project's rep wins when it has one, even if that rep has no email:
+      // falling back to the customer's rep would copy the wrong person.
+      repName: (r.projRepId ? r.projRepName : r.custRepName) ?? null,
+      repEmail: (r.projRepId ? r.projRepEmail : r.custRepEmail) ?? null,
     }));
 
   const { groups: perCustomer, noEmail } = groupByCustomer(rows);
@@ -137,16 +160,28 @@ export async function buildSendGroups(
   const honoured = new Set(requestedMerges.filter(d => allowed.has(d)));
   const merged = applyMerges(perCustomer, honoured, candidates);
 
-  return {
-    groups: merged.map(g => ({
+  const repsWithoutEmail = new Set<string>();
+  const outGroups: SendJobGroup[] = merged.map(g => {
+    const group: SendJobGroup = {
       key: g.key,
       label: g.label,
       custIds: g.custIds,
       to: (toOverrides[g.key] ?? g.emails.join(", ")).trim(),
       rows: g.rows,
-    })),
+    };
+    if (ccRep) {
+      const emails = uniqEmails(g.rows.map(r => r.repEmail));
+      if (emails.length) group.repCc = emails.join(", ");
+      g.rows.forEach(r => { if (r.repName && !r.repEmail) repsWithoutEmail.add(r.repName); });
+    }
+    return group;
+  });
+
+  return {
+    groups: outGroups,
     skippedNoEmail: noEmail.length,
     notFound,
+    repsWithoutEmail: [...repsWithoutEmail],
   };
 }
 
@@ -275,7 +310,8 @@ export async function sendGroupEmail(
   let messageId: string;
   try {
     const res = await sendEmail(orgId, {
-      to: group.to, cc: opts.cc || undefined, subject, body: html, attachments,
+      // Typed CC unchanged; the rep (when ticked) is appended per email, once.
+      to: group.to, cc: mergeCc(opts.cc, group.repCc ? [group.repCc] : [], group.to), subject, body: html, attachments,
     });
     messageId = res.messageId;
   } catch (e: any) {

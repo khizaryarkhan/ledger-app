@@ -385,6 +385,7 @@ export default function BoardPage() {
         projName: proj?.name ?? null,
         regionName: (regions ?? []).find((r: any) => r.id === regionId)?.name ?? null,
         repName: repName(proj?.repId ?? cust?.repId),
+        repEmail: (reps ?? []).find((r: any) => r.id === (proj?.repId ?? cust?.repId))?.email ?? null,
         stageLabel,
         bal: openBal(i),
         days: daysOverdue(i.dueDate),
