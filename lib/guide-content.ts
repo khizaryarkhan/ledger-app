@@ -88,7 +88,7 @@ export const DEFAULT_CUSTOMER_GUIDE: GuideContent = {
           "<b>Communication Notes (Inbox)</b> — the log of inbound and outbound messages tied to each customer and invoice.",
           "<b>Tasks</b> — follow-ups assigned to you or your team, with due dates.",
         ] },
-        { type: "figure", title: "Customer Responses queue", where: "/responses", caption: "Triage replies here so nothing slips through the cracks." },
+        { type: "figure", title: "Customer Inbox", where: "/conversations", caption: "Triage replies here so nothing slips through the cracks." },
       ],
     },
     {

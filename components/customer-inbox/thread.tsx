@@ -14,9 +14,9 @@ import type { ThreadItem } from "@/lib/conversation-thread";
 export type Mode = "email" | "note" | "call" | "commit";
 
 const TEMPLATES: [string, string][] = [
-  ["Acknowledge", "Hello {first},\n\nThank you for letting us know about {inv}. We are looking into it and will come back to you shortly."],
-  ["Ask for a certificate", "Hello {first},\n\nCould you send the certificate or valuation for {inv} so we can confirm the position?"],
-  ["Confirm payment date", "Hello {first},\n\nCould you confirm the date you expect to pay {inv}?"],
+  ["Acknowledge", "Hi,\n\nThank you for letting us know about {inv}. We are looking into it and will come back to you shortly."],
+  ["Ask for a certificate", "Hi,\n\nCould you send the certificate or valuation for {inv} so we can confirm the position?"],
+  ["Confirm payment date", "Hi,\n\nCould you confirm the date you expect to pay {inv}?"],
 ];
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -119,7 +119,7 @@ function Message({ item, onFlash, onQuote, onAck, onResolve, busy }: {
 }
 
 export function ThreadPane(p: {
-  name: string; firstName: string; sub: string;
+  name: string; sub: string;
   items: ThreadItem[];
   projects: { id: string; name: string }[]; project: string; onProject: (id: string) => void;
   mode: Mode; onMode: (m: Mode) => void;
@@ -200,7 +200,7 @@ export function ThreadPane(p: {
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] text-stone-400">Quick replies</span>
             {TEMPLATES.map(([l, t]) => (
-              <button key={l} onClick={() => { p.onDraft(t.replace("{first}", p.firstName).replace("{inv}", invText)); p.inputRef.current?.focus(); }}
+              <button key={l} onClick={() => { p.onDraft(t.replace("{inv}", invText)); p.inputRef.current?.focus(); }}
                 className="h-6 px-2 rounded-full text-[12px] ring-1 ring-stone-700 bg-stone-900 text-stone-300 hover:text-white">{l}</button>
             ))}
           </div>
@@ -220,7 +220,7 @@ export function ThreadPane(p: {
         <textarea ref={p.inputRef} value={p.draft} onChange={e => p.onDraft(e.target.value)}
           onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); submit(); } }}
           aria-label="Message" rows={3}
-          placeholder={p.mode === "email" ? `Write to ${p.firstName}…` : note ? "Write a note for your team…" : p.mode === "call" ? "What was said?" : "What did they say? (optional)"}
+          placeholder={p.mode === "email" ? `Write to ${p.name}…` : note ? "Write a note for your team…" : p.mode === "call" ? "What was said?" : "What did they say? (optional)"}
           className="w-full rounded-md bg-stone-900 ring-1 ring-stone-700 px-3 py-2 text-[13px] text-white placeholder:text-stone-500 resize-y min-h-[72px]" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[12px] text-stone-400 flex-1 min-w-[180px]">

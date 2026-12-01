@@ -146,6 +146,24 @@ export function CustomerInbox() {
   const tickedItems = cust ? cust.items.filter(i => ticked.has(i.inv.id)) : [];
   const rowById = useMemo(() => new Map(rows.map(r => [r.inv.id as string, r])), [rows]);
 
+  // A dispute left Open on an invoice that has since been paid asks nothing of
+  // anyone, yet it still counts as "needs attention" everywhere. These customers
+  // have no open invoice, so they are not in the list; this is how they get closed.
+  const stale = useMemo(() => {
+    const byId = new Map<string, any>((invoices ?? []).map((i: any) => [i.id, i]));
+    return resp.disputes
+      .filter((d: any) => d.status === "Open" || d.status === "Under Review")
+      .map((d: any) => ({ d, inv: byId.get(d.invoiceId) }))
+      .filter((x: any) => x.inv && (x.inv.paymentStatus === "Paid" || openBal(x.inv) <= 0));
+  }, [resp, invoices]);
+  const [staleOpen, setStaleOpen] = useState(false);
+  async function closeStale() {
+    await run(async () => {
+      await Promise.all(stale.map((x: any) => post(`/api/disputes/${x.d.id}`, "PATCH", { status: "Resolved", outcome: "Invoice paid", resolution: "The invoice was paid in full. Closed from the Customer Inbox." })));
+      setStaleOpen(false);
+    }, `Closed ${stale.length} dispute${stale.length === 1 ? "" : "s"} on paid invoices.`);
+  }
+
   function open(id: string) { setSel(id); setPane("thread"); }
   function flash(id: string) {
     setFlashId(id); setPane(p => (p === "thread" ? "details" : p));
@@ -230,6 +248,12 @@ export function CustomerInbox() {
               ))}
             </div>
           </div>
+          {stale.length > 0 && (
+            <div className="px-3 py-2 border-b border-stone-800 text-[12px] text-amber-400 flex items-center justify-between gap-2">
+              <span>{stale.length} dispute{stale.length === 1 ? " is" : "s are"} still open on invoices that are already paid.</span>
+              <button onClick={() => setStaleOpen(true)} className="underline font-medium flex-shrink-0">Review</button>
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto">
             {visible.length === 0 ? (
               <div className="p-8 text-center text-[13px] text-stone-400"><div className="text-white font-semibold">{tab === "me" && !query ? "You are all caught up" : "Nothing here"}</div>{tab === "me" && !query ? "Nothing is waiting for you." : "No customers match."}</div>
@@ -257,8 +281,8 @@ export function CustomerInbox() {
         <main className={`${pane === "thread" ? "flex" : "hidden"} lg:flex flex-1 min-w-0 min-h-0 border-r border-stone-800`}>
           {cust ? (
             <ThreadPane
-              name={cust.name} firstName={((customerContacts[0]?.name || "").split(" ")[0]) || "there"}
-              sub={`${cust.items.length} open invoice${cust.items.length === 1 ? "" : "s"} · ${customerContacts.length ? customerContacts.map((c: any) => c.name).join(", ") : "no contacts on file"}`}
+              name={cust.name}
+              sub={`${cust.items.length} open invoice${cust.items.length === 1 ? "" : "s"} · ${customerContacts.length} contact${customerContacts.length === 1 ? "" : "s"}`}
               items={items} projects={projectOptions} project={project} onProject={setProject}
               mode={mode} onMode={setMode} draft={draft} onDraft={setDraft} quote={quote}
               onQuote={it => { setQuote(it); if (it) { setMode("email"); setTimeout(() => inputRef.current?.focus(), 0); } }}
@@ -286,6 +310,21 @@ export function CustomerInbox() {
           logoUrl={orgSettings?.logoUrl} initialBody={body || undefined} toast={toast}
           onClose={() => setSendIds(null)}
           onSent={() => { setSendIds(null); setDraft(""); setQuote(null); refresh(); loadResp(); }} />
+      )}
+
+      {staleOpen && (
+        <Drawer title="Disputes on paid invoices" subtitle={`${stale.length} still open`} onClose={() => setStaleOpen(false)}
+          footer={<DrawerFooter saving={busy} onClose={() => setStaleOpen(false)} onSave={closeStale} saveLabel={`Close ${stale.length}`} />}>
+          <p className="text-[13px] text-stone-400 mb-3">Each invoice below has been paid in full, so there is nothing left to resolve. Closing records the outcome as &ldquo;Invoice paid&rdquo; and removes them from Needs attention.</p>
+          <ul className="divide-y divide-stone-800 rounded-lg border border-stone-800">
+            {stale.map(({ d, inv }: any) => (
+              <li key={d.id} className="px-3 py-2.5">
+                <div className="text-[13px] font-medium text-white">#{inv.invoiceNumber} · {d.customerName}</div>
+                <div className="text-[12px] text-stone-400">{d.category}{d.reason ? ` · ${d.reason}` : ""} · {fmt.money(inv.total, inv.currency)} paid</div>
+              </li>
+            ))}
+          </ul>
+        </Drawer>
       )}
 
       {resolving && (

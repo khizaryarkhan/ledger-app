@@ -66,6 +66,7 @@ const nextConfig = {
   // moved, and the mobile app calls the API directly, never these pages.
   async redirects() {
     return [
+      { source: "/responses", destination: "/conversations", permanent: true },
       { source: "/production", destination: "/supply-chain", permanent: true },
       { source: "/production/build", destination: "/supply-chain/build", permanent: true },
       { source: "/accounting/receiving", destination: "/supply-chain/receiving", permanent: true },

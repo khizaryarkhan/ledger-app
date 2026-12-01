@@ -88,7 +88,7 @@ export function ResponsesDashboardWidget() {
             <MessageSquare size={15} className="text-stone-500" />
             <h3 className="text-[13px] font-semibold text-white">Customer Responses</h3>
           </div>
-          <Link href="/responses" className="text-[12px] text-stone-500 hover:text-stone-200 flex items-center gap-1">
+          <Link href="/conversations" className="text-[12px] text-stone-500 hover:text-stone-200 flex items-center gap-1">
             Open inbox <ArrowUpRight size={12} />
           </Link>
         </div>
@@ -208,7 +208,7 @@ export function ResponsesDashboardWidget() {
             {/* Footer */}
             <div className="px-5 py-3 border-t border-stone-800 flex-shrink-0">
               <Link
-                href="/responses"
+                href="/conversations"
                 onClick={() => setPanel(null)}
                 className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-[13px] text-stone-300 hover:text-white transition-colors"
               >

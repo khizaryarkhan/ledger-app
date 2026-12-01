@@ -3695,8 +3695,15 @@ different organisations.
 ## Customer Inbox: every customer as one conversation (2026-12-01)
 
 `/conversations` (Receivables sidebar, "Customer Inbox"). Prototyped as artifacts first (the Customer Responses screen
-was judged "like Windows 95": every row red, three identical buttons, no context). It is ADDITIVE: `/inbox`
-(flat Communications list) and `/responses` (old dispute list) are untouched.
+was judged "like Windows 95": every row red, three identical buttons, no context). It REPLACED the old
+`/responses` page (deleted, not kept as a fallback; `next.config.js` redirects `/responses` to `/conversations`, and the
+sidebar badge and dashboard widget point at the inbox). `components/responses-inbox.tsx` stays because the rep portal still
+renders it, and `/api/responses` stays because the inbox, badge and widget read it. `/inbox` (flat Communications list)
+is untouched.
+- **Found by looking at EDC's real data (2026-12-01): 3 of the 7 "Needs attention" disputes were on invoices already Paid
+  and Closed (#8449, #8196A, #8151), balance 0, dispute still Open.** Nothing closes a dispute when its invoice is paid. Those
+  customers have no open invoice so they are not in the inbox list; a strip above the list ("N disputes are still open on
+  invoices that are already paid", Review) lets a person close them in one go as "Invoice paid". Nothing auto-closes them.
 
 - **One thread per customer, built by `lib/conversation-thread.ts` (pure, 18 tests).** Sources are existing:
   `communications` (emails both ways, `Note`, `Phone`/`Meeting`, `StageChange`, the `Dispute` lines the dispute route

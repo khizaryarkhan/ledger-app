@@ -119,7 +119,7 @@ export function buildThreads(input: {
     const c = m.row;
     add(c.customerId, {
       key: `c:${k}`, kind: m.kind, at: c.sentAt, day: localDay(c.sentAt),
-      who: c.sender || (m.kind === "email-in" ? "Customer" : "Colleague"),
+      who: c.sender || (m.kind === "email-in" ? "Customer" : "Your team"),
       subject: c.subject ?? "", body: c.body ?? "", ref: c.refNumber ?? null, to: c.recipients ?? null,
       invoiceIds: ids, invoiceNumbers: r.invoiceNumbers,
       projectIds: Array.from(new Set([...r.projectIds, ...Array.from(m.projects)])),
