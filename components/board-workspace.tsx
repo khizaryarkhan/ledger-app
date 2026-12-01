@@ -18,7 +18,7 @@ import { fmt, formatDateShort, localToday } from "@/lib/format";
 import type { BoardRow } from "@/components/board-list";
 import { SendInvoicesModal } from "@/components/send-invoices-modal";
 import {
-  buildWorkspace, batchCandidates, comingUp, classifyInvoice, mergeMoney, sumMoney, addDaysYmd,
+  buildWorkspace, batchCandidates, comingUp, groupComingUp, classifyInvoice, mergeMoney, sumMoney, addDaysYmd,
   type ComingEvent, type CollectInfo, type InvoiceClass, type Money, type WorkspaceCustomer,
   type WorkspaceInvoice, type WorkspaceSection,
 } from "@/lib/workspace-queue";
@@ -33,6 +33,9 @@ const SECTION_META: Record<WorkspaceSection, { title: string; hint: string }> = 
 const CLASS_LABEL: Partial<Record<InvoiceClass, string>> = {
   disputed: "Disputed", committed: "Committed", owner: "With a colleague", held: "Held",
 };
+
+/** Rows of the "Coming up" list shown before "Show all". */
+const COMING_VISIBLE = 5;
 
 /** The viewer's local calendar day of a timestamp, as YYYY-MM-DD. */
 function localDay(ts: string): string {
@@ -126,6 +129,10 @@ export function BoardWorkspace({ rows, comments, orgName, orgLogoUrl, refresh, t
   const [sendIds, setSendIds] = useState<string[] | null>(null);
   const selected = customers.find(c => c.custId === picked) ?? customers.find(c => c.section === "now") ?? customers[0] ?? null;
   const events = useMemo(() => comingUp(customers, today), [customers, today]);
+  const comingRows = useMemo(() => groupComingUp(events), [events]);
+  const [showAllComing, setShowAllComing] = useState(false);
+  const [openChaseDays, setOpenChaseDays] = useState<Set<string>>(new Set());
+  const visibleComing = showAllComing ? comingRows : comingRows.slice(0, COMING_VISIBLE);
   const batch = useMemo(() => batchCandidates(customers), [customers]);
   const rowById = useMemo(() => new Map(rows.map(r => [r.inv.id as string, r])), [rows]);
 
@@ -176,21 +183,51 @@ export function BoardWorkspace({ rows, comments, orgName, orgLogoUrl, refresh, t
           {events.length === 0 ? (
             <p className="text-[12px] text-stone-400 mt-2">Nothing is scheduled for the next 7 days.</p>
           ) : (
-            <ul className="mt-2 space-y-0.5">
-              {events.map(e => (
-                <li key={`${e.custId}-${e.kind}-${e.date}`}>
-                  <button onClick={() => setPicked(e.custId)} className="w-full grid grid-cols-[58px_62px_1fr_auto] gap-2 items-center text-left px-1.5 py-1.5 rounded-md hover:bg-stone-900">
-                    <span className="text-[12px] font-semibold text-stone-400">{dayLabel(e.date, today)}</span>
-                    <span className={`text-[11px] font-semibold ${EVENT_META[e.kind].tone}`}>{EVENT_META[e.kind].tag}</span>
-                    <span className="min-w-0">
-                      <span className="block text-[13px] font-medium text-white truncate">{e.name}</span>
-                      <span className="block text-[12px] text-stone-400">{EVENT_META[e.kind].text(e)}</span>
-                    </span>
-                    <span className="text-[13px] tabular-nums text-stone-200 whitespace-nowrap"><Money m={e.amount} /></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="mt-2 space-y-0.5">
+                {visibleComing.map(r => {
+                  if (r.type === "single") {
+                    const e = r.event;
+                    return (
+                      <li key={`${e.custId}-${e.kind}-${e.date}`}>
+                        <ComingButton e={e} today={today} onPick={() => setPicked(e.custId)} />
+                      </li>
+                    );
+                  }
+                  const open = openChaseDays.has(r.date);
+                  return (
+                    <li key={`chases-${r.date}`}>
+                      <button
+                        onClick={() => setOpenChaseDays(prev => { const n = new Set(prev); if (n.has(r.date)) n.delete(r.date); else n.add(r.date); return n; })}
+                        aria-expanded={open}
+                        className="w-full grid grid-cols-[58px_62px_1fr_auto] gap-2 items-center text-left px-1.5 py-1.5 rounded-md hover:bg-stone-900">
+                        <span className="text-[12px] font-semibold text-stone-400">{dayLabel(r.date, today)}</span>
+                        <span className={`text-[11px] font-semibold ${EVENT_META.chase.tone}`}>{EVENT_META.chase.tag}</span>
+                        <span className="min-w-0">
+                          <span className="block text-[13px] font-medium text-white">{r.events.length} customers to chase again</span>
+                          <span className="block text-[12px] text-stone-400">{open ? "Click to hide them" : "Click to see who"}</span>
+                        </span>
+                        <span className="text-[13px] tabular-nums text-stone-200 whitespace-nowrap"><Money m={r.amount} /></span>
+                      </button>
+                      {open && (
+                        <ul className="ml-4 border-l border-stone-800">
+                          {r.events.map(e => (
+                            <li key={`${e.custId}-${e.kind}-${e.date}`}>
+                              <ComingButton e={e} today={today} onPick={() => setPicked(e.custId)} compact />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {comingRows.length > COMING_VISIBLE && (
+                <button onClick={() => setShowAllComing(v => !v)} className="mt-1 px-1.5 text-[12px] font-medium text-sky-400 hover:text-sky-300">
+                  {showAllComing ? "Show fewer" : `Show all ${comingRows.length}`}
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -210,7 +247,7 @@ export function BoardWorkspace({ rows, comments, orgName, orgLogoUrl, refresh, t
       </aside>
 
       <main className="flex-1 min-w-0 overflow-y-auto">
-        {selected && <CustomerPanel c={selected} today={today} onSend={ids => setSendIds(ids)} />}
+        {selected && <CustomerPanel key={selected.custId} c={selected} today={today} onSend={ids => setSendIds(ids)} />}
       </main>
 
       {sendIds && sendRows.length > 0 && (
@@ -225,6 +262,20 @@ export function BoardWorkspace({ rows, comments, orgName, orgLogoUrl, refresh, t
         />
       )}
     </div>
+  );
+}
+
+function ComingButton({ e, today, onPick, compact }: { e: ComingEvent; today: string; onPick: () => void; compact?: boolean }) {
+  return (
+    <button onClick={onPick} className="w-full grid grid-cols-[58px_62px_1fr_auto] gap-2 items-center text-left px-1.5 py-1.5 rounded-md hover:bg-stone-900">
+      <span className="text-[12px] font-semibold text-stone-400">{compact ? "" : dayLabel(e.date, today)}</span>
+      <span className={`text-[11px] font-semibold ${EVENT_META[e.kind].tone}`}>{compact ? "" : EVENT_META[e.kind].tag}</span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-medium text-white truncate">{e.name}</span>
+        {!compact && <span className="block text-[12px] text-stone-400">{EVENT_META[e.kind].text(e)}</span>}
+      </span>
+      <span className="text-[13px] tabular-nums text-stone-200 whitespace-nowrap"><Money m={e.amount} /></span>
+    </button>
   );
 }
 
@@ -263,6 +314,13 @@ function CustomerPanel({ c, today, onSend }: { c: WorkspaceCustomer; today: stri
   const sendable = c.items.filter(i => c.ci.collectIds.includes(i.inv.id) && i.inv.email).map(i => i.inv.id);
   const leftOut = c.items.filter(i => i.inv.hasOpenDispute || i.inv.stageLabel === "Disputed").map(i => i.inv.invoiceNumber || "invoice");
   const canSend = c.section === "now" && (c.top.type === "email" || c.top.type === "call") && sendable.length > 0;
+  // The list below lets a person send for ANY invoice with an email address.
+  // What can be collected starts ticked; blocked or not-due invoices start
+  // unticked and say why, so including one is a deliberate choice.
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set(sendable));
+  const chosen = c.items.filter(i => ticked.has(i.inv.id) && i.inv.email);
+  const chosenBlocked = chosen.filter(i => !c.ci.collectIds.includes(i.inv.id)).length;
+  const toggle = (id: string) => setTicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
     <div className="p-6 max-w-3xl">
       <div className="flex items-start justify-between gap-4">
@@ -320,19 +378,35 @@ function CustomerPanel({ c, today, onSend }: { c: WorkspaceCustomer; today: stri
         )}
       </div>
 
-      <h3 className="text-[12px] font-semibold text-stone-300 uppercase tracking-wider mt-6 mb-2">Invoices</h3>
+      <div className="mt-6 mb-2 flex items-center justify-between gap-3">
+        <h3 className="text-[12px] font-semibold text-stone-300 uppercase tracking-wider">Invoices</h3>
+        <button onClick={() => onSend(chosen.map(i => i.inv.id))} disabled={chosen.length === 0}
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-[12px] font-medium bg-stone-800 ring-1 ring-stone-700 text-stone-200 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed">
+          <Send size={12} /> {chosen.length === 0 ? "Tick invoices to send" : `Review & send ${chosen.length} selected`}
+        </button>
+      </div>
+      {chosenBlocked > 0 && (
+        <p className="text-[12px] text-amber-400 mb-2">{chosenBlocked} ticked invoice{chosenBlocked === 1 ? " is" : "s are"} disputed, committed, held, not due or with a colleague, and will be in the email. You review it before anything is sent.</p>
+      )}
       <ul className="divide-y divide-stone-800 rounded-lg border border-stone-800">
         {c.items.map(({ inv, action }) => {
           const cls = classifyInvoice(inv, today);
+          const recent = inv.daysSinceChase != null && inv.daysSinceChase < 7
+            ? (inv.daysSinceChase === 0 ? "Chased today" : `Chased ${inv.daysSinceChase}d ago`) : null;
+          const tag = !inv.email ? "No email" : CLASS_LABEL[cls] ?? (cls === "notdue" ? "Not due yet" : null);
           return (
             <li key={inv.id} className="flex items-center gap-3 px-4 py-2.5">
+              <input type="checkbox" checked={ticked.has(inv.id) && !!inv.email} disabled={!inv.email}
+                onChange={() => toggle(inv.id)} aria-label={`Include ${inv.invoiceNumber || "invoice"} in the email`}
+                className="accent-emerald-500 flex-shrink-0" />
               <div className="min-w-0 flex-1">
                 <Link href={`/invoices/${inv.id}`} className="text-[13px] font-medium text-white hover:underline">{inv.invoiceNumber || "Invoice"}</Link>
                 <div className="text-[12px] text-stone-400 truncate">
                   {inv.projName ? `${inv.projName} · ` : ""}{inv.days > 0 ? `${inv.days} days over` : inv.dueDate ? `Due ${formatDateShort(inv.dueDate)}` : "Not due"} · {inv.stageLabel}
                 </div>
               </div>
-              {CLASS_LABEL[cls] && <span className="text-[11px] font-semibold text-amber-400 whitespace-nowrap">{CLASS_LABEL[cls]}</span>}
+              {recent && <span className="text-[11px] font-semibold text-sky-400 whitespace-nowrap">{recent}</span>}
+              {tag && <span className="text-[11px] font-semibold text-amber-400 whitespace-nowrap">{tag}</span>}
               <div className="text-[12px] text-stone-300 whitespace-nowrap">{action.type === "none" && action.label === "—" ? "No action" : action.label}</div>
               <div className="text-[13px] tabular-nums text-white whitespace-nowrap">{fmt.money(inv.bal, inv.currency)}</div>
             </li>

@@ -229,6 +229,32 @@ export type ComingEvent = {
 
 const COMING_ORDER: Record<ComingKind, number> = { commitment: 0, chase: 1, due: 2 };
 
+export type ComingRow =
+  | { type: "single"; event: ComingEvent }
+  | { type: "chases"; date: string; events: ComingEvent[]; amount: Money };
+
+/**
+ * Collapses same-day "chase again" events into one row so a big book does not
+ * bury commitments and due dates under dozens of identical lines. A day with a
+ * single chase stays a plain row. Order of the input is kept.
+ */
+export function groupComingUp(events: ComingEvent[]): ComingRow[] {
+  const chasesByDate = new Map<string, ComingEvent[]>();
+  for (const e of events) {
+    if (e.kind === "chase") chasesByDate.set(e.date, [...(chasesByDate.get(e.date) ?? []), e]);
+  }
+  const rows: ComingRow[] = [];
+  const emitted = new Set<string>();
+  for (const e of events) {
+    const same = e.kind === "chase" ? chasesByDate.get(e.date) ?? [] : [];
+    if (e.kind !== "chase" || same.length < 2) { rows.push({ type: "single", event: e }); continue; }
+    if (emitted.has(e.date)) continue;
+    emitted.add(e.date);
+    rows.push({ type: "chases", date: e.date, events: same, amount: mergeMoney(same.map(x => x.amount)) });
+  }
+  return rows;
+}
+
 /**
  * The next days as real events a person can open: a commitment date to check,
  * a chase that comes due again, an invoice about to fall due. Disputed invoices
