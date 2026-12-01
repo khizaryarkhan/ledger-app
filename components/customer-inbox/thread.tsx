@@ -127,7 +127,9 @@ export function ThreadPane(p: {
   quote: ThreadItem | null; onQuote: (it: ThreadItem | null) => void;
   tickedNumbers: string[];
   onFlash: (invoiceId: string) => void;
-  onReview: () => void;
+  /** Sends the email. The To, CC, subject and attachment controls arrive as `sendControls`. */
+  onSendEmail: () => void;
+  sendControls: React.ReactNode; sendLabel: string; sendHint: string;
   onNote: (text: string) => void;
   onCall: (outcome: string, text: string) => void;
   onCommit: (date: string, text: string) => void;
@@ -144,7 +146,7 @@ export function ThreadPane(p: {
   const note = p.mode === "note";
   const submit = () => {
     const text = p.draft.trim();
-    if (p.mode === "email") { if (text) p.onReview(); }
+    if (p.mode === "email") { if (text) p.onSendEmail(); }
     else if (p.mode === "note") { if (text) p.onNote(text); }
     else if (p.mode === "call") { if (text) p.onCall(outcome, text); }
     else if (date && p.tickedNumbers.length) p.onCommit(date, text);
@@ -183,7 +185,7 @@ export function ThreadPane(p: {
           );
         })}
       </div>
-      <div className={`border-t px-4 pt-2.5 pb-3 grid gap-2 ${note ? "bg-amber-500/10 border-amber-500/40" : "border-stone-800"}`}>
+      <div className={`border-t px-4 pt-2.5 pb-3 grid gap-2 max-h-[62vh] overflow-y-auto ${note ? "bg-amber-500/10 border-amber-500/40" : "border-stone-800"}`}>
         <div className="flex flex-wrap gap-1" role="group" aria-label="Message type">
           {modes.map(([m, l]) => (
             <button key={m} onClick={() => p.onMode(m)} aria-pressed={p.mode === m}
@@ -205,6 +207,7 @@ export function ThreadPane(p: {
             ))}
           </div>
         )}
+        {p.mode === "email" && p.sendControls}
         {p.mode === "call" && (
           <label className="flex items-center gap-2 text-[13px] text-stone-300">Outcome
             <select value={outcome} onChange={e => setOutcome(e.target.value)} className="h-8 rounded-md bg-stone-900 ring-1 ring-stone-700 text-[13px] text-white px-2">
@@ -224,14 +227,14 @@ export function ThreadPane(p: {
           className="w-full rounded-md bg-stone-900 ring-1 ring-stone-700 px-3 py-2 text-[13px] text-white placeholder:text-stone-500 resize-y min-h-[72px]" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[12px] text-stone-400 flex-1 min-w-[180px]">
-            {p.mode === "email" && (p.tickedNumbers.length ? `Includes ${p.tickedNumbers.length} ticked invoice${p.tickedNumbers.length === 1 ? "" : "s"}. ` : "Tick invoices on the right, or the review will offer the ones you can collect. ") + "You review it before it goes."}
+            {p.mode === "email" && p.sendHint}
             {note && "Only your team sees this. The customer never does."}
             {p.mode === "call" && "Saved on the customer's timeline."}
             {p.mode === "commit" && (p.tickedNumbers.length ? `Applies to ${p.tickedNumbers.length} ticked invoice${p.tickedNumbers.length === 1 ? "" : "s"}.` : "Tick the invoices this covers on the right.")}
           </span>
           <button onClick={submit} disabled={p.busy || (p.mode === "commit" ? !date || !p.tickedNumbers.length : !p.draft.trim())}
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-[12px] font-medium bg-primary text-white disabled:opacity-40 disabled:cursor-not-allowed">
-            <Send size={12} /> {p.mode === "email" ? "Review & send" : note ? "Add note" : p.mode === "call" ? "Save call" : "Record"}
+            <Send size={12} /> {p.mode === "email" ? p.sendLabel : note ? "Add note" : p.mode === "call" ? "Save call" : "Record"}
           </button>
         </div>
       </div>

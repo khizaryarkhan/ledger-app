@@ -3716,8 +3716,14 @@ is untouched.
 - **Status is derived, not stored.** "Needs me" = Workspace section `now` OR awaiting > 0 (reuses `buildWorkspace`, so the
   next step and collectable/blocked agree with the Board). There is NO snooze or "mark done" yet: they need a stored
   per-customer state (a table) and were left out rather than faked in the browser.
-- **Sending reuses `SendInvoicesModal`** (new optional `initialBody` prop, which wins over the org's default template). So
-  one email per customer entity, its own `{ref}`, CC the rep and the attachments toggles all apply, and the review step is real.
+- **Sending is inline in the composer, with the drawer's controls.** The send state and `send()` were extracted from
+  `SendInvoicesModal` into `components/send-invoices/use-send-invoices.ts`; `send-panel.tsx` has two layouts over it:
+  `SendPanel` (the drawer's long form, which the Board, Workspace, customer and invoice pages still open) and `SendInline`
+  (To per recipient, CC + CC the rep, Subject, Statement / Invoice PDFs / Portal link pills, shown above the message box).
+  So one email per customer entity, its own `{ref}`, per-recipient To, CC the rep and the attachments all apply in both, and
+  a fix to grouping or copying lands in both. `initialBody` (even empty) wins over the org's default template. There is no
+  second "review" drawer in the inbox: the controls above the message are the review, and Send sends. `tests/email-ref-template`
+  now guards the hook file (where the default subject lives) and `tests/send-inline-render` guards the inline controls.
   Notes/calls post to `/api/communications` (customer-level, no invoice); a commitment posts one `/api/invoices/[id]/promises`
   per ticked invoice; a dispute is acknowledged/closed through `PATCH /api/disputes/[id]`. "Invoice stands" closes it as Rejected.
 - Replies reach the app only via the IMAP poll (`/api/email/sync-inbox`, manual or nightly), matched to the outbound email

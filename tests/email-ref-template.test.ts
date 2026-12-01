@@ -7,7 +7,9 @@ const ROOT = join(__dirname, "..");
 
 describe("bulk send modal never bakes a literal ref into the default subject", () => {
   it("uses the {ref} placeholder, resolved server-side, not a client-generated value", () => {
-    const src = readFileSync(join(ROOT, "components/send-invoices-modal.tsx"), "utf8");
+    // The default subject lives in the shared hook that both the Board's drawer
+    // and the Customer Inbox composer use, so that is the file to guard.
+    const src = readFileSync(join(ROOT, "components/send-invoices/use-send-invoices.ts"), "utf8");
 
     // Regression for: the default subject used to be built as
     // `Open Invoices — Ref ${baseRef}` with baseRef = genEmailRef() called in

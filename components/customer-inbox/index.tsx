@@ -14,7 +14,8 @@ import { useData } from "@/components/data-provider";
 import { daysOverdue, fmt, isWithinAsAt, localToday } from "@/lib/format";
 import { DEFAULT_STAGES, resolveStageLabel, type Stage } from "@/lib/stages";
 import type { BoardRow } from "@/components/board-list";
-import { SendInvoicesModal } from "@/components/send-invoices-modal";
+import { useSendInvoices } from "@/components/send-invoices/use-send-invoices";
+import { SendInline } from "@/components/send-invoices/send-panel";
 import { toWorkspaceInvoices } from "@/components/board-workspace";
 import { Drawer, DrawerFooter } from "@/components/form-kit";
 import { buildWorkspace, type WorkspaceCustomer } from "@/lib/workspace-queue";
@@ -115,7 +116,6 @@ export function CustomerInbox() {
   const [quote, setQuote] = useState<ThreadItem | null>(null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [flashId, setFlashId] = useState<string | null>(null);
-  const [sendIds, setSendIds] = useState<string[] | null>(null);
   const [resolving, setResolving] = useState<ThreadItem | null>(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -146,6 +146,23 @@ export function CustomerInbox() {
   const tickedItems = cust ? cust.items.filter(i => ticked.has(i.inv.id)) : [];
   const rowById = useMemo(() => new Map(rows.map(r => [r.inv.id as string, r])), [rows]);
 
+  // What the email will carry: the invoices ticked on the right, or, with
+  // nothing ticked, the ones that can be collected. The send controls above the
+  // message are the same ones the Board's drawer offers (one shared hook).
+  const sendRows = useMemo<BoardRow[]>(() => {
+    if (!cust) return [];
+    let ids = cust.items.filter(i => ticked.has(i.inv.id) && i.inv.email).map(i => i.inv.id);
+    if (!ids.length) ids = cust.items.filter(i => cust.ci.collectIds.includes(i.inv.id) && i.inv.email).map(i => i.inv.id);
+    return ids.map(id => rowById.get(id)).filter((r): r is BoardRow => !!r);
+  }, [cust, ticked, rowById]);
+  const body = draft + (quote ? `\n\n---\n${quote.who} wrote:\n${quote.body.split("\n").map(l => `> ${l}`).join("\n")}` : "");
+  const send = useSendInvoices({
+    rows: sendRows, toast, initialBody: body,
+    onSent: () => { setDraft(""); setQuote(null); refresh(); loadResp(); },
+  });
+  const setSendBody = send.setBody;
+  useEffect(() => { setSendBody(body); }, [body, setSendBody]);
+
   // A dispute left Open on an invoice that has since been paid asks nothing of
   // anyone, yet it still counts as "needs attention" everywhere. These customers
   // have no open invoice, so they are not in the list; this is how they get closed.
@@ -170,12 +187,10 @@ export function CustomerInbox() {
     setTimeout(() => document.getElementById(`inbox-inv-${id}`)?.scrollIntoView({ block: "nearest" }), 50);
     setTimeout(() => setFlashId(null), 1600);
   }
-  function review() {
-    if (!cust) return;
-    let ids = tickedItems.map(i => i.inv.id);
-    if (!ids.length) ids = cust.items.filter(i => cust.ci.collectIds.includes(i.inv.id) && i.inv.email).map(i => i.inv.id);
-    if (!ids.length) { toast?.("There is nothing here with an email address to send.", "error"); return; }
-    setSendIds(ids);
+  function sendEmail() {
+    if (!draft.trim()) return;
+    if (!sendRows.length) { toast?.("There is nothing here with an email address to send.", "error"); return; }
+    send.send();
   }
   async function post(url: string, method: string, body: any): Promise<boolean> {
     const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -210,7 +225,7 @@ export function CustomerInbox() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (t === "input" || t === "textarea" || t === "select" || e.ctrlKey || e.metaKey || e.altKey || sendIds || resolving) return;
+      if (t === "input" || t === "textarea" || t === "select" || e.ctrlKey || e.metaKey || e.altKey || resolving) return;
       const i = visible.findIndex(x => x.c.custId === custId);
       if (e.key === "j" && visible.length) open(visible[Math.min(visible.length - 1, i + 1)].c.custId);
       else if (e.key === "k" && visible.length) open(visible[Math.max(0, i - 1)].c.custId);
@@ -224,8 +239,6 @@ export function CustomerInbox() {
 
   if (!loaded) return <div className="flex-1 flex items-center justify-center text-[13px] text-stone-400">Loading…</div>;
 
-  const sendRows = (sendIds ?? []).map(id => rowById.get(id)).filter((r): r is BoardRow => !!r);
-  const body = draft + (quote ? `\n\n---\n${quote.who} wrote:\n${quote.body.split("\n").map(l => `> ${l}`).join("\n")}` : "");
 
   return (
     <div className="flex flex-col h-[calc(100vh-44px)]">
@@ -287,9 +300,12 @@ export function CustomerInbox() {
               mode={mode} onMode={setMode} draft={draft} onDraft={setDraft} quote={quote}
               onQuote={it => { setQuote(it); if (it) { setMode("email"); setTimeout(() => inputRef.current?.focus(), 0); } }}
               tickedNumbers={tickedItems.map(i => i.inv.invoiceNumber).filter(Boolean)}
-              onFlash={flash} onReview={review} onNote={addNote} onCall={addCall} onCommit={addCommit}
+              onFlash={flash} onSendEmail={sendEmail} onNote={addNote} onCall={addCall} onCommit={addCommit}
+              sendControls={<SendInline s={send} />}
+              sendLabel={send.sending ? (send.multiGroup ? `Sending ${send.sentCount} of ${send.totalToSend || send.sendable.length}…` : "Sending…") : send.multiGroup ? `Send ${send.sendable.length} emails` : "Send email"}
+              sendHint={tickedItems.length ? `Includes ${tickedItems.length} ticked invoice${tickedItems.length === 1 ? "" : "s"} and the options above.` : sendRows.length ? `Nothing ticked, so this includes the ${sendRows.length} you can collect.` : "Tick invoices on the right to include them."}
               onAck={acknowledge} onResolve={it => setResolving(it)}
-              busy={busy} onBack={() => setPane("list")} onDetails={() => setPane("details")} inputRef={inputRef}
+              busy={busy || send.sending} onBack={() => setPane("list")} onDetails={() => setPane("details")} inputRef={inputRef}
             />
           ) : <div className="flex-1 grid place-items-center text-[13px] text-stone-400">No open invoices to show.</div>}
         </main>
@@ -304,13 +320,6 @@ export function CustomerInbox() {
           )}
         </aside>
       </div>
-
-      {sendIds && sendRows.length > 0 && (
-        <SendInvoicesModal rows={sendRows} ccy={sendRows[0]?.inv.currency ?? "USD"} orgName={orgSettings?.displayName}
-          logoUrl={orgSettings?.logoUrl} initialBody={body || undefined} toast={toast}
-          onClose={() => setSendIds(null)}
-          onSent={() => { setSendIds(null); setDraft(""); setQuote(null); refresh(); loadResp(); }} />
-      )}
 
       {staleOpen && (
         <Drawer title="Disputes on paid invoices" subtitle={`${stale.length} still open`} onClose={() => setStaleOpen(false)}
