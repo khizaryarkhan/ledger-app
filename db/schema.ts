@@ -1318,6 +1318,10 @@ export const communications = pgTable("communications", {
   stageAtSend: varchar("stage_at_send", { length: 64 }),
   messageId: text("message_id"),
   inReplyTo: text("in_reply_to"),
+  /** Who was copied on an outbound email (comma separated). Null = not recorded. */
+  cc: text("cc"),
+  /** What an outbound bulk email included, comma separated: statement, invoices, portal. Null = not recorded. */
+  attachments: varchar("attachments", { length: 64 }),
 });
 
 // =========================================================================

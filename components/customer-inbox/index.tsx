@@ -107,6 +107,11 @@ export function CustomerInbox() {
 
   const [sel, setSel] = useState<string | null>(null);
   const [pane, setPane] = useState<"list" | "thread" | "details">("list");
+  // Email History links here with ?customer=<id> to open that conversation.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("customer");
+    if (id) { setSel(id); setTab("all"); setPane("thread"); }
+  }, []);
   const current = convs.find(x => x.c.custId === sel) ?? visible[0] ?? null;
   const cust: WorkspaceCustomer | null = current?.c ?? null;
 

@@ -181,7 +181,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         // from here because that is the module the send is started from — the
         // same "one real URL, reachable from more than one module" pattern as
         // Customers/Suppliers/Projects below.
-        { href: "/batch/history?op=send", label: "Email History", icon: History },
+        { href: "/email-history", label: "Email History", icon: History },
         { href: "/tasks", label: "Tasks", icon: CheckSquare, count: counts.tasks },
       ],
     },

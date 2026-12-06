@@ -57,7 +57,7 @@ export function SendInvoicesModal({ rows, ccy, orgName, logoUrl, onClose, onSent
               // The job is on the server now — this tab is only watching it. Say
               // where the record lives, in case the user closes the tab or the
               // run outlasts their attention.
-              <a href={`/batch/history?op=send&job=${queuedJobId}`} target="_blank" rel="noopener"
+              <a href={`/email-history?job=${queuedJobId}`} target="_blank" rel="noopener"
                  className="mr-auto text-[12px] font-medium text-emerald-400 hover:text-emerald-300 underline underline-offset-2">
                 View in Email History
               </a>

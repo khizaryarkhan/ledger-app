@@ -40,8 +40,9 @@ const Schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId, session } = await requireOrg();
   if (error) return error;
+  const sender = session?.user as any;
 
   let data: z.infer<typeof Schema>;
   try { data = Schema.parse(await req.json()); }
@@ -58,6 +59,7 @@ export async function POST(req: Request) {
 
   const [job] = await db.insert(batchJobs).values({
     orgId: orgId!,
+    userId: sender?.id ?? null,
     operation: "send",
     entityId: "invoice-email",
     entityLabel: "Invoice emails",
@@ -79,6 +81,8 @@ export async function POST(req: Request) {
         includePortal: data.includePortal,
         orgName: org?.name ?? "Organisation",
         logoUrl: org?.logoUrl ?? null,
+        sentById: sender?.id ?? null,
+        sentByName: sender?.name || sender?.email || null,
       },
     },
   } as any).returning({ id: batchJobs.id });

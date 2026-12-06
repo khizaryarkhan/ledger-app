@@ -121,6 +121,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/invoices", owner: "receivables" },
   { path: "/inbox", owner: "receivables" },
   { path: "/conversations", owner: "receivables" },
+  { path: "/email-history", owner: "receivables" },
   { path: "/tasks", owner: "receivables" },
   { path: "/automations", owner: "receivables" },
   { path: "/performance", owner: "receivables" },
@@ -199,6 +200,7 @@ export const API_OWNERS: readonly PathRule[] = [
   { path: "/api/board", owner: "receivables" },
   { path: "/api/disputes", owner: "receivables" },
   { path: "/api/responses", owner: "receivables" },
+  { path: "/api/email-history", owner: "receivables" },
   // Statement of Open Invoices — only called from the Collections Board and
   // AR bulk-send; the customer/portal statement routes it's reached from are
   // themselves app/api/customers/** and app/api/portal/**, already carved

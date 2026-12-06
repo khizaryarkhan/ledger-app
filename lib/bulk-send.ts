@@ -77,6 +77,10 @@ export type SendJobOptions = {
   includePortal: boolean;
   orgName: string;
   logoUrl: string | null;
+  /** Who started the run. Recorded on every email it sends, so Email History can
+   *  say who sent it. Optional: runs queued before this existed have none. */
+  sentById?: string | null;
+  sentByName?: string | null;
 };
 
 /**
@@ -293,9 +297,11 @@ export async function sendGroupEmail(
       return { ok: false, error: `Couldn't build the statement PDF: ${e?.message || "unknown error"}` };
     }
   }
+  let invoicePdfCount = 0;
   if (opts.attachPdf) {
     const { attachments: pdfs, errors } = await fetchInvoicePdfAttachments(orgId, ids);
     attachments.push(...pdfs);
+    invoicePdfCount = pdfs.length;
     // A missing invoice PDF must not cost the customer their whole email — the
     // statement still carries the detail. Recorded, not fatal.
     if (errors.length && !pdfs.length && !opts.attachStatement) {
@@ -307,16 +313,26 @@ export async function sendGroupEmail(
     return { ok: false, error: `Attachments exceed ${Math.round(MAX_ATTACHMENT_BYTES / 1024 / 1024)}MB` };
   }
 
+  // Typed CC unchanged; the rep (when ticked) is appended per email, once.
+  const ccFinal = mergeCc(opts.cc, group.repCc ? [group.repCc] : [], group.to);
   let messageId: string;
   try {
     const res = await sendEmail(orgId, {
-      // Typed CC unchanged; the rep (when ticked) is appended per email, once.
-      to: group.to, cc: mergeCc(opts.cc, group.repCc ? [group.repCc] : [], group.to), subject, body: html, attachments,
+      to: group.to, cc: ccFinal, subject, body: html, attachments,
     });
     messageId = res.messageId;
   } catch (e: any) {
     return { ok: false, error: e?.message || "Send failed" };
   }
+
+  // What actually went out, not what was asked for: a statement is only listed
+  // if it was built, invoice PDFs only if at least one was fetched, the portal
+  // link only if one was minted. Email History shows this beside the email.
+  const included = [
+    opts.attachStatement ? "statement" : null,
+    invoicePdfCount > 0 ? "invoices" : null,
+    portalUrl ? "portal" : null,
+  ].filter(Boolean).join(",");
 
   // Log against every invoice in the email, exactly as the foreground path did.
   await Promise.all(group.rows.map(r => db.insert(communications).values({
@@ -324,6 +340,8 @@ export async function sendGroupEmail(
     projectId: r.projectId,
     direction: "Outbound", channel: "Email", subject, recipients: group.to,
     body: intro, matchedBy: "Manual", isDraft: false, refNumber: ref, messageId,
+    cc: ccFinal || null, attachments: included,
+    sender: opts.sentByName ?? null, authorId: opts.sentById ?? null,
   }).catch(() => {})));
 
   return { ok: true, messageId, ref };
