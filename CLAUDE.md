@@ -3733,6 +3733,34 @@ is untouched.
   whole suite passes, but it has NOT been opened in a browser against real data (the dev login could not be completed here).
   `openBal` is duplicated from `app/(app)/board/page.tsx` (not exported); keep them in step.
 
+## Email History: one row per email, with who, what and about whom (2026-12-06)
+
+Reported: the screen showed only run counts ("60 records, 60 OK") and said "All 60 rows imported successfully" when
+opened, so a person could not tell who got what. It was Job History filtered to `op=send`. It is now its own page,
+`/email-history` (sidebar "Email History"), reading `communications`, not the batch engine.
+
+- **One row per email.** An email to N invoices is stored as N `communications` rows sharing a `refNumber`;
+  `lib/email-history.ts` (pure, 16 tests) folds them back (by customer + reference, else message id, else same text in the
+  same minute) so a row carries every invoice and every project on it. Columns: Sent, Customer / project, To (+CC),
+  Reference, Invoices, Invoice total, Included, Sent by, Status; click a row for the whole email (recipients, subject, the
+  intro text, invoices with amounts, message id) and a link to the conversation in the Customer Inbox (`?customer=<id>`).
+- **Invoice amounts are the invoice TOTAL, not what is owed** (`invoices.total`): the history records what was sent, and
+  the balance has since moved. The drawer says so.
+- **Failed sends come from the run's own results** (`batch_jobs.results`, `ok === false`), because a failed send is never
+  logged as a communication. They carry only customer, recipient, invoice count and the reason. Reps do not see failures
+  (they identify customers by name only, so they cannot be scoped).
+- **Migration `0152` adds `communications.cc` and `communications.attachments`** (nullable). `sendGroupEmail` now records
+  the CC actually sent (typed + rep, via `mergeCc`), what was ACTUALLY included (`statement` only if built, `invoices` only if
+  at least one PDF was fetched, `portal` only if a link was minted), the sender's name (`sender`) and id (`author_id`; the
+  bulk-send route also now sets `batch_jobs.user_id`, which it never did). **Emails sent before 0152 have none of these and
+  the screen says "Not recorded"; `[]` (recorded, nothing included) is a different fact from `null`.** Single sends from the
+  invoice page and the free-text composer do not record CC/attachments yet (they use other code paths).
+- Rep scoping matches `/api/responses` (project rep else customer rep, plus direct reports). `?job=<run id>` shows one
+  run's emails (the send drawer's "View in Email History" link) and is how a failed row is traced to its run.
+- Job History (`/batch/history`) still serves import/export/delete runs; `op=send` there is no longer linked from anywhere.
+- **Not verified in a browser** (typecheck + tests only), and migration 0152 had not been run against any database when this
+  was written; it runs in `vercel-build`.
+
 ## Key domain concepts
 
 - **Collections Board** (`app/(app)/board/`, `components/board-list.tsx`): the
