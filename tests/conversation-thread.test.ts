@@ -134,3 +134,55 @@ describe("searchThread and forProject", () => {
     expect(forProject(all, "all")).toHaveLength(3);
   });
 });
+
+describe("what a client writes on the customer portal", () => {
+  const portal = (o: Partial<CommRow>): CommRow => comm({
+    channel: "Portal", direction: "Inbound", sender: null, recipients: null, subject: "Customer response — #8320",
+    sentAt: "2026-12-05T10:00:00.000Z", ...o,
+  });
+
+  it("shows a comment sent on its own, which has no other record at all", () => {
+    const t = build({ comms: [portal({ body: "We will pay after the site visit on Friday." })] }).get("c1")!;
+    expect(t).toHaveLength(1);
+    expect(t[0].kind).toBe("email-in");
+    expect(t[0].who).toBe("Customer portal");
+    expect(t[0].body).toBe("We will pay after the site visit on Friday.");
+  });
+
+  it("shows only the client's own note when it came with a commitment, never the commitment text twice", () => {
+    const t = build({
+      comms: [portal({ body: "Committed to pay full balance by 2026-12-12\nPlease send the revised statement." })],
+      promises: [promise({ invoiceId: "i1", promiseDate: "2026-12-12", createdAt: "2026-12-05T10:00:00.000Z" })],
+    }).get("c1")!;
+    expect(t.map(i => i.kind).sort()).toEqual(["commit", "email-in"]);
+    expect(t.find(i => i.kind === "email-in")!.body).toBe("Please send the revised statement.");
+  });
+
+  it("adds nothing for a portal row that only repeats a commitment or a dispute", () => {
+    const t = build({
+      comms: [portal({ body: "Committed to pay full balance by 2026-12-12" }), portal({ body: "Dispute: Other — too early", invoiceId: "i2" })],
+    }).get("c1");
+    expect(t ?? []).toHaveLength(0);
+  });
+
+  it("shows one comment on several invoices once, even though each row names its own invoice", () => {
+    const t = build({ comms: [
+      portal({ body: "Same answer for all of these.", subject: "Customer response — #8320", invoiceId: "i1" }),
+      portal({ body: "Same answer for all of these.", subject: "Customer response — #8069", invoiceId: "i2", projectId: "pB" }),
+    ] }).get("c1")!;
+    expect(t).toHaveLength(1);
+    expect(t[0].invoiceNumbers.sort()).toEqual(["8069", "8320"]);
+  });
+
+  it("counts a portal comment as waiting for a reply until we answer", () => {
+    const waiting = build({ comms: [portal({ body: "Can you resend the statement?" })] }).get("c1")!;
+    expect(summarise("c1", waiting).awaiting).toBe(1);
+    expect(summarise("c1", waiting).preview).toBe("Can you resend the statement?");
+    const answered = build({ comms: [portal({ body: "Can you resend the statement?" }), comm({ body: "Done", sentAt: "2026-12-06T10:00:00.000Z" })] }).get("c1")!;
+    expect(summarise("c1", answered).awaiting).toBe(0);
+  });
+
+  it("ignores a portal row that is not inbound", () => {
+    expect(build({ comms: [portal({ direction: "Outbound", body: "Staff-side line" })] }).get("c1") ?? []).toHaveLength(0);
+  });
+});

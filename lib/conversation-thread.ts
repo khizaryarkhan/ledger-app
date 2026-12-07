@@ -67,8 +67,23 @@ export function localDay(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/**
+ * What a client wrote on the customer portal, minus the lines the portal adds
+ * for a commitment or a dispute. Every portal submission is stored as one
+ * inbound `Portal` communication whose body joins those lines with the client's
+ * own free-text note; the commitment and dispute have their own cards, so only
+ * the note is left. A comment sent on its own (no date, no dispute) has no other
+ * record at all, which is why this must not be skipped. "" = nothing to show.
+ */
+export function portalNoteText(body: string | null | undefined): string {
+  return (body ?? "").split("\n")
+    .filter(l => !/^Committed to pay /.test(l) && !/^Dispute: /.test(l))
+    .join("\n").trim();
+}
+
 function kindOf(c: CommRow): ThreadKind | null {
   if (c.isDraft) return null;
+  if (c.channel === "Portal") return c.direction === "Inbound" && portalNoteText(c.body) ? "email-in" : null;
   switch (c.channel) {
     case "Email": return c.direction === "Inbound" ? "email-in" : "email-out";
     case "Chase": return "email-out";
@@ -81,6 +96,9 @@ function kindOf(c: CommRow): ThreadKind | null {
 
 /** Collapse key: rows that are the same message stored once per invoice. */
 function collapseKey(c: CommRow, kind: ThreadKind): string {
+  // One portal submission covering several invoices writes one row per invoice
+  // with a subject naming THAT invoice, so the subject must not tell them apart.
+  if (c.channel === "Portal") return `${kind}|portal|${portalNoteText(c.body)}|${c.sentAt.slice(0, 16)}`;
   if (c.refNumber && (kind === "email-out" || kind === "email-in")) return `${kind}|${c.refNumber}|${c.direction}`;
   if (c.messageId) return `${kind}|${c.messageId}`;
   // No reference: the same text from the same person within the same minute is one message.
@@ -119,8 +137,8 @@ export function buildThreads(input: {
     const c = m.row;
     add(c.customerId, {
       key: `c:${k}`, kind: m.kind, at: c.sentAt, day: localDay(c.sentAt),
-      who: c.sender || (m.kind === "email-in" ? "Customer" : "Your team"),
-      subject: c.subject ?? "", body: c.body ?? "", ref: c.refNumber ?? null, to: c.recipients ?? null,
+      who: c.sender || (c.channel === "Portal" ? "Customer portal" : m.kind === "email-in" ? "Customer" : "Your team"),
+      subject: c.subject ?? "", body: c.channel === "Portal" ? portalNoteText(c.body) : (c.body ?? ""), ref: c.refNumber ?? null, to: c.recipients ?? null,
       invoiceIds: ids, invoiceNumbers: r.invoiceNumbers,
       projectIds: Array.from(new Set([...r.projectIds, ...Array.from(m.projects)])),
     });
