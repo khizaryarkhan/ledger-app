@@ -3707,8 +3707,13 @@ is untouched.
 
 - **One thread per customer, built by `lib/conversation-thread.ts` (pure, 18 tests).** Sources are existing:
   `communications` (emails both ways, `Note`, `Phone`/`Meeting`, `StageChange`, the `Dispute` lines the dispute route
-  writes), `invoice_disputes` and `invoice_promises` (both from `GET /api/responses`). `Promise`/`Portal`-channel comms are
-  skipped because the commitment card already shows them.
+  writes), `invoice_disputes` and `invoice_promises` (both from `GET /api/responses`). `Promise`-channel comms are
+  skipped because the commitment card already shows them. **`Portal` comms are NOT skipped (fixed 2026-12-07):** every
+  customer-portal submission is one inbound `Portal` communication (`lib/portal-response.ts`) whose body joins the
+  "Committed to pay…" / "Dispute: …" lines with the client's own free-text note, and a comment sent with no date and no
+  dispute exists NOWHERE else. `portalNoteText` strips the commitment/dispute lines (their cards show them) and what is
+  left is a customer message ("Customer portal"). It was skipped at first on a wrong assumption, so portal comments never
+  reached the inbox. Rows for several invoices fold on the note text, not the per-invoice subject.
 - **One email to N invoices is N rows sharing a `refNumber`; the thread shows it once** with every invoice chip. Disputes or
   commitments that arrived together fold into one card (`recordIds` keeps every id, so Acknowledge/Resolve act on all).
 - **No read tracking exists, so nothing is called "unread".** The badge is `awaiting`: customer messages and open disputes
