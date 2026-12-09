@@ -85,6 +85,8 @@ export type EventType =
   // EDI (0145): a file generated for a document, marked sent, or voided. Keyed on docType "trade" / the PO id.
   | "edi_generated"
   | "edi_sent"
+  | "edi_gateway_created"
+  | "edi_gateway_revoked"
   | "edi_voided"
   | "edi_received"
   // A report left the system as Excel, PDF or a printout. meta: report title, format, row count.

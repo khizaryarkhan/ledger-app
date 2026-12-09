@@ -3591,7 +3591,8 @@ export const ediPartners = pgTable("edi_partners", {
   receiverId:        varchar("receiver_id", { length: 15 }).notNull(),
   senderAppId:       varchar("sender_app_id", { length: 15 }),                        // GS02; null = sender_id
   receiverAppId:     varchar("receiver_app_id", { length: 15 }),                      // GS03; null = receiver_id
-  transport:         varchar("transport", { length: 16 }).notNull().default("manual"),
+  transport:         varchar("transport", { length: 16 }).notNull().default("manual"),  // manual | sftp | as2
+  gatewayRef:        varchar("gateway_ref", { length: 64 }),                          // 0153: the gateway's name for this partner (null while manual)
   docsOut:           jsonb("docs_out").notNull().default(["850"]),
   requirePartNumber: boolean("require_part_number").notNull().default(true),
   requireGtin:       boolean("require_gtin").notNull().default(false),
@@ -3635,10 +3636,28 @@ export const ediMessages = pgTable("edi_messages", {
   ackedAt:       timestamp("acked_at"),
   ackMessageId:  uuid("ack_message_id"),
   result:        jsonb("result"),
+  // 0153: a gateway takes an outbound file (claimed_at), delivers it, and reports back; failures are counted and kept.
+  claimedAt:        timestamp("claimed_at"),
+  deliveryAttempts: integer("delivery_attempts").notNull().default(0),
+  deliveryError:    text("delivery_error"),
 }, (t) => ({
   edi_messages_control_uq: uniqueIndex("edi_messages_control_uq").on(t.partnerId, t.direction, t.interchangeNo),
   edi_messages_doc_idx: index("edi_messages_doc_idx").on(t.orgId, t.appDocId),
 }));
+
+// EDI gateway credentials (0153): ONE secret per organisation per gateway. The gateway (SFTP / AS2 server) calls
+// /api/public/edi-gateway/* with it; the org comes from the credential, never from a request. Only a hash is kept.
+export const ediGateways = pgTable("edi_gateways", {
+  id:         uuid("id").defaultRandom().primaryKey(),
+  orgId:      uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  name:       varchar("name", { length: 80 }).notNull(),
+  tokenHash:  varchar("token_hash", { length: 64 }).notNull(),
+  tokenLast4: varchar("token_last4", { length: 4 }).notNull(),
+  createdBy:  uuid("created_by"),
+  createdAt:  timestamp("created_at").notNull().defaultNow(),
+  lastUsedAt: timestamp("last_used_at"),
+  revokedAt:  timestamp("revoked_at"),
+}, (t) => ({ edi_gateways_token_uq: uniqueIndex("edi_gateways_token_uq").on(t.tokenHash) }));
 
 // =========================================================================
 // TRANSACTION LINKS — the relationship graph (Estimate→Invoice, Payment→

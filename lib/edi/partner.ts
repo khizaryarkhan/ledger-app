@@ -9,8 +9,13 @@
 
 export const X12_VERSIONS = ["004010", "005010"] as const;
 export const EDI_MODES = ["test", "live"] as const;
-/** Phase 1: the file is generated and kept here; a person delivers it. Others plug in behind lib/edi/transport. */
-export const EDI_TRANSPORTS = ["manual"] as const;
+/**
+ * How a file travels. "manual": generated and kept here, a person delivers it. "sftp" / "as2": the org's gateway
+ * (lib/edi/gateway-server.ts) delivers it and hands back what the partner sends; the gateway's own partner profile
+ * is named by `gatewayRef`. Passwords, keys and certificates live on the gateway, never here.
+ */
+export const EDI_TRANSPORTS = ["manual", "sftp", "as2"] as const;
+const GATEWAY_REF = /^[A-Za-z0-9._-]{1,64}$/;
 export const EDI_DOCS_OUT = ["850", "855", "856", "810", "997", "999", "TA1"] as const;
 
 /** TXI01 tax type codes an 810 may carry. An invoice stores only the tax AMOUNT, so which kind it is is the partner's rule. */
@@ -44,14 +49,14 @@ const QUAL_SET = new Set(ISA_QUALIFIERS.map(q => q.code));
 export type PartnerInput = {
   partyId?: unknown; enabled?: unknown; mode?: unknown; standard?: unknown; version?: unknown;
   senderQualifier?: unknown; senderId?: unknown; receiverQualifier?: unknown; receiverId?: unknown;
-  senderAppId?: unknown; receiverAppId?: unknown; transport?: unknown; docsOut?: unknown;
+  senderAppId?: unknown; receiverAppId?: unknown; transport?: unknown; gatewayRef?: unknown; docsOut?: unknown;
   requirePartNumber?: unknown; requireGtin?: unknown; taxType?: unknown; unitOverrides?: unknown; notes?: unknown;
 };
 
 export type PartnerValues = {
   enabled: boolean; mode: (typeof EDI_MODES)[number]; standard: "x12"; version: (typeof X12_VERSIONS)[number];
   senderQualifier: string; senderId: string; receiverQualifier: string; receiverId: string;
-  senderAppId: string | null; receiverAppId: string | null; transport: (typeof EDI_TRANSPORTS)[number];
+  senderAppId: string | null; receiverAppId: string | null; transport: (typeof EDI_TRANSPORTS)[number]; gatewayRef: string | null;
   docsOut: string[]; requirePartNumber: boolean; requireGtin: boolean; taxType: string; unitOverrides: Record<string, string>; notes: string | null;
 };
 
@@ -102,7 +107,11 @@ export function partnerValues(input: PartnerInput): Result<PartnerValues> {
     const version = String(input.version ?? "004010") as PartnerValues["version"];
     if (!X12_VERSIONS.includes(version)) refuse("Version must be 004010 or 005010.");
     const transport = String(input.transport ?? "manual") as PartnerValues["transport"];
-    if (!EDI_TRANSPORTS.includes(transport)) refuse("Only manual delivery is available for now.");
+    if (!EDI_TRANSPORTS.includes(transport)) refuse("Delivery must be manual, SFTP or AS2.");
+    const refRaw = input.gatewayRef == null ? "" : String(input.gatewayRef).trim();
+    if (refRaw && !GATEWAY_REF.test(refRaw)) refuse("The gateway reference may only use letters, digits, dots, dashes and underscores (up to 64).");
+    if (transport !== "manual" && !refRaw) refuse("Name the gateway reference this partner uses on the gateway (SFTP or AS2 delivery needs one).");
+    const gatewayRef = transport === "manual" ? null : refRaw;
     const docsRaw = input.docsOut == null ? ["850"] : input.docsOut;
     if (!Array.isArray(docsRaw)) refuse("Documents must be a list.");
     const docsOut = [...new Set((docsRaw as unknown[]).map(String))];
@@ -118,7 +127,7 @@ export function partnerValues(input: PartnerInput): Result<PartnerValues> {
       receiverId: ediId(input.receiverId, "Their interchange ID", 1, 15, true)!,
       senderAppId: ediId(input.senderAppId, "Our application ID (GS)", 2, 15, false),
       receiverAppId: ediId(input.receiverAppId, "Their application ID (GS)", 2, 15, false),
-      transport, docsOut,
+      transport, gatewayRef, docsOut,
       requirePartNumber: input.requirePartNumber == null ? true : Boolean(input.requirePartNumber),
       requireGtin: Boolean(input.requireGtin),
       taxType,

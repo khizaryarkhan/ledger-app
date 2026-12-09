@@ -1004,6 +1004,42 @@ recalled, and a value with no exact match is left empty with a reason rather tha
   entry's ISO code (PATCH `/api/countries` exists); customer ship-to addresses, part-number cross-references and
   SSCC are later Phase 0 items.
 
+## EDI gateway: SFTP and AS2 delivery through a thin courier (2026-12-09)
+
+Migration `0153` (additive; **applied to the dev branch only, not production**). The app cannot listen for SFTP or AS2 on
+Vercel, so an org's **gateway** (OpenAS2 + SFTPGo on a small VPS, not yet rented or built) carries the files. It is a
+courier: partner profiles, control numbers, translation and acknowledgements all stay in the app. Decision on record:
+**one VPS for inbound AND outbound** (a fixed IP, one place for credentials, about 18 EUR a month at Hetzner Ashburn/Hillsboro
+versus 100 USD a month for Vercel Static IPs, which are outbound-only and shared). Vercel Daemons were considered for the
+outbound polling and rejected (beta, production-only, no inbound).
+
+- **Credential**: `edi_gateways`, ONE secret per org per gateway (`Authorization: Bearer egw_…`, 256 random bits). Only its
+  SHA-256 and the last four characters are stored; the secret is returned once, by `POST /api/edi/gateways` (admin).
+  `lib/edi/gateway-auth.ts` is the pure half, `gateway-server.ts` the db half. **The org is whatever the credential belongs to:
+  no route reads an org id from a request.** Revoking one (`DELETE /api/edi/gateways/[id]`) refuses its next call; the `edi`
+  module must be on for the org; 1,200 calls a minute per credential. Bearer rather than the HMAC-and-timestamp first
+  sketched: TLS carries it, and a replayed inbound file is a duplicate no-op anyway.
+- **Routes** (under `/api/public/edi-gateway/`, so no login cookie is needed and the AI connections are already refused):
+  `POST inbound {fileName, content}` → `receiveEdiFile` (the same path as a person's upload; a file name is only a label, path
+  characters are dropped); `GET outbound?limit=` CLAIMS ready files; `POST outbound/[id] {delivered, detail?}` reports each.
+- **Claiming is one `UPDATE … FOR UPDATE SKIP LOCKED`** (neon-http has no transactions), so two gateways polling at once never
+  get the same file. A claim never answered goes stale after 10 minutes; a file offered 5 times is left for a person with the
+  last reason on it (`delivery_error`). **"Delivered" is refused unless the file was claimed**, and marks it sent exactly as
+  "Mark sent" does; a failure releases the claim. Only partners with `transport` sftp or as2, enabled, with a `gateway_ref`.
+- **Partner profile**: `transport` is now manual | sftp | as2, and `gatewayRef` names the partner on the gateway (required for
+  sftp/as2, forced to null for manual). Passwords, keys and certificates live on the gateway, never in the app.
+- **Proven**: `tests/edi-gateway.test.ts` (token, header, transport and source guards) and `scripts/_e2e_edi_gateway.ts`: TWO
+  orgs on the dev DB stand in for two trading partners, 31 checks (cross-org claim and report refused, a file addressed to B
+  refused through A's credential, race, retry limit, revoke, module switch, a stale failure report ignored), all cleaned up.
+  tsc clean, 2,180 tests. A security review found no critical or high issues. **Known and accepted**: a gateway that stalls past
+  the 10-minute stale window and is overtaken can still deliver a file the new holder also delivers (use a short delivery
+  timeout on the gateway); a file voided after it was claimed can still be delivered; not checked whether a gateway keeps
+  working for a suspended or cancelled org.
+- **Not built / not verified**: the gateway itself (OpenAS2/SFTPGo containers, the courier script that polls and posts, and
+  the provisioning job that renders partner config from the database); Docker is not installed on the dev machine, so no real
+  AS2 or SFTP exchange has run. No screen for credentials or the transport fields yet (API only). Nothing clicked through in a
+  browser. Migration 0153 not run on production. No VPS has been bought: a Hetzner account exists (verified, Default project).
+
 ## EDI: TA1, 999 and an invoice for several POs (2026-11-20)
 
 Migration `0150` (two partial unique indexes, additive; applied to the dev branch only).
@@ -2201,7 +2237,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0150` at `when` `1795800000000`;
+  this silently dropped a table in prod once). Latest is `0153` at `when` `1796100000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
