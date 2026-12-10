@@ -1,0 +1,45 @@
+# EDI gateway: runs on the server only. Three programs, one job each.
+#   sftpgo  - partners who PUSH files to us log in here (one user per partner, chrooted to its own folder)
+#   openas2 - AS2 in and out (one partner entry per trading partner)
+#   courier - carries files between the folders above and the app
+#
+# Image names and the OpenAS2 folder layout below must be checked against each project's own
+# docs on the server before first use (see README "Check before first start").
+
+services:
+  courier:
+    build: ./courier
+    restart: unless-stopped
+    env_file: .env                      # ACME_GATEWAY_TOKEN=egw_... (one per organisation)
+    environment:
+      COURIER_CONFIG: /config/courier.json
+    volumes:
+      - ./courier.json:/config/courier.json:ro
+      - ./secrets:/secrets:ro
+      - gateway-data:/data
+
+  sftpgo:
+    image: drakkan/sftpgo:v2
+    restart: unless-stopped
+    ports:
+      - "2022:2022"                     # partner SFTP
+      - "127.0.0.1:8080:8080"           # admin UI, reachable only through an SSH tunnel
+    environment:
+      SFTPGO_SFTPD__BINDINGS__0__PORT: "2022"
+    volumes:
+      - sftpgo-state:/var/lib/sftpgo
+      - gateway-data:/srv/sftpgo/data   # partners' home folders live under /srv/sftpgo/data/inbound/<tenant>/<partner>
+
+  openas2:
+    image: openas2/openas2:latest       # VERIFY: image name and tag
+    restart: unless-stopped
+    ports:
+      - "4080:4080"                     # AS2 receive (put TLS in front for production)
+    volumes:
+      - openas2-config:/opt/openas2/config
+      - gateway-data:/data              # per-partner folders: /data/as2/<tenant>/<partner>/{outbox,sent,error}
+
+volumes:
+  gateway-data:
+  sftpgo-state:
+  openas2-config:

@@ -99,6 +99,16 @@ describe("gateway isolation (source guards)", () => {
     }
   });
 
+  it("no gateway route lets Next cache its database calls (a cached claim or credential check is stale forever)", () => {
+    // Found live: with the default fetch cache, an empty answer to ?limit=10 was replayed for ever while a never-used
+    // limit worked, and a revoked credential could have kept authenticating.
+    for (const p of publicRoutes) {
+      const src = strip(read(p));
+      expect(src, p).toContain('export const fetchCache = "force-no-store"');
+      expect(src, p).toContain("export const revalidate = 0");
+    }
+  });
+
   it("the claim and the report are scoped to the organisation in every query", () => {
     const src = strip(read("lib/edi/gateway-server.ts"));
     expect(src).toContain("x.org_id = ${orgId}");

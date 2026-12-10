@@ -12,6 +12,8 @@ import { ediErrorOf } from "@/lib/edi/edi-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
 
 const MAX_BODY_BYTES = 2_500_000; // a 2 MB file (receiveEdiFile's own limit) plus the JSON around it
 const NO_STORE = { "Cache-Control": "no-store" };

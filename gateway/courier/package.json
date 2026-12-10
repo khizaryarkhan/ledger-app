@@ -1,0 +1,10 @@
+{
+  "name": "edi-gateway-courier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Carries EDI files between the app and SFTP/AS2 partners. Nothing else.",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node courier.mjs" },
+  "dependencies": { "ssh2-sftp-client": "^11.0.0" }
+}

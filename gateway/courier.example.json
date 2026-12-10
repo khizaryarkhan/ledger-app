@@ -1,0 +1,23 @@
+{
+  "dataDir": "/data",
+  "pollSeconds": 30,
+  "as2WaitSeconds": 150,
+  "tenants": [
+    {
+      "name": "acme",
+      "baseUrl": "https://your-app.example.com",
+      "tokenEnv": "ACME_GATEWAY_TOKEN",
+      "partners": {
+        "retailer-sftp": {
+          "transport": "sftp",
+          "host": "sftp.partner.example.com",
+          "port": 22,
+          "username": "acme-vendor",
+          "privateKeyPath": "/secrets/acme-retailer-sftp.key",
+          "remoteDir": "/inbound/orders"
+        },
+        "retailer-as2": { "transport": "as2" }
+      }
+    }
+  ]
+}

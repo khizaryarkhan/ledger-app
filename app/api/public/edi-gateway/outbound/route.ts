@@ -9,6 +9,10 @@ import { authenticateGateway, claimOutbound } from "@/lib/edi/gateway-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Next 14 caches the database's own fetch() calls made inside a GET handler: without these two lines an early empty
+// claim answer is replayed forever and a revoked credential keeps authenticating. The polled batch routes do the same.
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE });
