@@ -17,6 +17,18 @@ export function safeFileName(value) {
   return cleaned || "file.x12";
 }
 
+/**
+ * An SFTP server's host key fingerprint as lowercase hex (what the SSH library hands the verifier).
+ * Accepts OpenSSH's "SHA256:<base64>" form (what `ssh-keygen -lf` prints) or 64 hex digits. Anything else is null.
+ */
+export function normaliseHostKey(value) {
+  const v = String(value ?? "").trim();
+  if (/^[0-9a-fA-F]{64}$/.test(v)) return v.toLowerCase();
+  const m = /^SHA256:([A-Za-z0-9+/]{43})=?$/.exec(v);
+  if (!m) return null;
+  return Buffer.from(m[1], "base64").toString("hex");
+}
+
 /** Validate courier.json. Throws with the first problem found. */
 export function parseConfig(raw) {
   const cfg = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -41,6 +53,8 @@ export function parseConfig(raw) {
       if (p?.transport === "sftp") {
         if (!p.host || !p.username || !p.remoteDir) throw new Error(`Partner "${ref}": sftp needs host, username, remoteDir.`);
         if (!p.privateKeyPath && !p.passwordEnv) throw new Error(`Partner "${ref}": sftp needs privateKeyPath or passwordEnv.`);
+        // Without a pinned host key anyone who can answer on that address could receive the file and the login.
+        if (!normaliseHostKey(p.hostKey)) throw new Error(`Partner "${ref}": sftp needs hostKey, the server's SHA256 fingerprint (as "SHA256:..." from ssh-keygen -lf, or 64 hex digits).`);
       } else if (p?.transport === "as2") {
         // OpenAS2 names its folders after the two AS2 IDs, so both must be plain names too.
         if (!safeSegment(p.as2Id) || !safeSegment(p.ownAs2Id)) throw new Error(`Partner "${ref}": as2 needs as2Id (theirs) and ownAs2Id (ours), as plain names.`);

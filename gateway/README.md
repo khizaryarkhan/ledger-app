@@ -17,7 +17,9 @@ app  /outbound ──▶ courier ──SFTP──▶ partner
    `.env` as `ACME_GATEWAY_TOKEN=...`.
 2. On each trading partner in the app, set Delivery to SFTP or AS2 and a **Gateway reference** (letters, digits, `.`, `_`, `-`).
 3. Copy `courier.example.json` to `courier.json` and list the org and each partner by that same reference.
-   Outbound SFTP partners need their host and a key file in `./secrets/`. AS2 partners only need `"transport": "as2"`.
+   Outbound SFTP partners need their host, a key file in `./secrets/` and **`hostKey`**, the server's SHA256 fingerprint. The courier refuses
+   any server whose key differs, before sending a login or a file. Get it from the partner (or check it with them), e.g.
+   `ssh-keyscan -t ed25519 sftp.partner.com | ssh-keygen -lf -`. AS2 partners need the two AS2 IDs (step 5).
 4. Partners that push to you: create an SFTPGo user whose home is `/srv/sftpgo/data/inbound/<org>/<reference>`.
 5. AS2 partners: build the OpenAS2 image once on the server (below), add the partner and its certificate in OpenAS2, and list it in
    `courier.json` as `{"transport":"as2","as2Id":"<their AS2 ID>","ownAs2Id":"<our AS2 ID>"}` under its gateway reference. Each
@@ -50,9 +52,12 @@ docker compose logs -f courier
 
 ## Check before first start (not yet verified)
 
-- AS2 receive needs TLS in front (Caddy or nginx) before a real partner connects, and a real partner's certificate must be imported into OpenAS2.
-- Firewall: allow only SSH (22), partner SFTP (2022), AS2 (4080 or 443 via the proxy). The SFTPGo admin UI is bound to localhost.
-- The courier does not pin SFTP host keys yet (it accepts any server). Pin each partner's key before a real partner connects.
+- A real partner's AS2 certificate must be imported into OpenAS2 and our own certificate sent to them (the sample certificates are public test keys).
+- AS2 receive is HTTPS through Caddy (`Caddyfile`): set `GATEWAY_HOST` in `.env` to a name that resolves to the server. Use your own
+  domain for production; the provider's default hostname was used for the test. OpenAS2 itself publishes no port.
+- Firewall: allow only SSH (22), partner SFTP (2022), and 80 and 443 for Caddy. Docker's published ports bypass `ufw`, so a service is
+  public if and only if it has a `ports:` entry. The SFTPGo admin UI is bound to localhost. SSH password login is off (keys only).
+- SFTP host keys are pinned per partner (`hostKey`); a partner that changes its server key must be re-confirmed by hand.
 - Proven so far: an SFTP round trip and an AS2 loopback round trip (OpenAS2's own sample partners, real signing, encryption and receipts)
   against the Test Organization on production. Not proven: a real partner, a real certificate exchange, async MDN, or large files.
 

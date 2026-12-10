@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileTooBig, inboundOutcome, parseConfig, safeFileName, safeSegment } from "../gateway/courier/lib.mjs";
+import { fileTooBig, inboundOutcome, normaliseHostKey, parseConfig, safeFileName, safeSegment } from "../gateway/courier/lib.mjs";
 
 const tenant = (over: Record<string, unknown> = {}) => ({
   name: "acme",
@@ -48,6 +48,24 @@ describe("courier config", () => {
     const dup = { transport: "as2", as2Id: "SHARED", ownAs2Id: "ME" };
     expect(() => parseConfig({ tenants: [tenant({ partners: { a: dup, b: dup } })] })).toThrow(/two partners/);
     expect(() => parseConfig({ tenants: [tenant({ partners: { a: dup } }), tenant({ name: "other", tokenEnv: "OTHER_TOKEN", partners: { a: dup } })] })).toThrow(/two partners/);
+  });
+
+  it("an SFTP partner must pin the server's host key, in either fingerprint form", () => {
+    const sftp = { transport: "sftp", host: "h", username: "u", remoteDir: "/in", privateKeyPath: "/k" };
+    expect(() => parseConfig({ tenants: [tenant({ partners: { p: sftp } })] })).toThrow(/hostKey/);
+    expect(() => parseConfig({ tenants: [tenant({ partners: { p: { ...sftp, hostKey: "not a fingerprint" } } })] })).toThrow(/hostKey/);
+    expect(parseConfig({ tenants: [tenant({ partners: { p: { ...sftp, hostKey: "SHA256:plETUpjC2kQu6U6x0hsUGTyTgkWShLTTBQ8PqKf6bU4" } } })] }).tenants).toHaveLength(1);
+  });
+
+  it("normalises host key fingerprints to the hex the SSH library compares", () => {
+    const hex = "a6c4474a58e9bc5c2e50beac6c8a4a7ddcc0e9ffa5ed8f9e6e0a4a9d7e1f2a3b";
+    expect(normaliseHostKey(hex)).toBe(hex);
+    expect(normaliseHostKey(hex.toUpperCase())).toBe(hex);
+    const fromOpenSsh = normaliseHostKey("SHA256:plETUpjC2kQu6U6x0hsUGTyTgkWShLTTBQ8PqKf6bU4");
+    expect(fromOpenSsh).toMatch(/^[0-9a-f]{64}$/);
+    expect(normaliseHostKey("SHA256:short")).toBeNull();
+    expect(normaliseHostKey("")).toBeNull();
+    expect(normaliseHostKey(undefined)).toBeNull();
   });
 
   it("defaults the OpenAS2 data folder", () => {

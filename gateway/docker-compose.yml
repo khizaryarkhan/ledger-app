@@ -34,13 +34,26 @@ services:
   openas2:
     image: openas2:v4.15.0              # built on the server from the project's own Dockerfile (see README)
     restart: unless-stopped
-    ports:
-      - "4080:10080"                    # AS2 receive (put TLS in front for production)
+    # No published port: partners reach AS2 only through Caddy (https), which forwards to openas2:10080 on the compose network.
     volumes:
       - openas2-config:/opt/openas2/config
       - openas2-data:/opt/openas2/data  # outbox/<partner id>/, sent/<partner id>/, <their id>-<our id>/inbox/
 
+  caddy:
+    image: caddy:2                      # official image; gets and renews the TLS certificate for GATEWAY_HOST by itself
+    restart: unless-stopped
+    env_file: .env                      # GATEWAY_HOST=<a name that resolves to this server>
+    ports:
+      - "80:80"                         # certificate issuance and the redirect to https
+      - "443:443"                       # AS2 over TLS
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - openas2
+
 volumes:
+  caddy-data:
   gateway-data:
   sftpgo-state:
   openas2-config:

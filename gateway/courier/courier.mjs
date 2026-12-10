@@ -10,7 +10,7 @@
 
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileTooBig, inboundOutcome, parseConfig, safeFileName, safeSegment } from "./lib.mjs";
+import { fileTooBig, inboundOutcome, normaliseHostKey, parseConfig, safeFileName, safeSegment } from "./lib.mjs";
 
 const log = (level, msg, extra = {}) =>
   process.stdout.write(JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra }) + "\n");
@@ -47,6 +47,9 @@ async function deliverSftp(p, item) {
     privateKey: key, passphrase: p.passphraseEnv ? process.env[p.passphraseEnv] : undefined,
     password: p.passwordEnv ? process.env[p.passwordEnv] : undefined,
     readyTimeout: 20_000,
+    // Refuse a server whose key is not the pinned one, before any credential or file is sent.
+    hostHash: "sha256",
+    hostVerifier: (hash) => String(hash).toLowerCase() === normaliseHostKey(p.hostKey),
   });
   try {
     const remote = `${p.remoteDir.replace(/\/+$/, "")}/${safeFileName(item.fileName)}`;

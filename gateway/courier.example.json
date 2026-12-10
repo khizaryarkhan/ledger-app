@@ -14,9 +14,10 @@
           "port": 22,
           "username": "acme-vendor",
           "privateKeyPath": "/secrets/acme-retailer-sftp.key",
+          "hostKey": "SHA256:replace-with-the-partner-server-fingerprint-from-ssh-keygen",
           "remoteDir": "/inbound/orders"
         },
-        "retailer-as2": { "transport": "as2" }
+        "retailer-as2": { "transport": "as2", "as2Id": "RETAILER_AS2_ID", "ownAs2Id": "ACME_AS2_ID" }
       }
     }
   ]

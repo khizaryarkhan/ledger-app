@@ -1047,9 +1047,13 @@ outbound polling and rejected (beta, production-only, no inbound).
     (pinned in `tests/edi-gateway.test.ts`). Any new polled GET route that reads the database needs the same.
   - OpenAS2 has no published Docker image: build v4.15.0 from its own Dockerfile (README). The courier needs `sentdir` wired into
     both the property and the `<pollerConfigBase>` element, and `<pollerConfig enabled="true"/>` on every sending partnership.
-  - **Not built / not verified**: SFTP host-key pinning (the courier trusts any server), TLS in front of AS2 receive, a real
-    partner and certificate exchange, async MDN, large files, the provisioning job that renders partner config from the
-    database, and a screen for credentials and the transport fields (API only).
+  - **Hardened the same day**: SFTP partners must carry `hostKey` (SHA256 fingerprint) and the courier refuses any other server
+    (proven: right key connects, wrong key "Host denied"); AS2 receive is HTTPS through Caddy with a Let's Encrypt certificate
+    (the test uses the provider's default hostname; use your own domain in production) and an AS2 message was sent over that
+    TLS path; OpenAS2 publishes no port; SSH password login is off. Docker's published ports bypass `ufw`.
+  - **Not built / not verified**: a real partner and certificate exchange, async MDN, large files, VAN and plain-HTTP/API
+    partners (the gateway speaks SFTP and AS2 only), the provisioning job that renders partner config from the database, and a
+    screen for credentials and the transport fields (API only).
 
 ## EDI: TA1, 999 and an invoice for several POs (2026-11-20)
 
