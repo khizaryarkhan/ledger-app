@@ -22,7 +22,8 @@ VOLUMES="sftpgo-state openas2-config openas2-data gateway-data caddy-data"
 log() { echo "$(date -u +%FT%TZ) backup: $*"; }
 [ -r "$PASSFILE" ] || { log "no passphrase file at $PASSFILE (create it first, see gateway/README.md)"; exit 2; }
 [ "$(stat -c %a "$PASSFILE")" = "600" ] || { log "$PASSFILE must be mode 600"; exit 2; }
-mkdir -p "$OUT"; chmod 700 "$OUT"
+# The folder is world-readable so the unprivileged courier can see LAST_OK; every archive in it is mode 600 and encrypted.
+mkdir -p "$OUT"; chmod 755 "$OUT"
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 work="$(mktemp -d)"
@@ -66,5 +67,5 @@ if [ -n "${OFFSITE_CMD:-}" ]; then
 fi
 
 find "$OUT" -name 'gateway-*.tar.enc*' -mtime +"$KEEP" -delete
-touch "$OUT/LAST_OK"
+touch "$OUT/LAST_OK"; chmod 644 "$OUT/LAST_OK"
 log "ok $archive ($size, verified readable)"
