@@ -18,6 +18,7 @@ services:
       - ./secrets:/secrets:ro
       - gateway-data:/data
       - openas2-data:/openas2-data      # OpenAS2's data folder, shared so the courier can hand over and collect AS2 files
+      - ./backups:/backups:ro           # ops/backup.sh touches backups/LAST_OK; the courier reports its age to the app
 
   sftpgo:
     image: drakkan/sftpgo:v2

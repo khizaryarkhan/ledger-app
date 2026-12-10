@@ -9,6 +9,7 @@ import {
   runBatchChunkLoop, batchJobWatchdog,
   recurringDocScheduler, processOrgRecurring,
   hoursVarianceScheduler, assessOrgVariance,
+  ediGatewayWatchdog,
 } from "@/inngest";
 
 export const { GET, POST, PUT } = serve({
@@ -33,5 +34,6 @@ export const { GET, POST, PUT } = serve({
     processOrgRecurring,
     hoursVarianceScheduler,
     assessOrgVariance,
+    ediGatewayWatchdog,
   ],
 });

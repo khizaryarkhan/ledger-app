@@ -86,3 +86,21 @@ export function inboundOutcome(status) {
 export function fileTooBig(bytes) {
   return bytes > MAX_FILE_BYTES;
 }
+
+/** Whole days from `now` until a certificate's "valid to" text (what Node's TLS socket reports), or null if unreadable. */
+export function daysUntil(validTo, now = new Date()) {
+  const t = Date.parse(String(validTo ?? ""));
+  return Number.isFinite(t) ? Math.floor((t - now.getTime()) / 86_400_000) : null;
+}
+
+/** Percentage of a filesystem that is free, from statfs blocks (available to us / total), one decimal; null if unusable. */
+export function freePercent(availableBlocks, totalBlocks) {
+  const a = Number(availableBlocks), t = Number(totalBlocks);
+  if (!Number.isFinite(a) || !Number.isFinite(t) || t <= 0 || a < 0) return null;
+  return Math.round(Math.min(100, (a / t) * 100) * 10) / 10;
+}
+
+/** Hours since a backup marker was last written, one decimal; null when there is no marker. */
+export function ageHours(modifiedMs, now = Date.now()) {
+  return Number.isFinite(modifiedMs) ? Math.max(0, Math.round(((now - modifiedMs) / 3_600_000) * 10) / 10) : null;
+}

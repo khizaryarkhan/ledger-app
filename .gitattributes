@@ -1,0 +1,2 @@
+# Shell scripts run on the Linux gateway; a CRLF in the shebang line stops them starting.
+gateway/ops/*.sh text eol=lf

@@ -1,5 +1,15 @@
 # TLS in front of OpenAS2. GATEWAY_HOST (in .env) must be a name that resolves to this server, e.g. as2.example.com.
 # Caddy obtains and renews the certificate itself. Partners post AS2 to https://<GATEWAY_HOST>/ .
+# After editing this file run: docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# (a bind-mounted Caddyfile is NOT picked up by "docker compose up -d": the route that was not loaded made the first
+# asynchronous-receipt test hang).
 {$GATEWAY_HOST} {
-	reverse_proxy openas2:10080
+	log
+	# Asynchronous receipts (MDN) come back as a separate POST; OpenAS2 listens for them on its own port.
+	handle /mdn* {
+		reverse_proxy openas2:10081
+	}
+	handle {
+		reverse_proxy openas2:10080
+	}
 }

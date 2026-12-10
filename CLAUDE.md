@@ -1051,7 +1051,21 @@ outbound polling and rejected (beta, production-only, no inbound).
     (proven: right key connects, wrong key "Host denied"); AS2 receive is HTTPS through Caddy with a Let's Encrypt certificate
     (the test uses the provider's default hostname; use your own domain in production) and an AS2 message was sent over that
     TLS path; OpenAS2 publishes no port; SSH password login is off. Docker's published ports bypass `ufw`.
-  - **Not built / not verified**: a real partner and certificate exchange, async MDN, large files, VAN and plain-HTTP/API
+  - **AS2 algorithms proven (2026-12-10)**: `encrypt="aes256"` (OpenAS2's spelling; `AES256_CBC` is refused) with SHA-256 signing,
+    a 2048-bit RSA certificate (keytool) and an ASYNCHRONOUS receipt returned through Caddy's `/mdn` route to OpenAS2's listener.
+    A bind-mounted Caddyfile is not reloaded by `docker compose up -d`: run `caddy reload`, or the `/mdn` route silently does not
+    exist and the receipt hangs. The `ACME2048`/`PEER2048` pair stays configured as a self-test.
+  - **Monitoring (2026-12-10, migration `0154`, additive)**: the courier posts disk free, certificate days left and backup age to
+    `POST /api/public/edi-gateway/status` every 5 minutes; `lib/edi/gateway-health.ts` (pure, tested) judges them and
+    `inngest/functions/edi-gateway-watchdog.ts` (every 5 minutes) alerts the organisation's admins by email and a `gateway_problem`
+    notification, at most every 6 hours (the notification table is the idempotency record). **Silence is judged by the app** from
+    `edi_gateways.last_used_at` (15 minutes), because a dead server cannot report itself. Also alerted: files the courier gave up on.
+    Needs `SYSTEM_SMTP_*` in the app's environment for the email. Not verified end to end against production (no alert has fired).
+  - **Backups (2026-12-10)**: `gateway/ops/backup.sh` (cron 02:30) archives every volume and the server config, encrypts it (AES-256,
+    passphrase in `/root/.gateway-backup-pass`, which must ALSO be kept off the server), reads it back, and only then touches
+    `backups/LAST_OK`. `restore.sh` unpacks into a folder and never overwrites live volumes. Restore, tamper and wrong-passphrase
+    handling were tested on the server. **No off-site copy is configured yet**: set `OFFSITE_CMD`.
+  - **Not built / not verified**: a real partner and certificate exchange with someone else's key, large files, VAN and plain-HTTP/API
     partners (the gateway speaks SFTP and AS2 only), the provisioning job that renders partner config from the database, and a
     screen for credentials and the transport fields (API only).
 

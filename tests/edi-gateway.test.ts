@@ -85,6 +85,7 @@ describe("gateway isolation (source guards)", () => {
     "app/api/public/edi-gateway/inbound/route.ts",
     "app/api/public/edi-gateway/outbound/route.ts",
     "app/api/public/edi-gateway/outbound/[id]/route.ts",
+    "app/api/public/edi-gateway/status/route.ts",
   ];
 
   it("every public gateway route authenticates first and uses the credential's organisation only", () => {

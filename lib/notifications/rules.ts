@@ -15,7 +15,7 @@
  *   would be wrong the moment one was decided; a live count cannot be.
  */
 
-export const NOTIFICATION_KINDS = ["time_returned", "return_reply", "enquiry_assigned"] as const;
+export const NOTIFICATION_KINDS = ["time_returned", "return_reply", "enquiry_assigned", "gateway_problem"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const ANNOUNCEMENT_TITLE_MAX = 200;

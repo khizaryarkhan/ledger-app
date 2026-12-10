@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileTooBig, inboundOutcome, normaliseHostKey, parseConfig, safeFileName, safeSegment } from "../gateway/courier/lib.mjs";
+import { ageHours, daysUntil, fileTooBig, freePercent, inboundOutcome, normaliseHostKey, parseConfig, safeFileName, safeSegment } from "../gateway/courier/lib.mjs";
 
 const tenant = (over: Record<string, unknown> = {}) => ({
   name: "acme",
@@ -89,5 +89,29 @@ describe("inbound outcome", () => {
   it("caps file size at 2 MB", () => {
     expect(fileTooBig(2 * 1024 * 1024)).toBe(false);
     expect(fileTooBig(2 * 1024 * 1024 + 1)).toBe(true);
+  });
+});
+
+describe("host status measurements", () => {
+  it("counts whole days to a certificate's expiry and is null when unreadable", () => {
+    const now = new Date("2026-12-10T00:00:00Z");
+    expect(daysUntil("Mar 10 00:38:20 2027 GMT", now)).toBe(90);
+    expect(daysUntil("Dec 9 00:00:00 2026 GMT", now)).toBe(-1);
+    expect(daysUntil("not a date", now)).toBeNull();
+    expect(daysUntil(undefined, now)).toBeNull();
+  });
+  it("reports free disk as a percentage and refuses nonsense", () => {
+    expect(freePercent(25, 100)).toBe(25);
+    expect(freePercent(1, 3)).toBe(33.3);
+    expect(freePercent(0, 100)).toBe(0);
+    expect(freePercent(5, 0)).toBeNull();
+    expect(freePercent(-1, 100)).toBeNull();
+    expect(freePercent("x", 100)).toBeNull();
+  });
+  it("reports backup age in hours, never negative, null with no marker", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    expect(ageHours(Date.parse("2026-12-10T06:00:00Z"), now)).toBe(6);
+    expect(ageHours(now + 5000, now)).toBe(0);
+    expect(ageHours(NaN, now)).toBeNull();
   });
 });

@@ -447,6 +447,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/public/edi-gateway/inbound", methods: ["POST"] },
   { path: "/api/public/edi-gateway/outbound", methods: ["GET"], params: ["limit"] },
   { path: "/api/public/edi-gateway/outbound/[id]", methods: ["POST"] },
+  { path: "/api/public/edi-gateway/status", methods: ["POST"] },
   { path: "/api/public/qbo-file", methods: ["GET"], params: ["t"] },
   { path: "/api/qbo", methods: ["GET"] },
   { path: "/api/qbo/api", methods: ["POST"], body: ["Id","base64","idempotencyKey","preview","withCount"] },

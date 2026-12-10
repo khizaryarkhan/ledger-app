@@ -3657,6 +3657,8 @@ export const ediGateways = pgTable("edi_gateways", {
   createdAt:  timestamp("created_at").notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at"),
   revokedAt:  timestamp("revoked_at"),
+  status:     jsonb("status"),                 // the courier's last host report (0154), see lib/edi/gateway-health.ts
+  statusAt:   timestamp("status_at"),
 }, (t) => ({ edi_gateways_token_uq: uniqueIndex("edi_gateways_token_uq").on(t.tokenHash) }));
 
 // =========================================================================

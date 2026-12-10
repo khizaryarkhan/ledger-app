@@ -8,9 +8,10 @@
 // One credential per tenant (organisation). A file is only ever handled under the tenant whose
 // credential fetched or received it.
 
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
+import tls from "node:tls";
 import path from "node:path";
-import { fileTooBig, inboundOutcome, normaliseHostKey, parseConfig, safeFileName, safeSegment } from "./lib.mjs";
+import { ageHours, daysUntil, fileTooBig, freePercent, inboundOutcome, normaliseHostKey, parseConfig, safeFileName, safeSegment } from "./lib.mjs";
 
 const log = (level, msg, extra = {}) =>
   process.stdout.write(JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra }) + "\n");
@@ -161,6 +162,48 @@ async function inboundCycle(tenant) {
   }
 }
 
+// --- host status ------------------------------------------------------------------------
+// The courier only MEASURES; the app judges (lib/edi/gateway-health.ts) and alerts. A gateway that is down cannot say so,
+// which is why the app also watches how long it has been since the courier last called.
+
+const STATUS_EVERY_MS = 5 * 60_000;
+const BACKUP_MARKER = process.env.BACKUP_MARKER || "/backups/LAST_OK"; // touched by ops/backup.sh after a good backup
+
+function certDaysLeft(host) {
+  return new Promise((resolve) => {
+    if (!host) return resolve(null);
+    const sock = tls.connect({ host, port: 443, servername: host, timeout: 10_000 }, () => {
+      const c = sock.getPeerCertificate();
+      sock.end();
+      resolve(daysUntil(c?.valid_to));
+    });
+    sock.on("error", () => resolve(null));
+    sock.on("timeout", () => { sock.destroy(); resolve(null); });
+  });
+}
+
+async function hostStatus() {
+  const fsInfo = await statfs(cfg.dataDir).catch(() => null);
+  const m = await stat(BACKUP_MARKER).catch(() => null);
+  return {
+    diskFreePct: fsInfo ? freePercent(fsInfo.bavail, fsInfo.blocks) : null,
+    certDaysLeft: await certDaysLeft(process.env.GATEWAY_HOST),
+    backupAgeHours: m ? ageHours(m.mtimeMs) : null,
+  };
+}
+
+let lastStatusAt = 0;
+async function reportStatus() {
+  if (Date.now() - lastStatusAt < STATUS_EVERY_MS) return;
+  lastStatusAt = Date.now();
+  const s = await hostStatus();
+  if (s.diskFreePct === null) return log("warn", "could not read disk space; status not sent");
+  for (const tenant of cfg.tenants) {
+    const r = await api(tenant, "POST", "status", s).catch((e) => ({ status: 0, text: String(e?.message || e) }));
+    if (r.status !== 200) log("warn", "status report refused", { tenant: tenant.name, status: r.status });
+  }
+}
+
 // --- loop -------------------------------------------------------------------------------
 
 let stopping = false;
@@ -171,5 +214,6 @@ while (!stopping) {
     await outboundCycle(tenant).catch((e) => log("error", "outbound cycle", { tenant: tenant.name, detail: String(e?.message || e) }));
     await inboundCycle(tenant).catch((e) => log("error", "inbound cycle", { tenant: tenant.name, detail: String(e?.message || e) }));
   }
+  await reportStatus().catch((e) => log("warn", "status report failed", { detail: String(e?.message || e) }));
   await sleep(cfg.pollSeconds * 1000);
 }

@@ -8,3 +8,4 @@ export {
 } from "./functions/batch";
 export { recurringDocScheduler, processOrgRecurring } from "./functions/recurring";
 export { hoursVarianceScheduler, assessOrgVariance } from "./functions/variance";
+export { ediGatewayWatchdog } from "./functions/edi-gateway-watchdog";
