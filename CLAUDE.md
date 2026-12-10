@@ -1035,10 +1035,21 @@ outbound polling and rejected (beta, production-only, no inbound).
   the 10-minute stale window and is overtaken can still deliver a file the new holder also delivers (use a short delivery
   timeout on the gateway); a file voided after it was claimed can still be delivered; not checked whether a gateway keeps
   working for a suspended or cancelled org.
-- **Not built / not verified**: the gateway itself (OpenAS2/SFTPGo containers, the courier script that polls and posts, and
-  the provisioning job that renders partner config from the database); Docker is not installed on the dev machine, so no real
-  AS2 or SFTP exchange has run. No screen for credentials or the transport fields yet (API only). Nothing clicked through in a
-  browser. Migration 0153 not run on production. No VPS has been bought: a Hetzner account exists (verified, Default project).
+- **Gateway built and run (2026-12-10)**: `gateway/` holds the courier (`courier/courier.mjs`, pure rules in `lib.mjs`, tested in
+  `tests/edi-courier.test.ts`), a Docker setup (SFTPGo + OpenAS2 + courier) and `gateway/README.md`. A Hetzner CX23 in Helsinki
+  (EUR 5.99/month, `edi-gateway-test`, 62.238.5.172) runs it under `/opt/gateway`; a test credential exists for the production
+  Test Organization. **Proven against production, Test Organization, with FAKE partners**: an SFTP round trip (850 out to a
+  partner's SFTP folder, a 997 pushed back through SFTPGo, our 850 marked accepted) and an AS2 loopback round trip through
+  OpenAS2's own sample partners (real signing, encryption and MDN). Test records were deleted afterwards.
+  - **Next 14 CACHES the database's own `fetch()` calls inside a GET route handler.** The outbound poll returned the same empty
+    answer for `?limit=10` for ever while a never-used limit returned the waiting file; a cached credential check would also
+    let a revoked credential keep working. All gateway routes now export `fetchCache = "force-no-store"` and `revalidate = 0`
+    (pinned in `tests/edi-gateway.test.ts`). Any new polled GET route that reads the database needs the same.
+  - OpenAS2 has no published Docker image: build v4.15.0 from its own Dockerfile (README). The courier needs `sentdir` wired into
+    both the property and the `<pollerConfigBase>` element, and `<pollerConfig enabled="true"/>` on every sending partnership.
+  - **Not built / not verified**: SFTP host-key pinning (the courier trusts any server), TLS in front of AS2 receive, a real
+    partner and certificate exchange, async MDN, large files, the provisioning job that renders partner config from the
+    database, and a screen for credentials and the transport fields (API only).
 
 ## EDI: TA1, 999 and an invoice for several POs (2026-11-20)
 

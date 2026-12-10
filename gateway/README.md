@@ -5,9 +5,9 @@ One small server carries SFTP and AS2 files for every organisation. The app stay
 
 ```
 partner ──SFTP──▶ SFTPGo ──▶ /data/inbound/<org>/<partner>/ ──▶ courier ──▶ app  /api/public/edi-gateway/inbound
-partner ──AS2───▶ OpenAS2 ─▶ (same folder)                    ┘
+partner ──AS2───▶ OpenAS2 ─▶ <their id>-<our id>/inbox/ ──────┘
 app  /outbound ──▶ courier ──SFTP──▶ partner
-                          └─▶ /data/as2/<org>/<partner>/outbox ──▶ OpenAS2 ──AS2──▶ partner
+                          └─▶ outbox/<partner id>/ (OpenAS2's data folder) ──▶ OpenAS2 ──AS2──▶ partner
 ```
 
 ## Set up one organisation
@@ -19,8 +19,25 @@ app  /outbound ──▶ courier ──SFTP──▶ partner
 3. Copy `courier.example.json` to `courier.json` and list the org and each partner by that same reference.
    Outbound SFTP partners need their host and a key file in `./secrets/`. AS2 partners only need `"transport": "as2"`.
 4. Partners that push to you: create an SFTPGo user whose home is `/srv/sftpgo/data/inbound/<org>/<reference>`.
-5. AS2 partners: add the partner in OpenAS2 so it reads `/data/as2/<org>/<reference>/outbox`, moves delivered files to
-   `sent` and failed ones to `error`, and writes received files to `/data/inbound/<org>/<reference>`.
+5. AS2 partners: build the OpenAS2 image once on the server (below), add the partner and its certificate in OpenAS2, and list it in
+   `courier.json` as `{"transport":"as2","as2Id":"<their AS2 ID>","ownAs2Id":"<our AS2 ID>"}` under its gateway reference. Each
+   partner AS2 ID may be used by only one partner across all organisations (OpenAS2 keeps one outbox per partner ID), and both IDs
+   must be plain names (letters, digits, `.`, `_`, `-`). OpenAS2 settings the courier relies on, all in its `config` volume:
+   - `config.xml`: a `pollerConfigBase.sentdir` property (`$properties.storageBaseDir$/sent/$partnership.receiver.as2_id$`) **and**
+     `sentdir="$properties.pollerConfigBase.sentdir$"` on the `<pollerConfigBase>` element. Without both, OpenAS2 deletes a sent file
+     and the courier cannot tell it was delivered.
+   - `partnerships.xml`: every partnership we send on needs `<pollerConfig enabled="true"/>`, or its outbox is never read.
+   - Received files are expected in `<their id>-<our id>/inbox/` (OpenAS2's default).
+   OpenAS2 renames what it moves (`<time>-<n>-<sender>_<receiver>_<name>`); the courier matches on the original name at the end.
+
+### Build OpenAS2 (once per server)
+
+OpenAS2 publishes no ready-made Docker image; it is built from its own Dockerfile (pinned release):
+
+```
+git clone --depth 1 --branch v4.15.0 https://github.com/OpenAS2/OpenAs2App /opt/openas2-src
+cd /opt/openas2-src && docker build -t openas2:v4.15.0 .      # about 10 minutes: it runs the project's tests
+```
 
 ## Run
 
@@ -33,11 +50,11 @@ docker compose logs -f courier
 
 ## Check before first start (not yet verified)
 
-- The OpenAS2 image name/tag and its config layout: confirm in the OpenAS2 documentation, then adjust `docker-compose.yml`.
-- OpenAS2 partner XML for the sent/error folder behaviour used by `deliverAs2` in `courier/courier.mjs`.
-- AS2 receive needs TLS in front (Caddy or nginx) before a real partner connects.
+- AS2 receive needs TLS in front (Caddy or nginx) before a real partner connects, and a real partner's certificate must be imported into OpenAS2.
 - Firewall: allow only SSH (22), partner SFTP (2022), AS2 (4080 or 443 via the proxy). The SFTPGo admin UI is bound to localhost.
-- The courier has been unit-tested for its path and config rules only; it has not yet run against the app or a partner.
+- The courier does not pin SFTP host keys yet (it accepts any server). Pin each partner's key before a real partner connects.
+- Proven so far: an SFTP round trip and an AS2 loopback round trip (OpenAS2's own sample partners, real signing, encryption and receipts)
+  against the Test Organization on production. Not proven: a real partner, a real certificate exchange, async MDN, or large files.
 
 ## Safety rules the courier keeps
 

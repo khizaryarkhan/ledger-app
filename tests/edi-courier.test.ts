@@ -5,7 +5,7 @@ const tenant = (over: Record<string, unknown> = {}) => ({
   name: "acme",
   baseUrl: "https://app.example.com/some/path",
   tokenEnv: "ACME_TOKEN",
-  partners: { walmart: { transport: "as2" } },
+  partners: { walmart: { transport: "as2", as2Id: "WALMART", ownAs2Id: "ACME" } },
   ...over,
 });
 
@@ -40,6 +40,18 @@ describe("courier config", () => {
     expect(() => parseConfig({ tenants: [tenant({ partners: { "../x": { transport: "as2" } } })] })).toThrow(/not allowed/);
     expect(() => parseConfig({ tenants: [tenant({ partners: { p: { transport: "ftp" } } })] })).toThrow(/transport/);
     expect(() => parseConfig({ tenants: [tenant({ partners: { p: { transport: "sftp", host: "h", username: "u", remoteDir: "/in" } } })] })).toThrow(/privateKeyPath/);
+  });
+
+  it("AS2 partners need both IDs as plain names, and a partner ID is unique across every tenant", () => {
+    expect(() => parseConfig({ tenants: [tenant({ partners: { p: { transport: "as2" } } })] })).toThrow(/as2Id/);
+    expect(() => parseConfig({ tenants: [tenant({ partners: { p: { transport: "as2", as2Id: "../X", ownAs2Id: "ME" } } })] })).toThrow(/as2Id/);
+    const dup = { transport: "as2", as2Id: "SHARED", ownAs2Id: "ME" };
+    expect(() => parseConfig({ tenants: [tenant({ partners: { a: dup, b: dup } })] })).toThrow(/two partners/);
+    expect(() => parseConfig({ tenants: [tenant({ partners: { a: dup } }), tenant({ name: "other", tokenEnv: "OTHER_TOKEN", partners: { a: dup } })] })).toThrow(/two partners/);
+  });
+
+  it("defaults the OpenAS2 data folder", () => {
+    expect(parseConfig({ tenants: [tenant()] }).as2Dir).toBe("/openas2-data");
   });
 
   it("clamps the poll interval", () => {

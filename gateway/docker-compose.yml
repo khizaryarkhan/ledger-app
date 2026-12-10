@@ -17,6 +17,7 @@ services:
       - ./courier.json:/config/courier.json:ro
       - ./secrets:/secrets:ro
       - gateway-data:/data
+      - openas2-data:/openas2-data      # OpenAS2's data folder, shared so the courier can hand over and collect AS2 files
 
   sftpgo:
     image: drakkan/sftpgo:v2
@@ -31,15 +32,16 @@ services:
       - gateway-data:/srv/sftpgo/data   # partners' home folders live under /srv/sftpgo/data/inbound/<tenant>/<partner>
 
   openas2:
-    image: openas2/openas2:latest       # VERIFY: image name and tag
+    image: openas2:v4.15.0              # built on the server from the project's own Dockerfile (see README)
     restart: unless-stopped
     ports:
-      - "4080:4080"                     # AS2 receive (put TLS in front for production)
+      - "4080:10080"                    # AS2 receive (put TLS in front for production)
     volumes:
       - openas2-config:/opt/openas2/config
-      - gateway-data:/data              # per-partner folders: /data/as2/<tenant>/<partner>/{outbox,sent,error}
+      - openas2-data:/opt/openas2/data  # outbox/<partner id>/, sent/<partner id>/, <their id>-<our id>/inbox/
 
 volumes:
   gateway-data:
   sftpgo-state:
   openas2-config:
+  openas2-data:

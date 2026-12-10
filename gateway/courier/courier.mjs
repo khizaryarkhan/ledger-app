@@ -8,7 +8,7 @@
 // One credential per tenant (organisation). A file is only ever handled under the tenant whose
 // credential fetched or received it.
 
-import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileTooBig, inboundOutcome, parseConfig, safeFileName, safeSegment } from "./lib.mjs";
 
@@ -56,24 +56,50 @@ async function deliverSftp(p, item) {
   }
 }
 
-// OpenAS2 picks files up from a per-partner outbox and moves them to "sent" once the partner's
-// receipt (MDN) says it arrived, or to "error". We hand the file over and wait for that answer.
-async function deliverAs2(tenant, ref, item) {
-  const base = path.join(cfg.dataDir, "as2", tenant.name, ref);
+// OpenAS2 polls <as2Dir>/outbox/<partner AS2 ID>/ and sends what it finds. It moves a file to <as2Dir>/sent/<id>/ once
+// the partner's receipt (MDN) says it arrived, or to <as2Dir>/outbox/error/<date>/<id>/ if it failed. The file is written
+// beside the outbox first and renamed in, so OpenAS2 never sees a half-written file.
+async function deliverAs2(p, item) {
   const name = `${item.id}-${safeFileName(item.fileName)}`;
-  await mkdir(path.join(base, "outbox"), { recursive: true });
-  await writeFile(path.join(base, "outbox", name + ".tmp"), item.payload, "utf8");
-  await rename(path.join(base, "outbox", name + ".tmp"), path.join(base, "outbox", name));
+  const staging = path.join(cfg.as2Dir, "outbox-staging");
+  const outbox = path.join(cfg.as2Dir, "outbox", p.as2Id);
+  await mkdir(staging, { recursive: true });
+  await mkdir(outbox, { recursive: true });
+  await writeFile(path.join(staging, name), item.payload, "utf8");
+  await rename(path.join(staging, name), path.join(outbox, name));
   const until = Date.now() + cfg.as2WaitSeconds * 1000;
   while (Date.now() < until) {
-    if (await exists(path.join(base, "sent", name))) return;
-    if (await exists(path.join(base, "error", name))) throw new Error("AS2 partner did not accept the file.");
+    if (await hasFileEndingWith(path.join(cfg.as2Dir, "sent", p.as2Id), name)) return;
+    if (await inAs2ErrorFolder(p.as2Id, name)) throw new Error("AS2 partner did not accept the file.");
     await sleep(3000);
   }
   throw new Error("No receipt from the AS2 partner yet.");
 }
 
+// OpenAS2 renames what it moves ("<time>-<n>-<sender>_<receiver>_<original name>"); the original name is unique (it starts
+// with the file's id), so a file whose name ends with it is ours.
+async function hasFileEndingWith(dir, name) {
+  try { return (await readdir(dir)).some((f) => f.endsWith(name)); } catch { return false; }
+}
+
+async function inAs2ErrorFolder(as2Id, name) {
+  const root = path.join(cfg.as2Dir, "outbox", "error");
+  let days = [];
+  try { days = await readdir(root); } catch { return false; }
+  for (const d of days) if (await hasFileEndingWith(path.join(root, d, as2Id), name)) return true;
+  return false;
+}
+
 const exists = (p) => stat(p).then(() => true, () => false);
+
+// Different volumes cannot be renamed across, so fall back to copy then delete.
+async function moveFile(from, to) {
+  try { await rename(from, to); } catch (e) {
+    if (e?.code !== "EXDEV") throw e;
+    await copyFile(from, to);
+    await rm(from);
+  }
+}
 
 async function outboundCycle(tenant) {
   const r = await api(tenant, "GET", "outbound?limit=10");
@@ -86,7 +112,7 @@ async function outboundCycle(tenant) {
       if (!partner) throw new Error(`No delivery settings for partner "${item.partner?.gatewayRef}" in courier.json.`);
       if (partner.transport !== item.partner.transport) throw new Error("Partner transport differs from courier.json.");
       if (partner.transport === "sftp") await deliverSftp(partner, item);
-      else await deliverAs2(tenant, ref, item);
+      else await deliverAs2(partner, item);
       await report(tenant, item, true);
       log("info", "delivered", { tenant: tenant.name, id: item.id, partner: ref });
     } catch (e) {
@@ -100,12 +126,15 @@ async function outboundCycle(tenant) {
 // --- inbound ----------------------------------------------------------------------------
 
 async function inboundCycle(tenant) {
+  // Where this tenant's partners leave files: SFTP pushes land in inbound/<tenant>/<partner reference>/,
+  // AS2 messages in OpenAS2's <their id>-<our id>/inbox/.
   const root = path.join(cfg.dataDir, "inbound", tenant.name);
-  let refs = [];
-  try { refs = await readdir(root); } catch { return; }
-  for (const ref of refs) {
-    if (!safeSegment(ref) || ["processed", "rejected"].includes(ref)) continue;
-    const dir = path.join(root, ref);
+  const sources = new Map();
+  try { for (const ref of await readdir(root)) if (safeSegment(ref)) sources.set(ref, path.join(root, ref)); } catch { /* none yet */ }
+  for (const [ref, p] of Object.entries(tenant.partners)) {
+    if (p.transport === "as2") sources.set(ref, path.join(cfg.as2Dir, `${p.as2Id}-${p.ownAs2Id}`, "inbox"));
+  }
+  for (const [ref, dir] of sources) {
     let names = [];
     try { names = await readdir(dir, { withFileTypes: true }); } catch { continue; }
     for (const ent of names) {
@@ -115,7 +144,7 @@ async function inboundCycle(tenant) {
       if (Date.now() - st.mtimeMs < 3000) continue; // still being written
       const settle = async (folder, note) => {
         await mkdir(path.join(cfg.dataDir, "inbound-done", tenant.name, folder, ref), { recursive: true });
-        await rename(file, path.join(cfg.dataDir, "inbound-done", tenant.name, folder, ref, `${Date.now()}-${safeFileName(ent.name)}`));
+        await moveFile(file, path.join(cfg.dataDir, "inbound-done", tenant.name, folder, ref, `${Date.now()}-${safeFileName(ent.name)}`));
         if (note) log("warn", note, { tenant: tenant.name, partner: ref, file: ent.name });
       };
       if (fileTooBig(st.size)) { await settle("rejected", "file over 2 MB"); continue; }

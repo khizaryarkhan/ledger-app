@@ -23,6 +23,7 @@ export function parseConfig(raw) {
   if (!cfg || typeof cfg !== "object") throw new Error("Config must be an object.");
   if (!Array.isArray(cfg.tenants) || cfg.tenants.length === 0) throw new Error("Config needs at least one tenant.");
   const seen = new Set();
+  const as2Ids = new Set(); // across every tenant: one OpenAS2 outbox folder per partner AS2 ID
   const tenants = cfg.tenants.map((t) => {
     const name = safeSegment(t?.name);
     if (!name) throw new Error("Tenant name must be letters, digits, dot, dash or underscore.");
@@ -40,7 +41,12 @@ export function parseConfig(raw) {
       if (p?.transport === "sftp") {
         if (!p.host || !p.username || !p.remoteDir) throw new Error(`Partner "${ref}": sftp needs host, username, remoteDir.`);
         if (!p.privateKeyPath && !p.passwordEnv) throw new Error(`Partner "${ref}": sftp needs privateKeyPath or passwordEnv.`);
-      } else if (p?.transport !== "as2") {
+      } else if (p?.transport === "as2") {
+        // OpenAS2 names its folders after the two AS2 IDs, so both must be plain names too.
+        if (!safeSegment(p.as2Id) || !safeSegment(p.ownAs2Id)) throw new Error(`Partner "${ref}": as2 needs as2Id (theirs) and ownAs2Id (ours), as plain names.`);
+        if (as2Ids.has(p.as2Id)) throw new Error(`AS2 ID "${p.as2Id}" is used by two partners; OpenAS2 keeps one outbox per partner ID.`);
+        as2Ids.add(p.as2Id);
+      } else {
         throw new Error(`Partner "${ref}": transport must be sftp or as2.`);
       }
       partners[ref] = p;
@@ -50,6 +56,7 @@ export function parseConfig(raw) {
   return {
     tenants,
     dataDir: typeof cfg.dataDir === "string" && cfg.dataDir ? cfg.dataDir : "/data",
+    as2Dir: typeof cfg.as2Dir === "string" && cfg.as2Dir ? cfg.as2Dir : "/openas2-data", // OpenAS2's data folder
     pollSeconds: Math.min(Math.max(Number(cfg.pollSeconds) || 30, 5), 600),
     as2WaitSeconds: Math.min(Math.max(Number(cfg.as2WaitSeconds) || 150, 10), 480),
   };
