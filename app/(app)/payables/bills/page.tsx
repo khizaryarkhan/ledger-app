@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui";
 import { fmt, formatDate, sourceLabel, sourceBadgeVariant } from "@/lib/format";
@@ -314,7 +315,14 @@ export default function BillsPage() {
                     <td className="px-2 py-2"><Badge variant={accountingBadge(bill.accountingStatus)} size="sm">{bill.accountingStatus}</Badge></td>
                     <td className="px-2 py-2"><Badge variant={workflowBadge(bill.workflowStatus)} size="sm">{bill.workflowStatus}</Badge></td>
                     <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-stone-400 text-[12px]">{fmt.money(bill.total, bill.currency)}</td>
-                    <td className={listMoneyCell}><span className="font-medium text-stone-300 text-[13px]">{fmt.money(bill.balance, bill.currency)}</span></td>
+                    <td className={listMoneyCell}>
+                      {/* Native bills only: a synced bill is paid in QuickBooks/Xero, and posting a payment here would double count it. */}
+                      {bill.source === "native" && bill.supplierId && bill.balance > 0 && bill.accountingStatus !== "Voided" && (
+                        <Link href={`/accounting/new/BillPayment?party=${bill.supplierId}`} onClick={(e) => e.stopPropagation()}
+                          className="mr-3 text-[12px] font-medium text-emerald-400 hover:text-emerald-300">Pay now</Link>
+                      )}
+                      <span className="font-medium text-stone-300 text-[13px]">{fmt.money(bill.balance, bill.currency)}</span>
+                    </td>
                   </tr>
                 );
               })}

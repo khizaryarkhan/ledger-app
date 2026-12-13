@@ -7,7 +7,7 @@
  * live server-side in lib/accounting/documents — this just collects the fields.
  */
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Check, Loader, AlertTriangle, X, FileText, ChevronRight, Download, Printer, Mail } from "lucide-react";
@@ -458,6 +458,21 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     })();
     // eslint-disable-next-line
   }, [type]);
+
+  // "?party=<id>" opens a NEW document already addressed to that party ("Make
+  // payment" on a supplier row, "Pay now" on a bill). One shot, new documents
+  // only, and only for a party the loaded list actually contains.
+  const prefilledParty = useRef(false);
+  useEffect(() => {
+    if (prefilledParty.current || parties.length === 0 || editIdProp || editId) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("edit")) return;
+    const want = q.get("party");
+    if (!want || !parties.some(p => p.id === want)) return;
+    prefilledParty.current = true;
+    onParty(want);
+    // eslint-disable-next-line
+  }, [parties]);
 
   // Purchasing is scoped to the supplier the document is addressed to. Its item
   // links drive BOTH which items the picker offers and which pack configurations

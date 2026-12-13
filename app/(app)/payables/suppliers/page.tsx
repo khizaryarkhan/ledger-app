@@ -385,6 +385,11 @@ export default function SuppliersPage() {
                     <td className={td}><Badge variant={statusBadgeVariant(sup.status)} size="sm">{sup.status}</Badge></td>
                     <td className={td}><Badge variant={sourceBadgeVariant(sup.source)} size="sm">{normalizeSource(sup.source)}</Badge></td>
                     <td className={listMoneyCell}>
+                      {/* Synced suppliers are paid in QuickBooks/Xero; a local payment would double count. */}
+                      {sup.totalOutstanding > 0 && !["QBO", "Xero"].includes(normalizeSource(sup.source)) && (
+                        <Link href={`/accounting/new/BillPayment?party=${sup.id}`} onClick={(e) => e.stopPropagation()}
+                          className="mr-3 text-[12px] font-medium text-emerald-400 hover:text-emerald-300">Make payment</Link>
+                      )}
                       <span className={sup.totalOutstanding > 0 ? "font-medium text-stone-300 text-[13px]" : "text-stone-500"}>{fmt.money(sup.totalOutstanding, sup.currency)}</span>
                     </td>
                     <td className={`${listNumCell} ${sup.overdueCount > 0 ? "text-rose-400 font-medium" : "text-stone-600"}`}>{sup.overdueCount > 0 ? sup.overdueCount : "—"}</td>
