@@ -14,13 +14,47 @@ import { ContactsPanel } from "@/components/contacts-panel";
 import { fmt, daysOverdue, getDueStatus, getAgingBucket } from "@/lib/format";
 import { sumByCurrency, MoneyStack } from "@/components/list-view";
 import { isPaidOrClosed } from "@/lib/receivable-composition";
-import { ArrowLeft, Mail, Phone, Plus, Users, FileText, Briefcase, Zap } from "lucide-react";
+import { CustomerSidebar } from "@/components/customer-sidebar";
+import { ArrowLeft, Mail, Phone, Plus, Users, FileText, Briefcase, Zap, Save } from "lucide-react";
+
+/** Editable internal notes (QBO's Notes tab). Saves through the customer PATCH. */
+function CustomerNotes({ customerId, notes, onSaved }: { customerId: string; notes: string; onSaved: () => void }) {
+  const [text, setText] = useState(notes);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { setText(notes); }, [notes, customerId]);
+  const dirty = text !== notes;
+
+  async function save() {
+    setSaving(true); setErr(null);
+    try {
+      const res = await fetch(`/api/customers/${customerId}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: text }),
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error || `Server error ${res.status}`); }
+      onSaved();
+    } catch (e: any) { setErr(e.message || "Failed to save"); } finally { setSaving(false); }
+  }
+
+  return (
+    <Card padding="md">
+      <h3 className="text-sm font-semibold text-stone-100 mb-3">Notes</h3>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Internal notes about this customer…"
+        className="w-full px-3 py-2.5 text-sm rounded-md border border-stone-700 bg-stone-950 text-white placeholder-stone-500 focus:border-emerald-500 focus:outline-none resize-y" />
+      <div className="flex items-center justify-end gap-3 mt-3">
+        {err && <span className="text-xs text-rose-400">{err}</span>}
+        <Button variant="ghost" type="button" disabled={!dirty || saving} onClick={() => setText(notes)}>Discard</Button>
+        <Button icon={Save} disabled={!dirty || saving} onClick={save}>{saving ? "Saving…" : "Save notes"}</Button>
+      </div>
+    </Card>
+  );
+}
 
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { customers, invoices, projects, contacts, communications, tasks, addNote, orgSettings, refresh, toast } = useData() as any;
-  const [tab, setTab] = useState<"overview" | "transactions" | "invoices" | "projects" | "contacts" | "timeline" | "audit" | "tasks">("overview");
+  const [tab, setTab] = useState<"overview" | "transactions" | "invoices" | "projects" | "contacts" | "notes" | "timeline" | "audit" | "tasks">("transactions");
   const [showAddContact, setShowAddContact] = useState(false);
   const [showEditCustomer, setShowEditCustomer] = useState(false);
   const [showAddProject, setShowAddProject] = useState(false);
@@ -90,7 +124,9 @@ export default function CustomerDetailPage() {
   };
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto">
+    <div className="p-6 max-w-[1600px] mx-auto flex gap-5 items-start">
+      <CustomerSidebar currentId={id} />
+      <div className="flex-1 min-w-0">
       <Link href="/customers" className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-stone-200 mb-4">
         <ArrowLeft size={14} /> Back to customers
       </Link>
@@ -176,10 +212,11 @@ export default function CustomerDetailPage() {
       <div className="border-b border-stone-800 mb-5">
         <div className="flex items-center gap-1">
           {[
+            { id: "transactions", label: "Transaction list" },
             { id: "overview", label: "Overview" },
-            { id: "transactions", label: "Transactions" },
             { id: "projects", label: `Projects (${custProjects.length})` },
             { id: "contacts", label: `Contacts (${custContacts.length})` },
+            { id: "notes", label: "Notes" },
             { id: "timeline", label: "Communications" },
             { id: "audit", label: "Audit Trail" },
             { id: "tasks", label: `Tasks (${custTasks.length})` },
@@ -326,6 +363,10 @@ export default function CustomerDetailPage() {
         <ContactsPanel customerId={id} />
       )}
 
+      {tab === "notes" && (
+        <CustomerNotes customerId={id} notes={customer.notes ?? ""} onSaved={() => { toast("Notes saved"); refresh(); }} />
+      )}
+
       {tab === "timeline" && (
         <Timeline communications={custComms} onAddNote={(body: string) => addNote({ customerId: id, invoiceId: null, body })} onReply={(rc: any) => setReplyContext(rc)} />
       )}
@@ -378,6 +419,7 @@ export default function CustomerDetailPage() {
           />
         );
       })()}
+      </div>
     </div>
   );
 }

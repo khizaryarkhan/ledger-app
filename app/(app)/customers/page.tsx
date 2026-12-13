@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useData } from "@/components/data-provider";
 import { Card, Badge, Button } from "@/components/ui";
 import { PartyDrawer } from "@/components/party-drawer";
-import { daysOverdue } from "@/lib/format";
+import { daysOverdue, ymd } from "@/lib/format";
+import { ListExportButton, exportRowsToExcel, type ExportColumn } from "@/components/list-chrome";
 import { Search, Plus, Trash2, X, RefreshCw, LayoutGrid, List } from "lucide-react";
 import { SelectField, control } from "@/components/form-kit";
 import {
@@ -16,6 +17,56 @@ import {
 import { InlineAssign, type AssignGroup } from "@/components/inline-assign";
 import { ReclassifyDrawer } from "@/components/reclassify-drawer";
 import { isPaidOrClosed } from "@/lib/receivable-composition";
+
+const CUSTOMER_EXPORT: ExportColumn<any>[] = [
+  { header: "Customer", value: (c) => c.name, width: 32 },
+  { header: "Code", value: (c) => (c.code?.startsWith("QBO-") ? "" : c.code), width: 12 },
+  { header: "Email", value: (c) => c.email, width: 30 },
+  { header: "Phone", value: (c) => c.phone, width: 18 },
+  { header: "Country", value: (c) => c.countryName, width: 16 },
+  { header: "Rep", value: (c) => c.repName, width: 18 },
+  { header: "Region", value: (c) => c.regionName, width: 16 },
+  { header: "Risk", value: (c) => c.riskRating, width: 9 },
+  { header: "Status", value: (c) => c.effectiveStatus, width: 11 },
+  { header: "Currency", value: (c) => c.invoiceCurrency === "?" ? c.currency : c.invoiceCurrency, width: 9 },
+  { header: "Open invoices", value: (c) => Number(c.openCount ?? 0), width: 13 },
+  { header: "Overdue", value: (c) => Number(c.overdue ?? 0), width: 14 },
+  { header: "Outstanding", value: (c) => Number(c.outstanding ?? 0), width: 14 },
+];
+
+/** QBO-style summary strip over the whole receivables book. Money is listed per
+ *  currency, never added across them; "paid" is the last 30 days by paid date. */
+function SummaryStrip({ invoices }: { invoices: any[] }) {
+  const stats = useMemo(() => {
+    const open = invoices.filter((i) => !isPaidOrClosed(i) && i.txnType !== "CreditMemo");
+    const overdue = open.filter((i) => daysOverdue(i.dueDate) > 0);
+    const since = ymd(new Date(Date.now() - 30 * 86400000));
+    const paid = invoices.filter((i) => isPaidOrClosed(i) && i.txnType !== "CreditMemo" && i.paidAt && String(i.paidAt).slice(0, 10) >= since);
+    const amt = (i: any) => ({ amount: i.total - (i.paid || 0), currency: i.currency });
+    return { open, overdue, paid, openBy: sumByCurrency(open, amt), overdueBy: sumByCurrency(overdue, amt) };
+  }, [invoices]);
+  const tile = "flex-1 min-w-[180px] rounded-lg ring-1 ring-stone-800 bg-stone-900 px-4 py-3";
+  const label = "text-[11px] uppercase tracking-wider text-stone-500 font-semibold";
+  return (
+    <div className="flex gap-3 px-6 py-3 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+      <div className={tile}>
+        <div className={label}>Open balance</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5"><MoneyStack totals={stats.openBy} /></div>
+        <div className="text-[11px] text-stone-500">{stats.open.length} open invoice{stats.open.length !== 1 ? "s" : ""}</div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Overdue</div>
+        <div className={`text-[15px] font-semibold tabular-nums mt-0.5 ${stats.overdue.length > 0 ? "text-rose-400" : "text-stone-100"}`}><MoneyStack totals={stats.overdueBy} /></div>
+        <div className="text-[11px] text-stone-500">{stats.overdue.length} overdue invoice{stats.overdue.length !== 1 ? "s" : ""}</div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Recently paid</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5">{stats.paid.length}</div>
+        <div className="text-[11px] text-stone-500">invoices paid in the last 30 days</div>
+      </div>
+    </div>
+  );
+}
 
 const CustomerCard = memo(function CustomerCard({ c, isSelected, onToggle, repGroups, regionGroups, onAssign, busy }: { c: any; isSelected: boolean; onToggle: (id: string) => void; repGroups: AssignGroup[]; regionGroups: AssignGroup[]; onAssign: (id: string, field: "rep" | "region", value: string | null) => void; busy: boolean }) {
   return (
@@ -168,7 +219,10 @@ export default function CustomersPage() {
     { key: "name",        label: "Customer", sort: r => r.name, filter: { kind: "text", value: r => r.name } },
     { key: "code",        label: "Code",     sort: r => (r.code?.startsWith("QBO-") ? null : r.code), filter: { kind: "text", value: r => (r.code?.startsWith("QBO-") ? null : r.code) } },
     { key: "country",     label: "Country",  sort: r => r.countryName, filter: { kind: "multi", value: r => r.countryName } },
-    { key: "rep",         label: "Rep",      sort: r => r.repName, filter: { kind: "multi", value: r => r.repName } },
+    { key: "email",       label: "Email",    sort: r => r.email ?? "", filter: { kind: "text", value: r => r.email } },
+    { key: "phone",       label: "Phone",    sort: r => r.phone ?? "" },
+    { key: "currency",    label: "Currency", sort: r => r.currency ?? "", filter: { kind: "multi", value: r => r.currency } },
+    { key: "rep",        label: "Rep",      sort: r => r.repName, filter: { kind: "multi", value: r => r.repName } },
     { key: "region",      label: "Region",   sort: r => r.regionName, filter: { kind: "multi", value: r => r.regionName } },
     { key: "risk",        label: "Risk",     sort: r => r.riskRating, filter: { kind: "multi", value: r => r.riskRating } },
     // Filters on the status the row SHOWS (effectiveStatus). It used to filter
@@ -278,7 +332,13 @@ export default function CustomersPage() {
         </div>
       )}
 
+      <SummaryStrip invoices={invoices} />
+
       <ListToolbar lv={lv} noun="customer" selected={selected.size} filtered={hasFilters}>
+        <ListExportButton disabled={lv.rows.length === 0} onClick={() => exportRowsToExcel({
+          rows: selected.size > 0 ? lv.rows.filter((c: any) => selected.has(c.id)) : lv.rows,
+          columns: CUSTOMER_EXPORT, sheet: "Customers", filename: "customers.xlsx",
+        })} />
         {viewMode === "grid" && lv.rows.length > 0 && (
           <label className="flex items-center gap-2 text-[12px] text-stone-400 cursor-pointer">
             <input type="checkbox" checked={allSelected} onChange={toggleAll} className={listCheckbox} />
@@ -305,6 +365,9 @@ export default function CustomersPage() {
                     </td>
                     <td className={`${td} font-mono text-[12px] text-stone-500`}>{c.code?.startsWith("QBO-") ? "—" : (c.code || "—")}</td>
                     <td className={`${td} text-stone-500 text-[12px]`}>{c.countryName || "—"}</td>
+                    <td className={`${td} text-stone-400 text-[12px] max-w-[200px] truncate`} title={c.email ?? ""}>{c.email || "—"}</td>
+                    <td className={`${td} text-stone-400 text-[12px] whitespace-nowrap`}>{c.phone || "—"}</td>
+                    <td className={`${td} text-stone-400 text-[12px]`}>{c.currency || "—"}</td>
                     <td className={td}>
                       <InlineAssign value={c.repId ?? null} tone="blue" title="Assign rep / ED-RM" busy={assigningId === c.id}
                         groups={repGroups} onChange={v => onAssign(c.id, "rep", v)} />
@@ -325,7 +388,10 @@ export default function CustomersPage() {
                     <td className={`${listNumCell} text-[12px] ${c.overdue > 0 ? "text-rose-400 font-medium" : "text-stone-600"}`}>
                       <MoneyStack totals={c.overdueByCcy} />
                     </td>
-                    <td className={listMoneyCell}><MoneyStack totals={c.outstandingByCcy} className="font-medium text-stone-300 text-[13px]" /></td>
+                    <td className={listMoneyCell}>
+                      <Link href={`/accounting/new/Invoice?party=${c.id}`} className="mr-3 text-[12px] font-medium text-emerald-400 hover:text-emerald-300">Create invoice</Link>
+                      <MoneyStack totals={c.outstandingByCcy} className="font-medium text-stone-300 text-[13px]" />
+                    </td>
                   </tr>
                 );
               })}
