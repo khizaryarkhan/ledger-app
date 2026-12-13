@@ -14,6 +14,7 @@ import {
 import { Card, Badge, Button, Input, Select } from "@/components/ui";
 import { fmt, formatDate } from "@/lib/format";
 import { TransactionsTab } from "@/components/transactions-tab";
+import { SupplierSidebar } from "@/components/supplier-sidebar";
 import { tell } from "@/lib/dialogs";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -130,7 +131,40 @@ function QueriesTab({ queries }: { queries: Query[] }) {
   );
 }
 
-// ── Edit form (Overview edit mode) ──────────────────────────────────────────────
+// ── Notes tab ───────────────────────────────────────────────────────────────────
+
+function NotesTab({ supplier, onSaved }: { supplier: Supplier; onSaved: (notes: string) => void }) {
+  const [text, setText] = useState(supplier.notes ?? "");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const dirty = text !== (supplier.notes ?? "");
+
+  async function save() {
+    setSaving(true); setErr(null);
+    try {
+      const res = await fetch(`/api/payables/suppliers/${supplier.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: text }),
+      });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error || `Server error ${res.status}`); }
+      onSaved(text);
+    } catch (e: any) { setErr(e.message || "Failed to save"); } finally { setSaving(false); }
+  }
+
+  return (
+    <Card padding="md">
+      <h3 className="text-sm font-semibold text-white mb-3">Notes</h3>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Internal notes about this supplier…"
+        className="w-full px-3 py-2.5 text-sm rounded-md border border-stone-700 bg-stone-950 text-white placeholder-stone-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none resize-y" />
+      <div className="flex items-center justify-end gap-3 mt-3">
+        {err && <span className="text-xs text-rose-400">{err}</span>}
+        <Button variant="ghost" type="button" disabled={!dirty || saving} onClick={() => setText(supplier.notes ?? "")}>Discard</Button>
+        <Button icon={Save} disabled={!dirty || saving} onClick={save}>{saving ? "Saving…" : "Save notes"}</Button>
+      </div>
+    </Card>
+  );
+}
+
+// ── Edit form (Details edit mode) ───────────────────────────────────────────────
 
 function EditForm({ supplier, onSaved, onCancel }: { supplier: Supplier; onSaved: (s: Supplier) => void; onCancel: () => void }) {
   const [form, setForm] = useState({
@@ -206,7 +240,7 @@ export default function SupplierDetailPage() {
   const [queries, setQueries] = useState<Query[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"overview" | "transactions" | "queries">("overview");
+  const [tab, setTab] = useState<"transactions" | "details" | "notes" | "queries">("transactions");
   const [editing, setEditing] = useState(false);
   const [raisingQuery, setRaisingQuery] = useState(false);
 
@@ -270,7 +304,9 @@ export default function SupplierDetailPage() {
   }
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto">
+    <div className="p-6 max-w-[1600px] mx-auto flex gap-5 items-start">
+      <SupplierSidebar currentId={id} />
+      <div className="flex-1 min-w-0">
       <Link href="/payables/suppliers" className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-stone-200 mb-4">
         <ArrowLeft size={14} /> Back to suppliers
       </Link>
@@ -307,7 +343,7 @@ export default function SupplierDetailPage() {
             className="flex items-center gap-2 px-3 py-2 rounded-lg ring-1 bg-stone-800 ring-stone-700 text-stone-400 hover:bg-stone-700 hover:text-stone-200 text-sm font-medium transition-colors disabled:opacity-50">
             <MessageCircleQuestion size={13} /> {raisingQuery ? "Raising…" : "Raise query"}
           </button>
-          <Button icon={Pencil} onClick={() => { setTab("overview"); setEditing(true); }}>Edit</Button>
+          <Button icon={Pencil} onClick={() => { setTab("details"); setEditing(true); }}>Edit</Button>
         </div>
       </div>
 
@@ -323,8 +359,9 @@ export default function SupplierDetailPage() {
       <div className="border-b border-stone-800 mb-5">
         <div className="flex items-center gap-1">
           {[
-            { id: "overview", label: "Overview" },
-            { id: "transactions", label: "Transactions" },
+            { id: "transactions", label: "Transaction list" },
+            { id: "details", label: "Supplier details" },
+            { id: "notes", label: "Notes" },
             { id: "queries", label: `Queries (${queries.length})` },
           ].map((t) => (
             <button key={t.id} onClick={() => setTab(t.id as any)}
@@ -335,7 +372,7 @@ export default function SupplierDetailPage() {
         </div>
       </div>
 
-      {tab === "overview" && (
+      {tab === "details" && (
         editing ? (
           <EditForm supplier={supplier} onSaved={(s) => { setSupplier({ ...supplier, ...s }); setEditing(false); }} onCancel={() => setEditing(false)} />
         ) : (
@@ -374,7 +411,9 @@ export default function SupplierDetailPage() {
       )}
 
       {tab === "transactions" && <TransactionsTab scope="supplier" fetchUrl={`/api/payables/suppliers/${id}/transactions`} />}
+      {tab === "notes" && <NotesTab supplier={supplier} onSaved={(notes) => setSupplier({ ...supplier, notes })} />}
       {tab === "queries" && <QueriesTab queries={queries} />}
+      </div>
     </div>
   );
 }

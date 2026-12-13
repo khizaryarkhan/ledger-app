@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Card, Badge } from "@/components/ui";
 import { fmt, formatDateShort } from "@/lib/format";
-import { Receipt, CreditCard, FileMinus, FileX, ArrowDownLeft, ArrowUpRight, BookOpen, Landmark, WalletCards, Send, ClipboardList, Truck, ShoppingCart, PackageCheck, Banknote } from "lucide-react";
+import { Download, Printer, Receipt, CreditCard, FileMinus, FileX, ArrowDownLeft, ArrowUpRight, BookOpen, Landmark, WalletCards, Send, ClipboardList, Truck, ShoppingCart, PackageCheck, Banknote } from "lucide-react";
 import { tableHead } from "@/components/form-kit";
 import { listTable, listRow, listCell, listNumCell, listCheckCell, listCheckbox } from "@/components/list-view";
 import { useTableSettings } from "@/components/use-table-settings";
 import { CustomizeButton, TableSettingsDrawer } from "@/components/table-settings-drawer";
+import { exportRowsToExcel } from "@/components/list-chrome";
 import { isDefaultSettings, pageOf, sortRows, visibleColumns, type SettingsSchema } from "@/lib/table-settings";
 
 type Txn = {
@@ -172,6 +173,48 @@ function withinDateRange(dateStr: string, range: string): boolean {
   return d >= now - ms;
 }
 
+/** A column's value as plain text, for the Excel export and the print view. */
+function cellText(id: ColId, r: Txn): string {
+  switch (id) {
+    case "date": return formatDateShort(r.txnDate);
+    case "type": return r.type;
+    case "number": return r.number ?? "";
+    case "memo": return r.memo ?? "";
+    case "dueDate": return r.dueDate ? formatDateShort(r.dueDate) : "";
+    case "net": return r.net == null ? "" : fmt.money(r.net, r.currency);
+    case "tax": return r.tax == null ? "" : fmt.money(r.tax, r.currency);
+    case "total": return fmt.money(r.amount, r.currency);
+    case "balance": return r.balance > 0.005 ? fmt.money(r.balance, r.currency) : "";
+    case "status": return r.status;
+    case "approval": return r.approval ?? "";
+  }
+}
+
+const escHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Prints a plain table in a hidden frame, so the app chrome never prints. */
+function printTable(title: string, headers: string[], body: string[][]) {
+  const head = headers.map((h) => `<th>${escHtml(h)}</th>`).join("");
+  const rows = body.map((r) => `<tr>${r.map((c) => `<td>${escHtml(c)}</td>`).join("")}</tr>`).join("");
+  const html = `<!doctype html><html><head><title>${escHtml(title)}</title><style>
+    body{font-family:Arial,sans-serif;margin:24px;color:#111}
+    h1{margin:0 0 12px}
+    table{border-collapse:collapse;width:100%}
+    th,td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left}
+    th{background:#f3f3f3}
+  </style></head><body><h1>${escHtml(title)}</h1><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></body></html>`;
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(frame);
+  const doc = frame.contentWindow?.document;
+  if (!doc || !frame.contentWindow) { frame.remove(); return; }
+  doc.open(); doc.write(html); doc.close();
+  frame.contentWindow.focus();
+  frame.contentWindow.print();
+  setTimeout(() => frame.remove(), 1500);
+}
+
 /** One body cell. A column with nothing to say for this row shows a dash. */
 function BodyCell({ id, r }: { id: ColId; r: Txn }) {
   const dash = <span className="text-stone-600">—</span>;
@@ -232,7 +275,8 @@ export function TransactionsTab({
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState("all");
-  const [dateFilter, setDateFilter] = useState("all");
+  // Supplier pages open on the last 12 months, as QBO's do; the others show everything.
+  const [dateFilter, setDateFilter] = useState(scope === "supplier" ? "last-12" : "all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showSettings, setShowSettings] = useState(false);
   const [page, setPage] = useState(1);
@@ -259,6 +303,20 @@ export function TransactionsTab({
   }), [rows, typeFilter, dateFilter]);
 
   const sorted = useMemo(() => sortRows(filtered, settings.sort, sortValue), [filtered, settings.sort]);
+
+  // Export and print carry every filtered row (not just the page) in the columns shown.
+  const exportColumns = shownColumns.map((c) => ({ header: c.label, id: c.id as ColId }));
+  function exportExcel() {
+    exportRowsToExcel({
+      rows: sorted,
+      columns: exportColumns.map((c) => ({ header: c.header, value: (r: Txn) => cellText(c.id, r), width: c.id === "memo" ? 40 : 16 })),
+      sheet: "Transactions",
+      filename: `${scope}-transactions.xlsx`,
+    });
+  }
+  function printList() {
+    printTable("Transaction list", exportColumns.map((c) => c.header), sorted.map((r) => exportColumns.map((c) => cellText(c.id, r))));
+  }
   const paged = useMemo(() => pageOf(sorted, page, settings.rowsPerPage), [sorted, page, settings.rowsPerPage]);
 
   // A new filter or page size starts again from page 1.
@@ -348,6 +406,14 @@ export function TransactionsTab({
           )}
 
           <CustomizeButton onClick={() => setShowSettings(true)} changed={!isDefaultSettings(schema, settings)} />
+          <button onClick={printList} disabled={filtered.length === 0} aria-label="Print list" title="Print"
+            className="flex items-center justify-center h-8 w-8 rounded-md ring-1 ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200 disabled:opacity-50">
+            <Printer size={14} />
+          </button>
+          <button onClick={exportExcel} disabled={filtered.length === 0} aria-label="Export to Excel" title="Export to Excel"
+            className="flex items-center justify-center h-8 w-8 rounded-md ring-1 ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200 disabled:opacity-50">
+            <Download size={14} />
+          </button>
 
           {/* Net change in visible set */}
           {filtered.length > 0 && (
