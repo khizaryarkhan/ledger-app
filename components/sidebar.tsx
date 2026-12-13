@@ -225,6 +225,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       items: [
         { href: "/payables/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
         { href: "/payables/bills", label: "Bills", icon: Receipt },
+        { href: "/payables/expense-transactions", label: "Expense transactions", icon: ListTree },
         { href: "/payables/suppliers", label: "Suppliers", icon: Building2 },
       ],
     },

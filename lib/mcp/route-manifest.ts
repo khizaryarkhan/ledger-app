@@ -416,6 +416,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/payables/suppliers/[id]/transactions", methods: ["GET"] },
   { path: "/api/payables/sync", methods: ["POST"] },
   { path: "/api/payables/sync-master-data", methods: ["POST"] },
+  { path: "/api/payables/transactions", methods: ["GET"] },
   { path: "/api/payables/workflow-rules", methods: ["GET","POST"], body: ["conditionsJson","entityType","isActive","name","priority","stepsJson"] },
   { path: "/api/payables/workflow-rules/[id]", methods: ["DELETE","PATCH"], body: ["conditionsJson","entityType","isActive","name","priority","stepsJson"] },
   { path: "/api/period-close", methods: ["GET","POST"], body: ["id","periodEnd"] },

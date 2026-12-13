@@ -34,6 +34,8 @@ type Txn = {
   net?: number | null;
   tax?: number | null;
   approval?: string | null;
+  /** All-suppliers list only: who the row is with. */
+  payee?: string | null;
   meta?: Record<string, any>;
 };
 
@@ -77,15 +79,15 @@ const DATE_FILTERS: Array<{ id: string; label: string }> = [
 // Only the first group is on by default, so the table looks exactly as it did
 // before anyone customised it. The supplier-only columns hold Bill data; every
 // other row shows a dash there.
-type ColId = "date" | "type" | "number" | "memo" | "dueDate" | "net" | "tax" | "total" | "balance" | "status" | "approval";
+type ColId = "date" | "type" | "number" | "payee" | "memo" | "dueDate" | "net" | "tax" | "total" | "balance" | "status" | "approval";
 
 const COLUMN_LABEL: Record<ColId, string> = {
-  date: "Date", type: "Type", number: "Number", memo: "Memo", dueDate: "Due date",
+  date: "Date", type: "Type", number: "Number", payee: "Payee", memo: "Memo", dueDate: "Due date",
   net: "Total before tax", tax: "Tax", total: "Total", balance: "Balance", status: "Status", approval: "Bill approval",
 };
-const ON_BY_DEFAULT = new Set<ColId>(["date", "type", "number", "memo", "total", "balance", "status"]);
+const ON_BY_DEFAULT = new Set<ColId>(["date", "type", "number", "payee", "memo", "total", "balance", "status"]);
 const HEAD_CLASS: Record<ColId, string> = {
-  date: "text-left w-28", type: "text-left w-40", number: "text-left w-28", memo: "text-left",
+  date: "text-left w-28", type: "text-left w-40", number: "text-left w-28", payee: "text-left w-48", memo: "text-left",
   dueDate: "text-left w-28", net: "text-right w-32", tax: "text-right w-28", total: "text-right w-28",
   balance: "text-right w-28", status: "text-left w-28", approval: "text-left w-32",
 };
@@ -101,12 +103,14 @@ function schemaFor(ids: ColId[]): SettingsSchema {
 const BASE_COLUMNS: ColId[] = ["date", "type", "number", "memo", "total", "balance", "status"];
 const SUPPLIER_SCHEMA = schemaFor(["date", "type", "number", "memo", "dueDate", "net", "tax", "total", "balance", "status", "approval"]);
 const OTHER_SCHEMA = schemaFor(BASE_COLUMNS);
+const ALL_SUPPLIERS_SCHEMA = schemaFor(["date", "type", "number", "payee", "memo", "dueDate", "net", "tax", "total", "balance", "status", "approval"]);
 
 function sortValue(r: Txn, by: string): unknown {
   switch (by) {
     case "date": return r.txnDate;
     case "type": return r.type;
     case "number": return r.number;
+    case "payee": return r.payee;
     case "memo": return r.memo;
     case "dueDate": return r.dueDate;
     case "net": return r.net;
@@ -179,6 +183,7 @@ function cellText(id: ColId, r: Txn): string {
     case "date": return formatDateShort(r.txnDate);
     case "type": return r.type;
     case "number": return r.number ?? "";
+    case "payee": return r.payee ?? "";
     case "memo": return r.memo ?? "";
     case "dueDate": return r.dueDate ? formatDateShort(r.dueDate) : "";
     case "net": return r.net == null ? "" : fmt.money(r.net, r.currency);
@@ -233,6 +238,8 @@ function BodyCell({ id, r }: { id: ColId; r: Txn }) {
       );
     case "number":
       return <td className={`${listCell} text-stone-400 tabular-nums text-[12px]`}>{r.number || "—"}</td>;
+    case "payee":
+      return <td className={`${listCell} text-stone-200 truncate max-w-[220px]`} title={r.payee ?? ""}>{r.payee || dash}</td>;
     case "memo":
       return <td className={`${listCell} text-stone-500 text-[12px] truncate max-w-[300px]`}>{r.memo || ""}</td>;
     case "dueDate":
@@ -266,10 +273,13 @@ export function TransactionsTab({
   fetchUrl,
   scope,
   onSendSelected,
+  showPayee = false,
 }: {
   fetchUrl: string;
   scope: "customer" | "project" | "supplier";
   onSendSelected?: (refIds: string[]) => void;
+  /** The all-suppliers list: adds a Payee column (each row names its supplier). */
+  showPayee?: boolean;
 }) {
   const [rows, setRows] = useState<Txn[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -281,8 +291,8 @@ export function TransactionsTab({
   const [showSettings, setShowSettings] = useState(false);
   const [page, setPage] = useState(1);
 
-  const schema = scope === "supplier" ? SUPPLIER_SCHEMA : OTHER_SCHEMA;
-  const { settings, update, reset } = useTableSettings(`txn-table:${scope}`, schema);
+  const schema = scope === "supplier" ? (showPayee ? ALL_SUPPLIERS_SCHEMA : SUPPLIER_SCHEMA) : OTHER_SCHEMA;
+  const { settings, update, reset } = useTableSettings(`txn-table:${scope}${showPayee ? "-all" : ""}`, schema);
   const shownColumns = useMemo(() => visibleColumns(schema.columns, settings.columns), [schema, settings.columns]);
 
   useEffect(() => {
