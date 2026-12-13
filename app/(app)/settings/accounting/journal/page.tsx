@@ -17,6 +17,8 @@ import { Drawer } from "@/components/form-kit";
 import { Modal } from "@/components/ui";
 import { QuickAdd } from "@/components/quick-add";
 import { fmt } from "@/lib/format";
+import { ListSearch, ListPeriodFilter, ListExportButton, usePeriodFilter, exportRowsToExcel } from "@/components/list-chrome";
+import { inWindow } from "@/lib/list-period";
 import {
   useListView, ListToolbar, ListChips, ListScroll, ListHead, type ListColumn,
   listTable, listRow, listCell, listNumCell,
@@ -134,12 +136,20 @@ export default function JournalPage() {
   // Entries list — funnel-filter/sort columns, board-style. No column here
   // was previously filterable or sortable (the API returns them in a fixed
   // order), so this is purely additive; nothing that worked before stops.
-  const entryRows = useMemo(() => entries.map(e => ({
-    ...e,
-    entryLabel: e.docNumber ?? `JE-${e.entryNumber}`,
-    total: (e.lines ?? []).reduce((s: number, l: any) => s + Number(l.debit || 0), 0),
-    sourceLabel: txnTypeLabel(e.sourceType),
-  })), [entries]);
+  // Search + date period, same chrome as the other lists. Opens on All Time so
+  // a default never hides an entry.
+  const [jSearch, setJSearch] = useState("");
+  const jPeriod = usePeriodFilter("all");
+  const entryRows = useMemo(() => {
+    const q = jSearch.trim().toLowerCase();
+    return entries.map(e => ({
+      ...e,
+      entryLabel: e.docNumber ?? `JE-${e.entryNumber}`,
+      total: (e.lines ?? []).reduce((s: number, l: any) => s + Number(l.debit || 0), 0),
+      sourceLabel: txnTypeLabel(e.sourceType),
+    })).filter(r => inWindow(r.entryDate, jPeriod.range) &&
+      (!q || [r.entryLabel, r.memo, r.sourceLabel].some((v: any) => (v ?? "").toLowerCase().includes(q))));
+  }, [entries, jSearch, jPeriod.range]);
   const JOURNAL_COLS = useMemo<ListColumn<any>[]>(() => [
     { key: "entry",  label: "Entry",  sort: r => r.entryLabel, filter: { kind: "text", value: r => r.entryLabel } },
     { key: "date",   label: "Date",   sort: r => r.entryDate },
@@ -171,7 +181,7 @@ export default function JournalPage() {
     setLines(p => p.map((l, j) => j === i ? { ...l, ...patch } : l));
   }
 
-  async function post() {
+  async function post(andNew = false) {
     setPosting(true); setErrMsg("");
     try {
       const foreign = curr !== homeCurrency;
@@ -232,7 +242,10 @@ export default function JournalPage() {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setErrMsg(d.error || "Failed to post"); return; }
-      setShowNew(false); setMemo(""); setReasonCode(""); setDocNumber(""); setLines([emptyLine(), emptyLine()]); setEntryDate(todayStr()); setCurr(homeCurrency); setRate("1");
+      // "Post and new" keeps the drawer open on a fresh entry (QBO's Save and new);
+      // the next number is peeked again by bumping the open flag.
+      if (andNew) { setShowNew(false); setTimeout(() => setShowNew(true), 0); } else setShowNew(false);
+      setMemo(""); setReasonCode(""); setDocNumber(""); setLines([emptyLine(), emptyLine()]); setEntryDate(todayStr()); setCurr(homeCurrency); setRate("1");
       await load();
     } finally { setPosting(false); }
   }
@@ -330,7 +343,24 @@ export default function JournalPage() {
           ) : (
             <>
               <div className="rounded-t-xl border border-b-0 border-stone-800 overflow-hidden">
-                <ListToolbar lv={jlv} noun="entry" plural="entries" />
+                <div className="flex items-center gap-2 px-3 py-2 border-b border-stone-800 flex-wrap">
+                  <ListSearch value={jSearch} onChange={setJSearch} placeholder="Search entry #, memo, source…" />
+                  <ListPeriodFilter state={jPeriod} label="Date" />
+                </div>
+                <ListToolbar lv={jlv} noun="entry" plural="entries" filtered={!!jSearch || jPeriod.period !== "all"}>
+                  <ListExportButton onClick={() => exportRowsToExcel({
+                    rows: jlv.rows,
+                    columns: [
+                      { header: "Entry", value: (r: any) => r.entryLabel, width: 14 },
+                      { header: "Date", value: (r: any) => r.entryDate, width: 12 },
+                      { header: "Memo", value: (r: any) => r.memo, width: 36 },
+                      { header: "Source", value: (r: any) => r.sourceLabel, width: 18 },
+                      { header: "Amount", value: (r: any) => r.total, width: 14 },
+                      { header: "Status", value: (r: any) => r.status, width: 10 },
+                    ],
+                    sheet: "Journal", filename: "journal-entries.xlsx",
+                  })} />
+                </ListToolbar>
                 <ListChips lv={jlv} />
               </div>
               <ListScroll lv={jlv} empty="No journal entries match the current filters.">
@@ -467,7 +497,11 @@ export default function JournalPage() {
           footer={
             <div className="flex items-center justify-end gap-2">
               <button onClick={() => setShowNew(false)} disabled={posting} className="text-[13px] text-stone-400 hover:text-white px-3 py-2">Cancel</button>
-              <button onClick={post} disabled={posting || !canPost}
+              <button onClick={() => post(true)} disabled={posting || !canPost}
+                className="text-[13px] font-medium text-stone-200 border border-stone-700 rounded-lg px-4 py-2 disabled:opacity-40 hover:bg-stone-800 transition-colors">
+                Post and new
+              </button>
+              <button onClick={() => post(false)} disabled={posting || !canPost}
                 className="text-[13px] font-semibold bg-primary text-white rounded-lg px-4 py-2 disabled:opacity-40 hover:bg-primary-hover transition-colors">
                 {posting ? "Posting…" : "Post entry"}
               </button>

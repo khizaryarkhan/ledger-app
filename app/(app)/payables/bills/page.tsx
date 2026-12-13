@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui";
-import { fmt, formatDate, sourceLabel, sourceBadgeVariant } from "@/lib/format";
+import { fmt, formatDate, sourceLabel, sourceBadgeVariant, localToday, ymd } from "@/lib/format";
 import { AlertCircle } from "lucide-react";
 import { SelectField } from "@/components/form-kit";
 import { inWindow } from "@/lib/list-period";
@@ -14,8 +14,39 @@ import {
 } from "@/components/list-chrome";
 import {
   useListView, ListPage, ListPageHeader, ListDivider, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
-  listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, type ListColumn,
+  sumByCurrency, MoneyStack, listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, type ListColumn,
 } from "@/components/list-view";
+
+/** QBO's strip over the bills list: what is overdue, due this week, due later.
+ *  Whole book, per currency; open = unpaid balance, not voided. Dates compare
+ *  as YYYY-MM-DD strings ("a date is a date"). */
+function BillSummary({ bills }: { bills: Bill[] }) {
+  const s = useMemo(() => {
+    const today = localToday();
+    const week = ymd(new Date(Date.now() + 7 * 86_400_000));
+    const open = bills.filter(b => b.balance > 0 && b.accountingStatus !== "Paid" && b.accountingStatus !== "Voided");
+    const overdue = open.filter(b => b.dueDate && b.dueDate < today);
+    const soon = open.filter(b => b.dueDate && b.dueDate >= today && b.dueDate <= week);
+    const later = open.filter(b => !b.dueDate || b.dueDate > week);
+    const by = (l: Bill[]) => sumByCurrency(l, b => ({ amount: Number(b.balance ?? 0), currency: b.currency }));
+    return [
+      { label: "Overdue", list: overdue, totals: by(overdue), hot: overdue.length > 0 },
+      { label: "Due in 7 days", list: soon, totals: by(soon), hot: false },
+      { label: "Due later", list: later, totals: by(later), hot: false },
+    ];
+  }, [bills]);
+  return (
+    <div className="flex gap-3 px-6 py-3 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+      {s.map(t => (
+        <div key={t.label} className="flex-1 min-w-[180px] rounded-lg ring-1 ring-stone-800 bg-stone-900 px-4 py-3">
+          <div className="text-[11px] uppercase tracking-wider text-stone-500 font-semibold">{t.label}</div>
+          <div className={`text-[15px] font-semibold tabular-nums mt-0.5 ${t.hot ? "text-rose-400" : "text-stone-100"}`}><MoneyStack totals={t.totals} /></div>
+          <div className="text-[11px] text-stone-500">{t.list.length} bill{t.list.length !== 1 ? "s" : ""}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const WORKFLOW_STATUSES = [
   "Pending Review",
@@ -236,6 +267,8 @@ export default function BillsPage() {
         <ListSearch value={search} onChange={setSearch} placeholder="Search bill #, supplier…" />
         <ListPeriodFilter state={period} label="Bill date" capAtToday />
       </ListPageHeader>
+
+      {!loading && bills.length > 0 && <BillSummary bills={bills} />}
 
       <div className="flex items-center gap-1 px-6 border-b border-stone-800 bg-stone-950 shrink-0" role="tablist" aria-label="Bill status">
         {BILL_TABS.map((t) => (
