@@ -14,7 +14,7 @@ import { controlCompact, controlInset, tableHead, Drawer, DrawerFooter, Field, S
 import { fmt, formatDate, localToday } from "@/lib/format";
 import {
   useListView, ListPage, ListPageHeader, ListDivider, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
-  sumByCurrency, listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, type ListColumn,
+  sumByCurrency, MoneyStack, listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, type ListColumn,
 } from "@/components/list-view";
 import {
   ListSearch, ListPeriodFilter, ListSelectionBar, ListExportButton, usePeriodFilter, useRowSelection,
@@ -281,6 +281,24 @@ export function TradeDocList({ kind }: { kind: Kind }) {
           <Plus size={14} /> New {meta.singular}
         </Link>
       </ListPageHeader>
+
+      {rows !== null && rows.length > 0 && (
+        <div className="flex gap-3 px-6 py-3 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+          {(["Open", "Partial", "Closed"] as const).map(st => {
+            const list = rows.filter(r => r.status === st);
+            return (
+              <button key={st} onClick={() => setStatusFilter(statusFilter === st ? "" : st)}
+                className={`flex-1 min-w-[160px] text-left rounded-lg ring-1 px-4 py-3 transition-colors ${statusFilter === st ? "ring-stone-500 bg-stone-800" : "ring-stone-800 bg-stone-900 hover:bg-stone-800/60"}`}>
+                <div className="text-[11px] uppercase tracking-wider text-stone-500 font-semibold">{st}</div>
+                <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5">
+                  <MoneyStack totals={sumByCurrency(list, r => ({ amount: Number(r.total ?? 0), currency: r.currency }))} />
+                </div>
+                <div className="text-[11px] text-stone-500">{list.length} {list.length === 1 ? meta.singular : plural}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {sel.count > 0 && (
         <ListSelectionBar onClear={sel.clear}
