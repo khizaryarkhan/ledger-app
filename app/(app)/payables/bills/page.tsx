@@ -128,6 +128,16 @@ const BILL_EXPORT: ExportColumn<any>[] = [
   { header: "Balance", value: (b) => Number(b.balance ?? 0), width: 14 },
 ];
 
+// ── Status tabs (QBO's For review / Unpaid / Paid) ────────────────────────────
+// "All" stays the default so nothing is hidden until the viewer picks a tab.
+type BillTab = "all" | "review" | "unpaid" | "paid";
+const BILL_TABS: { id: BillTab; label: string; match: (b: Bill) => boolean }[] = [
+  { id: "all",    label: "All",        match: () => true },
+  { id: "review", label: "For review", match: (b) => b.workflowStatus === "Pending Review" || b.workflowStatus === "Pending Approval" },
+  { id: "unpaid", label: "Unpaid",     match: (b) => b.balance > 0 && b.accountingStatus !== "Paid" && b.accountingStatus !== "Voided" },
+  { id: "paid",   label: "Paid",       match: (b) => b.accountingStatus === "Paid" },
+];
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function BillsPage() {
   const router = useRouter();
@@ -136,6 +146,7 @@ export default function BillsPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [bulkChanging, setBulkChanging] = useState(false);
+  const [tab, setTab] = useState<BillTab>("all");
 
   const period = usePeriodFilter("all");
 
@@ -184,7 +195,8 @@ export default function BillsPage() {
     daysOvr: daysOverdue(b),
   })), [bills]);
 
-  const filtered = useMemo(() => {
+  // Period and search narrow first, so each tab's count reflects them.
+  const scoped = useMemo(() => {
     let rows = enriched;
 
     // Date filter on billDate
@@ -200,12 +212,21 @@ export default function BillsPage() {
     return rows;
   }, [enriched, period.range, search]);
 
+  const tabCounts = useMemo(
+    () => Object.fromEntries(BILL_TABS.map((t) => [t.id, scoped.filter(t.match).length])) as Record<BillTab, number>,
+    [scoped],
+  );
+  const filtered = useMemo(() => {
+    const t = BILL_TABS.find((x) => x.id === tab) ?? BILL_TABS[0];
+    return scoped.filter(t.match);
+  }, [scoped, tab]);
+
   const lv = useListView(filtered, BILL_COLS, { storageKey: "payables-bills", defaultSort: "dueDate", defaultDir: "asc", summary: "balance" });
 
   const { selected, count, isSelected, toggleOne, clear: clearSelection, selection } = useRowSelection<any>(lv.rows);
   const someSelected = count > 0;
 
-  const pageFiltered = !!search;
+  const pageFiltered = !!search || tab !== "all";
 
   return (
     <ListPage>
@@ -214,6 +235,15 @@ export default function BillsPage() {
         <ListSearch value={search} onChange={setSearch} placeholder="Search bill #, supplier…" />
         <ListPeriodFilter state={period} label="Bill date" capAtToday />
       </ListPageHeader>
+
+      <div className="flex items-center gap-1 px-6 border-b border-stone-800 bg-stone-950 shrink-0" role="tablist" aria-label="Bill status">
+        {BILL_TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+            className={`px-3 py-2 text-[13px] font-medium border-b-2 -mb-px ${tab === t.id ? "border-violet-500 text-stone-100" : "border-transparent text-stone-500 hover:text-stone-200"}`}>
+            {t.label} <span className="text-stone-500 tabular-nums">({tabCounts[t.id]})</span>
+          </button>
+        ))}
+      </div>
 
       {error && (
         <div className="flex items-center gap-2 px-4 py-2.5 border-b border-stone-800 bg-rose-500/10 text-rose-400 text-sm shrink-0">
