@@ -15,6 +15,7 @@ import { Card, Badge, Button, Input, Select, Modal } from "@/components/ui";
 import { fmt } from "@/lib/format";
 import { SelectField, control } from "@/components/form-kit";
 import { PartyDrawer } from "@/components/party-drawer";
+import { ListExportButton, exportRowsToExcel, type ExportColumn } from "@/components/list-chrome";
 import {
   useListView, ListPage, ListPageHeader, ListDivider, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, listNumCell, type ListColumn,
@@ -131,6 +132,9 @@ const SUPPLIER_COLS: ListColumn<Supplier>[] = [
   { key: "name",             label: "Supplier", sort: r => r.name, filter: { kind: "text", value: r => r.name } },
   { key: "code",             label: "Code",     sort: r => r.code ?? "", filter: { kind: "text", value: r => r.code } },
   { key: "country",          label: "Country",  sort: r => r.country, filter: { kind: "multi", value: r => r.country } },
+  { key: "email",            label: "Email",    sort: r => r.email ?? "", filter: { kind: "text", value: r => r.email } },
+  { key: "phone",            label: "Phone",    sort: r => r.phone ?? "" },
+  { key: "currency",         label: "Currency", sort: r => r.currency ?? "", filter: { kind: "multi", value: r => r.currency } },
   { key: "riskRating",       label: "Risk",     sort: r => r.riskRating, filter: { kind: "multi", value: r => r.riskRating } },
   { key: "status",           label: "Status",   sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   { key: "source",           label: "Source",   sort: r => normalizeSource(r.source), filter: { kind: "multi", value: r => normalizeSource(r.source) } },
@@ -139,6 +143,57 @@ const SUPPLIER_COLS: ListColumn<Supplier>[] = [
   { key: "overdueCount",     label: "Overdue",    sort: r => r.overdueCount ?? 0, descFirst: true, align: "right", sum: r => r.overdueCount ?? 0 },
   { key: "openBillsCount",   label: "Open Bills", sort: r => r.openBillsCount ?? 0, descFirst: true, align: "right", sum: r => r.openBillsCount ?? 0 },
 ];
+
+const SUPPLIER_EXPORT: ExportColumn<Supplier>[] = [
+  { header: "Supplier", value: (s) => s.name, width: 30 },
+  { header: "Code", value: (s) => s.code, width: 12 },
+  { header: "Email", value: (s) => s.email, width: 30 },
+  { header: "Phone", value: (s) => s.phone, width: 18 },
+  { header: "Country", value: (s) => s.country, width: 16 },
+  { header: "Currency", value: (s) => s.currency, width: 9 },
+  { header: "Status", value: (s) => s.status, width: 11 },
+  { header: "Risk", value: (s) => s.riskRating, width: 9 },
+  { header: "Open balance", value: (s) => Number(s.totalOutstanding ?? 0), width: 14 },
+  { header: "Overdue bills", value: (s) => Number(s.overdueCount ?? 0), width: 13 },
+  { header: "Open bills", value: (s) => Number(s.openBillsCount ?? 0), width: 11 },
+];
+
+/** QBO-style summary strip. Money is never added across currencies: the open
+ *  balance is listed once per currency, the counts are plain totals. */
+function SummaryStrip({ rows }: { rows: Supplier[] }) {
+  const byCcy = new Map<string, number>();
+  let overdue = 0, open = 0;
+  for (const s of rows) {
+    byCcy.set(s.currency || "—", (byCcy.get(s.currency || "—") ?? 0) + Number(s.totalOutstanding ?? 0));
+    overdue += Number(s.overdueCount ?? 0);
+    open += Number(s.openBillsCount ?? 0);
+  }
+  const balances = [...byCcy.entries()].filter(([, v]) => v > 0.005).sort((a, b) => b[1] - a[1]);
+  const tile = "flex-1 min-w-[180px] rounded-lg ring-1 ring-stone-800 bg-stone-900 px-4 py-3";
+  const label = "text-[11px] uppercase tracking-wider text-stone-500 font-semibold";
+  return (
+    <div className="flex gap-3 px-6 py-3 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+      <div className={tile}>
+        <div className={label}>Open balance</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5">
+          {balances.length === 0 ? "—" : balances.map(([c, v]) => <div key={c}>{fmt.money(v, c)}</div>)}
+        </div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Overdue bills</div>
+        <div className={`text-[15px] font-semibold tabular-nums mt-0.5 ${overdue > 0 ? "text-rose-400" : "text-stone-100"}`}>{overdue}</div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Open bills</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5">{open}</div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Suppliers</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5">{rows.length}</div>
+      </div>
+    </div>
+  );
+}
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
@@ -284,7 +339,13 @@ export default function SuppliersPage() {
         </div>
       )}
 
+      {!loading && <SummaryStrip rows={lv.rows as Supplier[]} />}
+
       <ListToolbar lv={lv} noun="supplier" filtered={hasFilters}>
+        <ListExportButton disabled={lv.rows.length === 0} onClick={() => exportRowsToExcel({
+          rows: selected.size > 0 ? (lv.rows as Supplier[]).filter((s) => selected.has(s.id)) : (lv.rows as Supplier[]),
+          columns: SUPPLIER_EXPORT, sheet: "Suppliers", filename: "suppliers.xlsx",
+        })} />
         {viewMode === "grid" && lv.rows.length > 0 && (
           <label className="flex items-center gap-2 text-[12px] text-stone-400 cursor-pointer">
             <input type="checkbox" checked={allSelected} onChange={toggleAll} className={listCheckbox} />
@@ -315,6 +376,9 @@ export default function SuppliersPage() {
                     <td className={`${td} font-medium text-white text-[13px] whitespace-nowrap`}>{sup.name}</td>
                     <td className={`${td} font-mono text-[12px] text-stone-500`}>{sup.code || "—"}</td>
                     <td className={`${td} text-stone-500 text-[12px]`}>{sup.country || "—"}</td>
+                    <td className={`${td} text-stone-400 text-[12px] max-w-[200px] truncate`} title={sup.email ?? ""}>{sup.email || "—"}</td>
+                    <td className={`${td} text-stone-400 text-[12px] whitespace-nowrap`}>{sup.phone || "—"}</td>
+                    <td className={`${td} text-stone-400 text-[12px]`}>{sup.currency || "—"}</td>
                     <td className={td}>
                       {sup.riskRating ? <Badge variant={riskBadgeVariant(sup.riskRating)} size="sm">{sup.riskRating}</Badge> : <span className="text-stone-600 text-[12px]">—</span>}
                     </td>
