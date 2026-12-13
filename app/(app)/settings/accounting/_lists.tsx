@@ -14,6 +14,10 @@ import { CURRENCIES } from "@/lib/accounting/currencies";
 import { Drawer, control, controlInset, fieldLabel } from "@/components/form-kit";
 import { fmt } from "@/lib/format";
 import { listTable, listRow, listCell, listNumCell } from "@/components/list-view";
+import { exportRowsToExcel } from "@/components/list-chrome";
+
+/** Types whose natural balance is a credit (shown positive when credit > debit). */
+const CREDIT_TYPES = new Set(["Accounts Payable", "Credit Card", "Other Current Liability", "Long Term Liability", "Equity", "Income", "Other Income"]);
 import { QBO_ACCOUNT_SUBTYPES, subtypeLabel } from "@/lib/accounting/qbo-account-subtypes";
 
 // ── QBO taxonomy ────────────────────────────────────────────────────────────
@@ -101,6 +105,38 @@ export function AccountingLists({ initialTab = "accounts", hideTabs = false }: {
   const [errMsg, setErrMsg] = useState("");
   const [mcEnabled, setMcEnabled] = useState(false);
   const [homeCcy, setHomeCcy] = useState("");
+  // Ledger balance per account (natural sign), from our own trial balance.
+  // Stays empty for a synced org (no native ledger) — the column then hides.
+  const [balances, setBalances] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (tab !== "accounts") return;
+    fetch("/api/financials?statement=trial-balance").then(r => (r.ok ? r.json() : null)).then(d => {
+      if (!d || !Array.isArray(d.rows)) return;
+      const m: Record<string, number> = {};
+      for (const r of d.rows) {
+        const net = Number(r.debit ?? 0) - Number(r.credit ?? 0);
+        m[r.accountId] = Math.round((CREDIT_TYPES.has(r.type) ? -net : net) * 100) / 100;
+      }
+      setBalances(m);
+    }).catch(() => {});
+  }, [tab]);
+  const hasBalances = Object.keys(balances).length > 0;
+  function exportAccounts() {
+    exportRowsToExcel({
+      rows: accountGroups.flatMap(g => g.rows),
+      columns: [
+        { header: "Name", value: (r: any) => r.name, width: 34 },
+        { header: "Code", value: (r: any) => r.code, width: 10 },
+        { header: "Type", value: (r: any) => r.type, width: 22 },
+        { header: "Detail type", value: (r: any) => subtypeLabel(r.type, r.subtype), width: 24 },
+        { header: "Currency", value: (r: any) => r.currency, width: 9 },
+        { header: "Balance", value: (r: any) => (balances[r.id] ?? ""), width: 14 },
+        { header: "Status", value: (r: any) => r.status, width: 10 },
+      ],
+      sheet: "Chart of Accounts",
+      filename: "chart-of-accounts.xlsx",
+    });
+  }
 
   useEffect(() => {
     fetch("/api/org/settings").then(r => r.json()).then(o => {
@@ -333,6 +369,12 @@ export function AccountingLists({ initialTab = "accounts", hideTabs = false }: {
           </Link>
           <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
           {tab === "accounts" && (
+            <button onClick={exportAccounts} disabled={loading}
+              className="flex items-center gap-1.5 h-8 text-xs font-medium text-stone-300 border border-stone-700 rounded-lg px-3 hover:bg-stone-800 disabled:opacity-50 transition-colors">
+              Export Excel
+            </button>
+          )}
+          {tab === "accounts" && (
             <button onClick={seedDefaults} disabled={seeding} title="Add the full standard starter chart (income, expense, asset, liability accounts). System accounts already exist automatically."
               className="flex items-center gap-1.5 h-8 text-xs font-medium text-stone-300 border border-stone-700 rounded-lg px-3 hover:bg-stone-800 disabled:opacity-50 transition-colors">
               {seeding ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />} Add starter chart
@@ -392,13 +434,13 @@ export function AccountingLists({ initialTab = "accounts", hideTabs = false }: {
                 <>
                   <thead className="bg-stone-900">
                     <tr className="border-b border-stone-800">
-                      <th className={thCls}>Name</th><th className={thCls}>Code</th><th className={thCls}>Type</th><th className={thCls}>Detail type</th><th className={thCls}>Source</th><th className={`${thCls} text-right`}>Actions</th>
+                      <th className={thCls}>Name</th><th className={thCls}>Code</th><th className={thCls}>Type</th><th className={thCls}>Detail type</th><th className={thCls}>Currency</th>{hasBalances && <th className={`${thCls} text-right`}>Balance</th>}<th className={thCls}>Source</th><th className={`${thCls} text-right`}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {accountGroups.map(g => (
                       <Frag key={g.group}>
-                        <tr className="bg-stone-900/70"><td colSpan={6} className="px-3 py-1.5 text-[11px] font-bold text-stone-400 uppercase tracking-wider">{g.group}</td></tr>
+                        <tr className="bg-stone-900/70"><td colSpan={8}className="px-3 py-1.5 text-[11px] font-bold text-stone-400 uppercase tracking-wider">{g.group}</td></tr>
                         {g.rows.map(r => (
                           <tr key={r.id} className={`${listRow()} ${r.status === "Inactive" ? "opacity-45" : ""}`}>
                             <td className={`${listCell} text-stone-200 font-medium`} style={r.depth ? { paddingLeft: `${12 + r.depth * 20}px` } : undefined}>
@@ -409,8 +451,11 @@ export function AccountingLists({ initialTab = "accounts", hideTabs = false }: {
                             <td className={`${listCell} text-stone-500 font-mono text-[12px]`}>{r.code ?? "—"}</td>
                             <td className={`${listCell} text-stone-400 text-[12px]`}>{r.type ?? "—"}</td>
                             <td className={`${listCell} text-stone-500 text-[12px]`}>{subtypeLabel(r.type, r.subtype) ?? "—"}</td>
+                            <td className={`${listCell} text-stone-500 text-[12px]`}>{r.currency || "—"}</td>
+                            {hasBalances && <td className={`${listCell} text-right tabular-nums text-stone-200`}>{balances[r.id] != null ? fmt.num2(balances[r.id]) : <span className="text-stone-600">—</span>}</td>}
                             <td className={listCell}>{sourceBadge(r.source)}</td>
                             <td className={`${listCell} text-right whitespace-nowrap`}>
+                              <Link href={`/accounting/reports/general-ledger?accountId=${r.id}`} className="text-[12px] text-sky-400 hover:underline mr-3">Account history</Link>
                               <RowActions r={r} onEdit={() => openEdit(r)} onToggle={() => toggleStatus(r)} />
                             </td>
                           </tr>
