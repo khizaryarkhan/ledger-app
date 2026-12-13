@@ -48,6 +48,11 @@ export type SupplierTxn = {
   status: string;
   memo: string | null;
   viewHref: string | null; // null = no confirmed detail page for this row yet
+  /** Bills only: when payment is due (YYYY-MM-DD, as stored), net of tax, tax, and the approval state. */
+  dueDate?: string | null;
+  net?: number | null;
+  tax?: number | null;
+  approval?: string | null;
   meta?: Record<string, any>;
 };
 
@@ -94,6 +99,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       currency: b.currency || homeCcy,
       status: b.accountingPaymentStatus ?? ((b.balance ?? 0) > 0 ? "Unpaid" : "Paid"),
       memo: b.privateNote,
+      dueDate: b.dueDate || null, net: b.subtotal ?? 0, tax: b.taxTotal ?? 0, approval: b.approvalStatus,
       viewHref: b.source === "native" ? `/accounting/transactions/${b.entryId}` : `/payables/bills/${b.id}`,
       meta: { workflowStatus: b.workflowStatus, approvalStatus: b.approvalStatus },
     });

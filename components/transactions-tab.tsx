@@ -7,6 +7,9 @@ import { fmt, formatDateShort } from "@/lib/format";
 import { Receipt, CreditCard, FileMinus, FileX, ArrowDownLeft, ArrowUpRight, BookOpen, Landmark, WalletCards, Send, ClipboardList, Truck, ShoppingCart, PackageCheck, Banknote } from "lucide-react";
 import { tableHead } from "@/components/form-kit";
 import { listTable, listRow, listCell, listNumCell, listCheckCell, listCheckbox } from "@/components/list-view";
+import { useTableSettings } from "@/components/use-table-settings";
+import { CustomizeButton, TableSettingsDrawer } from "@/components/table-settings-drawer";
+import { isDefaultSettings, pageOf, sortRows, visibleColumns, type SettingsSchema } from "@/lib/table-settings";
 
 type Txn = {
   id: string;
@@ -25,6 +28,11 @@ type Txn = {
    *  the legacy Invoice/Credit Memo handling below when absent, so existing
    *  customer-feed rows (which never set this) keep working unchanged. */
   viewHref?: string | null;
+  /** Supplier Bills only. Other rows leave these empty and show a dash. */
+  dueDate?: string | null;
+  net?: number | null;
+  tax?: number | null;
+  approval?: string | null;
   meta?: Record<string, any>;
 };
 
@@ -62,6 +70,53 @@ const DATE_FILTERS: Array<{ id: string; label: string }> = [
   { id: "last-90", label: "Last 90 days" },
   { id: "last-30", label: "Last 30 days" },
 ];
+
+// ── Columns ─────────────────────────────────────────────────────────────────
+// The columns a viewer may show, hide, reorder and sort on (Customize panel).
+// Only the first group is on by default, so the table looks exactly as it did
+// before anyone customised it. The supplier-only columns hold Bill data; every
+// other row shows a dash there.
+type ColId = "date" | "type" | "number" | "memo" | "dueDate" | "net" | "tax" | "total" | "balance" | "status" | "approval";
+
+const COLUMN_LABEL: Record<ColId, string> = {
+  date: "Date", type: "Type", number: "Number", memo: "Memo", dueDate: "Due date",
+  net: "Total before tax", tax: "Tax", total: "Total", balance: "Balance", status: "Status", approval: "Bill approval",
+};
+const ON_BY_DEFAULT = new Set<ColId>(["date", "type", "number", "memo", "total", "balance", "status"]);
+const HEAD_CLASS: Record<ColId, string> = {
+  date: "text-left w-28", type: "text-left w-40", number: "text-left w-28", memo: "text-left",
+  dueDate: "text-left w-28", net: "text-right w-32", tax: "text-right w-28", total: "text-right w-28",
+  balance: "text-right w-28", status: "text-left w-28", approval: "text-left w-32",
+};
+
+function schemaFor(ids: ColId[]): SettingsSchema {
+  return {
+    columns: ids.map(id => ({ id, label: COLUMN_LABEL[id], defaultOn: ON_BY_DEFAULT.has(id) })),
+    sortable: ids,
+    defaultSort: [{ by: "date", dir: "desc" }],
+  };
+}
+// Module-level so each schema keeps one identity (the settings hook depends on it).
+const BASE_COLUMNS: ColId[] = ["date", "type", "number", "memo", "total", "balance", "status"];
+const SUPPLIER_SCHEMA = schemaFor(["date", "type", "number", "memo", "dueDate", "net", "tax", "total", "balance", "status", "approval"]);
+const OTHER_SCHEMA = schemaFor(BASE_COLUMNS);
+
+function sortValue(r: Txn, by: string): unknown {
+  switch (by) {
+    case "date": return r.txnDate;
+    case "type": return r.type;
+    case "number": return r.number;
+    case "memo": return r.memo;
+    case "dueDate": return r.dueDate;
+    case "net": return r.net;
+    case "tax": return r.tax;
+    case "total": return r.amount;
+    case "balance": return r.balance;
+    case "status": return r.status;
+    case "approval": return r.approval;
+    default: return null;
+  }
+}
 
 function typeIcon(type: string) {
   switch (type) {
@@ -117,6 +172,53 @@ function withinDateRange(dateStr: string, range: string): boolean {
   return d >= now - ms;
 }
 
+/** One body cell. A column with nothing to say for this row shows a dash. */
+function BodyCell({ id, r }: { id: ColId; r: Txn }) {
+  const dash = <span className="text-stone-600">—</span>;
+  const showBalance = r.balance > 0.005;
+  switch (id) {
+    case "date":
+      return <td className={`${listCell} text-stone-300 tabular-nums text-[12px]`}>{formatDateShort(r.txnDate)}</td>;
+    case "type":
+      return (
+        <td className={listCell}>
+          <div className="flex items-center gap-2">
+            {typeIcon(r.type)}
+            <span className="text-stone-200">{r.type}</span>
+          </div>
+        </td>
+      );
+    case "number":
+      return <td className={`${listCell} text-stone-400 tabular-nums text-[12px]`}>{r.number || "—"}</td>;
+    case "memo":
+      return <td className={`${listCell} text-stone-500 text-[12px] truncate max-w-[300px]`}>{r.memo || ""}</td>;
+    case "dueDate":
+      return <td className={`${listCell} text-stone-300 tabular-nums text-[12px]`}>{r.dueDate ? formatDateShort(r.dueDate) : dash}</td>;
+    case "net":
+      return <td className={`${listNumCell} text-stone-300`}>{r.net == null ? dash : fmt.money(r.net, r.currency)}</td>;
+    case "tax":
+      return <td className={`${listNumCell} text-stone-300`}>{r.tax == null ? dash : fmt.money(r.tax, r.currency)}</td>;
+    case "total":
+      return (
+        <td className={`${listNumCell} font-medium ${r.amount < 0 ? "text-amber-400" : "text-stone-100"}`}>
+          {fmt.money(r.amount, r.currency)}
+        </td>
+      );
+    case "balance":
+      return (
+        <td className={`${listNumCell} font-semibold ${
+          showBalance ? (r.type === "Invoice" ? "text-rose-400" : "text-amber-400") : "text-stone-600"
+        }`}>
+          {showBalance ? fmt.money(r.balance, r.currency) : "—"}
+        </td>
+      );
+    case "status":
+      return <td className={listCell}>{statusBadge(r.status)}</td>;
+    case "approval":
+      return <td className={`${listCell} text-stone-300 text-[12px]`}>{r.approval || dash}</td>;
+  }
+}
+
 export function TransactionsTab({
   fetchUrl,
   scope,
@@ -132,6 +234,12 @@ export function TransactionsTab({
   const [typeFilter, setTypeFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showSettings, setShowSettings] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const schema = scope === "supplier" ? SUPPLIER_SCHEMA : OTHER_SCHEMA;
+  const { settings, update, reset } = useTableSettings(`txn-table:${scope}`, schema);
+  const shownColumns = useMemo(() => visibleColumns(schema.columns, settings.columns), [schema, settings.columns]);
 
   useEffect(() => {
     setLoading(true);
@@ -149,6 +257,12 @@ export function TransactionsTab({
     if (!withinDateRange(r.txnDate, dateFilter)) return false;
     return true;
   }), [rows, typeFilter, dateFilter]);
+
+  const sorted = useMemo(() => sortRows(filtered, settings.sort, sortValue), [filtered, settings.sort]);
+  const paged = useMemo(() => pageOf(sorted, page, settings.rowsPerPage), [sorted, page, settings.rowsPerPage]);
+
+  // A new filter or page size starts again from page 1.
+  useEffect(() => { setPage(1); }, [typeFilter, dateFilter, settings.rowsPerPage, settings.sort]);
 
   // Running totals for the visible set.
   // Every row's signed amount feeds the running net so JEs and Deposits are
@@ -192,6 +306,11 @@ export function TransactionsTab({
 
   const selectedIds = [...selected].filter(id => selectableRefIds.includes(id));
   const hasSelection = selectedIds.length > 0;
+  const columnCount = shownColumns.length + 1 + (onSendSelected ? 1 : 0); // + the View column
+
+  // Row height / shading are literal class strings (Tailwind only sees literals).
+  const heightClass = settings.rowHeight === "compact" ? "[&>td]:py-1"
+                    : settings.rowHeight === "comfortable" ? "[&>td]:py-3.5" : "";
 
   return (
     <div className="space-y-3">
@@ -227,6 +346,8 @@ export function TransactionsTab({
               Send {selectedIds.length} invoice{selectedIds.length !== 1 ? "s" : ""}
             </button>
           )}
+
+          <CustomizeButton onClick={() => setShowSettings(true)} changed={!isDefaultSettings(schema, settings)} />
 
           {/* Net change in visible set */}
           {filtered.length > 0 && (
@@ -269,24 +390,20 @@ export function TransactionsTab({
                   />
                 </th>
               )}
-              <th className="text-left font-semibold px-4 py-3 w-28">Date</th>
-              <th className="text-left font-semibold px-4 py-3 w-40">Type</th>
-              <th className="text-left font-semibold px-4 py-3 w-28">Number</th>
-              <th className="text-left font-semibold px-4 py-3">Memo</th>
-              <th className="text-right font-semibold px-4 py-3 w-28">Total</th>
-              <th className="text-right font-semibold px-4 py-3 w-28">Balance</th>
-              <th className="text-left font-semibold px-4 py-3 w-28">Status</th>
+              {shownColumns.map(c => (
+                <th key={c.id} className={`${HEAD_CLASS[c.id as ColId]} font-semibold px-4 py-3`}>{c.label}</th>
+              ))}
               <th className="text-right font-semibold px-4 py-3 w-16"></th>
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={onSendSelected ? 9 : 8} className="px-4 py-8 text-center text-stone-500 text-[13px]">Loading…</td></tr>
+              <tr><td colSpan={columnCount} className="px-4 py-8 text-center text-stone-500 text-[13px]">Loading…</td></tr>
             )}
             {!loading && filtered.length === 0 && (
-              <tr><td colSpan={onSendSelected ? 9 : 8} className="px-4 py-8 text-center text-stone-500 text-[13px]">No transactions found for this filter.</td></tr>
+              <tr><td colSpan={columnCount} className="px-4 py-8 text-center text-stone-500 text-[13px]">No transactions found for this filter.</td></tr>
             )}
-            {filtered.map(r => {
+            {paged.rows.map(r => {
               const showBalance = r.balance > 0.005;
               const isSelectable = onSendSelected && r.type === "Invoice" && showBalance;
               const isSelected = selected.has(r.refId);
@@ -294,7 +411,7 @@ export function TransactionsTab({
                 <tr
                   key={r.id}
                   onClick={isSelectable ? () => toggleRow(r.refId) : undefined}
-                  className={`${listRow(isSelected)} ${isSelectable ? "cursor-pointer" : ""}`}
+                  className={`${listRow(isSelected)} ${heightClass} ${settings.altRows && !isSelected ? "even:bg-stone-800/30" : ""} ${isSelectable ? "cursor-pointer" : ""}`}
                 >
                   {onSendSelected && (
                     <td className={listCheckCell} onClick={e => e.stopPropagation()}>
@@ -308,28 +425,7 @@ export function TransactionsTab({
                       )}
                     </td>
                   )}
-                  <td className={`${listCell} text-stone-300 tabular-nums text-[12px]`}>
-                    {formatDateShort(r.txnDate)}
-                  </td>
-                  <td className={listCell}>
-                    <div className="flex items-center gap-2">
-                      {typeIcon(r.type)}
-                      <span className="text-stone-200">{r.type}</span>
-                    </div>
-                  </td>
-                  <td className={`${listCell} text-stone-400 tabular-nums text-[12px]`}>{r.number || "—"}</td>
-                  <td className={`${listCell} text-stone-500 text-[12px] truncate max-w-[300px]`}>{r.memo || ""}</td>
-                  <td className={`${listNumCell} font-medium ${r.amount < 0 ? "text-amber-400" : "text-stone-100"}`}>
-                    {fmt.money(r.amount, r.currency)}
-                  </td>
-                  <td className={`${listNumCell} font-semibold ${
-                    showBalance
-                      ? (r.type === "Invoice" ? "text-rose-400" : "text-amber-400")
-                      : "text-stone-600"
-                  }`}>
-                    {showBalance ? fmt.money(r.balance, r.currency) : "—"}
-                  </td>
-                  <td className={listCell}>{statusBadge(r.status)}</td>
+                  {shownColumns.map(c => <BodyCell key={c.id} id={c.id as ColId} r={r} />)}
                   <td className={`${listCell} text-right`} onClick={e => e.stopPropagation()}>
                     {(() => {
                       const href = r.viewHref !== undefined
@@ -348,15 +444,46 @@ export function TransactionsTab({
           </tbody>
         </table>
         {!loading && filtered.length > 0 && (
-          <div className="px-4 py-2 border-t border-stone-800 text-[11px] text-stone-500 flex items-center justify-between">
+          <div className="px-4 py-2 border-t border-stone-800 text-[11px] text-stone-500 flex items-center justify-between gap-3">
             <span>
               {hasSelection ? `${selectedIds.length} invoice${selectedIds.length !== 1 ? "s" : ""} selected · ` : ""}
-              Showing {filtered.length} of {rows.length} transactions
+              Showing {(paged.page - 1) * settings.rowsPerPage + 1}–{(paged.page - 1) * settings.rowsPerPage + paged.rows.length} of {filtered.length}
+              {filtered.length !== rows.length ? ` (${rows.length} in all)` : ""} transactions
             </span>
-            <span className="text-stone-600">Balance shown for unpaid invoices and partially-applied credits/payments only</span>
+            {paged.pages > 1 ? (
+              <span className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage(paged.page - 1)}
+                  disabled={paged.page <= 1}
+                  className="px-2 py-1 rounded-md ring-1 ring-stone-700 text-stone-300 hover:text-white disabled:opacity-40 disabled:hover:text-stone-300"
+                >
+                  Previous
+                </button>
+                <span className="tabular-nums">Page {paged.page} of {paged.pages}</span>
+                <button
+                  onClick={() => setPage(paged.page + 1)}
+                  disabled={paged.page >= paged.pages}
+                  className="px-2 py-1 rounded-md ring-1 ring-stone-700 text-stone-300 hover:text-white disabled:opacity-40 disabled:hover:text-stone-300"
+                >
+                  Next
+                </button>
+              </span>
+            ) : (
+              <span className="text-stone-600">Balance shown for unpaid invoices and partially-applied credits/payments only</span>
+            )}
           </div>
         )}
       </Card>
+
+      {showSettings && (
+        <TableSettingsDrawer
+          schema={schema}
+          settings={settings}
+          onChange={update}
+          onReset={reset}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
     </div>
   );
 }
