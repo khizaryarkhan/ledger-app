@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useData } from "@/components/data-provider";
 import { Badge, Button, dueStatusBadge } from "@/components/ui";
 import { SendInvoicesModal } from "@/components/send-invoices-modal";
-import { fmt, formatDate, daysOverdue, getDueStatus, matchesDueFilter, DUE_FILTERS, sourceLabel, sourceBadgeVariant, localToday } from "@/lib/format";
+import { ymd, fmt, formatDate, daysOverdue, getDueStatus, matchesDueFilter, DUE_FILTERS, sourceLabel, sourceBadgeVariant, localToday } from "@/lib/format";
 import { Plus, Trash2, Download, Send } from "lucide-react";
 import { DEFAULT_STAGES, resolveStageLabel, type Stage } from "@/lib/stages";
 import { SelectField } from "@/components/form-kit";
@@ -14,7 +14,7 @@ import { StageLabel } from "@/components/stage-label";
 import { isPaidOrClosed } from "@/lib/receivable-composition";
 import {
   useListView, ListPage, ListPageHeader, ListDivider, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
-  sumByCurrency, listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, listNumCell, type ListColumn,
+  sumByCurrency, MoneyStack, listTable, listRow, listCheckCell, listCheckbox, listMoneyCell, listNumCell, type ListColumn,
 } from "@/components/list-view";
 import {
   ListSearch, ListPeriodFilter, ListSelectionBar, ListExportButton, usePeriodFilter, useRowSelection,
@@ -40,6 +40,46 @@ const INVOICE_EXPORT: ExportColumn<any>[] = [
   { header: "Paid",          value: inv => inv.paid ?? 0, width: 12 },
   { header: "Outstanding",   value: inv => inv.outstanding ?? 0, width: 12 },
 ];
+
+/** QBO's strip over the Invoices page: what is overdue, what is not yet due, and
+ *  what was paid in the last 30 days. Whole book (not the period filter), per
+ *  currency — never added across currencies. */
+function InvoiceSummary({ invoices }: { invoices: any[] }) {
+  const s = useMemo(() => {
+    const open = invoices.filter((i) => !isPaidOrClosed(i) && i.txnType !== "CreditMemo");
+    const overdue = open.filter((i) => daysOverdue(i.dueDate) > 0);
+    const notDue = open.filter((i) => daysOverdue(i.dueDate) <= 0);
+    const since = ymd(new Date(Date.now() - 30 * 86400000));
+    const paid = invoices.filter((i) => isPaidOrClosed(i) && i.txnType !== "CreditMemo" && i.paidAt && String(i.paidAt).slice(0, 10) >= since);
+    const bal = (i: any) => ({ amount: Number(i.qboBalance ?? i.xeroBalance ?? Math.max(0, (i.total ?? 0) - (i.paid ?? 0))), currency: i.currency });
+    return {
+      overdue, notDue, paid,
+      overdueBy: sumByCurrency(overdue, bal), notDueBy: sumByCurrency(notDue, bal),
+      paidBy: sumByCurrency(paid, (i: any) => ({ amount: Number(i.total ?? 0), currency: i.currency })),
+    };
+  }, [invoices]);
+  const tile = "flex-1 min-w-[180px] rounded-lg ring-1 ring-stone-800 bg-stone-900 px-4 py-3";
+  const label = "text-[11px] uppercase tracking-wider text-stone-500 font-semibold";
+  return (
+    <div className="flex gap-3 px-6 py-3 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+      <div className={tile}>
+        <div className={label}>Overdue</div>
+        <div className={`text-[15px] font-semibold tabular-nums mt-0.5 ${s.overdue.length > 0 ? "text-rose-400" : "text-stone-100"}`}><MoneyStack totals={s.overdueBy} /></div>
+        <div className="text-[11px] text-stone-500">{s.overdue.length} invoice{s.overdue.length !== 1 ? "s" : ""}</div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Not due yet</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5"><MoneyStack totals={s.notDueBy} /></div>
+        <div className="text-[11px] text-stone-500">{s.notDue.length} invoice{s.notDue.length !== 1 ? "s" : ""}</div>
+      </div>
+      <div className={tile}>
+        <div className={label}>Paid, last 30 days</div>
+        <div className="text-[15px] font-semibold text-stone-100 tabular-nums mt-0.5"><MoneyStack totals={s.paidBy} /></div>
+        <div className="text-[11px] text-stone-500">{s.paid.length} invoice{s.paid.length !== 1 ? "s" : ""}</div>
+      </div>
+    </div>
+  );
+}
 
 export default function InvoicesPage() {
   const router = useRouter();
@@ -245,6 +285,7 @@ export default function InvoicesPage() {
         <ListDivider />
         <Button icon={Plus} size="sm" onClick={() => router.push("/accounting/new/Invoice")}>New invoice</Button>
       </ListPageHeader>
+      <InvoiceSummary invoices={invoices} />
 
       {/* Selection bar — board layout: count + per-currency total, actions right */}
       {someSelected && (

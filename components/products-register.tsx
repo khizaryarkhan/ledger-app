@@ -34,6 +34,26 @@ import {
   listTable, listRow, listNumCell, type ListColumn,
 } from "@/components/list-view";
 import { askConfirm } from "@/lib/dialogs";
+import { ListExportButton, exportRowsToExcel, type ExportColumn } from "@/components/list-chrome";
+
+/** QBO's Stock status filter. Only stocked items can be low or out. */
+type StockFilter = "any" | "low" | "out";
+const isStocked = (r: any) => kindOf(r.productType).tracked;
+const isOutOfStock = (r: any) => isStocked(r) && Number(r.onHandQty ?? 0) <= 0;
+const isLowStock = (r: any) => isStocked(r) && Number(r.minOhQty ?? 0) > 0 && Number(r.onHandQty ?? 0) > 0 && Number(r.onHandQty ?? 0) <= Number(r.minOhQty);
+
+const PRODUCT_EXPORT: ExportColumn<any>[] = [
+  { header: "Item name", value: (r) => r.name, width: 32 },
+  { header: "Type", value: (r) => kindOf(r.productType).label, width: 16 },
+  { header: "Category", value: (r) => r.category, width: 18 },
+  { header: "Item code", value: (r) => r.code, width: 14 },
+  { header: "Base UoM", value: (r) => r.baseUom, width: 10 },
+  { header: "On hand", value: (r) => (isStocked(r) ? Number(r.onHandQty ?? 0) : ""), width: 11 },
+  { header: "Reorder point", value: (r) => (isStocked(r) ? Number(r.minOhQty ?? 0) : ""), width: 13 },
+  { header: "Sales price", value: (r) => (r.unitPrice == null ? "" : Number(r.unitPrice)), width: 12 },
+  { header: "Cost", value: (r) => (r.unitCost == null ? "" : Number(r.unitCost)), width: 12 },
+  { header: "Status", value: (r) => r.status, width: 10 },
+];
 
 type ProductType = ItemKind;
 
@@ -75,6 +95,7 @@ export function ProductsRegister() {
   const [typeFilter, setTypeFilter] = useState<"all" | ProductType>("all");
   const [showNew, setShowNew] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [stockFilter, setStockFilter] = useState<StockFilter>("any");
 
   async function load() {
     const r = await fetch(`/api/inventory/items`).then(x => x.json()).catch(() => []);
@@ -88,10 +109,17 @@ export function ProductsRegister() {
   const filtered = useMemo(() => {
     let list = rows ?? [];
     if (typeFilter !== "all") list = list.filter(r => r.productType === typeFilter);
+    if (stockFilter === "low") list = list.filter(isLowStock);
+    if (stockFilter === "out") list = list.filter(isOutOfStock);
     const s = q.trim().toLowerCase();
     if (s) list = list.filter(r => (r.name || "").toLowerCase().includes(s) || (r.code || "").toLowerCase().includes(s) || (r.category || "").toLowerCase().includes(s));
     return list;
-  }, [rows, q, typeFilter]);
+  }, [rows, q, typeFilter, stockFilter]);
+
+  const stockCounts = useMemo(() => ({
+    low: (rows ?? []).filter(isLowStock).length,
+    out: (rows ?? []).filter(isOutOfStock).length,
+  }), [rows]);
 
   const counts = useMemo(() => {
     const l = rows ?? [];
@@ -110,6 +138,8 @@ export function ProductsRegister() {
     { key: "baseUom", label: "Base UoM", sort: r => r.baseUom, filter: { kind: "multi", value: r => r.baseUom } },
     { key: "code", label: "Item code", sort: r => r.code, filter: { kind: "text", value: r => r.code } },
     { key: "onHand", label: "On hand", align: "right", sort: r => (kindOf(r.productType).tracked ? r.onHandQty : null), descFirst: true },
+    { key: "price", label: "Sales price", align: "right", sort: r => (r.unitPrice == null ? null : Number(r.unitPrice)), descFirst: true },
+    { key: "cost", label: "Cost", align: "right", sort: r => (r.unitCost == null ? null : Number(r.unitCost)), descFirst: true },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
   const lv = useListView(filtered, PRODUCT_COLS, { storageKey: "products", defaultSort: "name" });
@@ -137,6 +167,11 @@ export function ProductsRegister() {
           <option value="all">All types ({counts.all ?? 0})</option>
           {ITEM_KIND_LIST.map(m => <option key={m.kind} value={m.kind}>{m.label} ({counts[m.kind] ?? 0})</option>)}
         </SelectField>
+        <SelectField value={stockFilter} onChange={e => setStockFilter(e.target.value as StockFilter)} aria-label="Stock status" className="h-8 max-w-[200px] text-[12px]">
+          <option value="any">Any stock status</option>
+          <option value="low">Low stock ({stockCounts.low})</option>
+          <option value="out">Out of stock ({stockCounts.out})</option>
+        </SelectField>
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
         <button onClick={() => setShowNew(true)} className="flex items-center gap-1.5 h-8 text-[12px] font-semibold bg-primary text-white rounded-lg px-3 hover:bg-primary-hover">
           <Plus size={13} /> New item
@@ -149,7 +184,11 @@ export function ProductsRegister() {
         <div className="px-4 py-8 text-center text-stone-500 text-[13px]">Loading…</div>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="item" filtered={!!q.trim() || typeFilter !== "all"} />
+          <ListToolbar lv={lv} noun="item" filtered={!!q.trim() || typeFilter !== "all" || stockFilter !== "any"}>
+            <ListExportButton disabled={lv.rows.length === 0} onClick={() => exportRowsToExcel({
+              rows: lv.rows, columns: PRODUCT_EXPORT, sheet: "Products & Services", filename: "products-and-services.xlsx",
+            })} />
+          </ListToolbar>
           <ListChips lv={lv} />
           <ListScroll lv={lv} empty="No items yet — add one with the New item button.">
             <table className={listTable}>
@@ -202,6 +241,8 @@ function RowGroup({ item, open, onToggle, onChanged }: { item: any; open: boolea
         <td className="px-4 py-2.5 text-stone-300 font-mono text-[12px]">{item.baseUom || "—"}</td>
         <td className="px-4 py-2.5 text-stone-400 font-mono text-[12px]">{item.code || "—"}</td>
         <td className="px-4 py-2.5 text-right text-stone-300 tabular-nums">{meta.tracked ? `${Number(item.onHandQty ?? 0).toLocaleString()} ${item.baseUom || ""}` : "—"}</td>
+        <td className="px-4 py-2.5 text-right text-stone-300 tabular-nums">{item.unitPrice == null ? "—" : fmt.num2(Number(item.unitPrice))}</td>
+        <td className="px-4 py-2.5 text-right text-stone-400 tabular-nums">{item.unitCost == null ? "—" : fmt.num2(Number(item.unitCost))}</td>
         <td className="px-4 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className={`text-[11px] ${item.status === "Inactive" ? "text-stone-500" : "text-emerald-400"}`}>{item.status || "Active"}</span>
@@ -212,10 +253,10 @@ function RowGroup({ item, open, onToggle, onChanged }: { item: any; open: boolea
           </div>
         </td>
       </tr>
-      {err && <tr><td colSpan={7} className="px-6 pb-2 bg-rose-500/5"><p className="text-[12px] text-rose-400">{err}</p></td></tr>}
+      {err && <tr><td colSpan={9} className="px-6 pb-2 bg-rose-500/5"><p className="text-[12px] text-rose-400">{err}</p></td></tr>}
       {open && (
         <tr className="border-b border-stone-800/60 bg-stone-950/40">
-          <td colSpan={7} className="px-6 py-4">
+          <td colSpan={9} className="px-6 py-4">
             {/* Derived from the kind's flags, never enumerated by kind, and
                 exhaustive by construction: whatever the flags say, the panel
                 says something. The previous version hand-wrote the three
