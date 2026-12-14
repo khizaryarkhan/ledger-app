@@ -342,7 +342,7 @@ export default function BillsPage() {
                         {bill.dueDate ? formatDate(bill.dueDate, "DD MMM YYYY") : "—"}
                       </span>
                       {bill.overdue && bill.daysOvr > 0 && (
-                        <span className="ml-1 text-[11px] text-rose-600 font-medium">+{bill.daysOvr}d</span>
+                        <span className="ml-1 text-[11px] text-rose-400 font-medium">{bill.daysOvr === 1 ? "1 day overdue" : `${bill.daysOvr} days overdue`}</span>
                       )}
                     </td>
                     <td className="px-2 py-2"><Badge variant={accountingBadge(bill.accountingStatus)} size="sm">{bill.accountingStatus}</Badge></td>
