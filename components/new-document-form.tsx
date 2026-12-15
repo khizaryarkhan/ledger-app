@@ -405,7 +405,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           qty: l.qty != null ? String(l.qty) : "", rate: l.rate != null ? String(l.rate) : "",
           // The native tax code and the sales SKU were sent on save but not read
           // back, so a reopened line lost its tax and its pack linkage.
-          taxCodeId: l.taxCodeId ?? undefined, skuId: l.skuId ?? undefined,
+          taxCodeId: l.taxCodeId ?? undefined, skuId: l.skuId ?? undefined, poId: l.poId ?? undefined, poLineId: l.poLineId ?? undefined,
           amount: l.amount != null ? String(l.amount) : "", taxRateId: l.taxRateId ?? "", classId: l.classId ?? "", projectId: l.projectId ?? "", locationId: l.locationId ?? "",
           lotNo: l.lotNo ?? undefined, expiryDate: l.expiryDate ?? undefined,
           // The order unit MUST come back with the line: without it, a

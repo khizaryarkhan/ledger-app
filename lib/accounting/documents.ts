@@ -1125,6 +1125,10 @@ export async function updateDocument(orgId: string, entryId: string, input: Post
     description: l.description ?? null,
     debit: round2(Number(l.debit ?? 0)).toFixed(2), credit: round2(Number(l.credit ?? 0)).toFixed(2),
     classId: l.classId ?? null, locationId: l.locationId ?? null,
+    // Create writes these through postJournalEntry; the edit path re-inserts the
+    // lines itself and used to drop them, wiping a posted document's project
+    // from the ledger on any unrelated edit.
+    costCentreId: l.costCentreId ?? null, projectId: l.projectId ?? null,
     customerId: l.customerId ?? (l.nameType === "Customer" ? l.nameId ?? null : null),
     nameType: l.nameType ?? null, nameId: l.nameId ?? null, nameLabel: l.nameLabel ?? null,
     currency: l.currency ?? null, exchangeRate: l.exchangeRate != null ? String(l.exchangeRate) : null,

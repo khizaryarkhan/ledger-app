@@ -28,3 +28,15 @@ describe("editing a saved document restores everything the save sends", () => {
     expect(src).toMatch(/skuId: l\.skuId \|\| null/);
   });
 });
+
+describe("editing keeps ledger dimensions and PO links", () => {
+  it("restores the PO line a bill line was staged from", () => {
+    expect(loader).toMatch(/poLineId:\s*l\.poLineId/);
+  });
+  it("the edit path re-inserts project and cost centre on journal lines", () => {
+    const docs = readFileSync(join(__dirname, "..", "lib", "accounting", "documents.ts"), "utf8");
+    const edit = docs.slice(docs.indexOf("await db.insert(journalLines).values(built.map"));
+    expect(edit.slice(0, 900)).toMatch(/projectId:\s*l\.projectId/);
+    expect(edit.slice(0, 900)).toMatch(/costCentreId:\s*l\.costCentreId/);
+  });
+});
