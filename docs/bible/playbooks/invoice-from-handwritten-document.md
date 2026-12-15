@@ -6,6 +6,8 @@ chapters: [documents-and-posting, sales-orders-and-shipping, parties-and-master-
 ---
 # Invoice from a handwritten or printed document
 
+> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+
 **NOTHING POSTS WITHOUT THE PERSON'S CLICK.** The agent reads, matches, asks and drafts. A person presses Apply on a card. If the agent has no card for a step, it tells the user which screen does it and stops.
 
 **Status of this playbook.** Most steps need tools that do not exist yet (marked "needs new tool"). Today PAX Console takes text only, cannot read a file, and cannot propose any document (the chat route has no file field; `/api/documents/*` is not in `PROPOSABLE`) (docs/bible/chapters/72-ai-console-and-mcp.md, lib/pax/policy.ts). This file is the procedure and the tool spec.

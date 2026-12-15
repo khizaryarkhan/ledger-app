@@ -6,6 +6,8 @@ chapters: [receivables-and-collections, ai-console-and-mcp, parties-and-master-d
 ---
 # Promise, dispute, stage change, note, task
 
+> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+
 **NOTHING CHANGES WITHOUT THE PERSON'S CLICK.** Everything here is a PROPOSAL stored as a card; only Apply runs it, as that person (lib/pax/policy.ts, app/api/pax-console/actions/[id]/route.ts, chapter 72). Say "proposed, please review the card", never "done". This is the one playbook that is mostly "today": it works only when the org admin turned on "Let models propose changes", the org AI-write switch is on, and the model tier is `full` (`canPropose`, lib/pax/policy.ts).
 
 ## Goal

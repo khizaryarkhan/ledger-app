@@ -6,6 +6,8 @@ chapters: [documents-and-posting, receivables-and-collections, tax-currency-and-
 ---
 # Customer payment
 
+> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+
 **NOTHING POSTS WITHOUT THE PERSON'S CLICK.** Recording a payment is deliberately absent from the console's allowlist because it moves money records (lib/pax/policy.ts header comment, chapter 72). The agent prepares; a person applies. Steps marked "needs new tool" do not exist yet.
 
 ## Goal

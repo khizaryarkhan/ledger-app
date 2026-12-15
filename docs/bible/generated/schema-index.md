@@ -129,7 +129,7 @@
 | pax_consents | 3 | organisations, users |  |
 | pax_conversations | 6 | organisations, users | pax_messages, pax_pending_actions |
 | pax_messages | 5 | pax_conversations |  |
-| pax_org_settings | 7 | organisations |  |
+| pax_org_settings | 9 | organisations |  |
 | pax_pending_actions | 14 | organisations, pax_conversations, users |  |
 | payment_applications | 9 | invoices, organisations, payments |  |
 | payment_run_items | 11 | ap_bills, ap_suppliers, organisations, payment_runs |  |

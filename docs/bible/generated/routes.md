@@ -119,7 +119,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/pax-console/chat` — body: conversationId, message
 - `GET /api/pax-console/conversations`
 - `DELETE,GET /api/pax-console/conversations/[id]`
-- `GET,POST,PUT /api/pax-console/policy` — body: allowCustomEndpoints, allowedProviders, consentText, writesEnabled
+- `GET,POST,PUT /api/pax-console/policy` — body: allowCustomEndpoints, allowedProviders, consentText, emailEnabled, qboWritesEnabled, writesEnabled
 - `DELETE,GET,PUT /api/pax-console/settings` — body: apiKey, baseUrl, model, provider
 
 ## payables (35)

@@ -6,6 +6,8 @@ chapters: [11-documents-and-posting, 12-tax-currency-and-periods, 30-purchasing-
 ---
 # Pay a supplier bill (BillPayment)
 
+> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+
 **NOTHING POSTS WITHOUT THE PERSON'S CLICK.** Money documents are never applied by the agent; the person reviews and applies. (chapter 72; payments are absent from `PROPOSABLE`, lib/pax/policy.ts)
 
 ## Goal

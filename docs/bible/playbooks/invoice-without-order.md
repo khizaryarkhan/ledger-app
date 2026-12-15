@@ -6,6 +6,8 @@ chapters: [documents-and-posting, tax-currency-and-periods, parties-and-master-d
 ---
 # Invoice without a sales order
 
+> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+
 **NOTHING POSTS WITHOUT THE PERSON'S CLICK.** The agent gathers, checks, asks and drafts; a person applies the card. Today the console cannot propose any document (`/api/documents/*` is not in `PROPOSABLE`) and cannot read a file (lib/pax/policy.ts, docs/bible/chapters/72-ai-console-and-mcp.md). Steps marked "needs new tool" do not exist yet.
 
 ## Goal
