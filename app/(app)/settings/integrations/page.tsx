@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { fmt } from "@/lib/format";
 import { Drawer } from "@/components/form-kit";
+import { DataPointsDrawer } from "@/components/data-points-drawer";
 
 // ─── Xero logo (inline SVG) ────────────────────────────────────────────────
 function XeroLogo({ size = 16 }: { size?: number }) {
@@ -36,6 +37,7 @@ export default function IntegrationsSettingsPage() {
   const [qboStatus, setQboStatus] = useState<any>(null);
   const [syncHistory, setSyncHistory] = useState<any[]>([]);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [dataPointsOpen, setDataPointsOpen] = useState(false);
 
   // ── Xero ─────────────────────────────────────────────────────────────────
   const [xeroStatus, setXeroStatus] = useState<any>(null);
@@ -291,6 +293,12 @@ export default function IntegrationsSettingsPage() {
     fetch("/api/sage/sync").then(r => r.json()).then(setSageStatus).catch(() => setSageStatus({ connected: false }));
     fetch("/api/sage/history").then(r => r.json()).then(setSageHistory).catch(() => {});
   }, []);
+
+  // Right after a fresh QuickBooks connection, offer to map Rep and Region. It can be closed and
+  // reopened any time from the Data points button.
+  useEffect(() => {
+    if (isAdmin && searchParams.get("qbo") === "connected") setDataPointsOpen(true);
+  }, [isAdmin, searchParams]);
 
   useEffect(() => {
     const qbo = searchParams.get("qbo");
@@ -563,6 +571,10 @@ export default function IntegrationsSettingsPage() {
 
             {/* Action buttons — admin only */}
             {isAdmin && <div className="flex items-center gap-2 flex-wrap">
+              <Button variant="secondary" size="sm" onClick={() => setDataPointsOpen(true)}>
+                <span className="flex items-center gap-2"><Link2 size={14} />Data points</span>
+              </Button>
+              {dataPointsOpen && <DataPointsDrawer onClose={() => setDataPointsOpen(false)} />}
               <Button variant="secondary" size="sm" onClick={handleBackfill} disabled={backfilling || syncing}>
                 {backfilling ? (
                   <span className="flex items-center gap-2">

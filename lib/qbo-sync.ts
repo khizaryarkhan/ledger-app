@@ -13,6 +13,8 @@ import {
   payments, paymentApplications, refundReceipts, journalEntryArLines,
   deposits, estimates,
 } from "@/db/schema";
+import { extractQboTags } from "@/lib/data-points/rules";
+import { resolveOrgQuietly } from "@/lib/data-points/server";
 import { eq, inArray, and, isNull, desc, ne, lte, sql } from "drizzle-orm";
 import { encryptSecret, decryptSecret } from "@/lib/crypto";
 import { paymentRowFromQbo, applicationsFromQboPayment, creditMemoIndex } from "@/lib/qbo/payment-mapping";
@@ -709,6 +711,8 @@ export async function runQboSync(orgId: string, userId: string, opts: { fullSync
       dueDate:     qi.DueDate || qi.TxnDate || new Date().toISOString().slice(0, 10),
       lineItems,
       source: "qbo" as const,
+      // Class / Location / custom fields, for Data points mapping (Settings -> Integrations).
+      sourceTags: extractQboTags(qi),
       // Fully paid → close it so it drops out of the open-AR views.
       ...(fullyPaid ? { collectionStage: "Closed" } : {}),
       // Reopened (was paid/closed, now has an open balance again) → back to Open.
@@ -1678,6 +1682,10 @@ export async function runQboSync(orgId: string, userId: string, opts: { fullSync
     durationMs: Date.now() - startTime,
   });
 
+  // Data points mapping: assign reps/regions from what this sync just captured. A no-op for an
+  // organisation without a mapping, and it never fails the sync.
+  await resolveOrgQuietly(orgId);
+
   return results;
 }
 
@@ -2013,6 +2021,7 @@ export async function syncTargetedEntities(
           invoiceNumber: qi.DocNumber || existing.invoiceNumber,
           invoiceDate:   qi.TxnDate   || existing.invoiceDate,
           dueDate:       qi.DueDate   || existing.dueDate,
+          sourceTags:    extractQboTags(qi),
           qboSyncedAt: new Date(),
           updatedAt: new Date(),
           // Close when paid; reopen (reset stage + clear paidAt) when a previously
@@ -2067,6 +2076,7 @@ export async function syncTargetedEntities(
         qboCustomerId: qi.CustomerRef?.value,
         qboSyncedAt: new Date(),
         txnType: "Invoice",
+        sourceTags: extractQboTags(qi),
         ...(isPaid && qboPaidAt ? { paidAt: qboPaidAt } : {}),
       });
     }
@@ -2457,4 +2467,6 @@ export async function syncTargetedEntities(
   for (let i = 0; i < updatePromises.length; i += 25) {
     await Promise.all(updatePromises.slice(i, i + 25));
   }
+  // A webhook can change an invoice's class, location or custom field: keep the rep/region in step.
+  await resolveOrgQuietly(orgId);
 }

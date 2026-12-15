@@ -145,6 +145,7 @@ export const API_OWNERS: readonly PathRule[] = [
   { path: "/api/inventory/skus", owner: null },
   { path: "/api/inventory/supplier-skus", owner: null },
   { path: "/api/inventory/customer-part-numbers", owner: null }, // customer part numbers: item master data, like SKUs
+  { path: "/api/data-points", owner: null },             // Settings -> Integrations: where Rep and Region are read from QuickBooks
 
   // Studio
   { path: "/api/batch", owner: "studio" },

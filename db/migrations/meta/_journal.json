@@ -1079,6 +1079,13 @@
       "when": 1796200000000,
       "tag": "0154_edi_gateway_status",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "6",
+      "when": 1796300000000,
+      "tag": "0155_data_points_mapping",
+      "breakpoints": true
     }
   ]
 }

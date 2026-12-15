@@ -1003,6 +1003,10 @@ export const invoices = pgTable("invoices", {
   automationsPaused: boolean("automations_paused").notNull().default(false), // true while a dispute is open
   lineItems: jsonb("line_items").default([]), // [{description, qty, unitPrice, amount}] cached from source system
   source:    varchar("source", { length: 16 }).notNull().default("native"), // 'native' | 'qbo' | 'xero' | 'sage'
+  // Raw Class / Location / custom-field values read off the QuickBooks invoice (lib/data-points/rules.ts
+  // SourceTags). NULL = never captured; {} = captured, nothing recorded. Data points mapping resolves
+  // these against the admin's mapping, so changing a mapping never needs another QuickBooks read.
+  sourceTags: jsonb("source_tags"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => ({
@@ -4867,3 +4871,49 @@ export const announcementReads = pgTable("announcement_reads", {
 }, (t) => ({
   once: uniqueIndex("announcement_reads_unique").on(t.announcementId, t.userId),
 }));
+
+// =========================================================================
+// DATA POINTS MAPPING (migration 0155)
+// Where a company keeps Rep / Region in its own books (QuickBooks Class, Location or a
+// sales-form custom field) and how each value there matches a Ledger rep or region.
+// Rules: lib/data-points/rules.ts. Mapping never creates or changes a rep or region.
+// =========================================================================
+export const dataPointMappings = pgTable("data_point_mappings", {
+  id:          uuid("id").defaultRandom().primaryKey(),
+  orgId:       uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  dataPoint:   varchar("data_point", { length: 16 }).notNull(),          // 'rep' | 'region'
+  sourceKind:  varchar("source_kind", { length: 24 }).notNull(),         // qbo_class | qbo_location | qbo_custom_field
+  sourceRef:   varchar("source_ref", { length: 64 }),                    // custom field definition id
+  sourceLabel: varchar("source_label", { length: 255 }),                 // what the admin saw, e.g. "Custom field: Sales Rep"
+  lineRule:    varchar("line_rule", { length: 12 }).notNull().default("largest"), // largest | first | flag
+  mode:        varchar("mode", { length: 16 }).notNull().default("fill_blanks"),  // fill_blanks | overwrite
+  updatedBy:   uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt:   timestamp("created_at").notNull().defaultNow(),
+  updatedAt:   timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  onePerPoint: uniqueIndex("data_point_mappings_org_point_unique").on(t.orgId, t.dataPoint),
+}));
+
+export const dataPointValueMaps = pgTable("data_point_value_maps", {
+  id:          uuid("id").defaultRandom().primaryKey(),
+  orgId:       uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  dataPoint:   varchar("data_point", { length: 16 }).notNull(),
+  sourceValue: varchar("source_value", { length: 255 }).notNull(),       // as written in the books
+  valueKey:    varchar("value_key", { length: 255 }).notNull(),          // normName(sourceValue): letters and digits, lower case
+  targetId:    uuid("target_id"),                                        // reps.id or regions.id by data_point; no FK, it is polymorphic
+  skipped:     boolean("skipped").notNull().default(false),              // admin said: leave these unassigned
+  createdAt:   timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  oneValue: uniqueIndex("data_point_value_maps_unique").on(t.orgId, t.dataPoint, t.valueKey),
+}));
+
+export const dataPointSettings = pgTable("data_point_settings", {
+  orgId:          uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
+  backfillStatus: varchar("backfill_status", { length: 12 }).notNull().default("idle"), // idle | running | done | error
+  backfillCursor: integer("backfill_cursor").notNull().default(0),
+  backfillDone:   integer("backfill_done").notNull().default(0),
+  backfillError:  text("backfill_error"),
+  lastResolvedAt: timestamp("last_resolved_at"),
+  lastSummary:    jsonb("last_summary"),
+  updatedAt:      timestamp("updated_at").notNull().defaultNow(),
+});
