@@ -442,7 +442,10 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           cfg.party ? fetch(partyUrl).then(r => r.json()).catch(() => []) : Promise.resolve([]),
           fetch(`/api/numbering?peek=${type}`).then(r => r.json()).catch(() => null),
           type === "PurchaseOrder" ? fetch("/api/trade-documents/sales-orders").then(r => r.json()).catch(() => []) : Promise.resolve([]),
-          cfg.tax ? fetch("/api/accounting/tax-codes").then(r => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
+          // Trade documents (PO/SO/Estimate) store only a flat tax rate and net amounts, and
+          // conversion to a bill reads that rate — so native tax codes and inclusive pricing
+          // are not offered there; they would show tax the document never kept.
+          cfg.tax && !cfg.trade ? fetch("/api/accounting/tax-codes").then(r => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
           // Every project for the org, fetched once — cheap enough even at
           // thousands of rows (name + customerId only matter here) and lets
           // the whole Customer:Project tree render without a round trip per
@@ -1043,11 +1046,14 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           body: JSON.stringify({
             receiptIds: stagedReceipts.map(r => r.id), billDate: date,
             dueDate: dueDate || undefined, reference: reference.trim() || undefined, memo: memo.trim() || undefined,
+            receivedDate: receivedDate || undefined,
+            controlClassId: showHeaderDims ? controlClassId || undefined : undefined,
+            controlLocationId: showHeaderDims ? controlLocationId || undefined : undefined,
           }),
         });
         const d = await res.json();
         if (!res.ok) { setErr(d.error || "Failed to save"); return; }
-        finish({ docNumber: d.docNumber, txnNo: d.txnNo });
+        finish({ docNumber: d.docNumber, txnNo: d.txnNo }, d.id);
         return;
       }
       // Correcting an already-posted receipt-matched Bill: PATCH the lines
@@ -2008,7 +2014,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           {!split && (cfg.mode === "lineItems" || cfg.mode === "deposit") && (
             <Section title={cfg.mode === "deposit" ? "Sources" : "Line items"}
               className="doc-card p-4"
-              right={cfg.tax && (
+              right={cfg.tax && !cfg.trade && (
                 <label className="flex items-center gap-1.5 text-[11px] text-stone-400 cursor-pointer" title="Whether the amounts typed on each line already include tax.">
                   Amounts are
                   <SelectField inset value={pricing} onChange={e => setPricing(e.target.value as "exclusive" | "inclusive")} className="!h-7 !text-[11px] !py-0 w-auto">

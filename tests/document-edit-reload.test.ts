@@ -40,3 +40,21 @@ describe("editing keeps ledger dimensions and PO links", () => {
     expect(edit.slice(0, 900)).toMatch(/costCentreId:\s*l\.costCentreId/);
   });
 });
+
+describe("receipt-matched bills and trade documents keep what the form shows", () => {
+  it("the receipt-bill save sends the received date and control class/location and uploads attachments", () => {
+    const i = src.indexOf("receiptIds: stagedReceipts.map");
+    const block = src.slice(i, i + 1200);
+    expect(block).toMatch(/receivedDate/);
+    expect(block).toMatch(/controlClassId/);
+    expect(block).toMatch(/finish\(\{ docNumber: d\.docNumber, txnNo: d\.txnNo \}, d\.id\)/);
+  });
+  it("trade documents are not offered native tax codes or inclusive pricing", () => {
+    expect(src).toMatch(/cfg\.tax && !cfg\.trade \? fetch\("\/api\/accounting\/tax-codes"\)/);
+    expect(src).toMatch(/right=\{cfg\.tax && !cfg\.trade && \(/);
+  });
+  it("a failed Payables bridge is reported, not swallowed", () => {
+    const docs = readFileSync(join(__dirname, "..", "lib", "accounting", "documents.ts"), "utf8");
+    expect(docs).not.toMatch(/bridgeNativeBill\([^\n]*\.catch\(e => console\.error/);
+  });
+});

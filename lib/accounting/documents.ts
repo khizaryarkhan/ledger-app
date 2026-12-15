@@ -987,12 +987,22 @@ export async function postDocument(orgId: string, input: PostDocInput, actorId: 
       err(`Invoice ${entry.docNumber ?? entry.id} was posted to the ledger, but could not be recorded in Receivables (${e instanceof Error ? e.message : "unknown error"}). The journal entry was NOT rolled back — re-open it and save again, or run the reconciliation check (ar_posted_unbridged) before assuming it is missing.`);
     }
   }
-  if (entry && type === "Bill") await bridgeNativeBill(orgId, entry.id, entry.docNumber, input, home).catch(e => console.error("[bridge bill]", e));
+  if (entry && type === "Bill") {
+    try {
+      await bridgeNativeBill(orgId, entry.id, entry.docNumber, input, home);
+    } catch (e) {
+      console.error(`[bridge bill] entry ${entry.id} (${entry.docNumber ?? "no doc #"}) posted to the ledger but failed to mirror into Payables:`, e);
+      err(`Bill ${entry.docNumber ?? entry.id} was posted to the ledger, but could not be recorded in Payables (${e instanceof Error ? e.message : "unknown error"}). The journal entry was NOT rolled back — re-open it and save again, or run the reconciliation check (ap_posted_unbridged) before assuming it is missing.`);
+    }
+  }
   if (entry && type === "Bill") {
     const poLines = (input.lines ?? [])
       .filter((l): l is DocLineInput & { poLineId: string } => !!l.poLineId)
       .map(l => ({ lineId: l.poLineId, amount: l.amount }));
-    if (poLines.length) await closePoLinesOnBill(orgId, poLines, entry.id, actorId).catch(e => console.error("[close po lines]", e));
+    if (poLines.length) await closePoLinesOnBill(orgId, poLines, entry.id, actorId).catch(e => {
+      console.error("[close po lines]", e);
+      err(`Bill ${entry.docNumber ?? entry.id} was posted, but the purchase order it was raised from could not be updated (${e instanceof Error ? e.message : "unknown error"}). Open the bill and save it again to retry.`);
+    });
   }
   if (entry && (type === "Payment" || type === "BillPayment")) {
     for (const id of [...new Set(pendingLinks.filter(pl => pl.toType === "Invoice").map(pl => pl.toId))]) await syncNativeInvoicePaid(orgId, id).catch(() => {});
@@ -1168,7 +1178,10 @@ export async function updateDocument(orgId: string, entryId: string, input: Post
       err(`This invoice's ledger entry was updated, but the change could not be saved to Receivables (${e instanceof Error ? e.message : "unknown error"}). Re-open it and save again, or run the reconciliation check before assuming the totals are wrong.`);
     }
   } else if (type === "Bill") {
-    await bridgeNativeBill(orgId, entryId, input.docNumber?.trim() || entry.docNumber, input, home).catch(e => console.error("[bridge bill edit]", e));
+    await bridgeNativeBill(orgId, entryId, input.docNumber?.trim() || entry.docNumber, input, home).catch(e => {
+      console.error("[bridge bill edit]", e);
+      err(`The bill was updated in the ledger, but Payables could not be updated (${e instanceof Error ? e.message : "unknown error"}). Save it again to retry.`);
+    });
   }
 
   // Re-apply the inventory lot movements for the edited document.

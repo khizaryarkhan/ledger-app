@@ -275,6 +275,9 @@ export type BillFromReceiptsInput = {
   reference?: string | null;       // supplier bill no.
   taxRateId?: string | null;       // applied to each line
   memo?: string | null;
+  receivedDate?: string | null;     // when the supplier's document arrived
+  controlClassId?: string | null;   // class/location of the A/P control line
+  controlLocationId?: string | null;
   /**
    * The supplier's INVOICE unit price per receipt line (home currency, per base
    * unit), where it differs from what the receipt recorded. P-03: the share of
@@ -418,6 +421,8 @@ export async function billFromReceipts(orgId: string, input: BillFromReceiptsInp
     partyType: "Vendor", partyId: supplierId, partyLabel: supplierLabel,
     ...(currency !== home ? { currency, exchangeRate: fx } : {}),
     dueDate: input.dueDate ?? null, ...(termsDays != null ? { termsDays } : {}), reference: input.reference?.trim() || null,
+    receivedDate: input.receivedDate || null,
+    controlClassId: input.controlClassId || null, controlLocationId: input.controlLocationId || null,
     lines: billLines,
   }, actorId, { revaluations });
 
