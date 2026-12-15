@@ -39,7 +39,7 @@ There are two doors through which an AI can work with an organisation's data. **
 - `api_write` (only when the three conditions below hold): propose a change. It never changes anything by itself.
 
 ### When is `api_write` offered?
-All three must hold (`canPropose`, lib/pax/policy.ts): (1) the org admin turned on "Let models propose changes" in PAX Console admin controls (`pax_org_settings.writes_enabled`, default **off**); (2) `organisations.ai_writes_enabled` is on; (3) the model tier is `full`. The built-in model is `read` tier unless the platform sets `PAX_DEFAULT_TIER=full`. A user's own model gets `full` unless its provider is untested (custom, vllm, litellm, llamacpp, ollama, lmstudio), its name looks small (mini, nano, lite, small, tiny, instant, phi, gemma, or 14B parameters or fewer) or looks like a reasoning model (r1, reasoner, o1, o3) (`tierFor`, lib/pax/providers.ts).
+All three must hold (`canPropose`, lib/pax/policy.ts): (1) the org's "Let models propose changes" switch is on in PAX Console admin controls (`pax_org_settings.writes_enabled`; **on by default since 2026-12-15**, and migration `0157` switched it on for every existing organisation; an admin can turn it off); (2) `organisations.ai_writes_enabled` is on; (3) the model tier is `full`. The built-in model is `full` tier by default (it passed the eval suite on receivables and payments, not on documents); the platform sets `PAX_DEFAULT_TIER=read` to stop it proposing. A user's own model gets `full` unless its provider is untested (custom, vllm, litellm, llamacpp, ollama, lmstudio), its name looks small (mini, nano, lite, small, tiny, instant, phi, gemma, or 14B parameters or fewer) or looks like a reasoning model (r1, reasoner, o1, o3) (`tierFor`, lib/pax/providers.ts).
 
 ### What may be proposed (a deny-list, changed 2026-12-15)
 **This replaced an earlier allowlist of nine collections routes (`PROPOSABLE`, which no longer exists).** Since commit `b6faa4ba` the console may propose **any change the user's own role allows**, except what these walls refuse (`checkProposal`, lib/pax/policy.ts):
@@ -49,7 +49,7 @@ All three must hold (`canPropose`, lib/pax/policy.ts): (1) the org admin turned 
 - Employee records (personal identifiers).
 - A proposal naming more than `MAX_PROPOSAL_ROWS` records, a missing or over-long summary (max 300 characters) or a request over 20,000 characters.
 
-Everything else can be proposed, **including documents (bills, invoices, credit notes, payments, journals), receipts, purchase orders and email sends.** Each proposal is classified `app`, `email` (it sends a message) or `qbo` (it changes QuickBooks, through `qbo_api`, admins only). The organisation's switches apply on top: `writesEnabled` (master, default off), `emailEnabled` and `qboWritesEnabled` (both default on under the master), and `ai_writes_enabled` (`policyRefusal`, lib/pax/policy.ts).
+Everything else can be proposed, **including documents (bills, invoices, credit notes, payments, journals), receipts, purchase orders and email sends.** Each proposal is classified `app`, `email` (it sends a message) or `qbo` (it changes QuickBooks, through `qbo_api`, admins only). The organisation's switches apply on top: `writesEnabled` (master, default on since 2026-12-15), `emailEnabled` and `qboWritesEnabled` (both default on under the master), and `ai_writes_enabled` (`policyRefusal`, lib/pax/policy.ts).
 
 What passes still runs only when the person presses Apply, as that person: the app's own role checks, approval thresholds and posting rules decide whether it succeeds. **"May be proposed" does not mean "is safe to propose":** creating a document through `api_write` has no dry run, no journal preview, no duplicate check and no matching, and nothing here has been tested with a live model. The playbooks say what to check first.
 
@@ -62,7 +62,7 @@ What passes still runs only when the person presses Apply, as that person: the a
 A model's later words never change what runs: the stored request is what runs.
 
 ### Organisation and user controls
-- Org admins (`company_admin`, `super_admin`, `platform_admin`) set: allowed providers (default all), whether custom endpoints are allowed (default yes), whether proposals are allowed (default no), and the data-notice text (`PUT /api/pax-console/policy`). These are enforced in the chat route on every message, not only in the settings screen.
+- Org admins (`company_admin`, `super_admin`, `platform_admin`) set: allowed providers (default all), whether custom endpoints are allowed (default yes), whether proposals are allowed (default yes since 2026-12-15), and the data-notice text (`PUT /api/pax-console/policy`). These are enforced in the chat route on every message, not only in the settings screen.
 - Each user must accept the data notice once per org before the chat answers (`pax_consents`).
 - Each user may save their own model: provider, model name, key (tested before saving, stored encrypted, only the last four characters ever shown). A saved key is only ever sent to the place it was saved for; changing provider or address needs the key typed again.
 - Custom endpoints typed by a user are https, port 443 only, and fetched through an SSRF-safe fetch that checks resolved addresses at connect time and refuses redirects.

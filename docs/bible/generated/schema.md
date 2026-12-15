@@ -2390,7 +2390,7 @@ What an organisation's admin allows (0129). No row = the defaults: every provide
 - org_id: uuid pk NN
 - allowed_providers: jsonb
 - allow_custom_endpoints: boolean NN =true
-- writes_enabled: boolean NN =false
+- writes_enabled: boolean NN =true
 - email_enabled: boolean NN =true
 - qbo_writes_enabled: boolean NN =true
 - consent_text: text
