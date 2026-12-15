@@ -260,7 +260,7 @@ export default function TransactionDetailPage() {
   if (showFormView) {
     const related = data.links.length > 0 && (
       <div className="max-w-[1200px] mt-2">
-        <div className="text-[11px] uppercase tracking-wider text-stone-500 mb-2">Related transactions</div>
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-300 mb-2">Related transactions</div>
         <div className="space-y-1">
           {data.links.map((lk: any, i: number) => relatedRow(lk, i))}
         </div>
@@ -363,7 +363,7 @@ export default function TransactionDetailPage() {
           {/* Related transactions */}
           {data.links.length > 0 && (
             <div>
-              <div className="text-[11px] uppercase tracking-wider text-stone-500 mb-2">Related transactions</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-300 mb-2">Related transactions</div>
               <div className="space-y-1">
                 {data.links.map((lk: any, i: number) => relatedRow(lk, i))}
               </div>

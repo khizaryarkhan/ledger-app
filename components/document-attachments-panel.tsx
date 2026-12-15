@@ -108,7 +108,7 @@ export function DocumentAttachmentsPanel({ kind, id }: Props) {
   return (
     <div className="max-w-[1200px] mt-4">
       <div className="flex items-center justify-between mb-2">
-        <div className="text-[11px] uppercase tracking-wider text-stone-500 inline-flex items-center gap-1.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-300 inline-flex items-center gap-1.5">
           <Paperclip size={12} /> Attachments{items && items.length > 0 ? ` (${items.length})` : ""}
         </div>
         <label className="inline-flex items-center gap-1.5 text-[12px] font-medium text-stone-300 hover:text-white cursor-pointer">

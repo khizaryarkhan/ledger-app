@@ -2277,7 +2277,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           )}
           {/* Memo + totals */}
           <div className="flex flex-wrap items-start justify-between gap-5 pt-1">
-            <Field label="Memo" className="flex-1 min-w-[240px]">
+            <Field label="Memo" className="flex-1 min-w-[240px] doc-card p-4">
               <input value={memo} onChange={e => setMemo(e.target.value)} placeholder="Internal note (optional)" className={input} />
             </Field>
             {(cfg.mode === "lineItems") && (

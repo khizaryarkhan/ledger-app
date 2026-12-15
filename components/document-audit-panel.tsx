@@ -63,7 +63,7 @@ export function DocumentAuditPanel({ kind, id }: Props) {
 
   return (
     <div className="max-w-[1200px] mt-4">
-      <div className="text-[11px] uppercase tracking-wider text-stone-500 mb-2 inline-flex items-center gap-1.5">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-300 mb-2 inline-flex items-center gap-1.5">
         <History size={12} /> Audit history{items && items.length > 0 ? ` (${items.length})` : ""}
       </div>
 
