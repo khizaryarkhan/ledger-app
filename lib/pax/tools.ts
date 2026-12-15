@@ -216,5 +216,18 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
   // The QuickBooks API redacts credentials only. Here the answer goes to a third-party model, so it gets
   // the same personal-identifier redaction as every app route (SSN, date of birth, tax ids).
   if (name === "qbo_api") text = redactText(text, "personal").text;
+  // whoami describes the internal MCP context, which grants read only: PAX never writes directly.
+  // Left alone, "write: false" reads as "cannot propose" and a model refuses a change it may propose.
+  if (name === "whoami") text += `\n\n${whoamiNote(env)}`;
   return { ok: !result.isError, text: cut(text) };
+}
+
+/** What this PAX conversation may do, appended to whoami (whose `access` is the read-only internal context). */
+export function whoamiNote(env: PaxToolEnv): string {
+  if (env.canPropose && env.propose) {
+    return "PAX Console note: the access above is the internal read connection. In this conversation you CAN propose changes " +
+      "with api_write" + (env.canQboWrite ? " (and QuickBooks changes with qbo_api)" : "") +
+      "; the user reviews and applies each one from a card. Do not tell the user you are read-only.";
+  }
+  return "PAX Console note: this conversation is read-only. You cannot change anything; tell the user how to do it themselves.";
 }

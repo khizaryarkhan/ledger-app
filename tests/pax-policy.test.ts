@@ -300,3 +300,17 @@ describe("conversation blocks with proposals", () => {
     expect(blocks.at(-1)?.kind).toBe("action");
   });
 });
+
+describe("whoami note", () => {
+  it("tells a proposing conversation it may propose, and a read-only one that it may not", async () => {
+    const { whoamiNote } = await import("@/lib/pax/tools");
+    expect(whoamiNote({ canPropose: true, propose: async () => ({ ok: true, text: "" }) } as any)).toMatch(/CAN propose/);
+    expect(whoamiNote({ canPropose: true, propose: async () => ({ ok: true, text: "" }) } as any)).toMatch(/not tell the user you are read-only/);
+    expect(whoamiNote({} as any)).toMatch(/read-only/);
+    expect(whoamiNote({} as any)).not.toMatch(/CAN propose/);
+  });
+  it("is appended to whoami's result", () => {
+    const src = require("fs").readFileSync("lib/pax/tools.ts", "utf8");
+    expect(src).toMatch(/if \(name === "whoami"\) text \+= `\\n\\n\$\{whoamiNote\(env\)\}`/);
+  });
+});
