@@ -85,6 +85,16 @@ export default function TransactionDetailPage() {
   const [emailOpen, setEmailOpen] = useState(false);
   const { orgSettings } = useData() as any;
   const [ediOpen, setEdiOpen] = useState(false);
+  // The customer/supplier on the stored document. Some invoices (made from
+  // shipments) carry no name on their ledger lines, so the payload is the
+  // reliable place to read it for the Receive payment / Pay bill button.
+  const [docPartyId, setDocPartyId] = useState<string | null>(null);
+  const entryType = data?.entry?.sourceType as string | undefined;
+  useEffect(() => {
+    if (entryType !== "Invoice" && entryType !== "Bill") return;
+    fetch(`/api/documents/${entryType}/${id}`).then(r => r.json())
+      .then(d => setDocPartyId(d?.payload?.partyId ?? d?.partyId ?? null)).catch(() => setDocPartyId(null));
+  }, [entryType, id]);
   const [recurringOpen, setRecurringOpen] = useState(false);
 
   async function load() {
@@ -124,9 +134,10 @@ export default function TransactionDetailPage() {
   // QBO's "Receive payment" / "Pay bill" on the document itself: opens the
   // payment form for this customer or supplier (which lists what is open).
   const partyLine = (data?.lines ?? []).find((l: any) => l.nameId && (l.nameType === "Customer" || l.nameType === "Vendor"));
-  const payHref = e && !reversed && !isReversal && partyLine
-    ? (e.sourceType === "Invoice" ? { label: "Receive payment", href: `/accounting/new/Payment?party=${partyLine.nameId}` }
-      : e.sourceType === "Bill" ? { label: "Pay bill", href: `/accounting/new/BillPayment?party=${partyLine.nameId}` } : null)
+  const partyForPay: string | null = partyLine?.nameId ?? docPartyId;
+  const payHref = e && !reversed && !isReversal && partyForPay
+    ? (e.sourceType === "Invoice" ? { label: "Receive payment", href: `/accounting/new/Payment?party=${partyForPay}` }
+      : e.sourceType === "Bill" ? { label: "Pay bill", href: `/accounting/new/BillPayment?party=${partyForPay}` } : null)
     : null;
   // Opening a posted transaction shows the SAME form it was entered on
   // (QBO/QBD parity) for every type that form already knows how to edit —
