@@ -22,6 +22,7 @@ import {
 } from "@/components/list-chrome";
 import { inWindow } from "@/lib/list-period";
 import { tell } from "@/lib/dialogs";
+import { TxnPeek, isRowClickOnControl } from "@/components/txn-peek";
 
 /** What Export Excel writes — more than the table shows (paid, currency, email). */
 const INVOICE_EXPORT: ExportColumn<any>[] = [
@@ -85,6 +86,8 @@ export default function InvoicesPage() {
   const router = useRouter();
   const { invoices, customers, projects, contacts, regions, reps, bulkDeleteInvoices, orgSettings, refresh, toast } = useData() as any;
   const [search, setSearch] = useState("");
+  // The invoice whose summary panel is open (QBO opens one on a row click).
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [responseFilter, setResponseFilter] = useState("");
   // Customer / region / stage used to be header selects too; they are column
@@ -326,7 +329,8 @@ export default function InvoicesPage() {
             {lv.rows.map((inv: any) => {
               const isSel = selected.has(inv.id);
               return (
-                <tr key={inv.id} className={listRow(isSel)}>
+                <tr key={inv.id} className={`${listRow(isSel)} cursor-pointer`}
+                  onClick={(e) => { if (!isRowClickOnControl(e.target)) setPeekId(inv.id); }}>
                   <td className={listCheckCell}>
                     <input type="checkbox" checked={isSel} onChange={() => toggleOne(inv.id)} className={listCheckbox} aria-label={`Select invoice ${inv.invoiceNumber}`} />
                   </td>
@@ -387,6 +391,32 @@ export default function InvoicesPage() {
           {lv.rows.length > 0 && <ListFoot lv={lv} noun="invoice" selectable trailing={1} />}
         </table>
       </ListScroll>
+
+      {(() => {
+        const p: any = peekId ? invoices.find((i: any) => i.id === peekId) : null;
+        if (!p) return null;
+        const actions = [{ label: "Open invoice", href: `/invoices/${p.id}` }];
+        if (p.journalEntryId) actions.push({ label: "Edit invoice", href: `/accounting/transactions/${p.journalEntryId}` });
+        return (
+          <TxnPeek
+            title={`Invoice ${p.invoiceNumber}`}
+            status={<Badge variant={dueStatusBadge(p.dueStatus)} size="sm">{p.dueStatus}</Badge>}
+            headlineLabel="Total due"
+            headline={fmt.money(p.outstanding, p.currency)}
+            fields={[
+              { label: "Customer", value: p.customer?.name ?? "—" },
+              ...(p.project?.name ? [{ label: "Project", value: p.project.name }] : []),
+              { label: "Invoice date", value: formatDate(p.invoiceDate, df) },
+              { label: "Due date", value: formatDate(p.dueDate, df) },
+              { label: "Invoice total", value: fmt.money(p.total, p.currency) },
+              { label: "Stage", value: p.stageLabel ?? "—" },
+              { label: "Sent to", value: p.resolvedEmail || "no email" },
+            ]}
+            actions={actions}
+            onClose={() => setPeekId(null)}
+          />
+        );
+      })()}
 
       {showBatchEmail && (() => {
         const sendRows = Array.from(selected)

@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/back-link";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -204,9 +205,9 @@ export default function InvoiceDetailPage() {
   return (
     <div className="flex flex-col h-[calc(100vh-44px)]">
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0">
-        <Link href="/invoices" className="inline-flex items-center gap-1.5 text-[12px] text-stone-500 hover:text-stone-200 mb-2">
-          <ArrowLeft size={13} /> Invoices
-        </Link>
+        <BackLink fallback="/invoices" className="inline-flex items-center gap-1.5 text-[12px] text-stone-500 hover:text-stone-200 mb-2">
+          <ArrowLeft size={13} /> Back
+        </BackLink>
         <div className="flex items-start justify-between gap-6 flex-wrap">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">

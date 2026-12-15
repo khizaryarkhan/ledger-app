@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/back-link";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -127,9 +128,9 @@ export default function CustomerDetailPage() {
     <div className="p-6 max-w-[1600px] mx-auto flex gap-5 items-start">
       <CustomerSidebar currentId={id} />
       <div className="flex-1 min-w-0">
-      <Link href="/customers" className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-stone-200 mb-4">
-        <ArrowLeft size={14} /> Back to customers
-      </Link>
+      <BackLink fallback="/customers" className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-stone-200 mb-4">
+        <ArrowLeft size={14} /> Back
+      </BackLink>
 
       <div className="flex items-start justify-between mb-6">
         <div className="flex items-start gap-4">

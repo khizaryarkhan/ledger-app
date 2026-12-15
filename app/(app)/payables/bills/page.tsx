@@ -8,6 +8,7 @@ import { fmt, formatDate, sourceLabel, sourceBadgeVariant, localToday, ymd } fro
 import { AlertCircle } from "lucide-react";
 import { SelectField } from "@/components/form-kit";
 import { inWindow } from "@/lib/list-period";
+import { TxnPeek, isRowClickOnControl } from "@/components/txn-peek";
 import {
   ListSearch, ListPeriodFilter, ListSelectionBar, ListExportButton, usePeriodFilter, useRowSelection,
   exportRowsToExcel, type ExportColumn,
@@ -177,6 +178,8 @@ export default function BillsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  // The bill whose summary panel is open (QBO opens one on a row click).
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [bulkChanging, setBulkChanging] = useState(false);
   const [tab, setTab] = useState<BillTab>("all");
 
@@ -321,7 +324,7 @@ export default function BillsPage() {
               {lv.rows.map((bill: any) => {
                 const isSel = isSelected(bill.id);
                 return (
-                  <tr key={bill.id} onClick={() => router.push(`/payables/bills/${bill.id}`)} className={`${listRow(isSel)} cursor-pointer`}>
+                  <tr key={bill.id} onClick={(e) => { if (!isRowClickOnControl(e.target)) setPeekId(bill.id); }} className={`${listRow(isSel)} cursor-pointer`}>
                     <td className={listCheckCell} onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={isSel} onChange={() => toggleOne(bill.id)} className={listCheckbox} aria-label={`Select bill ${bill.billNumber ?? bill.id}`} />
                     </td>
@@ -362,6 +365,32 @@ export default function BillsPage() {
             </tbody>
             {lv.rows.length > 0 && <ListFoot lv={lv} noun="bill" selectable />}
           </table>
+          {(() => {
+            const p = peekId ? bills.find(b => b.id === peekId) : null;
+            if (!p) return null;
+            return (
+              <TxnPeek
+                title={`Bill ${p.billNumber ?? ""}`.trim()}
+                status={<Badge variant={accountingBadge(p.accountingStatus)} size="sm">{p.accountingStatus}</Badge>}
+                headlineLabel="Balance due"
+                headline={fmt.money(p.balance, p.currency)}
+                fields={[
+                  { label: "Supplier", value: p.supplierName ?? "—" },
+                  { label: "Bill date", value: p.billDate ? formatDate(p.billDate, "DD MMM YYYY") : "—" },
+                  { label: "Due date", value: p.dueDate ? formatDate(p.dueDate, "DD MMM YYYY") : "—" },
+                  { label: "Bill total", value: fmt.money(p.total, p.currency) },
+                  { label: "Paid so far", value: fmt.money(p.amountPaid, p.currency) },
+                  { label: "Approval", value: p.workflowStatus },
+                ]}
+                actions={[
+                  { label: "Open bill", href: `/payables/bills/${p.id}` },
+                  ...(p.source === "native" && p.supplierId && p.balance > 0 && p.accountingStatus !== "Voided"
+                    ? [{ label: "Make payment", href: `/accounting/new/BillPayment?party=${p.supplierId}` }] : []),
+                ]}
+                onClose={() => setPeekId(null)}
+              />
+            );
+          })()}
         </ListScroll>
       )}
     </ListPage>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/back-link";
 import { formatDateShort } from "@/lib/format";
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
@@ -344,9 +345,9 @@ export default function BillDetailPage() {
   return (
     <div className="p-6 max-w-[1400px] mx-auto">
       {/* Back */}
-      <Link href="/payables/bills" className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-stone-200 mb-4">
-        <ArrowLeft size={14} /> Back to bills
-      </Link>
+      <BackLink fallback="/payables/bills" className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-stone-200 mb-4">
+        <ArrowLeft size={14} /> Back
+      </BackLink>
 
       {/* Header */}
       <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
