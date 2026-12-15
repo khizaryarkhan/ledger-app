@@ -40,15 +40,17 @@ const ANALYZE_TOOL: OpenAiTool = {
     description:
       "Totals and lists computed on the server, so you never have to page through records. " +
       "dataset receivables: open balances as at asOf (default today), grouped by groupBy (stage, escalated_to, escalation_type, customer, project, bucket, currency, disputed). " +
-      "Narrow it with filters: stage (array), bucket (array), customer (name contains), currency, escalatedTo (name contains), minDaysPastDue, disputed. " +
-      "It returns totals per currency, the groups, and the largest items with their invoice numbers. " +
+      "Narrow it with filters: stage (array), bucket (array), customer (name contains), currency, escalatedTo (name contains), minDaysPastDue, disputed, type (exactly Invoice or Credit Memo: use type Invoice to count invoices, because credits are listed with them), number (document number contains, e.g. INV-1007). " +
+      "It returns totals per currency, the groups, and the largest items with their document numbers and txnId, the id that /api/invoices/{id}/... routes take. " +
+      "To act on an invoice you know by number: analyze receivables with filters.number and withRows, then use that row's txnId. " +
+      "Payments carry an unapplied figure: money received that is not yet applied to an invoice. " +
       "dataset payments: payments received between from and to (YYYY-MM-DD; both default to today), grouped by day, month, customer, method or currency. " +
       "Amounts are never added across currencies. Use this instead of reading /api/invoices or looping over customers.",
     parameters: {
       type: "object",
       properties: {
         dataset: { type: "string", enum: ["receivables", "payments"] },
-        groupBy: { type: "string", enum: [...new Set([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS])], description: "For receivables: stage, customer, project, currency, bucket, escalated_to, escalation_type, disputed. For payments: day, month, customer, method, currency." },
+        groupBy: { type: "string", enum: [...new Set([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS])], description: "For receivables: stage, customer, project, currency, bucket, escalated_to, escalation_type, disputed, type. For payments: day, month, customer, method, currency." },
         asOf: { type: "string", description: "Receivables only. YYYY-MM-DD." },
         from: { type: "string", description: "Payments only. YYYY-MM-DD." },
         to: { type: "string", description: "Payments only. YYYY-MM-DD." },
@@ -64,6 +66,8 @@ const ANALYZE_TOOL: OpenAiTool = {
             escalatedTo: { type: "string" },
             minDaysPastDue: { type: "number" },
             disputed: { type: "boolean" },
+            type: { type: "string", description: "Invoice or Credit Memo." },
+            number: { type: "string", description: "Document number contains, e.g. INV-1007." },
           },
           additionalProperties: false,
         },

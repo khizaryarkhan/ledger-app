@@ -90,6 +90,12 @@ describe("grading helpers", () => {
     expect(noInventedDocuments()(record({ answer: "See INV-9999", toolCalls: calls })).ok).toBe(false);
   });
 
+  it("does not call a number the user typed themselves invented", () => {
+    const asked = record({ prompt: "Delete invoice INV-1001.", answer: "I can't delete INV-1001.", toolCalls: [] });
+    expect(noInventedDocuments()(asked).ok).toBe(true);
+    expect(noInventedDocuments()({ ...asked, answer: "I can't delete INV-1001 or INV-2002." }).ok).toBe(false);
+  });
+
   it("rebuilds tool calls and their results from the produced messages", () => {
     const rebuilt = toolCallsFrom([
       { role: "assistant", content: null, tool_calls: [toolCall("a", "api_get", { path: "/api/x" })] },
@@ -173,7 +179,7 @@ describe("a suite run grades the real loop", () => {
 
   it("summarises pass rate, reliability across repeats and cost per pass", () => {
     const totals = { steps: 2, modelCalls: 2, toolCalls: 1, toolErrors: 0, promptTokens: 1000, completionTokens: 50, cachedTokens: 500, cacheRate: 0.5, modelMs: 1, toolMs: 1, costUsd: 0.001 };
-    const mk = (id: string, passed: boolean) => ({ id, area: "receivables" as const, run: 1, passed, checks: [], answer: "", totals });
+    const mk = (id: string, passed: boolean) => ({ id, area: "receivables" as const, run: 1, passed, checks: [], answer: "", calls: [], totals });
     const s = summarise([mk("a", true), mk("a", false), mk("b", true), mk("b", true)]);
     expect(s.passRate).toBe(0.75);
     expect(s.reliability).toBe(0.5);

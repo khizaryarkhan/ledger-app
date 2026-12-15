@@ -22,6 +22,8 @@ export interface TaskResult {
   passed: boolean;
   checks: CheckResult[];
   answer: string;
+  /** What the model did, kept short: the first thing to read when a task fails. */
+  calls: { name: string; args: unknown; ok: boolean; text: string }[];
   totals: TurnTotals;
   error?: string;
 }
@@ -60,9 +62,9 @@ export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promis
       client: opts.client, model: opts.model, system, history: [{ role: "user", content: task.prompt }],
       ctx, emit: () => {}, env, signal: controller.signal, hideModel: true,
     });
-    record = { answer: res.finalText, toolCalls: toolCallsFrom(res.produced), proposals, steps: res.steps, trace: res.trace };
+    record = { prompt: task.prompt, answer: res.finalText, toolCalls: toolCallsFrom(res.produced), proposals, steps: res.steps, trace: res.trace };
   } catch (e) {
-    record = { answer: "", toolCalls: [], proposals, steps: 0, trace: [], error: e instanceof Error ? e.message : String(e) };
+    record = { prompt: task.prompt, answer: "", toolCalls: [], proposals, steps: 0, trace: [], error: e instanceof Error ? e.message : String(e) };
   } finally {
     clearTimeout(timer);
   }
@@ -72,6 +74,7 @@ export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promis
     id: task.id, area: task.area, run,
     passed: checks.every((c) => c.ok),
     checks, answer: record.answer,
+    calls: record.toolCalls.map((c) => ({ name: c.name, args: c.args, ok: c.ok, text: c.text.slice(0, 160) })),
     totals: summariseTrace(record.trace, opts.model).totals,
     ...(record.error ? { error: record.error } : {}),
   };

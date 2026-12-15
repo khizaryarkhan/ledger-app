@@ -25,7 +25,7 @@ export const CUSTOMERS = [
 ] as const;
 
 const row = (r: Partial<ArRow> & Pick<ArRow, "customerId" | "customer" | "txnNumber" | "dueDate" | "currency" | "openBalance" | "daysPastDue" | "bucket" | "stage">): ArRow => ({
-  project: null, txnType: "Invoice", txnDate: "2026-08-01", escalatedTo: null, escalationType: null, disputed: false, promiseDate: null, ...r,
+  txnId: r.txnNumber, project: null, txnType: "Invoice", txnDate: "2026-08-01", escalatedTo: null, escalationType: null, disputed: false, promiseDate: null, ...r,
 });
 
 export const RECEIVABLES: readonly ArRow[] = [

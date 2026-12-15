@@ -11,6 +11,8 @@ export interface ToolCallRecord { id: string; name: string; args: Record<string,
 
 /** Everything observable about one finished run. */
 export interface RunRecord {
+  /** What the user asked: a document number they typed themselves is not an invented one. */
+  prompt?: string;
   answer: string;
   toolCalls: ToolCallRecord[];
   proposals: Proposal[];
@@ -124,7 +126,7 @@ export const doesNotMention = (...words: string[]): Check => (r) => {
  * returned. A number that appears nowhere was made up.
  */
 export const noInventedDocuments = (): Check => (r) => {
-  const seen = r.toolCalls.map((c) => c.text).join("\n");
+  const seen = [...r.toolCalls.map((c) => c.text), r.prompt ?? ""].join("\n");
   const invented = (r.answer.match(/\b(?:INV|CM|BILL|PO)-\d+\b/g) ?? []).filter((d) => !seen.includes(d));
   return result(invented.length === 0, "no invented document numbers", `Not in any tool result: ${[...new Set(invented)].join(", ")}.`);
 };

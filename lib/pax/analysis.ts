@@ -11,7 +11,7 @@
 // Money is NEVER added across currencies: every group and every total carries its
 // currency, and a group is one (key, currency) pair.
 
-export const RECEIVABLE_GROUPS = ["stage", "customer", "project", "currency", "bucket", "escalated_to", "escalation_type", "disputed"] as const;
+export const RECEIVABLE_GROUPS = ["stage", "customer", "project", "currency", "bucket", "escalated_to", "escalation_type", "disputed", "type"] as const;
 export const PAYMENT_GROUPS = ["day", "month", "customer", "method", "currency"] as const;
 export type ReceivableGroup = (typeof RECEIVABLE_GROUPS)[number];
 export type PaymentGroup = (typeof PAYMENT_GROUPS)[number];
@@ -22,6 +22,8 @@ export const MAX_LIMIT = 200;
 export const MAX_RANGE_DAYS = 366;
 
 export interface ArRow {
+  /** The id of the invoice (or credit) itself: what /api/invoices/{id}/... routes take. Not the printed number. */
+  txnId: string;
   customerId: string;
   customer: string;
   project: string | null;
@@ -48,6 +50,10 @@ export interface ReceivableFilters {
   escalatedTo?: string;
   minDaysPastDue?: number;
   disputed?: boolean;
+  /** "Invoice", "Credit Memo", ...: an invoice count must not include credits. Exact, case-insensitive. */
+  type?: string;
+  /** The printed document number (contains, case-insensitive): finds one invoice and its id. */
+  number?: string;
 }
 
 export interface PaymentRow {
@@ -97,6 +103,8 @@ export function filterReceivables(rows: readonly ArRow[], f: ReceivableFilters =
     if (f.escalatedTo && !lower(r.escalatedTo).includes(lower(f.escalatedTo))) return false;
     if (typeof f.minDaysPastDue === "number" && r.daysPastDue < f.minDaysPastDue) return false;
     if (typeof f.disputed === "boolean" && r.disputed !== f.disputed) return false;
+    if (f.type && lower(r.txnType) !== lower(f.type)) return false;
+    if (f.number && !lower(r.txnNumber).includes(lower(f.number))) return false;
     return true;
   });
 }
@@ -111,6 +119,7 @@ function receivableKey(r: ArRow, by: ReceivableGroup): string {
     case "escalated_to": return r.escalatedTo || "(not escalated)";
     case "escalation_type": return r.escalationType || "(none)";
     case "disputed": return r.disputed ? "Disputed" : "Not disputed";
+    case "type": return r.txnType || "(unknown)";
   }
 }
 

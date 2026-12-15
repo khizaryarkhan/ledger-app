@@ -378,7 +378,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/parties/[type]/[id]/ship-to", methods: ["GET","POST"], params: ["active"] },
   { path: "/api/parties/[type]/[id]/ship-to/[shipToId]", methods: ["DELETE","PATCH"] },
   { path: "/api/pax-console/actions/[id]", methods: ["POST"], body: ["decision"] },
-  { path: "/api/pax-console/analyze", methods: ["POST"], body: ["asOf","bucket","currency","customer","dataset","disputed","escalatedTo","filters","from","groupBy","limit","minDaysPastDue","stage","to","withRows"] },
+  { path: "/api/pax-console/analyze", methods: ["POST"], body: ["asOf","bucket","currency","customer","dataset","disputed","escalatedTo","filters","from","groupBy","limit","minDaysPastDue","number","stage","to","type","withRows"] },
   { path: "/api/pax-console/chat", methods: ["POST"], body: ["conversationId","message"] },
   { path: "/api/pax-console/conversations", methods: ["GET"] },
   { path: "/api/pax-console/conversations/[id]", methods: ["DELETE","GET"] },

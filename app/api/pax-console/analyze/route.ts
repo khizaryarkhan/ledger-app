@@ -40,6 +40,8 @@ const Body = z.object({
     escalatedTo: z.string().max(120).optional(),
     minDaysPastDue: z.number().int().min(-3650).max(3650).optional(),
     disputed: z.boolean().optional(),
+    type: z.string().max(40).optional(),
+    number: z.string().max(60).optional(),
   }).strict().optional(),
 }).strict();
 
@@ -76,6 +78,7 @@ export async function POST(req: Request) {
       .map((d) => {
         const meta = d.txnType === "Invoice" ? inv.get(d.txnId) : undefined;
         return {
+          txnId: d.txnId,
           customerId: d.customerId,
           customer: cust.get(d.customerId) ?? "",
           project: d.projectId ? proj.get(d.projectId) ?? null : null,

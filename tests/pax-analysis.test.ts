@@ -3,7 +3,7 @@ import { daysBetween, filterReceivables, round2, summarisePayments, summariseRec
 import { bodyFieldsOf } from "@/scripts/gen-mcp-manifest";
 
 const ar = (o: Partial<ArRow> = {}): ArRow => ({
-  customerId: "c1", customer: "Acme", project: null, txnType: "Invoice", txnNumber: "1", txnDate: "2026-09-01", dueDate: "2026-10-01",
+  txnId: "id-1", customerId: "c1", customer: "Acme", project: null, txnType: "Invoice", txnNumber: "1", txnDate: "2026-09-01", dueDate: "2026-10-01",
   currency: "EUR", openBalance: 100, daysPastDue: 10, bucket: "1-30", stage: "Reminder", escalatedTo: null, escalationType: null,
   disputed: false, promiseDate: null, ...o,
 });
@@ -22,6 +22,20 @@ describe("receivable analysis", () => {
   it("groups by escalation owner and labels the unescalated", () => {
     const s = summariseReceivables([ar({ escalatedTo: "Legal", openBalance: 10 }), ar({ openBalance: 90 })], { groupBy: "escalated_to" });
     expect(s.groups.map((g) => g.key)).toEqual(["(not escalated)", "Legal"]);
+  });
+
+  it("counts invoices without the credits that are listed with them", () => {
+    const rows = [ar({ txnNumber: "INV-1" }), ar({ txnNumber: "INV-2" }), ar({ txnType: "Credit Memo", txnNumber: "CM-1", openBalance: -40 })];
+    expect(filterReceivables(rows, { type: "invoice" })).toHaveLength(2);
+    expect(filterReceivables(rows, { type: "credit memo" })).toHaveLength(1);
+    expect(summariseReceivables(rows, { groupBy: "type" }).groups.map((g) => g.key).sort()).toEqual(["Credit Memo", "Invoice"]);
+  });
+
+  it("finds one invoice by its number and returns the id an action route takes", () => {
+    const rows = [ar({ txnId: "a-1", txnNumber: "INV-1006" }), ar({ txnId: "a-2", txnNumber: "INV-1007" })];
+    const found = filterReceivables(rows, { number: "inv-1007" });
+    expect(found.map((r) => r.txnId)).toEqual(["a-2"]);
+    expect(summariseReceivables(found, { withRows: true }).rows[0].txnId).toBe("a-2");
   });
 
   it("filters case-insensitively and by minimum days past due", () => {
