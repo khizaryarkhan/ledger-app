@@ -34,8 +34,9 @@ function scripted(replies: unknown[]) {
 }
 
 describe("tools a model is offered", () => {
-  it("are exactly the four read tools — nothing that writes, deletes or reaches QuickBooks", () => {
-    expect([...PAX_READ_TOOLS].sort()).toEqual(["analyze", "api_get", "list_api_routes", "whoami"]);
+  it("are exactly the five read tools — nothing that writes, deletes or reaches QuickBooks", () => {
+    // bible is the app's own reference, read from a compiled-in bundle: local, holds no figures.
+    expect([...PAX_READ_TOOLS].sort()).toEqual(["analyze", "api_get", "bible", "list_api_routes", "whoami"]);
     expect(paxToolDefs().map((t) => t.function.name).sort()).toEqual([...PAX_READ_TOOLS].sort());
   });
 

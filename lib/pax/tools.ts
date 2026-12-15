@@ -18,8 +18,9 @@ import { callTool, formatResult, toolsFor, type McpContext } from "@/lib/mcp/ser
 import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
+import { runBibleTool } from "./bible";
 
-export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze"] as const;
+export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze", "bible"] as const;
 export type PaxToolName = (typeof PAX_READ_TOOLS)[number];
 
 export const isPaxReadTool = (name: unknown): name is PaxToolName =>
@@ -75,6 +76,37 @@ const ANALYZE_TOOL: OpenAiTool = {
         },
       },
       required: ["dataset"],
+      additionalProperties: false,
+    },
+  },
+};
+
+// The application bible: how the app works, what it refuses, when to ask. Read-only, local,
+// holds no figures (numbers always come from a tool call), so it needs no call to the app.
+const BIBLE_TOOL: OpenAiTool = {
+  type: "function",
+  function: {
+    name: "bible",
+    description:
+      "The application's own reference: how each area works, what each document type posts, what the system refuses, and when to ask the user instead of guessing. " +
+      "Use it BEFORE you act on anything you are not sure of, and say which chapter you relied on. " +
+      "action list: what exists (playbooks for an accountant's tasks, chapters per area). " +
+      "action search {query}: find the relevant sections by words. " +
+      "action read {id, section?}: read a playbook or chapter, or one section of it (for example 'Ask the user when'). " +
+      "action table {name}: one database table's columns and notes. " +
+      "action routes {contains}: routes whose path contains the text, with their query and body fields. " +
+      "It holds rules, never figures: never take a balance, total or count from it. If it and a tool disagree, the tool is right.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "search", "read", "table", "routes"] },
+        query: { type: "string", description: "For search: a few words, e.g. 'supplier bill duplicate reference'." },
+        id: { type: "string", description: "For read: a document id from list or search." },
+        section: { type: "string", description: "For read: part of a heading, e.g. 'Ask the user when'." },
+        name: { type: "string", description: "For table: the table name, e.g. journal_entries." },
+        contains: { type: "string", description: "For routes: text in the path, e.g. /api/documents." },
+      },
+      required: ["action"],
       additionalProperties: false,
     },
   },
@@ -149,7 +181,7 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
   const shared = toolsFor(["mcp:read"])
     .filter((t) => isPaxReadTool(t.name))
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
-  const out: OpenAiTool[] = [...shared, ANALYZE_TOOL];
+  const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
   if (env.canPropose && env.propose) out.push(PROPOSE_TOOL);
   return out;
@@ -188,6 +220,7 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
     args = parsed as Record<string, unknown>;
   }
 
+  if (name === "bible") return runBibleTool(args);
   if (name === "analyze") return runAnalyze(ctx, args);
 
   if (name === "api_write") {
