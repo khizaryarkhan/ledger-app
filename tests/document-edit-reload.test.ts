@@ -58,3 +58,10 @@ describe("receipt-matched bills and trade documents keep what the form shows", (
     expect(docs).not.toMatch(/bridgeNativeBill\([^\n]*\.catch\(e => console\.error/);
   });
 });
+
+describe("an invoice made from shipments keeps its cost-already-booked flag on edit", () => {
+  it("is read back on reload and sent on save, so COGS and stock are not booked twice", () => {
+    expect(loader).toMatch(/costedAtShipment:\s*l\.costedAtShipment/);
+    expect(src).toMatch(/costedAtShipment:\s*l\.costedAtShipment \? true : undefined \}\)\)/);
+  });
+});

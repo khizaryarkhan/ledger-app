@@ -110,6 +110,9 @@ type Line = {
   // lib/accounting/documents.ts's closePoLinesOnBill can advance that PO
   // line's billed progress once the bill actually posts.
   poId?: string; poLineId?: string;
+  // Cost of sales was already booked when the goods shipped (invoice made from
+  // shipments). Must survive an edit or the engine books COGS and issues stock again.
+  costedAtShipment?: boolean;
 };
 
 const emptyLine = (kind?: "item" | "account"): Line => ({ itemId: "", accountId: "", description: "", qty: "", rate: "", amount: "", taxRateId: "", classId: "", locationId: "", ...(kind ? { kind } : {}) });
@@ -405,7 +408,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           qty: l.qty != null ? String(l.qty) : "", rate: l.rate != null ? String(l.rate) : "",
           // The native tax code and the sales SKU were sent on save but not read
           // back, so a reopened line lost its tax and its pack linkage.
-          taxCodeId: l.taxCodeId ?? undefined, skuId: l.skuId ?? undefined, poId: l.poId ?? undefined, poLineId: l.poLineId ?? undefined,
+          taxCodeId: l.taxCodeId ?? undefined, skuId: l.skuId ?? undefined, poId: l.poId ?? undefined, poLineId: l.poLineId ?? undefined, costedAtShipment: l.costedAtShipment ? true : undefined,
           amount: l.amount != null ? String(l.amount) : "", taxRateId: l.taxRateId ?? "", classId: l.classId ?? "", projectId: l.projectId ?? "", locationId: l.locationId ?? "",
           lotNo: l.lotNo ?? undefined, expiryDate: l.expiryDate ?? undefined,
           // The order unit MUST come back with the line: without it, a
@@ -1146,7 +1149,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           .filter(l => (l.accountId || ((cfg.trade || isItemOnlySales) && l.itemId)) && num(l.amount) !== 0)
           .map(l => ({ accountId: l.accountId || null, accountOverride: !!l.accountOverride, itemId: l.itemId || null, description: l.description.trim() || null, qty: num(l.qty) || null, rate: num(l.rate) || null, amount: num(l.amount), taxRateId: l.taxRateId || null, taxCodeId: l.taxCodeId || null, classId: l.classId || null, projectId: showLineProject ? (l.projectId || null) : null, locationId: l.locationId || null, lotNo: l.lotNo || null, expiryDate: l.expiryDate || null, orderUom: l.orderUom || null, packLevel: l.packLevel || null, unitsPerOrderUnit: l.unitsPerOrderUnit ?? 1, supplierSkuId: l.supplierSkuId || null, skuId: l.skuId || null,
             priceLevel: l.priceLevel || null, priceUom: l.priceUom || null, unitsPerPriceUnit: l.unitsPerPriceUnit ?? null, priceInput: l.priceInput != null && l.priceInput !== "" ? num(l.priceInput) : null,
-            poLineId: l.poLineId || null }));
+            poLineId: l.poLineId || null, costedAtShipment: l.costedAtShipment ? true : undefined }));
       }
 
       let url = `/api/documents/${type}`;
