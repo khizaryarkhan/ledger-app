@@ -1,5 +1,6 @@
 "use client";
 
+import { TxnPeek, isRowClickOnControl } from "@/components/txn-peek";
 import { useState, useMemo, useCallback, memo, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -153,6 +154,8 @@ export default function CustomersPage() {
   }, [reclassifyCustomers]);
 
   const [search, setSearch] = useState("");
+  // Customer whose summary panel is open (QBO opens "Customer details" on a row click).
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [riskFilter, setRiskFilter] = useState("");
   // Default to everyone. "Active" here means "owes us money", so defaulting to it
   // hid every customer with nothing outstanding, including one just created.
@@ -356,7 +359,8 @@ export default function CustomersPage() {
               {lv.rows.map((c: any) => {
                 const isSel = selected.has(c.id);
                 return (
-                  <tr key={c.id} className={listRow(isSel)}>
+                  <tr key={c.id} className={`${listRow(isSel)} cursor-pointer`}
+                    onClick={(e) => { if (!isRowClickOnControl(e.target)) setPeekId(c.id); }}>
                     <td className={listCheckCell}>
                       <input type="checkbox" checked={isSel} onChange={() => toggleOne(c.id)} className={listCheckbox} aria-label={`Select ${c.name}`} />
                     </td>
@@ -397,6 +401,32 @@ export default function CustomersPage() {
               })}
             </tbody>
             {lv.rows.length > 0 && <ListFoot lv={lv} noun="customer" selectable />}
+            {(() => {
+              const c: any = peekId ? lv.rows.find((r: any) => r.id === peekId) : null;
+              if (!c) return null;
+              return (
+                <TxnPeek
+                  title={c.name}
+                  status={<Badge variant={c.effectiveStatus === "Active" ? "green" : c.effectiveStatus === "On Hold" ? "orange" : "neutral"} size="sm">{c.effectiveStatus}</Badge>}
+                  headlineLabel="Open balance"
+                  headline={<MoneyStack totals={c.outstandingByCcy} />}
+                  fields={[
+                    { label: "Overdue", value: c.overdue > 0 ? <MoneyStack totals={c.overdueByCcy} className="text-rose-400" /> : "None" },
+                    { label: "Open invoices", value: c.openCount },
+                    { label: "Email", value: c.email || "—" },
+                    { label: "Phone", value: c.phone || "—" },
+                    { label: "Country", value: c.countryName || "—" },
+                    { label: "Currency", value: c.currency || "—" },
+                    ...(c.riskRating ? [{ label: "Risk", value: c.riskRating }] : []),
+                  ]}
+                  actions={[
+                    { label: "Open customer", href: `/customers/${c.id}` },
+                    { label: "New invoice", href: `/accounting/new/Invoice?party=${c.id}` },
+                  ]}
+                  onClose={() => setPeekId(null)}
+                />
+              );
+            })()}
           </table>
         </ListScroll>
       ) : (

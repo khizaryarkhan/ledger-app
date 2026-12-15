@@ -15,6 +15,7 @@ import { Card, Badge, Button, Input, Select, Modal } from "@/components/ui";
 import { fmt } from "@/lib/format";
 import { SelectField, control } from "@/components/form-kit";
 import { PartyDrawer } from "@/components/party-drawer";
+import { TxnPeek, isRowClickOnControl } from "@/components/txn-peek";
 import { ListExportButton, exportRowsToExcel, type ExportColumn } from "@/components/list-chrome";
 import {
   useListView, ListPage, ListPageHeader, ListDivider, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
@@ -203,6 +204,8 @@ export default function SuppliersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  // Supplier whose summary panel is open (QBO opens one on a row click).
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [riskFilter, setRiskFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("Active");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("All");
@@ -369,7 +372,7 @@ export default function SuppliersPage() {
               {lv.rows.map((sup: any) => {
                 const isSel = selected.has(sup.id);
                 return (
-                  <tr key={sup.id} onClick={() => router.push(`/payables/suppliers/${sup.id}`)} className={`${listRow(isSel)} cursor-pointer`}>
+                  <tr key={sup.id} onClick={(e) => { if (!isRowClickOnControl(e.target)) setPeekId(sup.id); }} className={`${listRow(isSel)} cursor-pointer`}>
                     <td className={listCheckCell} onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={isSel} onChange={() => toggleOne(sup.id)} className={listCheckbox} aria-label={`Select ${sup.name}`} />
                     </td>
@@ -400,6 +403,34 @@ export default function SuppliersPage() {
             </tbody>
             {lv.rows.length > 0 && <ListFoot lv={lv} noun="supplier" selectable />}
           </table>
+          {(() => {
+            const s: any = peekId ? lv.rows.find((r: any) => r.id === peekId) : null;
+            if (!s) return null;
+            const synced = ["QBO", "Xero"].includes(normalizeSource(s.source));
+            return (
+              <TxnPeek
+                title={s.name}
+                status={<Badge variant={statusBadgeVariant(s.status)} size="sm">{s.status}</Badge>}
+                headlineLabel="Open balance"
+                headline={fmt.money(s.totalOutstanding, s.currency)}
+                fields={[
+                  { label: "Open bills", value: s.openBillsCount },
+                  { label: "Overdue bills", value: s.overdueCount > 0 ? s.overdueCount : "None" },
+                  { label: "Email", value: s.email || "—" },
+                  { label: "Phone", value: s.phone || "—" },
+                  { label: "Country", value: s.country || "—" },
+                  { label: "Currency", value: s.currency || "—" },
+                  ...(s.paymentTerms ? [{ label: "Payment terms", value: `${s.paymentTerms} days` }] : []),
+                ]}
+                actions={[
+                  { label: "Open supplier", href: `/payables/suppliers/${s.id}` },
+                  { label: "New bill", href: `/accounting/new/Bill?party=${s.id}` },
+                  ...(s.totalOutstanding > 0 && !synced ? [{ label: "Make payment", href: `/accounting/new/BillPayment?party=${s.id}` }] : []),
+                ]}
+                onClose={() => setPeekId(null)}
+              />
+            );
+          })()}
         </ListScroll>
       ) : (
         /* ── CARD VIEW ── */
