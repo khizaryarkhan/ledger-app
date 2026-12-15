@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { isRowClickOnControl } from "@/components/txn-peek";
 import { Card, Badge } from "@/components/ui";
 import { fmt, formatDateShort } from "@/lib/format";
 import { Download, Printer, Receipt, CreditCard, FileMinus, FileX, ArrowDownLeft, ArrowUpRight, BookOpen, Landmark, WalletCards, Send, ClipboardList, Truck, ShoppingCart, PackageCheck, Banknote } from "lucide-react";
@@ -374,7 +376,13 @@ export function TransactionsTab({
 
   const selectedIds = [...selected].filter(id => selectableRefIds.includes(id));
   const hasSelection = selectedIds.length > 0;
-  const columnCount = shownColumns.length + 1 + (onSendSelected ? 1 : 0); // + the View column
+  const columnCount = shownColumns.length + (onSendSelected ? 1 : 0);
+  const router = useRouter();
+  // Where a row opens: its own href if the feed names one, else (for a
+  // collections-synced invoice or credit memo) the invoice page. A click anywhere
+  // on the row opens it; the checkbox and any link inside keep their own action.
+  const rowHref = (r: Txn): string | null =>
+    r.viewHref !== undefined ? r.viewHref : ((r.type === "Invoice" || r.type === "Credit Memo") ? `/invoices/${r.refId}` : null);
 
   // Row height / shading are literal class strings (Tailwind only sees literals).
   const heightClass = settings.rowHeight === "compact" ? "[&>td]:py-1"
@@ -469,7 +477,6 @@ export function TransactionsTab({
               {shownColumns.map(c => (
                 <th key={c.id} className={`${HEAD_CLASS[c.id as ColId]} font-semibold px-4 py-3`}>{c.label}</th>
               ))}
-              <th className="text-right font-semibold px-4 py-3 w-16"></th>
             </tr>
           </thead>
           <tbody>
@@ -486,8 +493,8 @@ export function TransactionsTab({
               return (
                 <tr
                   key={r.id}
-                  onClick={isSelectable ? () => toggleRow(r.refId) : undefined}
-                  className={`${listRow(isSelected)} ${heightClass} ${settings.altRows && !isSelected ? "even:bg-stone-800/30" : ""} ${isSelectable ? "cursor-pointer" : ""}`}
+                  onClick={rowHref(r) ? (e) => { if (!isRowClickOnControl(e.target)) router.push(rowHref(r)!); } : undefined}
+                  className={`${listRow(isSelected)} ${heightClass} ${settings.altRows && !isSelected ? "even:bg-stone-800/30" : ""} ${rowHref(r) ? "cursor-pointer" : ""}`}
                 >
                   {onSendSelected && (
                     <td className={listCheckCell} onClick={e => e.stopPropagation()}>
@@ -502,18 +509,6 @@ export function TransactionsTab({
                     </td>
                   )}
                   {shownColumns.map(c => <BodyCell key={c.id} id={c.id as ColId} r={r} />)}
-                  <td className={`${listCell} text-right`} onClick={e => e.stopPropagation()}>
-                    {(() => {
-                      const href = r.viewHref !== undefined
-                        ? r.viewHref
-                        : ((r.type === "Invoice" || r.type === "Credit Memo") ? `/invoices/${r.refId}` : null);
-                      return href ? (
-                        <Link href={href} className="text-[12px] text-emerald-400 hover:text-emerald-300 font-medium">
-                          View
-                        </Link>
-                      ) : null;
-                    })()}
-                  </td>
                 </tr>
               );
             })}

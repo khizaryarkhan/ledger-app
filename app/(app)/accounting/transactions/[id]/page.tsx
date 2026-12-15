@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { X, Loader, Receipt, ArrowRight, AlertTriangle, Check, Printer, Download, Trash2, Mail, Repeat, FileCode2 } from "lucide-react";
+import { X, Loader, Receipt, ArrowRight, AlertTriangle, Check, Printer, Download, Trash2, Mail, Repeat, FileCode2, Banknote } from "lucide-react";
 import { EdiSendDrawer, EDI_INVOICE } from "@/components/edi-send-drawer";
 import { useData } from "@/components/data-provider";
 import { hasModule } from "@/lib/modules";
@@ -109,6 +109,13 @@ export default function TransactionDetailPage() {
   const canPrint = e && (LINE_EDITABLE.has(e.sourceType) || PAYMENT_EDITABLE.has(e.sourceType) || e.sourceType === "Deposit" || e.sourceType === "Manual" || e.sourceType === "Transfer");
   const canEmail = e && EMAILABLE.has(e.sourceType);
   const canRecur = e && RECURRABLE_TYPES.has(e.sourceType) && !reversed && !isReversal;
+  // QBO's "Receive payment" / "Pay bill" on the document itself: opens the
+  // payment form for this customer or supplier (which lists what is open).
+  const partyLine = (data?.lines ?? []).find((l: any) => l.nameId && (l.nameType === "Customer" || l.nameType === "Vendor"));
+  const payHref = e && !reversed && !isReversal && partyLine
+    ? (e.sourceType === "Invoice" ? { label: "Receive payment", href: `/accounting/new/Payment?party=${partyLine.nameId}` }
+      : e.sourceType === "Bill" ? { label: "Pay bill", href: `/accounting/new/BillPayment?party=${partyLine.nameId}` } : null)
+    : null;
   // Opening a posted transaction shows the SAME form it was entered on
   // (QBO/QBD parity) for every type that form already knows how to edit —
   // reusing that exact, already-proven data path, open DIRECTLY editable
@@ -197,6 +204,12 @@ export default function TransactionDetailPage() {
           className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium" title="Send this invoice to the customer by EDI (810)">
           <FileCode2 size={14} /> Send by EDI
         </button>
+      )}
+      {payHref && (
+        <Link href={payHref.href}
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium">
+          <Banknote size={14} /> {payHref.label}
+        </Link>
       )}
       {canRecur && (
         <button onClick={() => setRecurringOpen(true)}

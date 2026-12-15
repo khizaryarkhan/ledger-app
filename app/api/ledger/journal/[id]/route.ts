@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const rows = await db.select({
     id: journalLines.id, lineNo: journalLines.lineNo,
     accountName: accounts.name, accountCode: accounts.code, accountType: accounts.type, accountSubtype: accounts.subtype,
-    description: journalLines.description, nameLabel: journalLines.nameLabel, nameType: journalLines.nameType,
+    description: journalLines.description, nameLabel: journalLines.nameLabel, nameType: journalLines.nameType, nameId: journalLines.nameId,
     debit: journalLines.debit, credit: journalLines.credit,
     currency: journalLines.currency, fxDebit: journalLines.fxDebit, fxCredit: journalLines.fxCredit,
     classId: journalLines.classId, locationId: journalLines.locationId,
