@@ -37,9 +37,9 @@ describe("managedModelFrom: the built-in model comes from the server's environme
     expect(m.model).toBe(FALLBACK_MODEL);
   });
 
-  it("is read-only until someone explicitly says it is trusted with changes", () => {
-    expect(managedModelFrom({ PAX_DEFAULT_API_KEY: KEY })!.tier).toBe("read");
-    expect(managedModelFrom({ PAX_DEFAULT_API_KEY: KEY, PAX_DEFAULT_TIER: "yes" })!.tier).toBe("read");
+  it("proposes changes by default; PAX_DEFAULT_TIER=read switches that off", () => {
+    expect(managedModelFrom({ PAX_DEFAULT_API_KEY: KEY, PAX_DEFAULT_TIER: "read" })!.tier).toBe("read");
+    expect(managedModelFrom({ PAX_DEFAULT_API_KEY: KEY })!.tier).toBe("full");
     expect(managedModelFrom({ PAX_DEFAULT_API_KEY: KEY, PAX_DEFAULT_TIER: "full" })!.tier).toBe("full");
   });
 });

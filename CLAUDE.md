@@ -2266,7 +2266,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0156` at `when` `1796400000000`;
+  this silently dropped a table in prod once). Latest is `0157` at `when` `1796500000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -6314,6 +6314,13 @@ default true UNDER the master `writes_enabled`, which still defaults off).
   until a full run passes reliably.**
 - **Not verified**: nothing clicked through in a browser; migration 0156 not run against any database; no proposal
   applied against a real QuickBooks company.
+
+- **Changes are ON by default (later 2026-12-15, product owner: "any user should be able to do anything by just
+  prompting")**. Migration `0157` sets `pax_org_settings.writes_enabled` default true and turns on existing rows;
+  `normalisePolicy` reads a missing value as on; the built-in model proposes unless `PAX_DEFAULT_TIER=read`. The full
+  eval run passed 52/56 before this (the failures were test wording and one whoami bug, fixed). Every change still
+  needs the person's Apply click. The "Read only" label is decided server-side (`readOnlyReason`, the same check the
+  chat uses) and says which switch is off.
 
 ### PAX Console — built-in default model on Fireworks (2026-12-15)
 

@@ -4797,7 +4797,7 @@ export const paxOrgSettings = pgTable("pax_org_settings", {
   /** null = every provider; otherwise the provider ids that may be used. */
   allowedProviders:     jsonb("allowed_providers"),
   allowCustomEndpoints: boolean("allow_custom_endpoints").notNull().default(true),
-  writesEnabled:        boolean("writes_enabled").notNull().default(false),
+  writesEnabled:        boolean("writes_enabled").notNull().default(true),
   /** Under writesEnabled: may a proposal send email? */
   emailEnabled:         boolean("email_enabled").notNull().default(true),
   /** Under writesEnabled: may a proposal change QuickBooks (admins only)? */

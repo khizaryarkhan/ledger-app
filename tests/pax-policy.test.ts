@@ -36,7 +36,9 @@ describe("organisation rules", () => {
     expect(canPropose({ policy: on, aiWritesEnabled: true, tier: "full" })).toBe(true);
     expect(canPropose({ policy: on, aiWritesEnabled: false, tier: "full" })).toBe(false);
     expect(canPropose({ policy: on, aiWritesEnabled: true, tier: "read" })).toBe(false);
-    expect(canPropose({ policy: DEFAULT_POLICY, aiWritesEnabled: true, tier: "full" })).toBe(false);
+    // On by default: an organisation that never opened Admin controls may propose (Apply still required).
+    expect(canPropose({ policy: DEFAULT_POLICY, aiWritesEnabled: true, tier: "full" })).toBe(true);
+    expect(canPropose({ policy: normalisePolicy({ writesEnabled: false }), aiWritesEnabled: true, tier: "full" })).toBe(false);
   });
 });
 

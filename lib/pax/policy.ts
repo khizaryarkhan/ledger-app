@@ -21,7 +21,7 @@ export interface OrgPolicy {
 }
 
 export const DEFAULT_POLICY: OrgPolicy = {
-  allowedProviders: null, allowCustomEndpoints: true, writesEnabled: false, emailEnabled: true, qboWritesEnabled: true, consentText: null,
+  allowedProviders: null, allowCustomEndpoints: true, writesEnabled: true, emailEnabled: true, qboWritesEnabled: true, consentText: null,
 };
 
 /** Shown when an admin has not written their own. */
@@ -48,7 +48,7 @@ export function normalisePolicy(row: Partial<{ allowedProviders: unknown; allowC
   return {
     allowedProviders: list,
     allowCustomEndpoints: row.allowCustomEndpoints !== false,
-    writesEnabled: row.writesEnabled === true,
+    writesEnabled: row.writesEnabled !== false,
     // A row from before these two existed carries undefined: the default (on, under the master switch).
     emailEnabled: row.emailEnabled !== false,
     qboWritesEnabled: row.qboWritesEnabled !== false,

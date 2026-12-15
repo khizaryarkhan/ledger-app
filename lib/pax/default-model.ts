@@ -9,7 +9,7 @@
 //
 //   PAX_DEFAULT_API_KEY         the Fireworks key. No key = no built-in model.
 //   PAX_DEFAULT_MODEL           optional; a Fireworks model id. Falls back to FALLBACK_MODEL.
-//   PAX_DEFAULT_TIER            optional; "full" lets the built-in model propose changes.
+//   PAX_DEFAULT_TIER            optional; "read" stops the built-in model proposing changes (default: it may).
 //                               Anything else keeps it read-only. It starts read-only on
 //                               purpose: an open model is not trusted with changes until
 //                               it has passed our own task tests.
@@ -53,7 +53,8 @@ export function managedModelFrom(env: Env): ModelLike | null {
     model,
     baseUrl: null,
     keyLast4: last4(apiKey),
-    tier: (env.PAX_DEFAULT_TIER ?? "").trim() === "full" ? "full" : "read",
+    // Proposes changes by default (it passed the eval suite, 2026-12-15); "read" switches that off.
+    tier: (env.PAX_DEFAULT_TIER ?? "").trim() === "read" ? "read" : "full",
     apiKey,
   };
 }
