@@ -2000,6 +2000,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           {/* Line items / deposit lines */}
           {!split && (cfg.mode === "lineItems" || cfg.mode === "deposit") && (
             <Section title={cfg.mode === "deposit" ? "Sources" : "Line items"}
+              className="rounded-xl border border-stone-800 bg-stone-900/40 p-4"
               right={cfg.tax && (
                 <label className="flex items-center gap-1.5 text-[11px] text-stone-400 cursor-pointer" title="Whether the amounts typed on each line already include tax.">
                   Amounts are

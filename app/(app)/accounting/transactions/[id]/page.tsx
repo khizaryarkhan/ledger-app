@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { X, Loader, Receipt, ArrowRight, AlertTriangle, Check, Printer, Download, Trash2, Mail, Repeat, FileCode2, Banknote } from "lucide-react";
+import { X, Loader, Receipt, ArrowRight, AlertTriangle, Check, Printer, Download, Trash2, Mail, Repeat, FileCode2, Banknote, ChevronUp } from "lucide-react";
 import { EdiSendDrawer, EDI_INVOICE } from "@/components/edi-send-drawer";
 import { useData } from "@/components/data-provider";
 import { hasModule } from "@/lib/modules";
@@ -38,10 +38,22 @@ const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits
 // rule the Supplier/Customer transaction feeds already use for these types.
 const NO_DETAIL_PAGE = new Set(["GoodsReceipt", "PurchaseOrder", "Estimate"]);
 
+// Plain words for the link kinds the ledger stores as codes.
+const RELATION_LABEL: Record<string, string> = {
+  progress_invoice: "Invoiced",
+  po_bill: "Billed from PO",
+  receipt_bill: "Billed from receipt",
+  shipment_invoice: "Invoiced from shipment",
+  deposit_sweep: "Deposited",
+  payment: "Paid by",
+  credit: "Credit applied",
+  conversion: "Converted from",
+};
+
 function relatedRow(lk: any, i: number) {
   const inner = (
     <>
-      <span className="text-stone-500 w-20">{lk.relation === "progress_invoice" ? "invoiced" : lk.relation === "po_bill" ? "billed" : lk.relation === "deposit_sweep" ? "swept" : lk.relation}</span>
+      <span className="text-stone-500 w-32">{RELATION_LABEL[lk.relation] ?? String(lk.relation).replace(/_/g, " ")}</span>
       <ArrowRight size={12} className="text-stone-600" />
       <span className="font-mono text-stone-300">{lk.docNumber}</span>
       <span className="text-stone-500">{txnTypeLabel(lk.type)}</span>
@@ -181,17 +193,11 @@ export default function TransactionDetailPage() {
   const actions = (
     <div className="flex items-center gap-2">
       {canPrint && (
-        <>
-          <a href={`/api/print/pdf?kind=ledger&id=${e.id}`}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium">
-            <Download size={14} /> Download PDF
-          </a>
-          <a href={`/print/invoice/${e.id}`} target="_blank" rel="noopener noreferrer"
-            title="Open the printable page in a new tab (uses your browser's own print dialog)"
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium">
-            <Printer size={14} /> Print
-          </a>
-        </>
+        <a href={`/print/invoice/${e.id}`} target="_blank" rel="noopener noreferrer"
+          title="Open the printable page in a new tab (uses your browser's own print dialog)"
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium">
+          <Printer size={14} /> Print
+        </a>
       )}
       {canEmail && (
         <button onClick={() => setEmailOpen(true)}
@@ -199,23 +205,37 @@ export default function TransactionDetailPage() {
           <Mail size={14} /> Email
         </button>
       )}
-      {e && (e.sourceType === "Invoice" || e.sourceType === "CreditNote") && hasModule(orgSettings?.enabledModules, "edi") && (
-        <button onClick={() => setEdiOpen(true)}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium" title="Send this invoice to the customer by EDI (810)">
-          <FileCode2 size={14} /> Send by EDI
-        </button>
+      {/* Less-used actions live in one menu, as QBO's "More", so the bar is not six equal buttons. */}
+      {(canPrint || canRecur || (e && (e.sourceType === "Invoice" || e.sourceType === "CreditNote") && hasModule(orgSettings?.enabledModules, "edi"))) && (
+        <details className="relative group">
+          <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium select-none">
+            More <ChevronUp size={13} />
+          </summary>
+          <div className="absolute bottom-full mb-2 left-0 min-w-[190px] rounded-lg border border-stone-700 bg-stone-900 shadow-xl py-1 z-50">
+            {canPrint && (
+              <a href={`/api/print/pdf?kind=ledger&id=${e.id}`} className="flex items-center gap-2 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800">
+                <Download size={14} /> Download PDF
+              </a>
+            )}
+            {e && (e.sourceType === "Invoice" || e.sourceType === "CreditNote") && hasModule(orgSettings?.enabledModules, "edi") && (
+              <button onClick={() => setEdiOpen(true)} title="Send this invoice to the customer by EDI (810)"
+                className="w-full text-left flex items-center gap-2 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800">
+                <FileCode2 size={14} /> Send by EDI
+              </button>
+            )}
+            {canRecur && (
+              <button onClick={() => setRecurringOpen(true)} className="w-full text-left flex items-center gap-2 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800">
+                <Repeat size={14} /> Make recurring
+              </button>
+            )}
+          </div>
+        </details>
       )}
       {payHref && (
         <Link href={payHref.href}
           className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium">
           <Banknote size={14} /> {payHref.label}
         </Link>
-      )}
-      {canRecur && (
-        <button onClick={() => setRecurringOpen(true)}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium">
-          <Repeat size={14} /> Make recurring
-        </button>
       )}
       {canDelete && (
         <button onClick={del} disabled={busy} title="Delete permanently"
@@ -245,9 +265,13 @@ export default function TransactionDetailPage() {
         afterContent={
           <>
             {msg && <div className="max-w-[1200px] mb-3 text-[12px] text-emerald-400 inline-flex items-center gap-1.5 bg-emerald-950/30 border border-emerald-900 rounded-lg px-3 py-2"><Check size={13} /> {msg}</div>}
-            {related}
-            <DocumentAttachmentsPanel kind="ledger" id={e.id} />
-            <DocumentAuditPanel kind="ledger" id={e.id} />
+            {/* Related transactions, attachments and history sit in one card with
+                a divider between each, instead of running together on the page. */}
+            <div className="max-w-[1200px] mt-6 rounded-xl border border-stone-800 bg-stone-900/40 divide-y divide-stone-800 [&>div]:px-5 [&>div]:py-4">
+              {related && <div>{related}</div>}
+              <div><DocumentAttachmentsPanel kind="ledger" id={e.id} /></div>
+              <div><DocumentAuditPanel kind="ledger" id={e.id} /></div>
+            </div>
             {emailOpen && <DocumentEmailModal kind="ledger" id={e.id} onClose={() => setEmailOpen(false)} />}
             {ediOpen && e && <EdiSendDrawer po={{ id: e.id, docNumber: e.docNumber ?? null, partyLabel: null }} kind={EDI_INVOICE} onClose={() => setEdiOpen(false)} />}
             {recurringOpen && <MakeRecurringModal sourceEntryId={e.id} sourceType={e.sourceType} docNumber={e.docNumber} onClose={() => setRecurringOpen(false)} />}
