@@ -393,7 +393,8 @@ export default function InvoicesPage() {
       </ListScroll>
 
       {(() => {
-        const p: any = peekId ? invoices.find((i: any) => i.id === peekId) : null;
+        // The list's own rows carry the derived fields (customer, outstanding, status, stage).
+        const p: any = peekId ? lv.rows.find((i: any) => i.id === peekId) : null;
         if (!p) return null;
         const actions = [{ label: "Open invoice", href: `/invoices/${p.id}` }];
         if (p.journalEntryId) actions.push({ label: "Edit invoice", href: `/accounting/transactions/${p.journalEntryId}` });
