@@ -35,6 +35,7 @@ export const RECIPES: readonly string[] = [
   "Profit and loss, balance sheet, trial balance: api_get /api/financials with statement (profit-loss, balance-sheet, trial-balance, general-ledger) plus from and to, or asOf.",
   "Tasks, emails and notes on a customer or invoice: /api/tasks and /api/communications with customerId or invoiceId; an invoice's history is /api/invoices/{id}/timeline.",
   "People who can receive escalations: /api/org/escalate-targets.",
+  "How the app handles something (a document type, a status, a screen), what a document posts, or whether an action is allowed: bible search with a few words, then read the playbook or chapter and its 'Ask the user when' and 'Never do' sections.",
   "Anything else: list_api_routes with one word from the topic (for example payables, resources, inventory), then api_get.",
 ];
 
@@ -74,5 +75,6 @@ export const EXPLORE_RULES: readonly string[] = [
   "When you are unsure what fields a route returns, read one row with api_get and limit 1, and use the field names you see.",
   "Before proposing a change to a record, read it, so ids, amounts and current values come from the app and not from memory. For a new document, look up the customer or supplier, items and tax rate first.",
   "When you propose a change, fill in only what the user told you and what you can read in one lookup. Do not go looking for optional fields they did not mention (an assignee, a note, an amount). A proposal the user can review is better than a perfect one you ran out of steps before making.",
+  "Before you say how the app behaves, what a document posts, or whether something is allowed, check the bible tool and name the chapter you relied on. If the bible does not cover it, say you are not certain; do not fill the gap from memory. The bible holds rules, never figures: balances, totals and counts come only from analyze or api_get.",
   "Say which source you used and how current it is. If a figure may be missing because the data has not synced, say so and offer the live QuickBooks check for admins.",
 ];

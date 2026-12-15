@@ -8,6 +8,7 @@
     "vercel-build": "npm run db:migrate && next build",
     "start": "next start",
     "mcp:manifest": "tsx scripts/gen-mcp-manifest.ts",
+    "bible:generate": "tsx scripts/gen-bible.ts",
     "pax:eval": "tsx scripts/pax-eval.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
