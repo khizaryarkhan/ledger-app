@@ -48,8 +48,8 @@ describe("chips a person sees vs notes the model reads", () => {
     expect(lookupLabel("/api/customers")).toBe("Looked up customers");
     expect(toolLabel("api_get", JSON.stringify({ path: "/api/parties/customers" }))).toBe("Looked up customers");
     expect(toolLabel("api_write", JSON.stringify({ method: "POST", path: "/api/parties/customers" }))).toBe("Prepared: Create a customer");
-    for (const label of [toolLabel("api_get", '{"path":"/api/invoices"}'), toolLabel("list_api_routes", "{}"), toolLabel("qbo_api", '{"method":"GET","path":"query"}')]) {
-      expect(label).not.toMatch(/\/api\//);
+    for (const label of [toolLabel("api_get", '{"path":"/api/invoices"}'), toolLabel("list_api_routes", "{}"), toolLabel("qbo_api", '{"method":"GET","path":"query"}'), toolLabel("bible", '{"action":"search","query":"payment"}')]) {
+      expect(label).not.toMatch(/\/api\/|^bible$/);
     }
   });
   it("the model's notes keep the route, so it knows where it looked", () => {
