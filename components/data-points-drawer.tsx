@@ -29,6 +29,7 @@ interface Config {
 }
 interface Discover {
   sampleSize: number; fields: DiscoveredField[]; suggested: Record<DataPointKey, string | null>;
+  classesInCompany: number;
 }
 interface PointState {
   field: string; // "none" or a field key
@@ -252,6 +253,9 @@ export function DataPointsDrawer({ onClose }: { onClose: () => void }) {
           {POINTS.map((p) => (
             <PointCard
               key={p.key} point={p} fields={fields} st={state[p.key]} targets={cfg.targets[p.key]}
+              classNote={disc.classesInCompany > 0 && !fields.some((f) => f.kind === "qbo_class")
+                ? `QuickBooks has ${disc.classesInCompany} classes, but none appear on your latest ${disc.sampleSize} invoices, so Class cannot be offered. If your regions are in Class, they may be recorded on other transactions or only on older invoices.`
+                : null}
               counts={counts(p.key, fields.find((f) => f.key === state[p.key].field))}
               effective={(v) => effective(p.key, v)}
               onPatch={(n) => patch(p.key, n)}
@@ -306,8 +310,9 @@ function ReadStatus({ bf, onReread }: { bf: Settings | null; onReread: () => voi
   return null;
 }
 
-function PointCard({ point, fields, st, targets, counts, effective, onPatch, onPick }: {
+function PointCard({ point, fields, st, targets, counts, effective, onPatch, onPick, classNote }: {
   point: (typeof POINTS)[number];
+  classNote: string | null;
   fields: DiscoveredField[];
   st: PointState;
   targets: Target[];
@@ -339,6 +344,8 @@ function PointCard({ point, fields, st, targets, counts, effective, onPatch, onP
             ))}
           </SelectField>
         </Row>
+
+        {classNote && <p className="text-[12px] leading-snug text-amber-400">{classNote}</p>}
 
         {f && f.level === "line" && (
           <Row label="If lines differ" htmlFor={`${id}-rule`}>

@@ -170,6 +170,24 @@ async function runBatched<T>(items: T[], run: (item: T) => Promise<any>, size = 
   }
 }
 
+/**
+ * The company's classes by id. A QuickBooks invoice line can carry a class id with no name, so the
+ * names for Data points mapping come from here. Returns an empty map on any failure: a class lookup
+ * must never fail a sync.
+ */
+export async function fetchClassNames(accessToken: string, realmId: string): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  try {
+    for (const c of await qboFetchAllSafe(accessToken, realmId, "Class", "")) {
+      const name = String(c.FullyQualifiedName || c.Name || "").trim();
+      if (c.Id && name) names.set(String(c.Id), name);
+    }
+  } catch (e) {
+    console.warn("QBO class list unavailable:", (e as any)?.message);
+  }
+  return names;
+}
+
 function topLevelId(custId: string, map: Map<string, any>): string {
   const c = map.get(custId);
   if (!c || !c.ParentRef?.value) return custId;
@@ -640,6 +658,7 @@ export async function runQboSync(orgId: string, userId: string, opts: { fullSync
     0
   );
 
+  const classNames = await fetchClassNames(accessToken, realmId);
   const invsToInsert: any[] = [];
   const invsToUpdate: { id: string; data: any }[] = [];
   // Track ledger IDs that are reopened in this run so STEP 8 does not immediately re-close them.
@@ -712,7 +731,7 @@ export async function runQboSync(orgId: string, userId: string, opts: { fullSync
       lineItems,
       source: "qbo" as const,
       // Class / Location / custom fields, for Data points mapping (Settings -> Integrations).
-      sourceTags: extractQboTags(qi),
+      sourceTags: extractQboTags(qi, classNames),
       // Fully paid → close it so it drops out of the open-AR views.
       ...(fullyPaid ? { collectionStage: "Closed" } : {}),
       // Reopened (was paid/closed, now has an open balance again) → back to Open.
@@ -1982,8 +2001,12 @@ export async function syncTargetedEntities(
   }
 
   // --- Helper: apply QBO invoice data to ledger ---
+  let classNamesCache: Map<string, string> | null = null;
   async function processQboInvoice(qi: any, paymentDate?: string) {
     if (!qi) return;
+    // Fetched once per webhook batch, and only when an invoice actually changed.
+    if (!classNamesCache) classNamesCache = await fetchClassNames(accessToken, realmId);
+    const tags = extractQboTags(qi, classNamesCache);
     const qboBalance = parseFloat(qi.Balance) || 0;
     const total      = parseFloat(qi.TotalAmt) || 0;
     const taxAmount  = parseFloat(qi.TxnTaxDetail?.TotalTax) || 0;
@@ -2021,7 +2044,7 @@ export async function syncTargetedEntities(
           invoiceNumber: qi.DocNumber || existing.invoiceNumber,
           invoiceDate:   qi.TxnDate   || existing.invoiceDate,
           dueDate:       qi.DueDate   || existing.dueDate,
-          sourceTags:    extractQboTags(qi),
+          sourceTags:    tags,
           qboSyncedAt: new Date(),
           updatedAt: new Date(),
           // Close when paid; reopen (reset stage + clear paidAt) when a previously
@@ -2076,7 +2099,7 @@ export async function syncTargetedEntities(
         qboCustomerId: qi.CustomerRef?.value,
         qboSyncedAt: new Date(),
         txnType: "Invoice",
-        sourceTags: extractQboTags(qi),
+        sourceTags: tags,
         ...(isPaid && qboPaidAt ? { paidAt: qboPaidAt } : {}),
       });
     }

@@ -53,13 +53,25 @@ function clean(s: unknown): string {
 
 /** Read the source values off a QuickBooks invoice. Always returns an object, so
  *  "captured, nothing recorded" (`{}`) differs from "never captured" (null). */
-export function extractQboTags(qi: any): SourceTags {
+export function extractQboTags(qi: any, classNames?: ReadonlyMap<string, string>): SourceTags {
   const tags: SourceTags = {};
   const lines: { v: string; amt: number }[] = [];
-  for (const l of qi?.Line || []) {
-    const name = clean(l?.SalesItemLineDetail?.ClassRef?.name);
-    if (!name) continue;
-    lines.push({ v: name, amt: Math.abs(parseFloat(l?.Amount) || 0) });
+  // QuickBooks sometimes returns a class as an id with no name, so fall back to the company's class list.
+  const nameOf = (ref: any): string => clean(ref?.name) || clean(classNames?.get(String(ref?.value ?? "")));
+  const walk = (list: any[]) => {
+    for (const l of list || []) {
+      // The class can sit on any kind of line, not only a plain item line.
+      const ref = l?.SalesItemLineDetail?.ClassRef ?? l?.DiscountLineDetail?.ClassRef ?? l?.GroupLineDetail?.ClassRef;
+      const name = nameOf(ref);
+      if (name) lines.push({ v: name, amt: Math.abs(parseFloat(l?.Amount) || 0) });
+      if (l?.GroupLineDetail?.Line) walk(l.GroupLineDetail.Line);
+    }
+  };
+  walk(qi?.Line);
+  // A class recorded once at the top of the transaction, when no line carries one.
+  if (!lines.length) {
+    const head = nameOf(qi?.ClassRef);
+    if (head) lines.push({ v: head, amt: Math.abs(parseFloat(qi?.TotalAmt) || 0) });
   }
   if (lines.length) tags.class = lines;
   const loc = clean(qi?.DepartmentRef?.name);

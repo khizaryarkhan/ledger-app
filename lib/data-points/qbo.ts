@@ -10,7 +10,7 @@
 import { db } from "@/db";
 import { invoices } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { getValidToken, qboApiGet } from "@/lib/qbo-sync";
+import { getValidToken, qboApiGet, fetchClassNames } from "@/lib/qbo-sync";
 import { getSettings, loadTargets, patchSettings, resolveOrg } from "./server";
 import {
   extractQboTags, fieldKey, suggestField, MAX_LIST_VALUES,
@@ -27,6 +27,8 @@ export interface DiscoverResult {
   fields: DiscoveredField[];
   /** The field key whose values look most like this company's reps / regions, if any. */
   suggested: Record<DataPointKey, string | null>;
+  /** How many classes the company has. Lets the screen explain a Class that never shows on invoices. */
+  classesInCompany: number;
 }
 
 async function queryInvoices(accessToken: string, realmId: string, sqlText: string): Promise<any[]> {
@@ -44,10 +46,13 @@ function bump(t: Tally, value: string) {
 export async function discoverQbo(orgId: string): Promise<DiscoverResult> {
   const token = await getValidToken(orgId);
   if (!token) throw new Error("QuickBooks is not connected.");
-  const sample = await queryInvoices(
-    token.accessToken, token.realmId,
-    `select * from Invoice ORDERBY TxnDate DESC STARTPOSITION 1 MAXRESULTS ${SAMPLE_SIZE}`,
-  );
+  const [sample, classNames] = await Promise.all([
+    queryInvoices(
+      token.accessToken, token.realmId,
+      `select * from Invoice ORDERBY TxnDate DESC STARTPOSITION 1 MAXRESULTS ${SAMPLE_SIZE}`,
+    ),
+    fetchClassNames(token.accessToken, token.realmId),
+  ]);
 
   const tallies = new Map<string, Tally>();
   const get = (key: string, make: () => Tally) => {
@@ -57,7 +62,7 @@ export async function discoverQbo(orgId: string): Promise<DiscoverResult> {
   };
 
   for (const qi of sample) {
-    const tags = extractQboTags(qi);
+    const tags = extractQboTags(qi, classNames);
     if (tags.class?.length) {
       const t = get("qbo_class", () => ({ label: "Class", level: "line", kind: "qbo_class", ref: null, counts: new Map(), invoices: 0 }));
       t.invoices += 1;
@@ -91,6 +96,7 @@ export async function discoverQbo(orgId: string): Promise<DiscoverResult> {
     sampleSize: sample.length,
     fields,
     suggested: { rep: suggestField(fields, targets.rep), region: suggestField(fields, targets.region) },
+    classesInCompany: classNames.size,
   };
 }
 
@@ -104,14 +110,17 @@ export async function backfillPage(orgId: string): Promise<{ done: boolean; read
   const settings = await getSettings(orgId);
   const cursor = settings?.backfillCursor ?? 0;
 
-  const page = await queryInvoices(
-    token.accessToken, token.realmId,
-    `select * from Invoice where Balance > '0' ORDERBY Id STARTPOSITION ${cursor + 1} MAXRESULTS ${PAGE_SIZE}`,
-  );
+  const [page, classNames] = await Promise.all([
+    queryInvoices(
+      token.accessToken, token.realmId,
+      `select * from Invoice where Balance > '0' ORDERBY Id STARTPOSITION ${cursor + 1} MAXRESULTS ${PAGE_SIZE}`,
+    ),
+    fetchClassNames(token.accessToken, token.realmId),
+  ]);
 
   for (let i = 0; i < page.length; i += WRITE_BATCH) {
     await Promise.all(page.slice(i, i + WRITE_BATCH).map((qi: any) =>
-      db.update(invoices).set({ sourceTags: extractQboTags(qi) })
+      db.update(invoices).set({ sourceTags: extractQboTags(qi, classNames) })
         .where(and(eq(invoices.orgId, orgId), eq(invoices.qboId, String(qi.Id)))),
     ));
   }

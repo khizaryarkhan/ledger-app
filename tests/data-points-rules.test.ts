@@ -30,6 +30,23 @@ describe("extractQboTags", () => {
     expect(tags.cf).toEqual({ "1": "SAR" });
   });
 
+  it("finds a class that QuickBooks returned as an id with no name, using the class list", () => {
+    const names = new Map([["77", "North"]]);
+    const qi = { Line: [{ Amount: 5, SalesItemLineDetail: { ClassRef: { value: "77" } } }] };
+    expect(extractQboTags(qi, names).class).toEqual([{ v: "North", amt: 5 }]);
+    expect(extractQboTags(qi).class).toBeUndefined();
+  });
+
+  it("finds a class on a discount line, inside a group, or once at the top of the invoice", () => {
+    expect(extractQboTags({ Line: [{ Amount: 3, DiscountLineDetail: { ClassRef: { value: "1", name: "East" } } }] }).class)
+      .toEqual([{ v: "East", amt: 3 }]);
+    expect(extractQboTags({ Line: [{ GroupLineDetail: { Line: [
+      { Amount: 4, SalesItemLineDetail: { ClassRef: { value: "2", name: "West" } } },
+    ] } }] }).class).toEqual([{ v: "West", amt: 4 }]);
+    expect(extractQboTags({ ClassRef: { value: "3", name: "South" }, TotalAmt: 9, Line: [{ Amount: 9 }] }).class)
+      .toEqual([{ v: "South", amt: 9 }]);
+  });
+
   it("returns an empty object, not null, when nothing is recorded", () => {
     expect(extractQboTags({ Line: [] })).toEqual({});
     expect(extractQboTags(null)).toEqual({});
