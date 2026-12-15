@@ -67,6 +67,9 @@ export type DocLineInput = {
   // source='native' rows that native orgs' existing documents depend on.
   taxCodeId?: string | null;
   classId?: string | null;
+  /** Per-line project (a purchase line charged to a project). Falls back to the
+   *  document's own projectId when blank, so every existing document is unchanged. */
+  projectId?: string | null;
   locationId?: string | null;
   lotNo?: string | null;           // purchase receipts: supplier lot/batch no.
   expiryDate?: string | null;      // purchase receipts: lot expiry
@@ -367,7 +370,7 @@ async function buildSalesPurchaseLines(orgId: string, type: DocType, input: Post
   // not per line) — applied to every revenue/expense line, never the AR/AP
   // control line itself, matching how class/location already behave and how
   // QBO never puts Customer:Job on the control line either.
-  const lineCommon = (l: typeof priced[number]) => ({ description: l.description ?? null, classId: l.classId ?? null, locationId: l.locationId ?? null, projectId: input.projectId ?? null });
+  const lineCommon = (l: typeof priced[number]) => ({ description: l.description ?? null, classId: l.classId ?? null, locationId: l.locationId ?? null, projectId: l.projectId ?? input.projectId ?? null });
   // The document's OWN control-account line (A/R, A/P or Bank) posts ONE line
   // for the whole total, so it can only ever carry ONE class/location — set
   // explicitly via the header picker (controlClassId/controlLocationId),

@@ -98,7 +98,7 @@ type Line = {
   // one clears the other so a line is never ambiguous between the legacy flat
   // rate and a tax code. See withTax() in lib/accounting/documents.ts.
   taxCodeId?: string;
-  classId: string; locationId: string; lotNo?: string; expiryDate?: string; orderUom?: string; packLevel?: string; unitsPerOrderUnit?: number; supplierSkuId?: string; skuId?: string;
+  classId: string; projectId?: string; locationId: string; lotNo?: string; expiryDate?: string; orderUom?: string; packLevel?: string; unitsPerOrderUnit?: number; supplierSkuId?: string; skuId?: string;
   /** Which section a line sits in on a split (PO / Bill) form. Absent = infer from itemId. */
   kind?: "item" | "account";
   // The price as entered, per a unit that may differ from the order unit
@@ -243,6 +243,10 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   // which customer a selected project belongs to.
   // Estimates and Sales Orders carry a project too (0133); Purchase Orders are supplier-side.
   const supportsProject = cfg.party === "Customer" && cfg.mode === "lineItems" && (!cfg.trade || cfg.trade === "estimates" || cfg.trade === "sales-orders");
+  // Purchase documents (Bill, Expense, Supplier credit) can charge each line to
+  // a project, as QBO's Customer/Project column does. Sales documents keep the
+  // single document-level project above.
+  const showLineProject = cfg.side === "purchase" && !cfg.trade && cfg.mode === "lineItems";
   const [projectId, setProjectId] = useState("");
   const [allProjects, setAllProjects] = useState<any[]>([]);
   const projectsByCustomer = useMemo(() => {
@@ -395,7 +399,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
         setLines(p.lines.map((l: any) => ({
           itemId: l.itemId ?? "", accountId: l.accountId ?? "", accountOverride: !!l.accountOverride, description: l.description ?? "",
           qty: l.qty != null ? String(l.qty) : "", rate: l.rate != null ? String(l.rate) : "",
-          amount: l.amount != null ? String(l.amount) : "", taxRateId: l.taxRateId ?? "", classId: l.classId ?? "", locationId: l.locationId ?? "",
+          amount: l.amount != null ? String(l.amount) : "", taxRateId: l.taxRateId ?? "", classId: l.classId ?? "", projectId: l.projectId ?? "", locationId: l.locationId ?? "",
           lotNo: l.lotNo ?? undefined, expiryDate: l.expiryDate ?? undefined,
           // The order unit MUST come back with the line: without it, a
           // reopened "5 cartons" would re-post as 5 base units.
@@ -436,7 +440,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           // thousands of rows (name + customerId only matter here) and lets
           // the whole Customer:Project tree render without a round trip per
           // customer selected. Vendor-side forms never need it.
-          supportsProject ? fetch("/api/projects").then(r => r.json()).catch(() => []) : Promise.resolve([]),
+          (supportsProject || showLineProject) ? fetch("/api/projects").then(r => r.json()).catch(() => []) : Promise.resolve([]),
         ]);
         setAccounts(Array.isArray(a) ? a.filter((x: any) => x.status !== "Inactive") : []);
         setItems(Array.isArray(i) ? i.filter((x: any) => x.status !== "Inactive") : []);
@@ -1127,7 +1131,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           // came back empty, the line must still reach the server to get the
           // clear refusal in accountFor() rather than silently vanish here.
           .filter(l => (l.accountId || ((cfg.trade || isItemOnlySales) && l.itemId)) && num(l.amount) !== 0)
-          .map(l => ({ accountId: l.accountId || null, accountOverride: !!l.accountOverride, itemId: l.itemId || null, description: l.description.trim() || null, qty: num(l.qty) || null, rate: num(l.rate) || null, amount: num(l.amount), taxRateId: l.taxRateId || null, taxCodeId: l.taxCodeId || null, classId: l.classId || null, locationId: l.locationId || null, lotNo: l.lotNo || null, expiryDate: l.expiryDate || null, orderUom: l.orderUom || null, packLevel: l.packLevel || null, unitsPerOrderUnit: l.unitsPerOrderUnit ?? 1, supplierSkuId: l.supplierSkuId || null, skuId: l.skuId || null,
+          .map(l => ({ accountId: l.accountId || null, accountOverride: !!l.accountOverride, itemId: l.itemId || null, description: l.description.trim() || null, qty: num(l.qty) || null, rate: num(l.rate) || null, amount: num(l.amount), taxRateId: l.taxRateId || null, taxCodeId: l.taxCodeId || null, classId: l.classId || null, projectId: showLineProject ? (l.projectId || null) : null, locationId: l.locationId || null, lotNo: l.lotNo || null, expiryDate: l.expiryDate || null, orderUom: l.orderUom || null, packLevel: l.packLevel || null, unitsPerOrderUnit: l.unitsPerOrderUnit ?? 1, supplierSkuId: l.supplierSkuId || null, skuId: l.skuId || null,
             priceLevel: l.priceLevel || null, priceUom: l.priceUom || null, unitsPerPriceUnit: l.unitsPerPriceUnit ?? null, priceInput: l.priceInput != null && l.priceInput !== "" ? num(l.priceInput) : null,
             poLineId: l.poLineId || null }));
       }
@@ -1737,10 +1741,19 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                   </CellSelect>
                 </td>
               )}
+              {showLineProject && allProjects.length > 0 && (
+                <td className="px-1.5 py-1 align-top">
+                  <CellSelect value={l.projectId ?? ""} onChange={e => setLine(i, { projectId: e.target.value })}>
+                    <option value="">—</option>
+                    {allProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </CellSelect>
+                </td>
+              )}
             </>);
             const dimHeads = (<>
               {showDims && classes.length > 0 && <th className={`${thCls} w-32`}>Class</th>}
               {showDims && locations.length > 0 && <th className={`${thCls} w-32`}>Location</th>}
+              {showLineProject && allProjects.length > 0 && <th className={`${thCls} w-32`}>Project</th>}
             </>);
             return (
               <div className="space-y-3">
@@ -2023,6 +2036,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                         {cfg.tax && <th className={`${thCls} w-32`}>Tax</th>}
                         {showDims && classes.length > 0 && <th className={`${thCls} w-32`}>Class</th>}
                         {showDims && locations.length > 0 && <th className={`${thCls} w-32`}>Location</th>}
+                        {showLineProject && allProjects.length > 0 && <th className={`${thCls} w-32`}>Project</th>}
                         <th className="w-9"></th>
                       </tr>
                     </thead>
@@ -2162,6 +2176,14 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                                 <option value="">—</option>
                                 {locations.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                                 <option value={ADD}>+ Add new location…</option>
+                              </CellSelect>
+                            </td>
+                          )}
+                          {showLineProject && allProjects.length > 0 && (
+                            <td className="px-1.5 py-1">
+                              <CellSelect value={l.projectId ?? ""} onChange={e => setLine(i, { projectId: e.target.value })}>
+                                <option value="">—</option>
+                                {allProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                               </CellSelect>
                             </td>
                           )}
