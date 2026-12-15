@@ -8,6 +8,7 @@
 import type { McpContext } from "@/lib/mcp/server";
 import { paxToolDefs, runPaxTool, type PaxToolEnv } from "./tools";
 import { toolLabel } from "./ui-shape";
+import { usageOf, type StepTrace, type ToolTrace } from "./trace";
 
 export const MAX_STEPS = 6;
 /** A model that asks for dozens of calls at once is looping; answer the first few, refuse the rest. */
@@ -38,6 +39,8 @@ export interface AgentResult {
   steps: number;
   /** One line per lookup made, kept between messages so a follow-up is not blind. Never the data itself. */
   notes: string[];
+  /** Numbers only (tokens, timings, tool names and outcomes): see lib/pax/trace.ts. */
+  trace: StepTrace[];
 }
 
 /**
@@ -79,6 +82,7 @@ export async function runAgent(opts: {
 }): Promise<AgentResult> {
   const produced: ChatMessage[] = [];
   const notes: string[] = [];
+  const trace: StepTrace[] = [];
   const env = opts.env ?? {};
   const tools = paxToolDefs(env);
   const maxSteps = opts.maxSteps ?? MAX_STEPS;
@@ -87,13 +91,14 @@ export async function runAgent(opts: {
   const finish = (text: string, steps: number): AgentResult => {
     produced.push({ role: "assistant", content: text });
     opts.emit({ type: "text", text });
-    return { produced, finalText: text, steps, notes };
+    return { produced, finalText: text, steps, notes, trace };
   };
 
   for (let step = 1; step <= maxSteps; step++) {
     if (opts.signal?.aborted) throw new Error("Cancelled.");
     if (Date.now() > deadline) return finish(OUT_OF_TIME, step - 1);
 
+    const startedAt = Date.now();
     const res = await opts.client.chat.completions.create(
       {
         model: opts.model,
@@ -105,6 +110,8 @@ export async function runAgent(opts: {
     );
     const msg = res?.choices?.[0]?.message;
     if (!msg) throw new Error("The model returned no answer.");
+    const stepTrace: StepTrace = { n: step, ms: Date.now() - startedAt, ...usageOf(res), tools: [] };
+    trace.push(stepTrace);
 
     // A provider that omits a call's id would get a reply nobody can match; give it one.
     const raw: any[] = Array.isArray(msg.tool_calls) ? msg.tool_calls.filter((c: any) => c?.function?.name) : [];
@@ -114,7 +121,7 @@ export async function runAgent(opts: {
       const text = typeof msg.content === "string" && msg.content.trim() ? msg.content : EMPTY_ANSWER;
       produced.push({ role: "assistant", content: text });
       opts.emit({ type: "text", text });
-      return { produced, finalText: text, steps: step, notes };
+      return { produced, finalText: text, steps: step, notes, trace };
     }
 
     produced.push({
@@ -132,7 +139,10 @@ export async function runAgent(opts: {
       }
       if (opts.signal?.aborted) throw new Error("Cancelled.");
       opts.emit({ type: "tool", name: c.name, args: safeArgs(c.args) });
+      const toolStart = Date.now();
       const out = await runPaxTool(opts.ctx, c.name, c.args, env);
+      const toolTrace: ToolTrace = { name: c.name, ok: out.ok, ms: Date.now() - toolStart, chars: out.text.length };
+      stepTrace.tools.push(toolTrace);
       opts.emit({ type: "tool_done", name: c.name, ok: out.ok, summary: firstLine(out.text) });
       notes.push(`${toolLabel(c.name, c.args)} (${out.ok ? firstLine(out.text) : "refused or failed"})`);
       produced.push({ role: "tool", tool_call_id: c.id, content: out.text });

@@ -40,6 +40,7 @@ export type EventType =
   | "mo_expired_lot_used"       // a manufacturing order completion consumed an expired lot (allocated with a reason)
   | "pax_proposal"            // a PAX Console model proposed a change, or the user rejected one (nothing ran)
   | "pax_consent"            // a user acknowledged that PAX Console sends data to their chosen provider
+  | "pax_turn"               // one PAX Console answer: tokens, timings, tool names and outcome (numbers only, never text)
   // ── Payables / Procurement ───────────────────────────────────────────────
   | "purchase_request_created"
   | "purchase_request_submitted"

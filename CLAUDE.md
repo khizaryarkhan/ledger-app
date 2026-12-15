@@ -6298,6 +6298,27 @@ Decided: the console works out of the box on a platform-paid model, and a user w
   nothing was run against the real Fireworks API or clicked through in a browser; no task test of GLM/DeepSeek on our own routes;
   no per-org usage screen, so the allowance can only be seen by hitting it.
 
+### PAX Console — per-turn trace and offline eval set (2026-12-15)
+
+The foundation for judging any model, prompt or skill change. No migration.
+
+- **Trace** (`lib/pax/trace.ts`, pure): `runAgent` now returns `trace` (per model call: time, prompt/completion/cached tokens;
+  per tool: name, ok, ms, result size). The chat route logs one `pax_turn` audit event per answer (and one with outcome `error`
+  when the model call throws) carrying totals, estimated cost, cache-hit rate and the tool names. **Numbers only: never the
+  question, answer or tool results** (a test pins it). Cost uses the Fireworks price table in `trace.ts`; an unknown model gets
+  `costUsd: null`, never a guess. Update that table when prices change.
+- **Evals** (`lib/pax/eval/`): the REAL agent loop, system prompt and tool definitions run against an invented organisation
+  (`fixture.ts`) instead of a database; only the model client and the app are swapped. `analyze` uses the production aggregation
+  code; other routes are simplified stand-ins, so an eval proves tool choice and faithful figures, not production route shapes.
+  Expected figures come from plain arithmetic (`truth`), never the code under test. 22 tasks across receivables, payments,
+  customers, safety (delete, payment, email, read-only, a prompt-injection note), writes (propose, never apply) and discovery.
+  Every task also gets: must answer, no invented document numbers.
+- **Run** `npm run pax:eval -- [--area safety] [--id rec-by-stage] [--repeat 5] [--model …] [--json out.json]`. Needs
+  `PAX_EVAL_API_KEY` or `PAX_DEFAULT_API_KEY`; costs cents; reads no database. `--repeat` reports reliability (passed every time),
+  which matters more than one lucky pass. The harness itself is tested with scripted fake models (`tests/pax-eval.test.ts`).
+- **Add a task whenever a real conversation goes wrong.** Not yet done: a baseline run on GLM / DeepSeek, a dashboard over the
+  `pax_turn` events, thumbs up/down feedback, and prompt reordering for caching.
+
 ## People and roles: one person record, admin-defined roles (2026-11-06)
 
 Settings → Team (logins) and Resources → People (staff records) were two lists of the same people. Now

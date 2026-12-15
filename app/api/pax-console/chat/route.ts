@@ -35,6 +35,7 @@ import { buildSystemPrompt } from "@/lib/pax/prompt";
 import { canPropose, isQboAdminRole, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
 import { aiWritesEnabled, hasConsented, loadOrgPolicy } from "@/lib/pax/policy-server";
 import type { PaxToolEnv } from "@/lib/pax/tools";
+import { auditMeta, summariseTrace } from "@/lib/pax/trace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -205,9 +206,19 @@ export async function POST(req: NextRequest) {
         // Lookup labels ride along as a `note` row after the words; history and the screen ignore that role.
         if (result.notes.length) words.push({ role: "note" as never, content: result.notes.join("\n").slice(0, 1200) });
         await store(words);
+        // Numbers only (see lib/pax/trace.ts): this is how a model, prompt or skill gets compared.
+        const outcome = /^I (reached my step limit|ran out of time)/.test(result.finalText) ? "limit" : "answered";
+        await logEvent({
+          orgId: orgId!, eventType: "pax_turn", actorId: userId, actorName: null,
+          meta: auditMeta(summariseTrace(result.trace, model.model), { model: model.model, provider: model.provider, source, outcome }),
+        }).catch(() => {});
         send({ type: "done" });
       } catch (e) {
         const msg = describeProviderError(e, [model.apiKey]);
+        await logEvent({
+          orgId: orgId!, eventType: "pax_turn", actorId: userId, actorName: null,
+          meta: auditMeta(summariseTrace([], model.model), { model: model.model, provider: model.provider, source, outcome: "error" }),
+        }).catch(() => {});
         // Keep the conversation readable and alternating: say what happened where the answer would be.
         await store([{ role: "assistant", content: `I could not answer: ${msg}` }]).catch(() => {});
         send({ type: "error", message: msg });
