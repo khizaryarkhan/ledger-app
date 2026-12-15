@@ -59,6 +59,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     rows.push({
       id: `inv-${inv.id}`,
       refId: inv.id,
+      ...(inv.journalEntryId ? { viewHref: `/accounting/transactions/${inv.journalEntryId}` } : {}),
       txnDate: inv.invoiceDate,
       type: isCm ? "Credit Memo" : "Invoice",
       number: inv.invoiceNumber,
