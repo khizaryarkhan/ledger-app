@@ -673,9 +673,12 @@ describe("the app stays on one type scale", () => {
     expect(src).toMatch(/label:\s*"text-\[11px\]/);
     expect(src).toMatch(/micro:\s*"text-\[10px\]/);
     expect(src).toMatch(/body:\s*"text-\[13px\]/);
-    // Derived, not restated, or the scale forks when someone edits one of them.
-    expect(src).toContain('export const fieldLabel = "block " + t.label');
-    expect(src).toContain('export const th = "text-left " + t.micro');
+    // Field labels and table headers were tiny pale capitals — the weakest
+    // text on a form although they are what a person scans first (2026-12-15).
+    // They now carry their own sizes, still on the scale (12px / 11px) and in
+    // the strong ink (stone-300 reads in both themes), so pin the new values.
+    expect(src).toContain('export const fieldLabel = "block text-[12px] font-medium text-stone-300 mb-1.5"');
+    expect(src).toContain('export const th = "text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-stone-300');
   });
 });
 

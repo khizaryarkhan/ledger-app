@@ -125,7 +125,7 @@ export const radius = {
 // ── Control class tokens ──────────────────────────────────────────────────
 /** Standard boxed control (text / number / date / native select). h-9 ≈ 36px. */
 export const control =
-  "w-full h-9 rounded-lg bg-stone-900 border border-stone-700/70 px-3 text-[13px] text-stone-100 " +
+  "w-full h-9 rounded-lg bg-[rgb(var(--doc-field))] border border-[rgb(var(--doc-field-border))] px-3 text-[13px] text-stone-100 " +
   "placeholder:text-stone-600 outline-none transition-[border-color,box-shadow,background-color] duration-150 " +
   "hover:border-stone-600 focus:border-primary focus:ring-2 focus:ring-primary/20 " +
   "disabled:opacity-50 disabled:cursor-not-allowed";
@@ -133,7 +133,10 @@ export const control =
 export const controlSelect = control + " appearance-none pr-9 cursor-pointer";
 /** Micro field label. Same values as `t.label` — kept as its own export
  *  because it adds the block/margin a <label> needs. */
-export const fieldLabel = "block " + t.label + " mb-1.5";
+// Sentence case, 12px, medium, in the strong text colour (stone-300 is the
+// readable ink in both themes). The old tiny pale capitals were the weakest
+// text on the form although they are what a person scans first.
+export const fieldLabel = "block text-[12px] font-medium text-stone-300 mb-1.5";
 
 /**
  * Inset variants — for surfaces that are already stone-900 (the side drawers).
@@ -247,7 +250,7 @@ export function CalcInput({
 export const tableHead = t.micro + " border-b border-stone-800";
 
 /** Table header cell. Same values as `t.micro`, plus cell padding. */
-export const th = "text-left " + t.micro + " px-2.5 py-2.5";
+export const th = "text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-stone-300 px-2.5 py-2.5";
 
 // ── Field wrapper: label → control → hint/error ───────────────────────────
 export function Field({
@@ -361,7 +364,7 @@ export function Section({
       {(title != null || right != null) && (
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            {title != null && <h3 className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{title}</h3>}
+            {title != null && <h3 className="text-[13px] font-semibold text-stone-100">{title}</h3>}
             {desc != null && <p className="text-[11px] text-stone-500 mt-0.5">{desc}</p>}
           </div>
           {right != null && <div className="shrink-0">{right}</div>}

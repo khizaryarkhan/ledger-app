@@ -98,6 +98,35 @@
   --date-indicator-invert: 0%;
 }
 
+/* ── Document forms: a grey canvas with raised cards and distinct fields ──────
+   The stone scale is a single ramp that flips with the theme, so "a card one
+   step lighter than the page" cannot be said in stone-* terms for both modes.
+   These named surfaces can: canvas < card in lightness in BOTH themes, field
+   borders are strong enough to read as a control, and the table header is a
+   tinted band. Used by new-document-form and the transaction page. */
+:root {
+  --doc-canvas: 18 16 15;
+  --doc-card: 30 27 25;
+  --doc-card-border: 68 64 60;
+  --doc-field: 14 12 11;
+  --doc-field-border: 96 91 86;
+  --doc-band: 44 40 38;
+  --doc-label: 214 211 209;
+}
+[data-theme="light"] {
+  --doc-canvas: 236 235 232;
+  --doc-card: 255 255 255;
+  --doc-card-border: 204 200 195;
+  --doc-field: 255 255 255;
+  --doc-field-border: 150 144 138;
+  --doc-band: 240 239 236;
+  --doc-label: 68 64 60;
+}
+.doc-sheet { background: rgb(var(--doc-canvas)); }
+.doc-card { background: rgb(var(--doc-card)); border: 1px solid rgb(var(--doc-card-border)); border-radius: 8px; }
+.doc-bar { background: rgb(var(--doc-card)); border-color: rgb(var(--doc-card-border)); }
+.doc-thead { background: rgb(var(--doc-band)); }
+
 html, body { height: 100%; }
 body {
   font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;

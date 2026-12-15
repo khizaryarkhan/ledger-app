@@ -125,7 +125,7 @@ const fmtQty = (n: number) => fmt.qty(n);
 /** A foldable section with a one-line summary, for the Items / Accounts split. */
 function FoldSection({ title, hint, summary, open, onToggle, children }: { title: string; hint?: string; summary?: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-stone-800/80 bg-stone-900/40 overflow-hidden">
+    <div className="doc-card overflow-hidden">
       <button type="button" onClick={onToggle} className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-stone-900/70 border-b border-stone-800/60">
         <ChevronRight size={14} className={`text-stone-500 transition-transform ${open ? "rotate-90" : ""}`} />
         <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-300">{title}</span>
@@ -1212,9 +1212,9 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={close} />
-      <div className={`relative h-full w-full sm:w-[95vw] ${showBillSuggestions ? "max-w-[1560px]" : "max-w-[1320px]"} bg-stone-950 border-l border-stone-800 shadow-2xl ring-1 ring-black/40 flex flex-col`}>
+      <div className={`relative h-full w-full sm:w-[95vw] ${showBillSuggestions ? "max-w-[1560px]" : "max-w-[1320px]"} doc-sheet border-l border-stone-800 shadow-2xl ring-1 ring-black/40 flex flex-col`}>
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-3.5 border-b border-stone-800 bg-gradient-to-b from-stone-900 to-stone-900/70 shrink-0">
+        <div className="flex items-center justify-between gap-4 px-6 py-3.5 border-b doc-bar shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/20 flex items-center justify-center shrink-0"><FileText size={17} className="text-emerald-400" /></div>
             <div className="min-w-0">
@@ -1248,7 +1248,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           <div className={showBillSuggestions ? "flex-1 min-w-0 space-y-6" : "contents"}>
 
           {/* Document header — aligned grid, grouped by who / details */}
-          <div className="rounded-lg border border-stone-800/80 bg-stone-900/40 p-4 sm:p-5">
+          <div className="doc-card p-4 sm:p-5">
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-4">
               {cfg.party && (
                 <Field label={cfg.partyLabel} required={partyRequired} className="col-span-2"
@@ -1554,7 +1554,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
               While any receipt is staged, show its own lines read-only here
               instead of the editable Items/Accounts tables below. */}
           {type === "Bill" && stagedReceipts.length > 0 && (
-            <div className="rounded-lg border border-stone-800/80 bg-stone-900/40 overflow-hidden">
+            <div className="doc-card overflow-hidden">
               <div className="px-3 py-2.5 border-b border-stone-800/70 flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-300">Goods receipts on this bill</span>
                 {loadingReceiptLines && <Loader size={12} className="animate-spin text-stone-500" />}
@@ -1615,7 +1615,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
             }
             let runningTotal = 0;
             return (
-              <div className="rounded-lg border border-stone-800/80 bg-stone-900/40 overflow-hidden">
+              <div className="doc-card overflow-hidden">
                 <div className="px-3 py-2.5 border-b border-stone-800/70 flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-300">Goods receipts on this bill</span>
                   <button type="button" onClick={() => setShowRawGl(v => !v)} className="text-[11px] text-stone-500 hover:text-stone-300 underline decoration-dotted">
@@ -1765,7 +1765,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                         without a minimum it is the one squeezed to nothing. */}
                     <table className="w-full text-[13px] min-w-[1160px]">
                       <thead>
-                        <tr className="border-b border-stone-800 bg-stone-900/60">
+                        <tr className="border-b border-stone-800 doc-thead">
                           <th className={`${thCls} w-8 !text-center`}>#</th>
                           <th className={`${thCls} min-w-[200px]`}>Item</th>
                           <th className={`${thCls} w-40`}>SKU</th>
@@ -1881,7 +1881,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                     <div className="overflow-x-auto">
                       <table className="w-full text-[13px] min-w-[720px]">
                         <thead>
-                          <tr className="border-b border-stone-800 bg-stone-900/60">
+                          <tr className="border-b border-stone-800 doc-thead">
                             <th className={`${thCls} w-8 !text-center`}>#</th>
                             <th className={`${thCls} w-72`}>Account</th>
                             <th className={thCls}>Description</th>
@@ -2000,7 +2000,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           {/* Line items / deposit lines */}
           {!split && (cfg.mode === "lineItems" || cfg.mode === "deposit") && (
             <Section title={cfg.mode === "deposit" ? "Sources" : "Line items"}
-              className="rounded-lg border border-stone-800 bg-stone-900/40 p-4"
+              className="doc-card p-4"
               right={cfg.tax && (
                 <label className="flex items-center gap-1.5 text-[11px] text-stone-400 cursor-pointer" title="Whether the amounts typed on each line already include tax.">
                   Amounts are
@@ -2022,11 +2022,11 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                   This document posts entirely from a product or service's own account — pick <b className="text-stone-400">+ Add new item…</b> in the Product/Service column below to create one.
                 </p>
               )}
-              <div className="rounded-lg border border-stone-800/80 bg-stone-900/40 overflow-hidden">
+              <div className="doc-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-[13px] min-w-[720px]">
                     <thead>
-                      <tr className="border-b border-stone-800 bg-stone-900/60">
+                      <tr className="border-b border-stone-800 doc-thead">
                         <th className={`${thCls} w-8 !text-center`}>#</th>
                         {showItemCol && <th className={thCls}>Product / Service</th>}
                         {showAccountCol && <th className={thCls}>{accountHeader}</th>}
@@ -2244,7 +2244,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
               <p className="text-[11px] text-stone-500 -mt-1 mb-1">
                 Link this deposit to payments it physically bundles — for traceability only, it doesn&rsquo;t change either posting.
               </p>
-              <div className="rounded-lg border border-stone-800/80 bg-stone-900/40 max-h-48 overflow-y-auto divide-y divide-stone-800/50">
+              <div className="doc-card max-h-48 overflow-y-auto divide-y divide-stone-800/50">
                 {availablePayments.map(p => {
                   const checked = sweptPaymentIds.includes(p.id);
                   return (
@@ -2281,14 +2281,14 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
               <input value={memo} onChange={e => setMemo(e.target.value)} placeholder="Internal note (optional)" className={input} />
             </Field>
             {(cfg.mode === "lineItems") && (
-              <div className="w-64 rounded-lg border border-stone-800/80 bg-stone-900/40 p-4 text-[13px] space-y-2">
+              <div className="w-64 doc-card p-4 text-[13px] space-y-2">
                 <div className="flex justify-between text-stone-400"><span>Subtotal</span><span className="tabular-nums text-stone-200">{money(totals.net)}</span></div>
                 {cfg.tax && <div className="flex justify-between text-stone-400"><span>Tax</span><span className="tabular-nums text-stone-200">{money(totals.tax)}</span></div>}
                 <div className="flex justify-between items-baseline border-t border-stone-800 pt-2 mt-1"><span className="text-stone-300 font-medium">Total</span><span className="tabular-nums text-[18px] font-semibold text-white">{money(totals.total)} <span className="text-[12px] font-normal text-stone-500">{currency || home}</span></span></div>
               </div>
             )}
             {(cfg.mode === "deposit" || cfg.mode === "payment" || cfg.mode === "transfer") && (
-              <div className="w-56 rounded-lg border border-stone-800/80 bg-stone-900/40 p-4 text-[13px]">
+              <div className="w-56 doc-card p-4 text-[13px]">
                 <div className="flex justify-between items-baseline"><span className="text-stone-300 font-medium">Total</span><span className="tabular-nums text-[18px] font-semibold text-white">{money(totals.total)} <span className="text-[12px] font-normal text-stone-500">{currency || home}</span></span></div>
               </div>
             )}
@@ -2337,7 +2337,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
             Close, read-only) on the right. Nothing lives in the header
             except the Close (X) button and a status badge. */}
         {!loading && (
-          <div className="flex items-center justify-between gap-3 px-6 py-3 border-t border-stone-800 bg-stone-900 shrink-0">
+          <div className="flex items-center justify-between gap-3 px-6 py-3 border-t doc-bar shrink-0">
             <div className="flex items-center gap-2">
               {/* Trade documents (Estimate/PO/SO) have no detail page of their
                   own — this open/edit screen IS the only place to view one, so

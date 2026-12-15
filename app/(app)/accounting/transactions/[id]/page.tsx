@@ -278,7 +278,7 @@ export default function TransactionDetailPage() {
             {msg && <div className="max-w-[1200px] mb-3 text-[12px] text-emerald-400 inline-flex items-center gap-1.5 bg-emerald-950/30 border border-emerald-900 rounded-lg px-3 py-2"><Check size={13} /> {msg}</div>}
             {/* Related transactions, attachments and history sit in one card with
                 a divider between each, instead of running together on the page. */}
-            <div className="max-w-[1200px] mt-6 rounded-lg border border-stone-800 bg-stone-900/40 divide-y divide-stone-800 [&>div]:px-5 [&>div]:py-4">
+            <div className="max-w-[1200px] mt-6 doc-card divide-y divide-stone-800 [&>div]:px-5 [&>div]:py-4">
               {related && <div>{related}</div>}
               <div><DocumentAttachmentsPanel kind="ledger" id={e.id} /></div>
               <div><DocumentAuditPanel kind="ledger" id={e.id} /></div>
