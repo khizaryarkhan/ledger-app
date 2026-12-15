@@ -4,6 +4,7 @@
 
 /** A change the model proposed, as the screen draws it. `body` is what will actually be sent. */
 import { isAccountingSystemWrite, isSensitiveRoute } from "@/lib/mcp/policy";
+import { describeRequest, lookupLabel, titleFor } from "@/lib/pax/plain-request";
 
 export interface UiAction {
   id: string;
@@ -25,15 +26,34 @@ export type UiBlock =
 
 const MAX_LABEL = 90;
 
+/**
+ * The label kept in a turn's lookup notes, which the MODEL reads on the next question. It keeps
+ * the route, because the model needs to know where it looked; people never see these.
+ */
+export function noteLabel(name: string, rawArgs: unknown): string {
+  let args: Record<string, unknown> = {};
+  try { const v = JSON.parse(String(rawArgs ?? "{}")); if (v && typeof v === "object") args = v; } catch { /* label from the name alone */ }
+  const method = typeof args.method === "string" ? args.method : "";
+  if ((name === "api_get" || name === "api_write" || name === "qbo_api") && typeof args.path === "string") {
+    return `${name === "api_get" ? "Read" : name === "qbo_api" ? `QuickBooks ${method || "GET"}` : `Proposed ${method}`} ${args.path}`.slice(0, MAX_LABEL);
+  }
+  return toolLabel(name, rawArgs);
+}
+
+/** The chip a PERSON sees for something the assistant did. */
 export function toolLabel(name: string, rawArgs: unknown): string {
   let args: Record<string, unknown> = {};
   try { const v = JSON.parse(String(rawArgs ?? "{}")); if (v && typeof v === "object") args = v; } catch { /* label from the name alone */ }
-  if (name === "api_get" && typeof args.path === "string") return `Read ${args.path}`.slice(0, MAX_LABEL);
-  if (name === "list_api_routes") return `Looked up endpoints${typeof args.search === "string" && args.search ? ` for "${args.search}"` : ""}`.slice(0, MAX_LABEL);
-  if (name === "analyze") return `Analysed ${typeof args.dataset === "string" ? args.dataset : "data"}${typeof args.groupBy === "string" ? ` by ${args.groupBy}` : ""}`.slice(0, MAX_LABEL);
-  if (name === "qbo_api" && typeof args.method === "string" && args.method.toUpperCase() !== "GET") return `Proposed a QuickBooks change ${typeof args.path === "string" ? args.path : ""}`.trim().slice(0, MAX_LABEL);
-  if (name === "qbo_api") return `QuickBooks ${typeof args.method === "string" ? args.method : "read"} ${typeof args.path === "string" ? args.path : ""}`.trim().slice(0, MAX_LABEL);
-  if (name === "api_write") return `Proposed ${typeof args.method === "string" ? args.method : "a change"} ${typeof args.path === "string" ? args.path : ""}`.trim().slice(0, MAX_LABEL);
+  // Chips are for people: say what was looked up or prepared, never the HTTP path.
+  if (name === "api_get" && typeof args.path === "string") return lookupLabel(args.path).slice(0, MAX_LABEL);
+  if (name === "list_api_routes") return "Looked for the right place in the app";
+  if (name === "analyze") return `Added up ${typeof args.dataset === "string" ? args.dataset : "data"}${typeof args.groupBy === "string" ? ` by ${args.groupBy}` : ""}`.slice(0, MAX_LABEL);
+  if (name === "qbo_api" && typeof args.method === "string" && args.method.toUpperCase() !== "GET") {
+    return `Prepared: ${describeRequest({ method: "POST", path: "/api/qbo/api", body: args }).title}`.slice(0, MAX_LABEL);
+  }
+  if (name === "qbo_api") return "Read from QuickBooks";
+  if (name === "api_write" && typeof args.path === "string") return `Prepared: ${titleFor(String(args.method ?? "POST"), args.path)}`.slice(0, MAX_LABEL);
+  if (name === "api_write") return "Prepared a change";
   if (name === "whoami") return "Checked who you are";
   return name.slice(0, MAX_LABEL);
 }

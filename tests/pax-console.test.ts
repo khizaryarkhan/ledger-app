@@ -167,7 +167,7 @@ describe("stored messages as screen blocks", () => {
     ]);
     expect(blocks).toEqual([
       { kind: "user", text: "Which invoices are overdue?" },
-      { kind: "tool", label: "Read /api/invoices" },
+      { kind: "tool", label: "Looked up invoices" },
       { kind: "assistant", text: "Three are overdue." },
     ]);
     expect(JSON.stringify(blocks)).not.toMatch(/secret rules|private rows/);

@@ -1,15 +1,17 @@
 "use client";
 
-// A change the model PROPOSED. It shows exactly what would be sent (the stored request,
-// not just the model's description of it) and nothing happens until the person presses
-// Apply. Applying runs it on the server as them, so their own permissions decide.
+// A change the model PROPOSED. It shows what would be sent in plain words, built from the
+// STORED request (not the model's description of it), with the raw request one click away
+// under "Technical details". Nothing happens until the person presses Apply. Applying runs
+// it on the server as them, so their own permissions decide.
 
 import { useState } from "react";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, ChevronRight, Loader2, X } from "lucide-react";
+import { describeRequest, describeResult } from "@/lib/pax/plain-request";
 import { proposalReach, type UiAction } from "@/lib/pax/ui-shape";
 
 const PAST: Record<string, string> = {
-  applied: "Applied",
+  applied: "Done",
   rejected: "Rejected",
   expired: "Expired. Ask again for a fresh card.",
   failed: "Failed",
@@ -62,6 +64,8 @@ export function PaxActionCard({ action }: { action: UiAction }) {
   }
 
   const pending = status === "pending";
+  const plain = describeRequest(action);
+  const resultText = describeResult(status, result);
   const reach = proposalReach(action);
   const reachText = [reach.quickbooks && "changes QuickBooks", reach.email && "sends email"].filter(Boolean).join(" and ");
   const tone = status === "applied" ? "text-emerald-400" : status === "failed" ? "text-red-400" : "text-stone-400";
@@ -70,9 +74,35 @@ export function PaxActionCard({ action }: { action: UiAction }) {
     <div className="self-stretch max-w-[68ch] rounded-lg border border-amber-500/30 bg-stone-900 p-3 space-y-2">
       <p className="text-[11px] font-medium uppercase tracking-wider text-amber-300">Proposed change</p>
       {reachText && <p className="text-[12px] font-medium text-amber-300">This {reachText}. Check it before applying: it cannot be undone from here.</p>}
-      <p className="text-[12px] text-stone-500">What will be sent. This is what runs, whatever the description below says:</p>
-      <pre className="overflow-x-auto rounded-lg bg-stone-950 border border-stone-800 p-2 text-[12px] text-stone-200">{`${action.method} ${action.path}${queryString(action.query)}${bodyText(action.body) ? `\n${bodyText(action.body)}` : ""}`}</pre>
-      <p className="text-[12px] text-stone-500">The model describes it as: <span className="text-stone-300">{action.summary}</span></p>
+      <p className="text-[15px] font-semibold text-white">{plain.title}</p>
+      {plain.fields.length > 0 && (
+        <dl className="grid grid-cols-[minmax(110px,auto)_1fr] gap-x-4 gap-y-1 text-[13px]">
+          {plain.fields.map((f, i) => (
+            <div key={i} className="contents">
+              <dt className="text-stone-400">{f.label}</dt>
+              <dd className="text-stone-100 break-words">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {plain.tables.map((t, i) => (
+        <div key={i} className="space-y-1">
+          <p className="text-[12px] text-stone-400">{t.label}</p>
+          <div className="overflow-x-auto rounded-lg border border-stone-800">
+            <table className="w-full text-[12px]">
+              <thead><tr>{t.columns.map((c) => <th key={c} className="text-left font-medium text-stone-400 px-2 py-1 border-b border-stone-800">{c}</th>)}</tr></thead>
+              <tbody>{t.rows.map((r, j) => <tr key={j}>{r.map((v, k) => <td key={k} className="px-2 py-1 text-stone-200 border-b border-stone-800/60">{v}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+          {t.more > 0 && <p className="text-[11px] text-stone-500">and {t.more} more, shown in Technical details</p>}
+        </div>
+      ))}
+      <details className="group">
+        <summary className="cursor-pointer list-none text-[12px] text-stone-500 hover:text-stone-300 inline-flex items-center gap-1">
+          <ChevronRight size={12} className="group-open:rotate-90 transition-transform" />Technical details (exactly what will be sent)
+        </summary>
+        <pre className="mt-1 overflow-x-auto rounded-lg bg-stone-950 border border-stone-800 p-2 text-[12px] text-stone-200">{`${action.method} ${action.path}${queryString(action.query)}${bodyText(action.body) ? `\n${bodyText(action.body)}` : ""}`}</pre>
+      </details>
       {pending ? (
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => decide("apply")} disabled={busy}
@@ -85,7 +115,7 @@ export function PaxActionCard({ action }: { action: UiAction }) {
           </button>
         </div>
       ) : (
-        <p className={`text-[12px] ${tone}`}>{PAST[status] ?? status}{result ? `: ${result.slice(0, 300)}` : ""}</p>
+        <p className={`text-[13px] ${tone}`}>{PAST[status] ?? status}{resultText ? `: ${resultText}` : ""}</p>
       )}
       {error && <p className="text-[12px] text-red-400">{error}</p>}
     </div>

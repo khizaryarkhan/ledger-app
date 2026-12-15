@@ -7,7 +7,7 @@
 
 import type { McpContext } from "@/lib/mcp/server";
 import { paxToolDefs, runPaxTool, type PaxToolEnv } from "./tools";
-import { toolLabel } from "./ui-shape";
+import { noteLabel } from "./ui-shape";
 import { usageOf, type StepTrace, type ToolTrace } from "./trace";
 import { scrubModelNames } from "./identity";
 
@@ -152,7 +152,7 @@ export async function runAgent(opts: {
       const toolTrace: ToolTrace = { name: c.name, ok: out.ok, ms: Date.now() - toolStart, chars: out.text.length };
       stepTrace.tools.push(toolTrace);
       opts.emit({ type: "tool_done", name: c.name, ok: out.ok, summary: firstLine(out.text) });
-      notes.push(`${toolLabel(c.name, c.args)} (${out.ok ? firstLine(out.text) : "refused or failed"})`);
+      notes.push(`${noteLabel(c.name, c.args)} (${out.ok ? firstLine(out.text) : "refused or failed"})`);
       produced.push({ role: "tool", tool_call_id: c.id, content: out.text });
     }
   }
