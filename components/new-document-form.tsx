@@ -10,6 +10,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useData } from "@/components/data-provider";
 import { Plus, Trash2, Check, Loader, AlertTriangle, X, FileText, ChevronRight, Download, Printer, Mail } from "lucide-react";
 import { CURRENCIES } from "@/lib/accounting/currencies";
 import { QuickAdd, type QuickAddKind } from "@/components/quick-add";
@@ -338,6 +339,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   const [posting, setPosting] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState<{ docNumber?: string; txnNo?: number } | null>(null);
+  const { toast } = useData() as any;
   const [editId, setEditId] = useState<string | null>(null);
   // Inline "+ Add new" from a dropdown → quick-create drawer.
   // "customer"/"supplier"/"item" are NOT QuickAddKind values — they open the
@@ -977,8 +979,16 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     return { net: a, tax: 0, total: a };
   }, [lines, amount, cfg.mode, taxes, pricing, taxCodeRates]);
 
-  async function submit() {
+  async function submit(andNew = false) {
     setPosting(true); setErr("");
+    // Save and new (as in QBO): the same save, then a fresh blank form with a
+    // toast naming what was saved, instead of the "done" screen.
+    const finish = (info: { docNumber?: string; txnNo?: number }) => {
+      if (andNew && !editId) {
+        reset();
+        toast?.(`${type} ${info.docNumber ?? ""} saved`.replace(/\s+/g, " "));
+      } else setDone(info);
+    };
     try {
       // Goods receipts staged via "Add from purchase order or goods receipt"
       // bill through billFromReceipts, not the generic document path below —
@@ -995,7 +1005,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
         });
         const d = await res.json();
         if (!res.ok) { setErr(d.error || "Failed to save"); return; }
-        setDone({ docNumber: d.docNumber, txnNo: d.txnNo });
+        finish({ docNumber: d.docNumber, txnNo: d.txnNo });
         return;
       }
       // Correcting an already-posted receipt-matched Bill: PATCH the lines
@@ -1012,7 +1022,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
         });
         const d = await res.json();
         if (!res.ok) { setErr(d.error || "Failed to save"); return; }
-        setDone({ docNumber: docNumber || undefined });
+        finish({ docNumber: docNumber || undefined });
         return;
       }
       const party = parties.find(p => p.id === partyId);
@@ -1106,7 +1116,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const d = await res.json();
       if (!res.ok) { setErr(d.error || "Failed to save"); return; }
-      setDone({ docNumber: d.docNumber, txnNo: d.txnNo });
+      finish({ docNumber: d.docNumber, txnNo: d.txnNo });
     } finally { setPosting(false); }
   }
 
@@ -2279,7 +2289,12 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
               ) : (
                 <>
                   <button onClick={close} className="text-[13px] text-stone-400 hover:text-stone-200 px-3 py-2">Cancel</button>
-                  <button onClick={submit} disabled={posting} className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-[13px] font-semibold disabled:opacity-50 inline-flex items-center gap-2">
+                  {!editId && (
+                    <button onClick={() => submit(true)} disabled={posting} className="px-4 py-2 rounded-lg ring-1 ring-stone-700 bg-stone-800 hover:bg-stone-700 text-stone-200 text-[13px] font-medium disabled:opacity-50">
+                      Save and new
+                    </button>
+                  )}
+                  <button onClick={() => submit()} disabled={posting} className="px-6 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-[13px] font-semibold disabled:opacity-50 inline-flex items-center gap-2">
                     {posting ? <Loader size={14} className="animate-spin" /> : <Check size={15} />} {editId ? "Save changes" : cfg.submit}
                   </button>
                 </>
