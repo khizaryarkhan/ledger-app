@@ -21,8 +21,9 @@ import {
   exportRowsToExcel, type ExportColumn,
 } from "@/components/list-chrome";
 import { inWindow } from "@/lib/list-period";
-import { Button } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { askConfirm } from "@/lib/dialogs";
+import { TxnPeek, isRowClickOnControl } from "@/components/txn-peek";
 
 type Kind = "estimates" | "purchase-orders" | "sales-orders";
 // `icon` was dropped: the shared ListPageHeader (unlike this file's old
@@ -205,6 +206,8 @@ export function TradeDocList({ kind }: { kind: Kind }) {
   // on "All Time" — Invoices opens on last month, but an open order from last
   // quarter must never be hidden by a default.
   const [search, setSearch] = useState("");
+  // Document whose summary panel is open (QBO opens one on a row click).
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
   const period = usePeriodFilter("all");
 
@@ -338,7 +341,8 @@ export function TradeDocList({ kind }: { kind: Kind }) {
             <tbody>
               {lv.rows.map(r => (
                 <Fragment key={r.id}>
-                  <tr className={listRow(sel.isSelected(r.id))}>
+                  <tr className={`${listRow(sel.isSelected(r.id))} cursor-pointer`}
+                    onClick={(e) => { if (!isRowClickOnControl(e.target)) setPeekId(r.id); }}>
                     <td className={listCheckCell}>
                       <input type="checkbox" checked={sel.isSelected(r.id)} onChange={() => sel.toggleOne(r.id)}
                         className={listCheckbox} aria-label={`Select ${r.docNumber ?? meta.singular}`} />
@@ -476,6 +480,29 @@ export function TradeDocList({ kind }: { kind: Kind }) {
               ))}
             </tbody>
             {lv.rows.length > 0 && <ListFoot lv={lv} noun={meta.singular} selectable trailing={1} />}
+            {(() => {
+              const p = peekId ? lv.rows.find(r => r.id === peekId) : null;
+              if (!p) return null;
+              return (
+                <TxnPeek
+                  title={`${meta.title.replace(/s$/, "")} ${p.docNumber ?? ""}`.trim()}
+                  status={<Badge variant={p.status === "Closed" ? "green" : p.status === "Partial" ? "blue" : "neutral"} size="sm">{p.status}</Badge>}
+                  headlineLabel="Total"
+                  headline={fmt.money(p.total, p.currency ?? undefined)}
+                  fields={[
+                    { label: kind === "purchase-orders" ? "Supplier" : "Customer", value: p.partyLabel ?? "—" },
+                    { label: "Date", value: formatDate(p.issueDate) },
+                    ...(p.expiryDate ? [{ label: kind === "estimates" ? "Expires" : "Delivery date", value: formatDate(p.expiryDate) }] : []),
+                    ...(kind === "estimates" ? [] : [{ label: "Confirmation", value: p.confirmation }]),
+                    ...(p.partyRef ? [{ label: kind === "purchase-orders" ? "Supplier ref" : "Customer PO", value: p.partyRef }] : []),
+                    { label: "Lines", value: p.lineCount },
+                    { label: `${meta.invoiceVerb}ed so far`, value: `${Math.round(p.pct)}%` },
+                  ]}
+                  actions={[{ label: "View document", href: `/print/trade/${kind}/${p.id}` }]}
+                  onClose={() => setPeekId(null)}
+                />
+              );
+            })()}
           </table>
         </ListScroll>
       )}
