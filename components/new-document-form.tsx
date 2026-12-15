@@ -17,6 +17,7 @@ import { QuickAdd, type QuickAddKind } from "@/components/quick-add";
 import { PartyDrawer } from "@/components/party-drawer";
 import { DocumentEmailModal } from "@/components/document-email-modal";
 import { DocumentAttachmentsPanel } from "@/components/document-attachments-panel";
+import { upload } from "@vercel/blob/client";
 import { DocumentAuditPanel } from "@/components/document-audit-panel";
 import { NewItemDrawer } from "@/components/products-register";
 import { isTracked, kindOf } from "@/lib/inventory/item-kinds";
@@ -979,11 +980,41 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     return { net: a, tax: 0, total: a };
   }, [lines, amount, cfg.mode, taxes, pricing, taxCodeRates]);
 
+  // Files picked before the document exists. They can only be attached once it
+  // is saved (the attachment routes check the document belongs to the org), so
+  // they are held here and uploaded right after the save returns its id.
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  /** Returns how many files failed to attach. */
+  async function uploadPendingFiles(savedId: string): Promise<number> {
+    const kind = cfg.trade ? "trade" : "ledger";
+    let failed = 0;
+    for (const file of pendingFiles) {
+      try {
+        const blob = await upload(file.name, file, {
+          access: "public",
+          handleUploadUrl: "/api/documents/attachments/blob-token",
+          clientPayload: JSON.stringify({ docType: kind, docId: savedId }),
+        });
+        const res = await fetch("/api/documents/attachments", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ docType: kind, docId: savedId, filename: file.name, contentType: file.type || undefined, sizeBytes: file.size, blobUrl: blob.url }),
+        });
+        if (!res.ok) failed++;
+      } catch { failed++; }
+    }
+    setPendingFiles([]);
+    return failed;
+  }
+
   async function submit(andNew = false) {
     setPosting(true); setErr("");
     // Save and new (as in QBO): the same save, then a fresh blank form with a
     // toast naming what was saved, instead of the "done" screen.
-    const finish = (info: { docNumber?: string; txnNo?: number }) => {
+    const finish = async (info: { docNumber?: string; txnNo?: number }, savedId?: string) => {
+      if (pendingFiles.length && savedId) {
+        const failed = await uploadPendingFiles(savedId);
+        if (failed) toast?.(`Saved, but ${failed} file${failed === 1 ? "" : "s"} could not be attached — add them from the document.`, "error");
+      }
       if (andNew && !editId) {
         reset();
         toast?.(`${type} ${info.docNumber ?? ""} saved`.replace(/\s+/g, " "));
@@ -1116,7 +1147,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const d = await res.json();
       if (!res.ok) { setErr(d.error || "Failed to save"); return; }
-      finish({ docNumber: d.docNumber, txnNo: d.txnNo });
+      await finish({ docNumber: d.docNumber, txnNo: d.txnNo }, d.id);
     } finally { setPosting(false); }
   }
 
@@ -2240,6 +2271,34 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
             )}
           </div>
 
+          {!readOnly && !editId && (
+            <div className="max-w-[1200px] mt-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-[11px] uppercase tracking-wider text-stone-500">
+                  Attachments{pendingFiles.length > 0 ? ` (${pendingFiles.length})` : ""}
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[12px] font-medium text-stone-300 hover:text-white cursor-pointer">
+                  Add file
+                  <input type="file" multiple className="hidden"
+                    onChange={e => { const f = Array.from(e.target.files ?? []); if (f.length) setPendingFiles(prev => [...prev, ...f]); e.target.value = ""; }} />
+                </label>
+              </div>
+              {pendingFiles.length === 0 ? (
+                <div className="text-[12px] text-stone-600">Files you add are attached when you save.</div>
+              ) : (
+                <div className="space-y-1">
+                  {pendingFiles.map((f, i) => (
+                    <div key={`${f.name}-${i}`} className="flex items-center gap-3 text-[12px] rounded-lg px-3 py-2 bg-stone-900 border border-stone-800">
+                      <span className="text-stone-200 truncate">{f.name}</span>
+                      <span className="text-stone-600 shrink-0">{f.size < 1048576 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1048576).toFixed(1)} MB`}</span>
+                      <button type="button" onClick={() => setPendingFiles(prev => prev.filter((_, j) => j !== i))}
+                        className="ml-auto text-stone-500 hover:text-rose-400" aria-label={`Remove ${f.name}`}>Remove</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {cfg.trade && editId && <DocumentAttachmentsPanel kind="trade" id={editId} />}
           {cfg.trade && editId && <DocumentAuditPanel kind="trade" id={editId} />}
 
