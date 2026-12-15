@@ -3,6 +3,8 @@
 // Tool results and the system prompt are not shown — they are working material.
 
 /** A change the model proposed, as the screen draws it. `body` is what will actually be sent. */
+import { isAccountingSystemWrite, isSensitiveRoute } from "@/lib/mcp/policy";
+
 export interface UiAction {
   id: string;
   method: string;
@@ -29,6 +31,7 @@ export function toolLabel(name: string, rawArgs: unknown): string {
   if (name === "api_get" && typeof args.path === "string") return `Read ${args.path}`.slice(0, MAX_LABEL);
   if (name === "list_api_routes") return `Looked up endpoints${typeof args.search === "string" && args.search ? ` for "${args.search}"` : ""}`.slice(0, MAX_LABEL);
   if (name === "analyze") return `Analysed ${typeof args.dataset === "string" ? args.dataset : "data"}${typeof args.groupBy === "string" ? ` by ${args.groupBy}` : ""}`.slice(0, MAX_LABEL);
+  if (name === "qbo_api" && typeof args.method === "string" && args.method.toUpperCase() !== "GET") return `Proposed a QuickBooks change ${typeof args.path === "string" ? args.path : ""}`.trim().slice(0, MAX_LABEL);
   if (name === "qbo_api") return `QuickBooks ${typeof args.method === "string" ? args.method : "read"} ${typeof args.path === "string" ? args.path : ""}`.trim().slice(0, MAX_LABEL);
   if (name === "api_write") return `Proposed ${typeof args.method === "string" ? args.method : "a change"} ${typeof args.path === "string" ? args.path : ""}`.trim().slice(0, MAX_LABEL);
   if (name === "whoami") return "Checked who you are";
@@ -61,4 +64,18 @@ export function toUiBlocks(rows: { message: unknown; createdAt?: Date | string }
   }
   flush(null);
   return out;
+}
+
+/**
+ * What a proposed change reaches beyond the app's own records, for the card's warning line.
+ * Derived from the stored request with the same rules the server checks, so the card cannot
+ * say less than the request does.
+ */
+export function proposalReach(a: Pick<UiAction, "path" | "body">): { quickbooks: boolean; email: boolean } {
+  const path = a.path.toLowerCase();
+  if (path === "/api/qbo/api") {
+    const qPath = String((a.body as { path?: unknown } | null)?.path ?? "").replace(/\/+$/, "");
+    return { quickbooks: true, email: qPath.toLowerCase().endsWith("/send") };
+  }
+  return { quickbooks: isAccountingSystemWrite(path), email: isSensitiveRoute(path) };
 }

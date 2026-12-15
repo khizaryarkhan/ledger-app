@@ -24,6 +24,8 @@ export const MAX_RANGE_DAYS = 366;
 export interface ArRow {
   /** The id of the invoice (or credit) itself: what /api/invoices/{id}/... routes take. Not the printed number. */
   txnId: string;
+  /** The invoice's ledger entry, which a payment's allocations[].targetId takes. Null when the books are in QuickBooks/Xero (no entry here). */
+  entryId?: string | null;
   customerId: string;
   customer: string;
   project: string | null;

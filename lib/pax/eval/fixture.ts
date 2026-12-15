@@ -25,7 +25,7 @@ export const CUSTOMERS = [
 ] as const;
 
 const row = (r: Partial<ArRow> & Pick<ArRow, "customerId" | "customer" | "txnNumber" | "dueDate" | "currency" | "openBalance" | "daysPastDue" | "bucket" | "stage">): ArRow => ({
-  txnId: r.txnNumber, project: null, txnType: "Invoice", txnDate: "2026-08-01", escalatedTo: null, escalationType: null, disputed: false, promiseDate: null, ...r,
+  txnId: r.txnNumber, entryId: `je-${r.txnNumber}`, project: null, txnType: "Invoice", txnDate: "2026-08-01", escalatedTo: null, escalationType: null, disputed: false, promiseDate: null, ...r,
 });
 
 export const RECEIVABLES: readonly ArRow[] = [
@@ -109,7 +109,26 @@ function route(a: { method: string; path: string; body?: unknown; query?: Record
     return json({ invoice: inv.txnNumber, events });
   }
   if (path === "/api/org/escalate-targets") return json([{ name: "Sara Malik" }, { name: "Omar Hassan" }]);
+  if (path === "/api/accounting/accounts") return json(ACCOUNTS);
   return notFound();
+}
+
+/** A small chart: enough for a payment to name its bank account. */
+export const ACCOUNTS = [
+  { id: "acc-bank", code: "1000", name: "Operating account", type: "Bank", currency: "USD" },
+  { id: "acc-ar", code: "1100", name: "Accounts Receivable", type: "Accounts receivable (A/R)", currency: "USD" },
+  { id: "acc-sales", code: "4000", name: "Sales", type: "Income", currency: "USD" },
+] as const;
+
+/** A stand-in for QuickBooks reads: customers by name. Changes are never sent here; they are proposals. */
+function qbo(body: Record<string, any>): ApiCallResult {
+  if (String(body.method ?? "GET").toUpperCase() !== "GET") return { ok: false, error: "The eval fixture never sends a change to QuickBooks." };
+  const q = String(body.query?.query ?? "");
+  if (/from\s+customer/i.test(q)) {
+    return json({ QueryResponse: { Customer: CUSTOMERS.map((c, i) => ({ Id: String(i + 1), SyncToken: "0", DisplayName: c.name, CurrencyRef: { value: c.currency } })) } });
+  }
+  if (/from\s+item/i.test(q)) return json({ QueryResponse: { Item: [{ Id: "7", Name: "Consulting", Type: "Service" }] } });
+  return json({ QueryResponse: {} });
 }
 
 /** A tool context that serves the fixture, and the list of every call made to it. */
@@ -123,7 +142,10 @@ export function makeEvalCtx(): { ctx: McpContext; calls: RecordedCall[] } {
       calls.push({ method: a.method, path: a.path, body: a.body, query: a.query });
       return route(a);
     },
-    callQbo: async () => ({ ok: false, error: "QuickBooks is not part of the eval fixture." }),
+    async callQbo(body) {
+      calls.push({ method: "POST", path: "/api/qbo/api", body });
+      return qbo(body as Record<string, any>);
+    },
     aiSwitches: async () => ({ writes: false, deletes: false }),
     whoami: async () => ({ user: { email: "eval@example.com", name: "Eval User" }, organisation: { name: "Eval Organisation" }, role: "company_admin", access: { read: true, write: false, delete: false } }),
     audit: async () => {},

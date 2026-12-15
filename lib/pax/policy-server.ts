@@ -13,6 +13,7 @@ export async function loadOrgPolicy(orgId: string): Promise<OrgPolicy> {
 export async function saveOrgPolicy(orgId: string, userId: string, p: OrgPolicy): Promise<void> {
   const values = {
     allowedProviders: p.allowedProviders, allowCustomEndpoints: p.allowCustomEndpoints, writesEnabled: p.writesEnabled,
+    emailEnabled: p.emailEnabled, qboWritesEnabled: p.qboWritesEnabled,
     consentText: p.consentText, updatedAt: new Date(), updatedBy: userId,
   };
   await db.insert(paxOrgSettings).values({ orgId, ...values }).onConflictDoUpdate({ target: paxOrgSettings.orgId, set: values });

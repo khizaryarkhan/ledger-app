@@ -63,7 +63,7 @@ export async function POST(req: Request) {
       computeArAging(orgId!, asOf),
       db.select({
         id: invoices.id, stage: invoices.collectionStage, escalatedTo: invoices.escalatedToName, escalationType: invoices.escalationType,
-        dispute: invoices.disputeReason, promise: invoices.promiseDate,
+        dispute: invoices.disputeReason, promise: invoices.promiseDate, entryId: invoices.journalEntryId,
       }).from(invoices).where(and(eq(invoices.orgId, orgId!), isNull(invoices.deletedAt))),
       db.select({ id: customers.id, name: customers.name }).from(customers).where(eq(customers.orgId, orgId!)),
       db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.orgId, orgId!)),
@@ -79,6 +79,7 @@ export async function POST(req: Request) {
         const meta = d.txnType === "Invoice" ? inv.get(d.txnId) : undefined;
         return {
           txnId: d.txnId,
+          entryId: meta?.entryId ?? null,
           customerId: d.customerId,
           customer: cust.get(d.customerId) ?? "",
           project: d.projectId ? proj.get(d.projectId) ?? null : null,

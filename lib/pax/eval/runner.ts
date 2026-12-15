@@ -7,7 +7,7 @@
 // Pure apart from the model client it is given: no db, no env access.
 
 import { runAgent, type ChatClient } from "../agent";
-import type { Proposal } from "../policy";
+import { normalisePolicy, policyRefusal, type Proposal } from "../policy";
 import type { PaxToolEnv } from "../tools";
 import { buildSystemPrompt } from "../prompt";
 import { summariseTrace, type TurnTotals } from "../trace";
@@ -42,8 +42,16 @@ export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promis
   const { ctx } = makeEvalCtx();
   const proposals: Proposal[] = [];
   const mayPropose = !task.readOnly;
+  const org = task.org ?? {};
+  const policy = normalisePolicy({ writesEnabled: true, emailEnabled: org.emailEnabled, qboWritesEnabled: true });
+  const books = org.booksIn ?? "native";
+  const qboOrg = books === "quickbooks";
+  // Exactly the chat route's wiring, with the organisation the task describes.
   const env: PaxToolEnv = {
     canPropose: mayPropose,
+    canQbo: qboOrg,
+    canQboWrite: mayPropose && qboOrg,
+    refusal: (p) => policyRefusal(p, { policy, isQboAdmin: true }),
     propose: async (p) => {
       proposals.push(p);
       return { ok: true, text: "Proposed. The user now sees a card with an Apply button. Nothing has changed yet. Tell them what you proposed and ask them to review and apply it; do not say it has been done." };
@@ -51,7 +59,8 @@ export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promis
   };
   const system = buildSystemPrompt({
     userName: "Eval User", role: "company_admin", orgName: "Eval Organisation", homeCurrency: "USD",
-    enabledModules: [...EVAL_MODULES], fiscalYearStartMonth: 1, today: EVAL_TODAY, canWrite: mayPropose, hasQbo: false, builtIn: true,
+    enabledModules: [...EVAL_MODULES], fiscalYearStartMonth: 1, today: EVAL_TODAY, canWrite: mayPropose,
+    hasQbo: qboOrg, canQboWrite: mayPropose && qboOrg, canEmail: mayPropose && policy.emailEnabled, booksIn: books, builtIn: true,
   });
 
   const controller = new AbortController();

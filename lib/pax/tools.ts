@@ -9,13 +9,15 @@
 // cannot total thousands of invoices by paging a 500-row list. It is still a call
 // to the app under the user's token, so rep scope and role checks apply.
 //
-// Phase 1 is read-only. A write tool is not merely hidden from the model: a
-// call to anything outside this list is refused here even if a model invents it.
+// A model never changes anything itself. api_write (and a non-GET qbo_api) only
+// PROPOSES: the request is checked here, stored, and shown as a card that runs on
+// the user's click. A tool not offered in this conversation is refused here even
+// if a model invents it.
 
 import { callTool, formatResult, toolsFor, type McpContext } from "@/lib/mcp/server";
 import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
-import { checkProposal, MAX_SUMMARY_CHARS, PROPOSABLE, type Proposal } from "./policy";
+import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 
 export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze"] as const;
 export type PaxToolName = (typeof PAX_READ_TOOLS)[number];
@@ -87,8 +89,12 @@ export type ToolOutcome = { ok: boolean; text: string };
 export interface PaxToolEnv {
   /** api_write is offered: it only ever PROPOSES, through `propose`. */
   canPropose?: boolean;
-  /** qbo_api is offered, read-only (organisation admins only; the route enforces that too). */
+  /** qbo_api is offered (organisation admins only; the route enforces that too). Reads run; anything else needs canQboWrite. */
   canQbo?: boolean;
+  /** qbo_api may also PROPOSE a change to QuickBooks (it still runs only on Apply). */
+  canQboWrite?: boolean;
+  /** The organisation's switches for a proposal that passed the route rules (email, QuickBooks). null = allowed. */
+  refusal?: (p: Proposal) => string | null;
   propose?: (p: Proposal) => Promise<ToolOutcome>;
 }
 
@@ -98,10 +104,12 @@ const PROPOSE_TOOL: OpenAiTool = {
     name: "api_write",
     description:
       "PROPOSE a change to the app (POST, PUT or PATCH to an app API route). Nothing is changed by this call: it shows the user a card with your summary and an Apply button, " +
-      "and the change happens only if they press it. Before proposing, read what you need so the request is exact (find the route with list_api_routes; its body{} lists field names). " +
-      "Write summary as one plain sentence saying what will change and to which records. After proposing, tell the user to review the card; never say it is done. " +
-      `Only these changes can be proposed: ${PROPOSABLE.map((r) => r.label).join("; ")}. Anything else is refused, so tell the user which screen to use instead. ` +
-      "Deleting, recording payments, approving bills, sending email, changing QuickBooks/Xero and changing settings are not available.",
+      "and the change happens only if they press it, as them, so their role, approval rules and posting checks decide whether it succeeds. " +
+      "Any change the user could make in the app can be proposed: creating or editing invoices, bills, payments and other documents, customers, suppliers, items, tasks, notes, stages, approving what they are the approver for, and sending email from their mailbox. " +
+      "Before proposing, read what you need so the request is exact: find the route with list_api_routes (its body{} lists field names), read one existing record if unsure of the shape, and never guess an id or amount. " +
+      "Write summary as one plain sentence saying what will change, to which records, and whether anything is emailed. After proposing, tell the user to review the card; never say it is done. " +
+      `Not available: deleting, voiding or undoing anything; changing settings, users, roles, approval thresholds, posting groups or closing periods; more than ${MAX_PROPOSAL_ROWS} records at once. ` +
+      "QuickBooks changes go through qbo_api, not this tool.",
     parameters: {
       type: "object",
       properties: {
@@ -117,19 +125,24 @@ const PROPOSE_TOOL: OpenAiTool = {
   },
 };
 
-/** The MCP server's own QuickBooks tool, narrowed to GET: here it can only read. */
-function qboReadTool(): OpenAiTool | null {
+/**
+ * The MCP server's own QuickBooks tool. In PAX Console a GET reads; any other request becomes a
+ * PROPOSAL (a card the user applies), never a call, and only when changes to QuickBooks are allowed.
+ */
+function qboTool(canWrite: boolean): OpenAiTool | null {
   const t = toolsFor(["mcp:read"]).find((x) => x.name === "qbo_api");
   if (!t) return null;
   const schema = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
-  return {
-    type: "function",
-    function: {
-      name: "qbo_api",
-      description: "In PAX Console this tool can only READ (method GET); it cannot create, change, delete, send or move money. " + t.description,
-      parameters: { ...schema, properties: { ...(schema.properties ?? {}), method: { type: "string", enum: ["GET"] } }, required: ["path"] },
-    },
+  const lead = canWrite
+    ? "In PAX Console, method GET reads at once. A POST (create, update, send) is not sent: it is PROPOSED to the user as a card with an Apply button, and runs only if they press it. " +
+      "Give a summary (one plain sentence for the user) with every POST. Deleting or voiding, charging cards or refunds (payments/...), uploads and employee records are not available. Read the record first (GET <entity>/<id>) before an update: QuickBooks needs its Id and current SyncToken. "
+    : "In PAX Console this tool can only READ (method GET); it cannot create, change, delete, send or move money. ";
+  const props: Record<string, unknown> = {
+    ...(schema.properties ?? {}),
+    method: { type: "string", enum: canWrite ? ["GET", "POST"] : ["GET"] },
+    ...(canWrite ? { summary: { type: "string", description: `With POST: one plain sentence for the user to read before applying (max ${MAX_SUMMARY_CHARS} characters).` } } : {}),
   };
+  return { type: "function", function: { name: "qbo_api", description: lead + t.description, parameters: { ...schema, properties: props, required: ["path"] } } };
 }
 
 export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
@@ -137,7 +150,7 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
     .filter((t) => isPaxReadTool(t.name))
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL];
-  if (env.canQbo) { const q = qboReadTool(); if (q) out.push(q); }
+  if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
   if (env.canPropose && env.propose) out.push(PROPOSE_TOOL);
   return out;
 }
@@ -158,6 +171,12 @@ async function runAnalyze(ctx: McpContext, args: Record<string, unknown>): Promi
   return { ok: !formatted.isError, text: cut(formatted.content.map((c) => c.text).join("\n")) };
 }
 
+async function proposeChecked(p: Proposal, env: PaxToolEnv): Promise<ToolOutcome> {
+  const refused = env.refusal?.(p);
+  if (refused) return { ok: false, text: `Refused: ${refused}` };
+  return env.propose!(p);
+}
+
 export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string | undefined | null, env: PaxToolEnv = {}): Promise<ToolOutcome> {
   if (!isOffered(name, env)) return { ok: false, text: `Refused: ${String(name)} is not available in PAX Console in this conversation.` };
 
@@ -174,17 +193,24 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
   if (name === "api_write") {
     const checked = checkProposal(args);
     if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
-    return env.propose!(checked.proposal);
+    return proposeChecked(checked.proposal, env);
   }
 
   if (name === "qbo_api" && String(args.method ?? "GET").toUpperCase() !== "GET") {
-    return { ok: false, text: "Refused: PAX Console can only read from QuickBooks. Tell the user to make that change in QuickBooks or in the app." };
+    if (!env.canQboWrite || !env.propose) {
+      return { ok: false, text: "Refused: in this conversation PAX Console can only read from QuickBooks. Tell the user to make that change in QuickBooks or in the app." };
+    }
+    const { summary, ...request } = args;
+    const checked = checkQboProposal({ summary, body: request });
+    if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
+    return proposeChecked(checked.proposal, env);
   }
   // Employee records hold SSNs and dates of birth; the app's own routes refuse them for AI, so this does too.
   if (name === "qbo_api" && /\bemployee\b|taxidentifier/i.test(JSON.stringify([args.path, args.query]))) {
     return { ok: false, text: "Refused: employee records hold personal identifiers and are not available to PAX Console." };
   }
 
+  if (name === "qbo_api") delete args.summary; // only meaningful on a proposal
   const result = await callTool(name, args, ctx);
   let text = result.content.map((c) => c.text).join("\n");
   // The QuickBooks API redacts credentials only. Here the answer goes to a third-party model, so it gets

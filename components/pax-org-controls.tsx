@@ -21,6 +21,8 @@ export function PaxOrgControls({ onSaved }: { onSaved?: () => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [custom, setCustom] = useState(true);
   const [writes, setWrites] = useState(false);
+  const [email, setEmail] = useState(true);
+  const [qbo, setQbo] = useState(true);
   const [consent, setConsent] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,8 @@ export function PaxOrgControls({ onSaved }: { onSaved?: () => void }) {
       setPicked(new Set(p.allowedProviders ?? []));
       setCustom(p.allowCustomEndpoints);
       setWrites(p.writesEnabled);
+      setEmail(p.emailEnabled !== false);
+      setQbo(p.qboWritesEnabled !== false);
       setConsent(p.consentText ?? "");
       setLoaded(true);
     }).catch(() => setError("Could not load the current rules."));
@@ -50,7 +54,7 @@ export function PaxOrgControls({ onSaved }: { onSaved?: () => void }) {
     try {
       const res = await fetch("/api/pax-console/policy", {
         method: "PUT", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ allowedProviders: allowAll ? null : [...picked], allowCustomEndpoints: custom, writesEnabled: writes, consentText: consent.trim() || null }),
+        body: JSON.stringify({ allowedProviders: allowAll ? null : [...picked], allowCustomEndpoints: custom, writesEnabled: writes, emailEnabled: email, qboWritesEnabled: qbo, consentText: consent.trim() || null }),
       });
       const j = await res.json().catch(() => null);
       if (!res.ok) return setError(j?.error || "That did not save. Try again.");
@@ -89,9 +93,15 @@ export function PaxOrgControls({ onSaved }: { onSaved?: () => void }) {
           </label>
         </Section>
 
-        <Section title="Changes" desc="Off by default. When on, a capable model may propose a change, which appears as a card. Nothing happens until the person presses Apply, and it runs with their own permissions. Deleting, changing QuickBooks or Xero, and sending email stay unavailable.">
+        <Section title="Changes" desc="Off by default. When on, a capable model may propose any change the person could make in the app, shown as a card. Nothing happens until they press Apply, and it runs with their own permissions, so their role and your approval rules still decide. Deleting, voiding, and changing settings, users, approval thresholds or closed periods are never available.">
           <label className="flex items-center gap-2 text-[13px] text-stone-200">
             <input type="checkbox" className={box} checked={writes} onChange={(e) => setWrites(e.target.checked)} />Let models propose changes
+          </label>
+          <label className={`flex items-center gap-2 text-[13px] ${writes ? "text-stone-200" : "text-stone-500"}`}>
+            <input type="checkbox" className={box} checked={email} disabled={!writes} onChange={(e) => setEmail(e.target.checked)} />Including sending email to customers and suppliers
+          </label>
+          <label className={`flex items-center gap-2 text-[13px] ${writes ? "text-stone-200" : "text-stone-500"}`}>
+            <input type="checkbox" className={box} checked={qbo} disabled={!writes} onChange={(e) => setQbo(e.target.checked)} />Including changes to QuickBooks (organisation admins only)
           </label>
           <p className="text-[12px] text-stone-500">Also requires the organisation's AI write switch in Settings → AI connections to be on.</p>
         </Section>

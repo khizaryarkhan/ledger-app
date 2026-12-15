@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
-import type { UiAction } from "@/lib/pax/ui-shape";
+import { proposalReach, type UiAction } from "@/lib/pax/ui-shape";
 
 const PAST: Record<string, string> = {
   applied: "Applied",
@@ -62,11 +62,14 @@ export function PaxActionCard({ action }: { action: UiAction }) {
   }
 
   const pending = status === "pending";
+  const reach = proposalReach(action);
+  const reachText = [reach.quickbooks && "changes QuickBooks", reach.email && "sends email"].filter(Boolean).join(" and ");
   const tone = status === "applied" ? "text-emerald-400" : status === "failed" ? "text-red-400" : "text-stone-400";
 
   return (
     <div className="self-stretch max-w-[68ch] rounded-lg border border-amber-500/30 bg-stone-900 p-3 space-y-2">
       <p className="text-[11px] font-medium uppercase tracking-wider text-amber-300">Proposed change</p>
+      {reachText && <p className="text-[12px] font-medium text-amber-300">This {reachText}. Check it before applying: it cannot be undone from here.</p>}
       <p className="text-[12px] text-stone-500">What will be sent. This is what runs, whatever the description below says:</p>
       <pre className="overflow-x-auto rounded-lg bg-stone-950 border border-stone-800 p-2 text-[12px] text-stone-200">{`${action.method} ${action.path}${queryString(action.query)}${bodyText(action.body) ? `\n${bodyText(action.body)}` : ""}`}</pre>
       <p className="text-[12px] text-stone-500">The model describes it as: <span className="text-stone-300">{action.summary}</span></p>

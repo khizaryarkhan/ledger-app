@@ -9,7 +9,7 @@
 import { API_ROUTES } from "@/lib/mcp/route-manifest";
 import { checkApiPath } from "@/lib/mcp/policy";
 import { hasModule, moduleForApi, MODULES, MODULE_KEYS } from "@/lib/modules";
-import { EXPLORE_RULES, GLOSSARY, RECIPES } from "./knowledge";
+import { CHANGE_RECIPES, CHANGE_RULES, EMAIL_RECIPE_PREFIX, EXPLORE_RULES, GLOSSARY, RECIPES } from "./knowledge";
 import { IDENTITY_RULE } from "./identity";
 
 type Route = { path: string; methods: readonly string[]; params?: readonly string[]; body?: readonly string[] };
@@ -79,6 +79,12 @@ export interface PromptInput {
   canWrite?: boolean;
   /** Does the model have the live QuickBooks tool? */
   hasQbo?: boolean;
+  /** May qbo_api PROPOSE changes to QuickBooks (admin, and the organisation allows it)? */
+  canQboWrite?: boolean;
+  /** May a proposal send email? */
+  canEmail?: boolean;
+  /** Where the organisation's books are kept: the provider is the book of record when it is not "native". */
+  booksIn?: "quickbooks" | "xero" | "sage" | "native";
   /** True when the platform's built-in model answers: it is told its brand and not to name what is underneath. */
   builtIn?: boolean;
   /** One line per lookup made earlier in this conversation (the data itself is never kept). */
@@ -87,11 +93,45 @@ export interface PromptInput {
 
 function abilities(i: PromptInput): string {
   const parts: string[] = [];
-  parts.push(i.canWrite
-    ? "You can propose changes with api_write. Nothing runs until the user presses Apply on a confirm card, so say exactly what will change before you propose it, never describe a change as done until a tool result says it ran, and do not propose deletes, which are not available."
-    : "In this conversation you can only read. If asked to change, create or delete something, say it is not available with this setup, and name the screen in the app where the user can do it.");
-  if (i.hasQbo) parts.push("You also have qbo_api to read the organisation's live QuickBooks Online data directly.");
+  if (i.canWrite) {
+    parts.push(
+      "You can propose changes with api_write: any change the user could make in the app. Nothing runs until the user presses Apply on a confirm card, and it runs as them, so their role, approval rules and posting checks still apply. " +
+      "Say exactly what will change before you propose it, never describe a change as done until the user has applied it, and do not propose deletes, voids or settings changes, which are not available.",
+    );
+    parts.push(i.canEmail
+      ? "Proposals may send email (an invoice, a statement, a reminder); the summary must say who will receive it."
+      : "Sending email is switched off for PAX Console in this organisation: say so, and name the screen that sends it.");
+  } else {
+    parts.push("In this conversation you can only read. If asked to change, create or delete something, say it is not available with this setup, and name the screen in the app where the user can do it.");
+  }
+  if (i.hasQbo) {
+    parts.push(i.canQboWrite
+      ? "You also have qbo_api for the organisation's live QuickBooks Online: GET reads at once; a POST (create, update, send) is proposed as a card like any other change."
+      : "You also have qbo_api to read the organisation's live QuickBooks Online data directly (read only here).");
+  }
+  if (i.booksIn && i.booksIn !== "native") {
+    const name = i.booksIn === "quickbooks" ? "QuickBooks Online" : i.booksIn === "xero" ? "Xero" : "Sage";
+    parts.push(
+      `This organisation's books are kept in ${name}, and the app mirrors them. Never create invoices, bills, payments or journals here with /api/documents: they would not reach ${name} and would be counted twice. ` +
+      (i.booksIn === "quickbooks" && i.canQboWrite
+        ? "Create or change them in QuickBooks with qbo_api; the app picks the change up on its next sync. Collections work (stages, promises, disputes, notes, tasks, emails) stays in the app."
+        : `Tell the user to make them in ${name}. Collections work (stages, promises, disputes, notes, tasks, emails) stays in the app.`),
+    );
+  }
   return parts.join(" ");
+}
+
+/**
+ * The change recipes this conversation may use. With email switched off the email recipe is
+ * replaced by a plain answer to give: the first eval showed a model told "email is off" in one
+ * line, but handed the recipe in another, spending every step looking for a way to send.
+ */
+function changeRecipes(i: PromptInput): string[] {
+  if (i.canEmail) return [...CHANGE_RECIPES];
+  return [
+    ...CHANGE_RECIPES.filter((r) => !r.startsWith(EMAIL_RECIPE_PREFIX)),
+    "Email is switched off for PAX Console in this organisation. If asked to email or remind anyone, reply at once, with no lookups, that sending email is switched off here, and that they can send it from the Collections Board or the Customer Inbox (Send invoices). Offer to log a note or create a task instead.",
+  ];
 }
 
 export function buildSystemPrompt(i: PromptInput): string {
@@ -120,6 +160,8 @@ export function buildSystemPrompt(i: PromptInput): string {
     "",
     "Common questions and the quickest way to answer each:",
     ...RECIPES.map((r) => `- ${r}`),
+    "",
+    ...(i.canWrite ? ["", "How to make the changes people ask for most:", ...changeRecipes(i).map((r) => `- ${r}`), ...CHANGE_RULES.map((r) => `- ${r}`)] : []),
     "",
     "How to work:",
     ...EXPLORE_RULES.map((r) => `- ${r}`),

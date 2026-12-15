@@ -4798,6 +4798,10 @@ export const paxOrgSettings = pgTable("pax_org_settings", {
   allowedProviders:     jsonb("allowed_providers"),
   allowCustomEndpoints: boolean("allow_custom_endpoints").notNull().default(true),
   writesEnabled:        boolean("writes_enabled").notNull().default(false),
+  /** Under writesEnabled: may a proposal send email? */
+  emailEnabled:         boolean("email_enabled").notNull().default(true),
+  /** Under writesEnabled: may a proposal change QuickBooks (admins only)? */
+  qboWritesEnabled:     boolean("qbo_writes_enabled").notNull().default(true),
   consentText:          text("consent_text"),
   updatedAt:            timestamp("updated_at").notNull().defaultNow(),
   updatedBy:            uuid("updated_by"),

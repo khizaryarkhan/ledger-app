@@ -12,6 +12,8 @@ import { usageOf, type StepTrace, type ToolTrace } from "./trace";
 import { scrubModelNames } from "./identity";
 
 export const MAX_STEPS = 6;
+/** A conversation that may propose changes reads what it needs and then proposes, so it gets two more. The turn's time budget still applies. */
+export const MAX_WRITE_STEPS = 8;
 /** A model that asks for dozens of calls at once is looping; answer the first few, refuse the rest. */
 export const MAX_CALLS_PER_STEP = 3;
 /** Stop starting new work this long after a turn begins, so the turn can still be saved before the platform's own limit. */
@@ -88,7 +90,7 @@ export async function runAgent(opts: {
   const trace: StepTrace[] = [];
   const env = opts.env ?? {};
   const tools = paxToolDefs(env);
-  const maxSteps = opts.maxSteps ?? MAX_STEPS;
+  const maxSteps = opts.maxSteps ?? (env.canPropose ? MAX_WRITE_STEPS : MAX_STEPS);
   const deadline = opts.deadline ?? Date.now() + TURN_BUDGET_MS;
 
   const clean = (t: string): string => (opts.hideModel ? scrubModelNames(t) : t);

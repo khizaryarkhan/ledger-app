@@ -8,7 +8,8 @@
 //   {type:"done"} | {type:"error", message}
 //
 // Everything the model reads, it reads as the signed-in user (lib/pax/context.ts),
-// and this version offers it no tool that can change anything (lib/pax/tools.ts).
+// and it can change nothing itself: a change is a stored proposal that runs only
+// when the user presses Apply (app/api/pax-console/actions/[id]).
 //
 // What is stored is the conversation's WORDS: the user's messages, the model's
 // answers and which lookups it made. Tool results (the data itself) are never
@@ -17,9 +18,9 @@
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { organisations, paxConversations, paxMessages, paxPendingActions } from "@/db/schema";
+import { accounts, organisations, paxConversations, paxMessages, paxPendingActions } from "@/db/schema";
 import { bad, requireOrg } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 import { today } from "@/lib/format";
@@ -32,7 +33,7 @@ import { acquire } from "@/lib/pax/inflight";
 import { orgDailyCap } from "@/lib/pax/default-model";
 import { getEffectiveModel } from "@/lib/pax/keys";
 import { buildSystemPrompt } from "@/lib/pax/prompt";
-import { canPropose, isQboAdminRole, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
+import { canPropose, isQboAdminRole, policyRefusal, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
 import { aiWritesEnabled, hasConsented, loadOrgPolicy } from "@/lib/pax/policy-server";
 import type { PaxToolEnv } from "@/lib/pax/tools";
 import { auditMeta, summariseTrace } from "@/lib/pax/trace";
@@ -151,7 +152,14 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .slice(-30);
 
+    // Where the books are kept, judged by the chart (as isSyncedOrg does): a synced chart means the
+    // provider is the book of record, and a document posted here would never reach it.
+    const [synced] = await db.select({ source: accounts.source }).from(accounts)
+      .where(and(eq(accounts.orgId, orgId!), ne(accounts.source, "native"))).limit(1);
+    const booksIn = synced?.source === "qbo" ? "quickbooks" : synced?.source === "xero" ? "xero" : synced?.source === "sage" ? "sage" : "native";
+
     system = buildSystemPrompt({
+      booksIn,
       lookups,
       userName: (session?.user as { name?: string | null } | undefined)?.name ?? null,
       role: role ?? "user",
@@ -162,6 +170,8 @@ export async function POST(req: NextRequest) {
       today: today(),
       canWrite: mayPropose,
       hasQbo: mayReadQbo,
+      canQboWrite: mayPropose && mayReadQbo && policy.qboWritesEnabled,
+      canEmail: mayPropose && policy.emailEnabled,
       builtIn: source === "default",
     });
   } catch (e) {
@@ -183,6 +193,8 @@ export async function POST(req: NextRequest) {
       const env: PaxToolEnv = {
         canPropose: mayPropose,
         canQbo: mayReadQbo,
+        canQboWrite: mayPropose && mayReadQbo && policy.qboWritesEnabled,
+        refusal: (p) => policyRefusal(p, { policy, isQboAdmin: mayReadQbo }),
         propose: async (p) => {
           const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(paxPendingActions)
             .where(and(eq(paxPendingActions.conversationId, id), eq(paxPendingActions.status, "pending")));
@@ -193,9 +205,9 @@ export async function POST(req: NextRequest) {
           }).returning({ id: paxPendingActions.id });
           await logEvent({
             orgId: orgId!, eventType: "pax_proposal", actorId: userId, actorName: null,
-            meta: { id: row.id, method: p.method, path: p.path, summary: p.summary.slice(0, 200), state: "proposed" },
+            meta: { id: row.id, method: p.method, path: p.path, kind: p.kind, sends: p.sends, summary: p.summary.slice(0, 200), state: "proposed" },
           }).catch(() => {});
-          send({ type: "proposal", id: row.id, method: p.method, path: p.path, query: p.query ?? null, body: p.body ?? null, summary: p.summary, status: "pending" });
+          send({ type: "proposal", id: row.id, method: p.method, path: p.path, query: p.query ?? null, body: p.body ?? null, summary: p.summary, kind: p.kind, sends: p.sends, status: "pending" });
           return { ok: true, text: "Proposed. The user now sees a card with an Apply button. Nothing has changed yet. Tell them what you proposed and ask them to review and apply it; do not say it has been done." };
         },
       };

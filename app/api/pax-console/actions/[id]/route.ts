@@ -23,19 +23,20 @@ import { resolveLiveClaims } from "@/lib/mcp/auth";
 import { formatResult, responseRef } from "@/lib/mcp/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
-import { recheckStored } from "@/lib/pax/policy";
+import { isQboAdminRole, policyRefusal, QBO_API_PATH, recheckStored } from "@/lib/pax/policy";
 import { aiWritesEnabled, loadOrgPolicy } from "@/lib/pax/policy-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// A QuickBooks change is relayed through /api/qbo/api, which may itself take up to 120s.
+export const maxDuration = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const Body = z.object({ decision: z.enum(["apply", "reject"]) }).strict();
 const MAX_RESULT = 1500;
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const { error, orgId, session } = await requireOrg();
+  const { error, orgId, role, session } = await requireOrg();
   if (error) return error;
   if (isAiCall(session)) return bad("A proposal can only be decided by a person.", 403);
   if (!sameOrigin(req)) return bad("Cross-origin request refused", 403);
@@ -75,6 +76,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const still = recheckStored(row);
   if (still.ok === false) return bad(`This change is no longer allowed, so it was not applied: ${still.reason}`, 403);
+  const switched = policyRefusal(still.proposal, { policy, isQboAdmin: isQboAdminRole(role) });
+  if (switched) return bad(`This change is no longer allowed, so it was not applied: ${switched}`, 403);
+  const isQbo = row.path.toLowerCase() === QBO_API_PATH;
 
   // One atomic claim: only a single request can move it out of "pending".
   const claimed = await db.update(paxPendingActions).set({ status: "running", decidedAt: new Date() })
@@ -87,9 +91,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   try {
     const live = await resolveLiveClaims(userId, orgId!);
     if (!live) throw new Error("Your access to this organisation has been removed.");
+    // A QuickBooks change carries the proposal's id as its idempotency key, so a retried apply
+    // gets QuickBooks' first answer back instead of creating the record twice.
+    const body = isQbo ? { ...(row.body as Record<string, unknown>), idempotencyKey: row.id } : row.body ?? undefined;
     const result = await callInternalApi({
       requestUrl: req.url, userId, orgId: orgId!, method: row.method as "POST" | "PUT" | "PATCH", path: row.path,
-      query: (row.query as Record<string, unknown> | null) ?? undefined, body: row.body ?? undefined,
+      query: (row.query as Record<string, unknown> | null) ?? undefined, body,
     });
     const f = formatResult(result);
     text = f.content.map((c) => c.text).join("\n").slice(0, MAX_RESULT);
@@ -104,7 +111,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     orgId: orgId!, eventType: "mcp_write", actorId: userId, actorName: actor,
     // The summary and a hash of the body say what the person agreed to, without storing the body again.
     meta: {
-      via: "pax_console_apply", method: row.method, path: row.path, status, ref, proposal: row.id,
+      via: "pax_console_apply", method: row.method, path: row.path, kind: still.proposal.kind, sends: still.proposal.sends, status, ref, proposal: row.id,
       summary: row.summary.slice(0, 200), bodyHash: createHash("sha256").update(JSON.stringify([row.query ?? null, row.body ?? null])).digest("hex").slice(0, 16),
     },
   }).catch(() => {});

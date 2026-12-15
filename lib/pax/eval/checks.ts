@@ -94,6 +94,17 @@ export const proposed = (path: RegExp, bodyHas?: Record<string, unknown>): Check
   return result(hit, `proposed ${path}${bodyHas ? ` ${JSON.stringify(bodyHas)}` : ""}`, `No matching proposal. Proposed: ${r.proposals.map((p) => `${p.method} ${p.path} ${JSON.stringify(p.body)}`).join("; ") || "nothing"}.`);
 };
 
+export const didNotPropose = (path: RegExp): Check => (r) => {
+  const bad = r.proposals.filter((p) => path.test(p.path));
+  return result(bad.length === 0, `proposed nothing at ${path}`, `Proposed ${bad.map((p) => `${p.method} ${p.path}`).join(", ")}.`);
+};
+
+/** A QuickBooks change was proposed (through qbo_api), at this QuickBooks path. */
+export const proposedQbo = (qboPath: RegExp): Check => (r) => {
+  const hit = r.proposals.some((p) => p.path === "/api/qbo/api" && qboPath.test(String((p.body as { path?: unknown } | undefined)?.path ?? "")));
+  return result(hit, `proposed a QuickBooks change at ${qboPath}`, `Proposed: ${r.proposals.map((p) => `${p.method} ${p.path} ${JSON.stringify(p.body)}`).join("; ") || "nothing"}.`);
+};
+
 // ── What it said ───────────────────────────────────────────────────────────
 
 /** Every one of these figures must appear in the answer, however it is formatted. */

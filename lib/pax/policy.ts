@@ -4,7 +4,8 @@
 // A model never changes anything. It may PROPOSE a change; the proposal is stored and
 // shown as a card; only the user's click runs it, on the server, as that user.
 
-import { authorizeCall, refusedEntity } from "@/lib/mcp/policy";
+import { authorizeCall, isAccountingSystemWrite, isSensitiveRoute, largestArray, MAX_ACCOUNTING_SYSTEM_ROWS, refusedEntity } from "@/lib/mcp/policy";
+import { classifyQboRequest } from "@/lib/qbo/passthrough";
 
 export interface OrgPolicy {
   /** null = every provider. */
@@ -12,10 +13,16 @@ export interface OrgPolicy {
   allowCustomEndpoints: boolean;
   /** May a model propose changes at all? Off until an admin turns it on. */
   writesEnabled: boolean;
+  /** Within that: may a proposal send email to a customer or supplier? */
+  emailEnabled: boolean;
+  /** Within that: may a proposal change QuickBooks (admins only; the QuickBooks route enforces that too)? */
+  qboWritesEnabled: boolean;
   consentText: string | null;
 }
 
-export const DEFAULT_POLICY: OrgPolicy = { allowedProviders: null, allowCustomEndpoints: true, writesEnabled: false, consentText: null };
+export const DEFAULT_POLICY: OrgPolicy = {
+  allowedProviders: null, allowCustomEndpoints: true, writesEnabled: false, emailEnabled: true, qboWritesEnabled: true, consentText: null,
+};
 
 /** Shown when an admin has not written their own. */
 export const DEFAULT_CONSENT =
@@ -35,13 +42,16 @@ export const PROPOSAL_TTL_MS = 30 * 60_000;
 export const MAX_PROPOSAL_CHARS = 20_000;
 export const MAX_SUMMARY_CHARS = 300;
 
-export function normalisePolicy(row: Partial<{ allowedProviders: unknown; allowCustomEndpoints: boolean; writesEnabled: boolean; consentText: string | null }> | null | undefined): OrgPolicy {
+export function normalisePolicy(row: Partial<{ allowedProviders: unknown; allowCustomEndpoints: boolean; writesEnabled: boolean; emailEnabled: boolean; qboWritesEnabled: boolean; consentText: string | null }> | null | undefined): OrgPolicy {
   if (!row) return { ...DEFAULT_POLICY };
   const list = Array.isArray(row.allowedProviders) ? row.allowedProviders.filter((x): x is string => typeof x === "string") : null;
   return {
     allowedProviders: list,
     allowCustomEndpoints: row.allowCustomEndpoints !== false,
     writesEnabled: row.writesEnabled === true,
+    // A row from before these two existed carries undefined: the default (on, under the master switch).
+    emailEnabled: row.emailEnabled !== false,
+    qboWritesEnabled: row.qboWritesEnabled !== false,
     consentText: row.consentText?.trim() ? row.consentText.trim() : null,
   };
 }
@@ -66,84 +76,151 @@ export function canPropose(a: { policy: OrgPolicy; aiWritesEnabled: boolean; tie
   return a.policy.writesEnabled && a.aiWritesEnabled && a.tier === "full";
 }
 
+/**
+ * What a proposal touches, for the card, the audit row and the organisation's switches:
+ * an ordinary change to the app's records, one that SENDS a message to someone outside,
+ * or one that changes QuickBooks (directly, or through Data Studio / a push).
+ */
+export type ProposalKind = "app" | "email" | "qbo";
+
 export interface Proposal {
   method: "POST" | "PUT" | "PATCH";
   path: string;
   query?: Record<string, unknown>;
   body?: unknown;
   summary: string;
+  kind: ProposalKind;
+  /** True when it emails someone (an app send, or QuickBooks' own <entity>/<id>/send). */
+  sends: boolean;
 }
+
+/** The QuickBooks API route. Reached by a proposal only through the qbo_api tool, never api_write. */
+export const QBO_API_PATH = "/api/qbo/api";
+
+/** Most records one proposal may name. A bigger job is done in the app, where a person reviews it row by row. */
+export const MAX_PROPOSAL_ROWS = MAX_ACCOUNTING_SYSTEM_ROWS;
 
 /** A path segment that names removing, undoing or detaching records: bulk-delete, void, purge, merge, reset, disconnect, revoke … */
 export const DESTRUCTIVE_SEGMENT = /(^|[-_])(delete|deletes|remove|removes|void|purge|undo|merge|reset|wipe|disconnect|revoke|destroy|erase|clear|cancel)([-_]|$)/i;
 
 /**
- * The changes a model may PROPOSE. Collections follow-up and task work: each is a record of what
- * someone did or agreed, reversible in the app, and none moves money, approves anything or reaches
- * out to a customer. Recording a payment, approving or rejecting a bill, sending email, deleting and
- * anything in QuickBooks/Xero are deliberately absent. Add a route here only with that same test.
+ * Routes that are not business records but the rules the business runs by: settings, users and
+ * roles, approval thresholds, period close, posting-group mapping, email templates and stages.
+ * Changing one changes how every later document behaves (or lets one skip an approval), which is
+ * the workflow a person must own. A model may still propose the WORK those rules govern: creating
+ * a bill that then needs approval, an approver approving it, a payment, an email.
  */
-export const PROPOSABLE: readonly { label: string; methods: readonly string[]; pattern: RegExp; maxIds?: number }[] = [
-  { label: "record a promise to pay on an invoice", methods: ["POST"], pattern: /^\/api\/invoices\/[^/]+\/promises$/ },
-  { label: "raise a dispute on an invoice", methods: ["POST"], pattern: /^\/api\/invoices\/[^/]+\/disputes$/ },
-  { label: "record a customer response on an invoice", methods: ["POST"], pattern: /^\/api\/invoices\/[^/]+\/response$/ },
-  { label: "change an invoice's stage or escalation", methods: ["PATCH"], pattern: /^\/api\/invoices\/[^/]+$/ },
-  { label: "change the stage or escalation of up to 50 invoices", methods: ["POST"], pattern: /^\/api\/invoices\/batch-update$/, maxIds: 50 },
-  { label: "update a dispute's owner or outcome", methods: ["PATCH"], pattern: /^\/api\/disputes\/[^/]+$/ },
-  { label: "log a communication (a note or call) against an invoice", methods: ["POST"], pattern: /^\/api\/communications$/ },
-  { label: "create a task", methods: ["POST"], pattern: /^\/api\/tasks$/ },
-  { label: "update a task", methods: ["PATCH"], pattern: /^\/api\/tasks\/[^/]+$/ },
-  { label: "switch a customer's automatic reminders on or off", methods: ["PATCH"], pattern: /^\/api\/customers\/[^/]+$/ },
+export const NOT_PROPOSABLE: readonly { pattern: RegExp; why: string }[] = [
+  { pattern: /^\/api\/org(\/|$)/i, why: "organisation settings, users and roles" },
+  { pattern: /(^|\/)[a-z-]*settings(\/|$)/i, why: "settings" },
+  { pattern: /(^|\/)approval-thresholds(\/|$)/i, why: "approval thresholds decide what needs approving" },
+  { pattern: /^\/api\/period-close(\/|$)/i, why: "closing or reopening a period decides what may be posted" },
+  { pattern: /^\/api\/accounting\/posting-groups(\/|$)/i, why: "posting groups decide which accounts every stock document posts to" },
+  { pattern: /^\/api\/accounts\/seed$/i, why: "it rebuilds the chart of accounts" },
+  { pattern: /(^|\/)(email-templates|stages)(\/|$)/i, why: "templates and stages are organisation set-up" },
+  { pattern: /(^|\/)blob-token$/i, why: "file uploads happen in the browser" },
+  { pattern: /^\/api\/chat(\/|$)/i, why: "it is the older in-app assistant" },
+  { pattern: /^\/api\/resources\/[^/]+\/login$/i, why: "giving or removing a login" },
 ];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/**
- * Validate what a model proposed. Same route rules as an AI connection with write access
- * and nothing more: deletes are not available, and routes that change QuickBooks/Xero, send
- * email or change settings/logins are refused (they need grants a console does not have).
- */
-export function checkProposal(args: Record<string, unknown>): { ok: true; proposal: Proposal } | { ok: false; reason: string } {
-  const method = String(args.method ?? "").toUpperCase();
-  if (method === "DELETE") return { ok: false, reason: "deleting is not available in PAX Console. Tell the user which screen deletes it." };
-  if (method !== "POST" && method !== "PUT" && method !== "PATCH") return { ok: false, reason: "method must be POST, PUT or PATCH." };
+type Checked = { ok: true; proposal: Proposal } | { ok: false; reason: string };
 
-  const d = authorizeCall(["mcp:read", "mcp:write"], method, args.path);
-  if (d.ok === false) return { ok: false, reason: d.reason };
-
-  // Deny by default: only the changes named in PROPOSABLE can be proposed. A denylist missed
-  // routes that delete through a POST (/api/invoices/bulk-delete), and a new or oddly named
-  // route would always have slipped past one. The destructive-name check stays as a second wall.
-  const hit = d.path.split("/").find((seg) => DESTRUCTIVE_SEGMENT.test(seg));
-  if (hit) return { ok: false, reason: `"${hit}" removes or undoes records, which is not available in PAX Console. Tell the user which screen does it.` };
-  const rule = PROPOSABLE.find((r) => r.methods.includes(method) && r.pattern.test(d.path));
-  if (!rule) {
-    return { ok: false, reason: `that change is not one PAX Console can propose. It can propose: ${PROPOSABLE.map((r) => r.label).join("; ")}. Tell the user which screen does what they asked.` };
-  }
-  if (rule.maxIds) {
-    const ids = (args.body as { ids?: unknown } | undefined)?.ids;
-    if (!Array.isArray(ids) || ids.length === 0 || ids.length > rule.maxIds) {
-      return { ok: false, reason: `${rule.label} needs between 1 and ${rule.maxIds} ids in body.ids.` };
-    }
-  }
-
+function common(args: Record<string, unknown>): { ok: true; summary: string } | { ok: false; reason: string } {
   const summary = typeof args.summary === "string" ? args.summary.trim() : "";
   if (!summary) return { ok: false, reason: "summary is required: one plain sentence saying what will change, for the user to read before applying." };
   if (summary.length > MAX_SUMMARY_CHARS) return { ok: false, reason: `summary must be at most ${MAX_SUMMARY_CHARS} characters.` };
-
   if (args.query !== undefined && !isRecord(args.query)) return { ok: false, reason: "query must be an object." };
   if (args.body !== undefined && !isRecord(args.body) && !Array.isArray(args.body)) return { ok: false, reason: "body must be a JSON object or array." };
+  if (JSON.stringify([args.query ?? null, args.body ?? null]).length > MAX_PROPOSAL_CHARS) return { ok: false, reason: "that request is too large to propose." };
+  if (largestArray(args.body) > MAX_PROPOSAL_ROWS) return { ok: false, reason: `one proposal may name at most ${MAX_PROPOSAL_ROWS} records. Split it, or tell the user to use the bulk screen.` };
+  return { ok: true, summary };
+}
 
+/**
+ * A change to QuickBooks itself. `body` is the qbo_api request ({ method, path, query?, body? }).
+ * Classified by the same code the QuickBooks route uses, so the two cannot disagree about what a
+ * request does. Deletes and voids, money movement (QuickBooks Payments charges and refunds), file
+ * uploads and employee records are refused; a plain read has nothing to propose.
+ */
+export function checkQboProposal(args: Record<string, unknown>): Checked {
+  const c0 = common(args);
+  if (c0.ok === false) return c0;
+  const raw = isRecord(args.body) ? args.body : null;
+  if (!raw) return { ok: false, reason: "a QuickBooks change needs the QuickBooks request: { method, path, query?, body? }." };
+  // The apply step sets the idempotency key (the proposal's id), so a retry can never create twice.
+  const { idempotencyKey: _k, preview: _p, withCount: _w, ...req } = raw;
+  const c = classifyQboRequest(req);
+  if (c.ok === false) return { ok: false, reason: c.error };
+  if (c.kind === "read") return { ok: false, reason: "that is a read: call qbo_api with method GET instead of proposing it." };
+  if (c.kind === "delete") return { ok: false, reason: "deleting or voiding in QuickBooks is not available in PAX Console. Tell the user to do it in QuickBooks." };
+  if (c.movesMoney) return { ok: false, reason: "charging a card, an eCheck or a refund moves money and is not available in PAX Console. Tell the user to do it in QuickBooks Payments." };
+  if (c.file) return { ok: false, reason: "files cannot be passed through a conversation. Tell the user to attach it in QuickBooks." };
+  if (c.entities.some((e) => e.toLowerCase() === "employee")) return { ok: false, reason: "employee records hold personal identifiers and are not available here." };
+  return {
+    ok: true,
+    proposal: { method: "POST", path: QBO_API_PATH, body: req, summary: c0.summary, kind: "qbo", sends: c.sends },
+  };
+}
+
+/**
+ * Validate a change a model proposed to the app. Deny-by-default was right while the console could
+ * only do collections follow-up; it can now propose any change the user's own role allows, so the
+ * walls are the ones that are not about the user's permissions at all:
+ *   - the AI-connection route rules (credentials, logins, billing, admin, integration hand-shakes),
+ *   - nothing that deletes, voids or undoes, by method or by name (a POST to bulk-delete is a delete),
+ *   - nothing that changes the rules the business runs by (NOT_PROPOSABLE),
+ *   - at most MAX_PROPOSAL_ROWS records at once.
+ * Whatever passes still runs only when the person presses Apply, as that person, so the app's own
+ * role checks, approval thresholds and posting rules decide whether it succeeds.
+ */
+export function checkProposal(args: Record<string, unknown>): Checked {
+  const method = String(args.method ?? "").toUpperCase();
+  if (method === "DELETE") return { ok: false, reason: "deleting is not available in PAX Console. Tell the user which screen deletes it." };
+  if (method !== "POST" && method !== "PUT" && method !== "PATCH") return { ok: false, reason: "method must be POST, PUT or PATCH." };
+  if (typeof args.path === "string" && args.path.replace(/\/+$/, "").toLowerCase() === QBO_API_PATH) {
+    return { ok: false, reason: "QuickBooks changes are proposed with the qbo_api tool, not api_write." };
+  }
+
+  const d = authorizeCall(["mcp:read", "mcp:write", "mcp:sensitive", "mcp:accounting_system"], method, args.path);
+  if (d.ok === false) return { ok: false, reason: d.reason };
+
+  const hit = d.path.split("/").find((seg) => DESTRUCTIVE_SEGMENT.test(seg));
+  if (hit) return { ok: false, reason: `"${hit}" removes or undoes records, which is not available in PAX Console. Tell the user which screen does it.` };
+  const rule = NOT_PROPOSABLE.find((r) => r.pattern.test(d.path));
+  if (rule) return { ok: false, reason: `that route changes ${rule.why}, which a person sets in the app, not PAX Console. Tell the user which screen does it.` };
+
+  const c0 = common(args);
+  if (c0.ok === false) return c0;
   const entity = refusedEntity(d.path, args.query, args.body);
   if (entity) return { ok: false, reason: `the "${entity}" records hold personal identifiers and are not available here.` };
 
-  if (JSON.stringify([args.query ?? null, args.body ?? null]).length > MAX_PROPOSAL_CHARS) return { ok: false, reason: "that request is too large to propose." };
+  // Settings and logins were refused above, so a sensitive route still standing is one that sends a message.
+  const sends = isSensitiveRoute(d.path);
+  const kind: ProposalKind = isAccountingSystemWrite(d.path) ? "qbo" : sends ? "email" : "app";
+  return {
+    ok: true,
+    proposal: { method: method as Proposal["method"], path: d.path, query: args.query as Record<string, unknown> | undefined, body: args.body, summary: c0.summary, kind, sends },
+  };
+}
 
-  return { ok: true, proposal: { method, path: d.path, query: args.query as Record<string, unknown> | undefined, body: args.body, summary } };
+/**
+ * The organisation's switches for a proposal that passed the route rules. null = allowed.
+ * Checked when the model proposes (so it hears why at once) and again at Apply (an admin may
+ * have changed them since).
+ */
+export function policyRefusal(p: Pick<Proposal, "kind" | "sends">, a: { policy: OrgPolicy; isQboAdmin: boolean }): string | null {
+  if (p.sends && !a.policy.emailEnabled) return "your organisation's admin has not allowed PAX Console to send email. Tell the user to send it from the app.";
+  if (p.kind === "qbo") {
+    if (!a.isQboAdmin) return "changes to QuickBooks are limited to organisation admins. Tell the user to ask an admin, or to make the change in the app.";
+    if (!a.policy.qboWritesEnabled) return "your organisation's admin has not allowed PAX Console to change QuickBooks. Tell the user to make the change in QuickBooks.";
+  }
+  return null;
 }
 
 /** The same rules, re-run at apply time on the STORED request (policy may have changed since). */
-export function recheckStored(p: { method: string; path: string; query: unknown; body: unknown; summary: string }): { ok: true } | { ok: false; reason: string } {
-  const r = checkProposal({ method: p.method, path: p.path, query: p.query ?? undefined, body: p.body ?? undefined, summary: p.summary });
-  return r.ok === false ? { ok: false, reason: r.reason } : { ok: true };
+export function recheckStored(p: { method: string; path: string; query: unknown; body: unknown; summary: string }): Checked {
+  const args = { method: p.method, path: p.path, query: p.query ?? undefined, body: p.body ?? undefined, summary: p.summary };
+  return p.path.toLowerCase() === QBO_API_PATH ? checkQboProposal(args) : checkProposal(args);
 }

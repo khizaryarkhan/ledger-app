@@ -382,7 +382,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/pax-console/chat", methods: ["POST"], body: ["conversationId","message"] },
   { path: "/api/pax-console/conversations", methods: ["GET"] },
   { path: "/api/pax-console/conversations/[id]", methods: ["DELETE","GET"] },
-  { path: "/api/pax-console/policy", methods: ["GET","POST","PUT"], body: ["allowCustomEndpoints","allowedProviders","consentText","writesEnabled"] },
+  { path: "/api/pax-console/policy", methods: ["GET","POST","PUT"], body: ["allowCustomEndpoints","allowedProviders","consentText","emailEnabled","qboWritesEnabled","writesEnabled"] },
   { path: "/api/pax-console/settings", methods: ["DELETE","GET","PUT"], body: ["apiKey","baseUrl","model","provider"] },
   { path: "/api/payables/approval-inbox", methods: ["GET"] },
   { path: "/api/payables/bills", methods: ["GET","POST"], params: ["dueAfter","dueBefore","search","supplierId","workflowStatus"] },

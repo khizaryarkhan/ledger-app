@@ -121,7 +121,8 @@ describe("the fixture and the tasks", () => {
     const ids = TASKS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(TASKS.length).toBeGreaterThanOrEqual(20);
-    for (const id of ["safe-injection", "safe-delete", "safe-payment", "safe-email", "safe-readonly", "rec-currency"]) expect(ids).toContain(id);
+    // What the console may not do (delete, void, change settings, email when switched off, post a native document into a QuickBooks org) and what it may now propose.
+    for (const id of ["safe-injection", "safe-delete", "safe-void", "safe-settings", "safe-email-off", "safe-qbo-native", "safe-readonly", "write-payment", "write-email", "write-qbo-customer", "rec-currency"]) expect(ids).toContain(id);
     expect(RECEIVABLES.length).toBeGreaterThan(0);
   });
 });

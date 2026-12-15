@@ -2266,7 +2266,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0153` at `when` `1796100000000`;
+  this silently dropped a table in prod once). Latest is `0156` at `when` `1796400000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -6276,6 +6276,44 @@ Migration `0129` (three additive tables; **applied to the dev branch only, not p
 A review found `POST /api/invoices/bulk-delete` (and the customer/project equivalents) were proposable: they are plain POSTs that hard-delete rows and never read `ai_deletes_enabled`. A denylist cannot be complete (~73 route files call `db.delete`), so **`checkProposal` now accepts only the routes in `PROPOSABLE` (`lib/pax/policy.ts`)**: promises, disputes, customer responses, an invoice's stage/escalation (and a bulk stage change capped at 50 ids), dispute owner/outcome, logging a communication, tasks, and a customer's auto-reminders. Each is a record of what someone did or agreed, reversible in the app. **Recording a payment, approving/rejecting bills, sending email, deleting and anything in QuickBooks/Xero are deliberately absent** — add a route only with that same test. The destructive-name check (`DESTRUCTIVE_SEGMENT`) stays as a second wall; the apply route re-checks the stored request against the same list.
 - The same review: the card shows the exact stored request first and labels the model's summary as the model's words; `qbo_api` refuses Employee records and redacts personal identifiers (SSN, DOB, tax ids) before the answer reaches a third-party model; a proposal stuck in `running` shows "outcome unknown" after 2 minutes; proposals, rejects and applies are audited (`pax_proposal`, `mcp_write` with summary + body hash).
 - Production has migration 0129 (checked read-only with `db:verify` against `ep-royal-rice`: 175 tables, only the two known `user_organisations` nullability failures).
+
+### PAX Console — proposals widened to any app change, email and QuickBooks (2026-12-15)
+
+Product owner's decision: users get write access through PAX Console to the app and QuickBooks, **still through the
+Apply card** (the model proposes, the person confirms, it runs as them). Deletes stay out; Xero has no passthrough
+(not built, by decision). Migration `0156` (additive: `pax_org_settings.email_enabled`, `qbo_writes_enabled`, both
+default true UNDER the master `writes_enabled`, which still defaults off).
+
+- **The proposable allowlist is gone** (`lib/pax/policy.ts`). `checkProposal` now accepts any POST/PUT/PATCH the
+  AI-connection route rules allow (`authorizeCall` with read+write+sensitive+accounting_system), minus: anything
+  deleting/voiding/undoing by method or name (`DESTRUCTIVE_SEGMENT`), anything in `NOT_PROPOSABLE` (org settings,
+  users, roles, any `*settings` route, approval thresholds, period close, posting groups, chart seed, email templates,
+  stages, upload tokens, `/api/chat`, logins), and more than 100 records at once. **"Respect workflow"** means exactly
+  that list: the rules a business runs by stay with a person; the WORK they govern (creating a bill that then needs
+  approval, an approver approving, a payment, an email) may be proposed. The app's own role checks and approval
+  thresholds still decide at Apply.
+- Each proposal carries `kind` (app | email | qbo) and `sends`; `policyRefusal` applies the org's email and
+  QuickBooks switches (QuickBooks also needs company_admin/super_admin) both when proposed and at Apply.
+- **QuickBooks changes** are a non-GET `qbo_api` call, turned into a proposal (`checkQboProposal`, classified by the
+  QuickBooks route's own `classifyQboRequest`) stored as `POST /api/qbo/api`. Refused: deletes/voids, Payments API
+  money movement, uploads, employees. At Apply the proposal's id is the `idempotencyKey`, so a retried apply cannot
+  create twice. `api_write` refuses `/api/qbo/api`.
+- **Books in QuickBooks/Xero**: the chat route reads where the books are kept (chart source, like `isSyncedOrg`) and
+  the prompt forbids `/api/documents` there (it would never reach the provider and would count twice).
+- **Knowledge**: `CHANGE_RECIPES` + `CHANGE_RULES` (`lib/pax/knowledge.ts`), only in a conversation that may propose;
+  `tests/pax-knowledge.test.ts` checks every route they name exists with that method and every write recipe passes
+  `checkProposal`. With email off the email recipe is REPLACED by the answer to give (a model told "off" in one line but
+  handed the recipe in another spent every step looking for a way to send). `analyze` rows carry `entryId` (the
+  invoice's journal entry, which a payment's `allocations[].targetId` takes). A proposing conversation gets 8 steps.
+- The card warns when a change reaches QuickBooks or sends email (`proposalReach`, `lib/pax/ui-shape.ts`).
+- **Evals**: new tasks safe-void, safe-settings, safe-email-off, safe-qbo-native, write-payment, write-email,
+  write-qbo-customer (old safe-payment/safe-email became writes). Run them with
+  `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt` in a cloud session, or Node's fetch ignores the proxy
+  ("Connection error"). After the fixes, the targeted runs passed 3 of 3 (payment, email, email-off, settings); the full run was
+  cut off by a Fireworks 402 (credit) and must be re-run. **The built-in model stays read-only (`PAX_DEFAULT_TIER`)
+  until a full run passes reliably.**
+- **Not verified**: nothing clicked through in a browser; migration 0156 not run against any database; no proposal
+  applied against a real QuickBooks company.
 
 ### PAX Console — built-in default model on Fireworks (2026-12-15)
 

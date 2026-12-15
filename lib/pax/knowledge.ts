@@ -38,11 +38,41 @@ export const RECIPES: readonly string[] = [
   "Anything else: list_api_routes with one word from the topic (for example payables, resources, inventory), then api_get.",
 ];
 
+/**
+ * How to make the changes people ask for most. Every route here is real (checked against the route
+ * manifest by tests/pax-knowledge.test.ts), so a model does not hunt for one that does not exist.
+ * They are only used when the conversation may propose changes.
+ */
+export const EMAIL_RECIPE_PREFIX = "Email open invoices";
+
+export const CHANGE_RECIPES: readonly string[] = [
+  "Collections on one invoice: promise POST /api/invoices/{txnId}/promises; dispute POST /api/invoices/{txnId}/disputes; stage or escalation PATCH /api/invoices/{txnId}; many invoices' stage at once POST /api/invoices/batch-update with ids (at most 100).",
+  "Notes and calls: POST /api/communications (customerId or invoiceId, channel, body). Tasks: POST /api/tasks, PATCH /api/tasks/{id}.",
+  "Email open invoices to their customers (a reminder, a chase, the invoices themselves): POST /api/invoices/bulk-send with invoiceIds (the txnId of each row from analyze withRows), subject, body, attachPdf, attachStatement, includePortal. No email address is needed: the app sends to each invoice's own contacts, one email per customer, with its own reference in {ref}. Do not look the address up. One free-text email: POST /api/email/send (to, subject, body, invoiceId). A purchase or sales order: POST /api/trade-documents/{kind}/send.",
+  "Native documents (only when the books are kept in the app): POST /api/documents/{type}, type Invoice, SalesReceipt, CreditNote, RefundReceipt, Bill, Expense, VendorCredit, Payment, BillPayment, Deposit or Transfer. Body: date (YYYY-MM-DD), partyType Customer or Vendor, partyId, dueDate or termsDays, reference, memo, currency, lines [{ itemId, description, qty, rate, amount, taxRateId }]. Sales documents need an item on every line; a credit needs reasonCode. A customer payment is POST /api/documents/Payment: date, partyType Customer, partyId (the row's customerId), amount, currency, bankAccountId (the bank account's id from /api/accounting/accounts), allocations [{ targetId: the invoice's entryId from analyze withRows, amount }].",
+  "Estimates, sales orders and purchase orders: POST /api/trade-documents/{kind} (kind estimates, sales-orders, purchase-orders).",
+  "Approvals: a bill POST /api/payables/bills/{id}/approve; a pending approval POST /api/approvals/{id}/approve or /reject. Only the user's own approvals succeed; a document over the organisation's threshold waits for approval after it is created, and that is expected, not a failure.",
+  "Customers and suppliers: POST /api/parties/{type} (type customers or suppliers), PATCH /api/parties/{type}/{id}. Items: POST /api/inventory/items.",
+  "QuickBooks (admins): create POST <entity> with the full object; update POST <entity> with Id, SyncToken and sparse: true plus the fields changed (read it first with GET <entity>/<id>); email a document POST <entity>/<id>/send?sendTo=address.",
+];
+
+/**
+ * How to work when changing something. Written after the first eval of the wider write scope: the
+ * model spent all six steps checking that routes in the recipes existed and probing guide pages,
+ * and never proposed.
+ */
+export const CHANGE_RULES: readonly string[] = [
+  "Trust the change recipes: their routes and fields are correct. Do not call list_api_routes to check them, and do not look for guide or settings pages.",
+  "For a change: read only the ids and amounts you need (usually one analyze with withRows, plus at most one more read such as the bank accounts), then propose. Three or four steps is enough.",
+  "If a change is switched off or not available here, say so in your first answer and name the screen that does it. Do not search for a way round it.",
+];
+
 /** Habits. The first two exist because a model asked the user instead of looking. */
 export const EXPLORE_RULES: readonly string[] = [
   "Look before you ask. Try the most likely recipe or endpoint first, and ask the user only after two lookups have failed to answer. Never ask a question you could settle by reading.",
   "/api/invoices and /api/customers return every record with no filter. Never read them to count or total; use analyze, which sums on the server.",
   "When you are unsure what fields a route returns, read one row with api_get and limit 1, and use the field names you see.",
+  "Before proposing a change to a record, read it, so ids, amounts and current values come from the app and not from memory. For a new document, look up the customer or supplier, items and tax rate first.",
   "When you propose a change, fill in only what the user told you and what you can read in one lookup. Do not go looking for optional fields they did not mention (an assignee, a note, an amount). A proposal the user can review is better than a perfect one you ran out of steps before making.",
   "Say which source you used and how current it is. If a figure may be missing because the data has not synced, say so and offer the live QuickBooks check for admins.",
 ];

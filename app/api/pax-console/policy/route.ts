@@ -1,7 +1,8 @@
 // The organisation's rules for PAX Console, and each user's consent.
 //
 //   GET   the rules in force, whether this user has accepted the data notice, whether they are an admin
-//   PUT   (admin) which providers are allowed, custom endpoints, whether changes may be proposed, the notice text
+//   PUT   (admin) which providers are allowed, custom endpoints, whether changes may be proposed (and within
+//         that, email and QuickBooks), the notice text
 //   POST  the signed-in user accepts the data notice
 
 import { NextRequest } from "next/server";
@@ -21,6 +22,9 @@ const PutBody = z.object({
   allowedProviders: z.array(z.string().min(1).max(40)).max(80).nullable(),
   allowCustomEndpoints: z.boolean(),
   writesEnabled: z.boolean(),
+  // Optional so a screen from before they existed still saves; omitted = unchanged.
+  emailEnabled: z.boolean().optional(),
+  qboWritesEnabled: z.boolean().optional(),
   consentText: z.string().max(1500).nullable(),
 }).strict();
 
@@ -52,16 +56,19 @@ export async function PUT(req: NextRequest) {
   if (unknown) return bad(`"${unknown}" is not a provider PAX Console supports.`);
   if (b.allowedProviders && b.allowedProviders.length === 0) return bad("Allow at least one provider, or allow all of them.");
 
+  const current = await loadOrgPolicy(orgId!);
   const next = {
     allowedProviders: b.allowedProviders ? [...new Set(b.allowedProviders)] : null,
     allowCustomEndpoints: b.allowCustomEndpoints,
     writesEnabled: b.writesEnabled,
+    emailEnabled: b.emailEnabled ?? current.emailEnabled,
+    qboWritesEnabled: b.qboWritesEnabled ?? current.qboWritesEnabled,
     consentText: b.consentText?.trim() ? b.consentText.trim() : null,
   };
   await saveOrgPolicy(orgId!, userId, next);
   await logEvent({
     orgId: orgId!, eventType: "pax_policy_saved", actorId: userId, actorName: actor(session),
-    meta: { providers: next.allowedProviders ?? "all", customEndpoints: next.allowCustomEndpoints, writes: next.writesEnabled },
+    meta: { providers: next.allowedProviders ?? "all", customEndpoints: next.allowCustomEndpoints, writes: next.writesEnabled, email: next.emailEnabled, qbo: next.qboWritesEnabled },
   }).catch(() => {});
   return ok({ policy: next });
 }
