@@ -56,7 +56,16 @@ export const PROVIDERS: readonly Provider[] = [
   fixed("meta-llama", "Meta Llama", "Open-model hosts", "https://api.llama.com/compat/v1", ["Llama-3.3-70B-Instruct"]),
   fixed("groq", "Groq", "Open-model hosts", "https://api.groq.com/openai/v1", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]),
   fixed("together", "Together AI", "Open-model hosts", "https://api.together.xyz/v1", ["meta-llama/Llama-3.3-70B-Instruct-Turbo"]),
-  fixed("fireworks", "Fireworks", "Open-model hosts", "https://api.fireworks.ai/inference/v1", ["accounts/fireworks/models/llama-v3p3-70b-instruct"]),
+  // Slugs read from the Fireworks model library (2026-12-15); an id is `accounts/fireworks/models/<slug>`.
+  // GLM 5.3 has no vision; GLM 5.3 Flash and every DeepSeek V4.1 Flash build do. The 1214 build is newer
+  // and cheaper than 1017 but was a day old when listed — test it before relying on it.
+  fixed("fireworks", "Fireworks", "Open-model hosts", "https://api.fireworks.ai/inference/v1", [
+    "accounts/fireworks/models/deepseek-v4p1-flash",
+    "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+    "accounts/fireworks/models/glm-5p3",
+    "accounts/fireworks/models/glm-5p3-flash",
+    "accounts/fireworks/models/llama-v3p3-70b-instruct",
+  ]),
   fixed("cerebras", "Cerebras", "Open-model hosts", "https://api.cerebras.ai/v1", ["llama-3.3-70b"]),
   fixed("sambanova", "SambaNova", "Open-model hosts", "https://api.sambanova.ai/v1", []),
   fixed("huggingface", "Hugging Face", "Open-model hosts", "https://router.huggingface.co/v1", []),

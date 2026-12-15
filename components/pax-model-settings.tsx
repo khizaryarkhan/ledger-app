@@ -9,11 +9,14 @@ import { Loader2 } from "lucide-react";
 import { Field, Section, SelectField, control } from "@/components/form-kit";
 import { PROVIDERS, providerById } from "@/lib/pax/providers";
 import type { PublicModel } from "@/lib/pax/keys";
+import type { PublicBuiltIn } from "@/lib/pax/default-model";
 
 const GROUPS = Array.from(new Set(PROVIDERS.map((p) => p.group)));
 
-export function PaxModelSettings({ model, onChange, allowedProviders = null }: { model: PublicModel | null; onChange: (m: PublicModel | null) => void; allowedProviders?: string[] | null }) {
+export function PaxModelSettings({ model, builtIn = null, onChange, allowedProviders = null }: { model: PublicModel | null; builtIn?: PublicBuiltIn | null; onChange: (m: PublicModel | null) => void; allowedProviders?: string[] | null }) {
   const allowed = (id: string) => !allowedProviders || allowedProviders.includes(id);
+  // The platform's model answers only while the user has none of their own.
+  const usingBuiltIn = !model && !!builtIn;
   const start = providerById(model?.provider) ?? providerById("anthropic")!;
   const [providerId, setProviderId] = useState(start.id);
   const [modelName, setModelName] = useState(model?.model ?? start.models[0] ?? "");
@@ -76,9 +79,13 @@ export function PaxModelSettings({ model, onChange, allowedProviders = null }: {
   return (
     <div className="flex-1 overflow-y-auto px-6 py-6">
       <div className="max-w-xl space-y-8">
-        <Section title="Your model" desc="PAX Console uses the AI model you choose, with your own key. Your key is encrypted, never shown again, and used only for your chats.">
-          <p className={`text-[13px] ${model ? "text-emerald-400" : "text-stone-400"}`}>
-            {model ? `Connected: ${providerById(model.provider)?.label ?? model.provider}, ${model.model}, key ending ${model.keyLast4}` : "Not connected yet."}
+        <Section title="Your model" desc={builtIn
+          ? "PAX Console uses a built-in model unless you connect your own. Connect your own to choose a different provider or model. Your key is encrypted, never shown again, and used only for your chats."
+          : "PAX Console uses the AI model you choose, with your own key. Your key is encrypted, never shown again, and used only for your chats."}>
+          <p className={`text-[13px] ${model || usingBuiltIn ? "text-emerald-400" : "text-stone-400"}`}>
+            {model
+              ? `Connected: ${providerById(model.provider)?.label ?? model.provider}, ${model.model}, key ending ${model.keyLast4}`
+              : usingBuiltIn ? `Using the built-in model (${builtIn!.label}). Connect your own below to use it instead.` : "Not connected yet."}
           </p>
 
           <Field label="Provider" htmlFor="pax-provider">
@@ -116,7 +123,7 @@ export function PaxModelSettings({ model, onChange, allowedProviders = null }: {
             {model && (
               <button type="button" onClick={remove} disabled={busy}
                 className="h-8 px-3 rounded-lg text-[13px] text-stone-400 hover:text-red-400 hover:bg-stone-800 disabled:opacity-50">
-                {confirmRemove ? "Click again to remove your key" : "Remove model and key"}
+                {confirmRemove ? "Click again to remove your key" : builtIn ? "Remove my model and use the built-in one" : "Remove model and key"}
               </button>
             )}
             {notice && <span className="text-[12px] text-emerald-400">{notice}</span>}
@@ -125,8 +132,18 @@ export function PaxModelSettings({ model, onChange, allowedProviders = null }: {
 
         <Section title="Where your data goes">
           <p className="text-[13px] leading-relaxed text-stone-400">
-            When you chat, your question and the records needed to answer it are sent to <span className="text-stone-200">{provider.label}</span>, using your own account.
-            Prime Accountax does not pay for or store your conversations with {provider.label}. Personal identifiers, bank details and credentials are removed before anything is sent.
+            {usingBuiltIn ? (
+              <>
+                When you chat, your question and the records needed to answer it are sent to <span className="text-stone-200">Fireworks</span>, which runs the built-in model on Prime Accountax&apos;s account.
+                Fireworks states that it does not store prompts or answers for open models. Your organisation has a daily allowance for the built-in model; connect your own to go beyond it.
+                Personal identifiers, bank details and credentials are removed before anything is sent.
+              </>
+            ) : (
+              <>
+                When you chat, your question and the records needed to answer it are sent to <span className="text-stone-200">{provider.label}</span>, using your own account.
+                Prime Accountax does not pay for or store your conversations with {provider.label}. Personal identifiers, bank details and credentials are removed before anything is sent.
+              </>
+            )}
             You can read and change only what your role in Prime Accountax already allows. A change is only ever a card you review and apply, and only if your admin has allowed it.
           </p>
         </Section>

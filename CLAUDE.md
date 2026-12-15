@@ -6277,6 +6277,27 @@ A review found `POST /api/invoices/bulk-delete` (and the customer/project equiva
 - The same review: the card shows the exact stored request first and labels the model's summary as the model's words; `qbo_api` refuses Employee records and redacts personal identifiers (SSN, DOB, tax ids) before the answer reaches a third-party model; a proposal stuck in `running` shows "outcome unknown" after 2 minutes; proposals, rejects and applies are audited (`pax_proposal`, `mcp_write` with summary + body hash).
 - Production has migration 0129 (checked read-only with `db:verify` against `ep-royal-rice`: 175 tables, only the two known `user_organisations` nullability failures).
 
+### PAX Console — built-in default model on Fireworks (2026-12-15)
+
+Decided: the console works out of the box on a platform-paid model, and a user who connects their own model always overrides it.
+`lib/pax/default-model.ts` (pure, tested in `tests/pax-default-model.test.ts`); `getEffectiveModel` in `lib/pax/keys.ts`
+(own model first, built-in second); the chat route is the only place a model is chosen.
+
+- **Env vars (server only, never in the database or a browser):** `PAX_DEFAULT_API_KEY` (a Fireworks key; no key = no built-in model and
+  behaviour is exactly as before), `PAX_DEFAULT_MODEL` (default `accounts/fireworks/models/deepseek-v4p1-flash`),
+  `PAX_DEFAULT_TIER` (anything but `full` keeps it READ-ONLY, the default: an open model is not trusted to propose changes until it passes
+  our own task tests), `PAX_DEFAULT_DAILY_MESSAGES` (per organisation, default 300).
+- **The org's rules still bind it.** An admin's provider allowlist that omits `fireworks` switches the built-in model off for that org;
+  the data notice is still required; the per-user 30-per-5-minutes limit still applies. The per-org daily allowance
+  (`pax-default:<orgId>`) is counted ONLY when the built-in model answers, never for a user's own key.
+- **The settings API returns `builtIn: {provider, model, label}` with no key, not even its last four** (a test pins it).
+- **Model facts, read from the Fireworks library on 2026-12-15:** GLM 5.3 has function calling but no vision; GLM 5.3 Flash and every
+  DeepSeek V4.1 Flash build have both. `deepseek-v4p1-flash-1214` is half the price of the older builds but was a day old: test before
+  switching `PAX_DEFAULT_MODEL` to it. Prices and model names there change monthly; the cost model is `docs/ai-console-cost-model.xlsx`.
+- **Not done / not verified:** no Fireworks key is set anywhere yet (create one in Fireworks, add `PAX_DEFAULT_API_KEY` in Vercel);
+  nothing was run against the real Fireworks API or clicked through in a browser; no task test of GLM/DeepSeek on our own routes;
+  no per-org usage screen, so the allowance can only be seen by hitting it.
+
 ## People and roles: one person record, admin-defined roles (2026-11-06)
 
 Settings → Team (logins) and Resources → People (staff records) were two lists of the same people. Now

@@ -29,7 +29,8 @@ import { describeProviderError, makeClient } from "@/lib/pax/client";
 import { paxToolContext } from "@/lib/pax/context";
 import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
 import { acquire } from "@/lib/pax/inflight";
-import { getSecretModel } from "@/lib/pax/keys";
+import { orgDailyCap } from "@/lib/pax/default-model";
+import { getEffectiveModel } from "@/lib/pax/keys";
 import { buildSystemPrompt } from "@/lib/pax/prompt";
 import { canPropose, isQboAdminRole, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
 import { aiWritesEnabled, hasConsented, loadOrgPolicy } from "@/lib/pax/policy-server";
@@ -66,15 +67,27 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return bad(parsed.error.issues[0]?.message ?? "Check the message and try again.");
   const { message } = parsed.data;
 
-  const model = await getSecretModel(userId);
-  if (!model) return bad("Connect a model first. Open Your model and add your key.", 400);
+  // The user's own model if they saved one, otherwise the platform's built-in model.
+  const picked = await getEffectiveModel(userId);
+  if (!picked) return bad("No AI model is available. Ask an admin to turn on the built-in model, or open Your model and add your own key.", 400);
+  const { model, source } = picked;
 
   // The organisation's rules are enforced here, not only in the settings screen: a model
   // saved before an admin tightened them must stop working, and consent is checked every time.
+  // They bind the built-in model too: an admin who limits providers can switch it off that way.
   const policy = await loadOrgPolicy(orgId!);
   const refusal = providerRefusal(policy, model.provider, !!model.baseUrl);
-  if (refusal) return bad(refusal, 403);
+  if (refusal) {
+    return bad(source === "default" ? "Your organisation's admin has not allowed the built-in model. Open Your model and add your own, or ask an admin." : refusal, 403);
+  }
   if (!(await hasConsented(userId, orgId!))) return bad("Read and accept the data notice first. Open Your model.", 403);
+
+  // The platform pays for the built-in model, so each organisation gets a daily allowance.
+  // A user's own model costs the platform nothing and is not counted.
+  if (source === "default") {
+    const allowance = await rateLimit(`pax-default:${orgId}`, orgDailyCap(process.env), 86_400);
+    if (!allowance.ok) return bad("Your organisation has used today's allowance for the built-in model. Open Your model and add your own to keep going, or try again tomorrow.", 429);
+  }
   const mayPropose = canPropose({ policy, aiWritesEnabled: await aiWritesEnabled(orgId!), tier: model.tier });
   const mayReadQbo = isQboAdminRole(role);
 

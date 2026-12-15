@@ -12,6 +12,7 @@ import { bad, ok, requireOrg } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { providerById, resolveEndpoint, tierFor } from "@/lib/pax/providers";
+import { managedModelFrom, publicBuiltIn } from "@/lib/pax/default-model";
 import { deleteUserModel, getPublicModel, getSecretModel, saveUserModel } from "@/lib/pax/keys";
 import { describeProviderError, makeClient, testConnection } from "@/lib/pax/client";
 import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
@@ -32,7 +33,8 @@ const Body = z.object({
 export async function GET() {
   const { error, session } = await requireOrg();
   if (error) return error;
-  return ok({ model: await getPublicModel(userIdOf(session)) });
+  // `model` is the user's own; `builtIn` is the platform's fallback (no key, only a label) or null.
+  return ok({ model: await getPublicModel(userIdOf(session)), builtIn: publicBuiltIn(managedModelFrom(process.env)) });
 }
 
 export async function PUT(req: NextRequest) {

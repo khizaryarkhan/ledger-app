@@ -15,6 +15,7 @@ import { hasModule, type ModuleKey } from "@/lib/modules";
 import { toolLabel, type UiBlock } from "@/lib/pax/ui-shape";
 import { providerById } from "@/lib/pax/providers";
 import type { PublicModel } from "@/lib/pax/keys";
+import type { PublicBuiltIn } from "@/lib/pax/default-model";
 
 type Convo = { id: string; title: string; updatedAt: string };
 type Shown = UiBlock | { kind: "error"; text: string };
@@ -67,6 +68,7 @@ export function PaxConsole() {
   const { orgSettings } = useData();
   const [tab, setTab] = useState<"chat" | "model" | "admin">("chat");
   const [model, setModel] = useState<PublicModel | null | undefined>(undefined);
+  const [builtIn, setBuiltIn] = useState<PublicBuiltIn | null>(null);
   const [info, setInfo] = useState<PolicyInfo | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
   const [convos, setConvos] = useState<Convo[]>([]);
@@ -91,7 +93,7 @@ export function PaxConsole() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/pax-console/settings").then((r) => r.json()).then((j) => setModel(j.model ?? null)).catch(() => setModel(null));
+    fetch("/api/pax-console/settings").then((r) => r.json()).then((j) => { setModel(j.model ?? null); setBuiltIn(j.builtIn ?? null); }).catch(() => setModel(null));
     loadConvos();
     loadPolicy();
     setSaved(loadPrompts());
@@ -213,11 +215,12 @@ export function PaxConsole() {
   }
 
   const ideas = IDEAS.filter((i) => hasModule(orgSettings?.enabledModules, i.module));
-  const notConnected = model === null;
+  // Nothing to chat with only when the user has no model of their own AND the platform has no built-in one.
+  const notConnected = model === null && builtIn === null;
   const needsConsent = info !== null && !info.consented;
   // Whether an admin has allowed proposals here. A model still has to be one that is trusted with them.
   const mayChange = info?.policy.writesEnabled === true;
-  const label = model ? `${providerById(model.provider)?.label ?? model.provider} · ${model.model}` : null;
+  const label = model ? `${providerById(model.provider)?.label ?? model.provider} · ${model.model}` : builtIn ? `Built-in · ${builtIn.label}` : null;
   const tabBtn = (on: boolean) => `h-8 px-3 rounded-lg text-[12px] ${on ? "bg-stone-700 text-stone-100" : "text-stone-400 hover:text-stone-200 hover:bg-stone-800"}`;
 
   return (
@@ -243,7 +246,7 @@ export function PaxConsole() {
       </div>
 
       {tab === "model" ? (
-        <PaxModelSettings model={model ?? null} onChange={setModel} allowedProviders={info?.policy.allowedProviders ?? null} />
+        <PaxModelSettings model={model ?? null} builtIn={builtIn} onChange={setModel} allowedProviders={info?.policy.allowedProviders ?? null} />
       ) : tab === "admin" && info?.isAdmin ? (
         <PaxOrgControls onSaved={loadPolicy} />
       ) : (
@@ -338,7 +341,7 @@ export function PaxConsole() {
                   <Send size={14} />
                 </button>
               </div>
-              <p className="max-w-3xl mx-auto mt-1.5 text-[11px] text-stone-500 text-center">Answers come from your own model and your live data. Check important figures before you act on them.</p>
+              <p className="max-w-3xl mx-auto mt-1.5 text-[11px] text-stone-500 text-center">Answers come from {model ? "your own model" : "the built-in model"} and your live data. Check important figures before you act on them.</p>
             </form>
           </section>
         </div>

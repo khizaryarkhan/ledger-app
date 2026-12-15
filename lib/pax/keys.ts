@@ -7,6 +7,7 @@ import { userAiModels } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { last4, type Tier } from "./providers";
+import { chooseModel, managedModelFrom } from "./default-model";
 
 export interface PublicModel {
   provider: string;
@@ -34,6 +35,14 @@ export async function getSecretModel(userId: string): Promise<SecretModel | null
   const apiKey = decryptSecret(r.apiKeyEnc);
   if (!apiKey) return null;
   return { provider: r.provider, model: r.model, baseUrl: r.baseUrl, keyLast4: r.keyLast4, tier: asTier(r.tier), apiKey };
+}
+
+/**
+ * The model this user's chat will actually call: their own if they saved one, otherwise the
+ * platform's built-in model if one is configured. Server-only: it carries a decrypted key.
+ */
+export async function getEffectiveModel(userId: string): Promise<{ model: SecretModel; source: "own" | "default" } | null> {
+  return chooseModel(await getSecretModel(userId), managedModelFrom(process.env)) as { model: SecretModel; source: "own" | "default" } | null;
 }
 
 export async function saveUserModel(a: {

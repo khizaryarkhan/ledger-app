@@ -19,8 +19,9 @@ export const DEFAULT_POLICY: OrgPolicy = { allowedProviders: null, allowCustomEn
 
 /** Shown when an admin has not written their own. */
 export const DEFAULT_CONSENT =
-  "PAX Console sends what it reads from your organisation's records (invoices, customers, amounts) to the AI provider you chose, so the model can answer. " +
-  "That provider handles it under its own terms. Only connect a provider your organisation is comfortable sharing this data with.";
+  "PAX Console sends what it reads from your organisation's records (invoices, customers, amounts) to an AI provider, so the model can answer. " +
+  "Unless you connect your own model, that is the built-in model, which Fireworks runs on Prime Accountax's account; if you connect your own, it is the provider you chose. " +
+  "The provider handles it under its own terms. Only use a provider your organisation is comfortable sharing this data with.";
 
 /** Who may change the organisation's PAX Console rules, and who is offered the live QuickBooks read. */
 export const isOrgAdminRole = (role: string | null | undefined): boolean =>
