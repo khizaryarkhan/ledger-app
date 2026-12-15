@@ -73,7 +73,16 @@ export function providerRefusal(policy: OrgPolicy, providerId: string, isCustom:
  * we trust with it (small, reasoning and untested models stay read-only).
  */
 export function canPropose(a: { policy: OrgPolicy; aiWritesEnabled: boolean; tier: "read" | "full" }): boolean {
-  return a.policy.writesEnabled && a.aiWritesEnabled && a.tier === "full";
+  return readOnlyReason(a) === null;
+}
+
+/** Why a conversation is read-only (the first condition that fails), or null when it may propose. */
+export type ReadOnlyReason = "org_switch" | "ai_writes_off" | "model";
+export function readOnlyReason(a: { policy: OrgPolicy; aiWritesEnabled: boolean; tier: "read" | "full" }): ReadOnlyReason | null {
+  if (!a.policy.writesEnabled) return "org_switch";
+  if (!a.aiWritesEnabled) return "ai_writes_off";
+  if (a.tier !== "full") return "model";
+  return null;
 }
 
 /**

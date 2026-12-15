@@ -314,3 +314,26 @@ describe("whoami note", () => {
     expect(src).toMatch(/if \(name === "whoami"\) text \+= `\\n\\n\$\{whoamiNote\(env\)\}`/);
   });
 });
+
+describe("readOnlyReason (the Read only label)", () => {
+  it("names the first condition that fails, and agrees with canPropose", async () => {
+    const { readOnlyReason, canPropose, normalisePolicy } = await import("@/lib/pax/policy");
+    const on = normalisePolicy({ writesEnabled: true });
+    const off = normalisePolicy({ writesEnabled: false });
+    const cases = [
+      [{ policy: off, aiWritesEnabled: true, tier: "full" }, "org_switch"],
+      [{ policy: on, aiWritesEnabled: false, tier: "full" }, "ai_writes_off"],
+      [{ policy: on, aiWritesEnabled: true, tier: "read" }, "model"],
+      [{ policy: on, aiWritesEnabled: true, tier: "full" }, null],
+    ] as const;
+    for (const [a, want] of cases) {
+      expect(readOnlyReason(a as any)).toBe(want);
+      expect(canPropose(a as any)).toBe(want === null);
+    }
+  });
+  it("the label reads the server's decision, not the organisation switch alone", () => {
+    const src = require("fs").readFileSync("components/pax-console.tsx", "utf8");
+    expect(src).toMatch(/mayChange = info\?\.access\?\.mayPropose === true/);
+    expect(src).not.toMatch(/mayChange = info\?\.policy\.writesEnabled/);
+  });
+});

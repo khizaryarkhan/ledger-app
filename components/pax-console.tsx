@@ -44,7 +44,26 @@ function Bubble({ block }: { block: Shown }) {
   return <PaxMarkdown text={block.text} />;
 }
 
-type PolicyInfo = { consentText: string; consented: boolean; isAdmin: boolean; policy: { allowedProviders: string[] | null; writesEnabled: boolean } };
+type ReadOnly = "org_switch" | "ai_writes_off" | "model" | null;
+type PolicyInfo = {
+  consentText: string; consented: boolean; isAdmin: boolean;
+  policy: { allowedProviders: string[] | null; writesEnabled: boolean };
+  access?: { mayPropose: boolean; readOnly: ReadOnly; modelSource: "own" | "default" | null };
+};
+
+/** Why this chat cannot propose changes, in words the user can act on. */
+function readOnlyWhy(r: ReadOnly, source: "own" | "default" | null | undefined, isAdmin: boolean): string {
+  if (r === "org_switch") return isAdmin
+    ? "Turn on \"Let models propose changes\" under Admin controls."
+    : "Your organisation admin has not allowed changes from PAX Console.";
+  if (r === "ai_writes_off") return isAdmin
+    ? "AI changes are switched off for the organisation in Settings → AI connections."
+    : "Your organisation admin has switched off changes by AI.";
+  if (r === "model") return source === "default"
+    ? "The built-in model is set to read only on this platform."
+    : "This model is not trusted to propose changes. Use a larger model under Your model.";
+  return "";
+}
 
 const PROMPTS_KEY = "pax-saved-prompts";
 const MAX_SAVED = 12;
@@ -219,7 +238,9 @@ export function PaxConsole() {
   const notConnected = model === null && builtIn === null;
   const needsConsent = info !== null && !info.consented;
   // Whether an admin has allowed proposals here. A model still has to be one that is trusted with them.
-  const mayChange = info?.policy.writesEnabled === true;
+  // Decided on the server with the same check the chat uses, so the label never promises what the chat will not do.
+  const mayChange = info?.access?.mayPropose === true;
+  const why = info?.access && !mayChange ? readOnlyWhy(info.access.readOnly, info.access.modelSource, info.isAdmin) : "";
   const label = model ? `${providerById(model.provider)?.label ?? model.provider} · ${model.model}` : builtIn ? builtIn.label : null;
   const tabBtn = (on: boolean) => `h-8 px-3 rounded-lg text-[12px] ${on ? "bg-stone-700 text-stone-100" : "text-stone-400 hover:text-stone-200 hover:bg-stone-800"}`;
 
@@ -240,13 +261,13 @@ export function PaxConsole() {
           <button type="button" onClick={download} className="h-8 px-3 rounded-lg text-[12px] text-stone-400 hover:text-stone-200 hover:bg-stone-800 inline-flex items-center gap-2"><Download size={13} />Export</button>
         )}
         {label && <span className="text-[12px] text-stone-400 border border-stone-700 rounded-lg px-2.5 py-1">{label}</span>}
-        <span className={`text-[12px] rounded-lg px-2.5 py-1 ${mayChange ? "text-amber-300 bg-amber-500/10" : "text-emerald-400 bg-emerald-500/10"}`}>
+        <span title={why || undefined} className={`text-[12px] rounded-lg px-2.5 py-1 ${mayChange ? "text-amber-300 bg-amber-500/10" : "text-emerald-400 bg-emerald-500/10"}`}>
           {mayChange ? "Changes ask first" : "Read only"}
         </span>
       </div>
 
       {tab === "model" ? (
-        <PaxModelSettings model={model ?? null} builtIn={builtIn} onChange={setModel} allowedProviders={info?.policy.allowedProviders ?? null} />
+        <PaxModelSettings model={model ?? null} builtIn={builtIn} onChange={(m) => { setModel(m); loadPolicy(); }} allowedProviders={info?.policy.allowedProviders ?? null} />
       ) : tab === "admin" && info?.isAdmin ? (
         <PaxOrgControls onSaved={loadPolicy} />
       ) : (
@@ -294,7 +315,7 @@ export function PaxConsole() {
                     <h2 className="text-[20px] font-semibold text-white tracking-tight">What do you want to know?</h2>
                     <p className="text-[13px] text-stone-400 mt-1 mb-5 max-w-xl">
                       I already know every function in Prime Accountax. Ask in plain words. I read your data as you, so I only see what your role allows.
-                      {mayChange ? " If I propose a change, it appears as a card and nothing happens until you press Apply." : " I can only read here; I cannot change anything."}
+                      {mayChange ? " If I propose a change, it appears as a card and nothing happens until you press Apply." : ` I can only read here; I cannot change anything.${why ? ` ${why}` : ""}`}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {ideas.map((i) => (

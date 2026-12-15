@@ -11,8 +11,9 @@ import { bad, ok, requireOrg } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
-import { DEFAULT_CONSENT, isOrgAdminRole } from "@/lib/pax/policy";
-import { hasConsented, loadOrgPolicy, recordConsent, saveOrgPolicy } from "@/lib/pax/policy-server";
+import { DEFAULT_CONSENT, isOrgAdminRole, readOnlyReason } from "@/lib/pax/policy";
+import { aiWritesEnabled, hasConsented, loadOrgPolicy, recordConsent, saveOrgPolicy } from "@/lib/pax/policy-server";
+import { getEffectiveModel } from "@/lib/pax/keys";
 import { providerById } from "@/lib/pax/providers";
 
 export const runtime = "nodejs";
@@ -34,8 +35,15 @@ export async function GET() {
   const { error, orgId, role, session } = await requireOrg();
   if (error) return error;
   const userId = userIdOf(session);
-  const [policy, consented] = await Promise.all([loadOrgPolicy(orgId!), hasConsented(userId, orgId!)]);
-  return ok({ policy, consentText: policy.consentText ?? DEFAULT_CONSENT, consented, isAdmin: isOrgAdminRole(role) });
+  const [policy, consented, aiWrites, picked] = await Promise.all([
+    loadOrgPolicy(orgId!), hasConsented(userId, orgId!), aiWritesEnabled(orgId!), getEffectiveModel(userId),
+  ]);
+  // The same three conditions the chat route checks, so the label can never promise what the chat will not do.
+  const readOnly = picked ? readOnlyReason({ policy, aiWritesEnabled: aiWrites, tier: picked.model.tier }) : "model";
+  return ok({
+    policy, consentText: policy.consentText ?? DEFAULT_CONSENT, consented, isAdmin: isOrgAdminRole(role),
+    access: { mayPropose: readOnly === null, readOnly, modelSource: picked?.source ?? null },
+  });
 }
 
 export async function PUT(req: NextRequest) {
