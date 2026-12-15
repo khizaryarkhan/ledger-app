@@ -396,9 +396,16 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           fetch(`/api/transactions/credits?side=${sideq}&partyId=${p.partyId}&excludeContext=${eid}`).then(r => r.json()).then(x => setCredits(Array.isArray(x) ? x : [])).catch(() => setCredits([]));
         }
       } else if (Array.isArray(p.lines) && p.lines.length) {
+        // Reopening must restore HOW amounts were entered. Without this an
+        // inclusive document came back "exclusive", and saving a memo change
+        // re-posted it with tax added on top of the tax-inclusive amounts.
+        setPricing(p.pricing === "inclusive" ? "inclusive" : "exclusive");
         setLines(p.lines.map((l: any) => ({
           itemId: l.itemId ?? "", accountId: l.accountId ?? "", accountOverride: !!l.accountOverride, description: l.description ?? "",
           qty: l.qty != null ? String(l.qty) : "", rate: l.rate != null ? String(l.rate) : "",
+          // The native tax code and the sales SKU were sent on save but not read
+          // back, so a reopened line lost its tax and its pack linkage.
+          taxCodeId: l.taxCodeId ?? undefined, skuId: l.skuId ?? undefined,
           amount: l.amount != null ? String(l.amount) : "", taxRateId: l.taxRateId ?? "", classId: l.classId ?? "", projectId: l.projectId ?? "", locationId: l.locationId ?? "",
           lotNo: l.lotNo ?? undefined, expiryDate: l.expiryDate ?? undefined,
           // The order unit MUST come back with the line: without it, a
