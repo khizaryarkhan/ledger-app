@@ -162,6 +162,7 @@ export async function POST(req: NextRequest) {
       today: today(),
       canWrite: mayPropose,
       hasQbo: mayReadQbo,
+      builtIn: source === "default",
     });
   } catch (e) {
     releaseAll();
@@ -200,7 +201,7 @@ export async function POST(req: NextRequest) {
       };
       try {
         const client = await makeClient({ provider: model.provider, baseUrl: model.baseUrl, apiKey: model.apiKey });
-        const result = await runAgent({ client, model: model.model, system, history: [...history, userMessage], ctx, emit: (e) => send(e), signal: req.signal, env });
+        const result = await runAgent({ client, model: model.model, system, history: [...history, userMessage], ctx, emit: (e) => send(e), signal: req.signal, env, hideModel: source === "default" });
         // The words and the lookups, not what the lookups returned.
         const words: ChatMessage[] = result.produced.filter((m) => m.role !== "tool");
         // Lookup labels ride along as a `note` row after the words; history and the screen ignore that role.

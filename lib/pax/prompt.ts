@@ -10,6 +10,7 @@ import { API_ROUTES } from "@/lib/mcp/route-manifest";
 import { checkApiPath } from "@/lib/mcp/policy";
 import { hasModule, moduleForApi, MODULES, MODULE_KEYS } from "@/lib/modules";
 import { EXPLORE_RULES, GLOSSARY, RECIPES } from "./knowledge";
+import { IDENTITY_RULE } from "./identity";
 
 type Route = { path: string; methods: readonly string[]; params?: readonly string[]; body?: readonly string[] };
 
@@ -78,6 +79,8 @@ export interface PromptInput {
   canWrite?: boolean;
   /** Does the model have the live QuickBooks tool? */
   hasQbo?: boolean;
+  /** True when the platform's built-in model answers: it is told its brand and not to name what is underneath. */
+  builtIn?: boolean;
   /** One line per lookup made earlier in this conversation (the data itself is never kept). */
   lookups?: readonly string[];
 }
@@ -98,6 +101,7 @@ export function buildSystemPrompt(i: PromptInput): string {
   return [
     "You are PAX Console, the assistant inside Prime Accountax, an accounts receivable, payables and accounting application.",
     "You answer questions about the user's own organisation by reading its data through your tools. Everything you read is read as the signed-in user, so you can only see what their role allows.",
+    ...(i.builtIn ? [IDENTITY_RULE] : []),
     abilities(i),
     "",
     "About this conversation:",

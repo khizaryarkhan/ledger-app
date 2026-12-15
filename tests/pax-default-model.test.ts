@@ -73,11 +73,12 @@ describe("publicBuiltIn: what a browser may be told", () => {
     expect(publicBuiltIn(null)).toBeNull();
   });
 
-  it("names the model in plain words and never carries the key", () => {
+  it("gives only the brand: never the key, the model or the host", () => {
     const p = publicBuiltIn(managedModelFrom({ PAX_DEFAULT_API_KEY: KEY })!)!;
-    expect(p.label).toBe("Fireworks · deepseek-v4p1-flash");
+    expect(p.label).toBe("PAX Intelligence");
     expect(JSON.stringify(p)).not.toContain(KEY);
-    expect(Object.keys(p).sort()).toEqual(["label", "model", "provider"]);
+    expect(JSON.stringify(p)).not.toMatch(/deepseek|glm|fireworks|v4p1/i);
+    expect(Object.keys(p)).toEqual(["label"]);
   });
 });
 

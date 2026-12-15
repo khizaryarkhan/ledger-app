@@ -220,7 +220,7 @@ export function PaxConsole() {
   const needsConsent = info !== null && !info.consented;
   // Whether an admin has allowed proposals here. A model still has to be one that is trusted with them.
   const mayChange = info?.policy.writesEnabled === true;
-  const label = model ? `${providerById(model.provider)?.label ?? model.provider} · ${model.model}` : builtIn ? `Built-in · ${builtIn.label}` : null;
+  const label = model ? `${providerById(model.provider)?.label ?? model.provider} · ${model.model}` : builtIn ? builtIn.label : null;
   const tabBtn = (on: boolean) => `h-8 px-3 rounded-lg text-[12px] ${on ? "bg-stone-700 text-stone-100" : "text-stone-400 hover:text-stone-200 hover:bg-stone-800"}`;
 
   return (

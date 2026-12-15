@@ -9,6 +9,7 @@ import type { McpContext } from "@/lib/mcp/server";
 import { paxToolDefs, runPaxTool, type PaxToolEnv } from "./tools";
 import { toolLabel } from "./ui-shape";
 import { usageOf, type StepTrace, type ToolTrace } from "./trace";
+import { scrubModelNames } from "./identity";
 
 export const MAX_STEPS = 6;
 /** A model that asks for dozens of calls at once is looping; answer the first few, refuse the rest. */
@@ -79,6 +80,8 @@ export async function runAgent(opts: {
   deadline?: number;
   /** What this conversation may use beyond the read tools. Decided by the server, never the model. */
   env?: PaxToolEnv;
+  /** True for the built-in model: names of the model underneath are replaced in every answer (lib/pax/identity.ts). */
+  hideModel?: boolean;
 }): Promise<AgentResult> {
   const produced: ChatMessage[] = [];
   const notes: string[] = [];
@@ -88,7 +91,10 @@ export async function runAgent(opts: {
   const maxSteps = opts.maxSteps ?? MAX_STEPS;
   const deadline = opts.deadline ?? Date.now() + TURN_BUDGET_MS;
 
-  const finish = (text: string, steps: number): AgentResult => {
+  const clean = (t: string): string => (opts.hideModel ? scrubModelNames(t) : t);
+
+  const finish = (raw: string, steps: number): AgentResult => {
+    const text = clean(raw);
     produced.push({ role: "assistant", content: text });
     opts.emit({ type: "text", text });
     return { produced, finalText: text, steps, notes, trace };
@@ -118,7 +124,7 @@ export async function runAgent(opts: {
     const calls = raw.map((c, i) => ({ id: String(c.id || `call_${step}_${i}`), name: String(c.function.name), args: c.function.arguments ?? "{}" }));
 
     if (!calls.length) {
-      const text = typeof msg.content === "string" && msg.content.trim() ? msg.content : EMPTY_ANSWER;
+      const text = clean(typeof msg.content === "string" && msg.content.trim() ? msg.content : EMPTY_ANSWER);
       produced.push({ role: "assistant", content: text });
       opts.emit({ type: "text", text });
       return { produced, finalText: text, steps: step, notes, trace };
@@ -126,7 +132,7 @@ export async function runAgent(opts: {
 
     produced.push({
       role: "assistant",
-      content: msg.content ?? null,
+      content: typeof msg.content === "string" ? clean(msg.content) : (msg.content ?? null),
       tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args } })),
     });
 

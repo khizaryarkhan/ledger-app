@@ -17,6 +17,7 @@
 //                               because the platform pays for every one.
 
 import { last4, type Tier } from "./providers";
+import { BUILT_IN_BRAND } from "./identity";
 
 export const DEFAULT_PROVIDER = "fireworks";
 /** DeepSeek V4.1 Flash on Fireworks: the cheap, vision-capable default. */
@@ -37,9 +38,8 @@ export interface ModelLike {
   apiKey: string;
 }
 
+/** All a browser learns about the built-in model: its brand. Never the model, the host or the key. */
 export interface PublicBuiltIn {
-  provider: string;
-  model: string;
   label: string;
 }
 
@@ -65,11 +65,10 @@ export function chooseModel<T extends ModelLike>(own: T | null, managed: ModelLi
   return null;
 }
 
-/** What a browser may be told about the built-in model. Never the key, not even its last four. */
+/** What a browser may be told about the built-in model. Never the key, not even its last four, and not which model it is. */
 export function publicBuiltIn(m: ModelLike | null): PublicBuiltIn | null {
   if (!m) return null;
-  const name = m.model.split("/").pop() || m.model;
-  return { provider: m.provider, model: m.model, label: `Fireworks · ${name}` };
+  return { label: BUILT_IN_BRAND };
 }
 
 export function orgDailyCap(env: Env): number {

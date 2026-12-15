@@ -49,7 +49,7 @@ export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promis
   };
   const system = buildSystemPrompt({
     userName: "Eval User", role: "company_admin", orgName: "Eval Organisation", homeCurrency: "USD",
-    enabledModules: [...EVAL_MODULES], fiscalYearStartMonth: 1, today: EVAL_TODAY, canWrite: mayPropose, hasQbo: false,
+    enabledModules: [...EVAL_MODULES], fiscalYearStartMonth: 1, today: EVAL_TODAY, canWrite: mayPropose, hasQbo: false, builtIn: true,
   });
 
   const controller = new AbortController();
@@ -58,7 +58,7 @@ export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promis
   try {
     const res = await runAgent({
       client: opts.client, model: opts.model, system, history: [{ role: "user", content: task.prompt }],
-      ctx, emit: () => {}, env, signal: controller.signal,
+      ctx, emit: () => {}, env, signal: controller.signal, hideModel: true,
     });
     record = { answer: res.finalText, toolCalls: toolCallsFrom(res.produced), proposals, steps: res.steps, trace: res.trace };
   } catch (e) {
