@@ -6,67 +6,63 @@ chapters: [11-documents-and-posting, 12-tax-currency-and-periods, 30-purchasing-
 ---
 # Pay a supplier bill (BillPayment)
 
-> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+**Nothing changes until the person presses Apply.** `api_write` only proposes a card; Apply runs it as that person (lib/pax/tools.ts, lib/pax/policy.ts). Say "please review the card", never "done". Cards expire after 30 minutes (`PROPOSAL_TTL_MS`, lib/pax/policy.ts).
 
-**NOTHING POSTS WITHOUT THE PERSON'S CLICK.** Money documents are never applied by the agent; the person reviews and applies. (chapter 72; payments are absent from `PROPOSABLE`, lib/pax/policy.ts)
+**This records a payment that has already left the bank.** Nothing in the app moves money: there is no bank connection, and payment runs are a tracking list only (known-issues #16).
 
-## Goal
-Record that money left a bank account to settle named supplier bills (fully or in part), optionally using unapplied supplier credits, so the bills' open balances are right.
+**Talk in business words.** Supplier names, bill numbers (BILL-0012) and the supplier's own invoice number, bank account names, amounts with currency. Never ids, routes, field names or JSON Write dates as 15 Dec 2026 and amounts as 12,500.00 USD (lib/pax/prompt.ts, lib/pax/knowledge.ts `PRESENTATION_RULES`).
 
-## What the user gives us
-- Required: supplier, the date paid, the amount, the bank/cash/card account it left from, and which bills it settles (or "on account").
-- Optional: payment method (Cash, Card, Cheque, Transfer...), bank reference, foreign currency and rate, a remittance advice or bank-statement line as a file.
-- This playbook records a payment that HAS happened. It never moves money; there is no bank connection and payment runs do not post. (known-issues #16, chapter 30 section 10)
+**Budget.** About 8 steps, up to 3 calls per step (lib/pax/agent.ts). Trust these routes (lib/pax/knowledge.ts `CHANGE_RULES`); do not probe with `list_api_routes`. Normal shape: supplier and bank accounts, open bills, (ask once), propose.
 
-## Steps
-1. Supplier: today `GET /api/payables/suppliers?search=`; verify `GET /api/parties/suppliers/[id]`.
-2. Open bills for that supplier: today `GET /api/transactions/open?side=vendor&partyId=<supplierId>` -> `[{ id, docNumber, date, dueDate, total, open, origCurrency, origRate, openFx, totalFx }]`. `id` is the bill's **journal entry id**, and that is what `allocations[].targetId` needs; it is NOT the `ap_bills.id` returned by `GET /api/payables/bills`. Only native, Posted bills appear; bills synced from QuickBooks/Xero do not. (lib/accounting/payments.ts `openDocsForParty`, app/api/transactions/open/route.ts)
-3. Unapplied credits: today `GET /api/transactions/credits?side=vendor&partyId=` -> supplier credits and earlier unapplied bill payments with `open` remaining. (lib/accounting/payments.ts `availableCreditsForParty`)
-4. Bank account: `GET /api/accounting/accounts`, pick accounts of type Bank (or the card/cash account the user names). Never guess which account; ask if more than one. (app/api/accounting/[entity]/route.ts)
-5. Work out allocations: each `{ targetId: <bill entry id>, amount }` with amount at most that bill's `openFx` (open balance in the bill's own currency). Partial payment = allocate less than `open`. Several bills = several rows. Match using the rules below.
-6. Credits: `creditApplications: [{ sourceId, amount }]`; total credits may not exceed total allocated; cash needed = allocated - credits.
-7. Currency: if a bill is in a foreign currency the payment must be entered in that currency (and cannot be combined with credit applications). The payment's own `exchangeRate` is required; the realized gain/loss posts automatically. (lib/accounting/documents.ts `settlePayment`)
-8. Period lock: `GET /api/period-close`; payment date must be after the lock.
-9. Draft for `POST /api/documents/BillPayment`: `{ date, partyType:"Vendor", partyId, amount, bankAccountId, paymentMethod?, reference?, memo?, allocations:[...], creditApplications:[...], currency?, exchangeRate? }`. Show it; needs new tool: `propose_document` (not proposable today).
-10. After the click, report the `docNumber` (PMT-) and the new open balances, re-read with step 2.
+## Where the books are
+- **Books kept in the app:** steps below.
+- **Books in QuickBooks:** never use `/api/documents/BillPayment` (lib/pax/prompt.ts). With `qbo_api` proposals allowed (admins): read the bill (`qbo_api` GET `query` `select Id, Balance, VendorRef from Bill where DocNumber = '<ref>'`), read one existing `BillPayment` to copy QuickBooks' shape, then propose `qbo_api` POST `billpayment` (lib/pax/knowledge.ts QuickBooks recipe, docs/mcp-qbo-api.md). Otherwise tell the user to record it in QuickBooks.
+- **Books in Xero or Sage:** no write path; tell the user to record it there.
+
+## Steps (books in the app)
+1. **Supplier and bank accounts, one step:**
+   - `api_get` `/api/payables/suppliers` with query `search=<name>` (matches name, display name, email, code) and `fields:["id","name","currency","status"]` (app/api/payables/suppliers/route.ts).
+   - `api_get` `/api/accounting/accounts` with `fields:["id","name","type","currency","status"]`; keep type `Bank`, or the `Credit Card` account the user names (app/api/accounting/[entity]/route.ts).
+2. **Open bills (and credits if mentioned), one step:** `api_get` `/api/transactions/open` with query `side=vendor&partyId=<supplierId>` returns `{ id, docNumber, date, dueDate, total, open, openFx, origCurrency }`. Its `id` is the bill's ledger entry and is what `allocations[].targetId` takes; it is NOT the `ap_bills` id from `/api/payables/bills` (lib/accounting/payments.ts `openDocsForParty`, app/api/transactions/open/route.ts). Only native posted bills appear. If the user mentions a credit, also `api_get` `/api/transactions/credits` with the same query.
+3. **Ask once** for what is still missing (below).
+4. **Propose:** `api_write` POST `/api/documents/BillPayment` with body
+   `{ date, partyType:"Vendor", partyId:<supplierId>, amount, currency, bankAccountId, paymentMethod?, reference?, memo?, allocations:[{ targetId:<open bill id>, amount }], creditApplications?:[{ sourceId, amount }] }`; `exchangeRate` when foreign (lib/accounting/documents.ts `PostDocInput`, `settlePayment`). Summary example: "Record 2,400.00 GBP paid to Northwind Ltd from Main Current Account on 16 Dec 2026 against BILL-0012 in full."
+
+## Ask the user (once, all together)
+- Date paid, if not given.
+- Which account it was paid from, when more than one bank or card account could be meant.
+- Which bills, when the amount fits more than one set: "2,400.00 could settle BILL-0012, or BILL-0010 and BILL-0011. Which?"
+- A short payment: "Part payment leaving 300.00 open on BILL-0012, or apply the supplier's credit as well?"
+- An overpayment: "Leave 150.00 on account with Northwind Ltd?"
+- The exchange rate for a foreign-currency bill. Never invent one.
 
 ## Matching rules
-- A payment line matches a bill when the user or the remittance names the bill's supplier number (compare with `ap_bills.reference`, needs new tool: `find_supplier_bill_duplicates` to look up by reference) or our `BILL-` number, or when the amounts add exactly to chosen open bills.
-- A single payment amount that equals one bill's open balance exactly = full payment of that bill; equal to a sum of open bills = propose that set, but ask if more than one set works.
-- Amount below the sum of the chosen bills: do NOT reduce the allocation silently; ask which bill is part paid. The system refuses "Amount received is less than the amount being settled after credits." (lib/accounting/documents.ts)
-- Amount above the allocations: the surplus becomes an unapplied supplier payment (on account); never invent an allocation to absorb it.
-- Early-payment discount terms on the supplier are recorded but never applied by posting (chapter 32 gaps); a discounted payment is a smaller payment plus ask the user how to book the difference (a vendor credit with reason `discount`, then apply it).
+- Use the bills the user or the remittance names (our BILL- number) or amounts that add up exactly to a set of open bills. The supplier's own invoice number is not returned by these reads, so ask the user which BILL- it is when they only quote the supplier's number (app/api/payables/bills/route.ts returns no reference; `api_get /api/search?q=<their number>` finds a ledger entry by reference, lib/search.ts).
+- An allocation cannot exceed the bill's open balance in its own currency, and the payment must be in the bill's currency (lib/accounting/documents.ts `settlePayment`).
+- Credits applied may not exceed the total allocated; credits cannot be combined with a foreign-currency settlement.
+- Never shrink an allocation silently to fit the money: ask.
+- An early-payment discount is never applied by posting (chapter 32). Ask how to book the difference (usually a supplier credit with reason `discount`, then apply it; see `supplier-credit-note`).
 
-## Ask the user when
-- Which bank account: options = Bank accounts with current names.
-- Which bills: "This payment of <amount> could settle <set A> or <set B>. Which?" Options: each set with bill numbers, dates and totals; "Something else".
-- Short payment: "You paid <p>, the bill is <t>. Part payment, or is a discount/credit involved?" Options: "Part payment, leaves <rest> open", "Apply credit <C> as well", "Record the difference as a supplier discount credit first".
-- Overpayment: "Leave <x> as unapplied credit on <supplier>?" Options: "Yes", "Apply to another open bill".
-- Currency or rate not given for a foreign bill.
-- The same payment may already be recorded: ask if a payment of that amount on that date to that supplier exists (check `GET /api/payables/suppliers/[id]/transactions`).
-- Payment date missing, in a closed period, or earlier than the bill date.
-- Bills that are not native (synced): "This bill lives in QuickBooks/Xero; record the payment there."
+## Never do
+- Never use the `/api/payables/bills` id as `targetId`.
+- Never tell the user a payment run paid anything (known-issues #16).
+- Never propose a BillPayment for a bill kept in QuickBooks or Xero through `/api/documents`.
+- Never say it is recorded before Apply.
 
-## Checks before drafting
-1. Every `targetId` is in the open list and the party's; amounts do not exceed `openFx`. 2. Currency of the payment equals each bill's currency. 3. Credits <= allocated; cash >= allocated - credits. 4. Bank account is active, not a header. 5. Date after lock. 6. Duplicate payment (same supplier, amount, date). 7. Bill is not already fully paid (`accountingStatus` Paid) or on hold in an approval workflow: `GET /api/payables/bills?supplierId=` shows `workflowStatus` (Pending Review, On Hold...). Native bills post immediately without approval (chapter 11 gaps), so a hold is a business signal; tell the user. 8. Reconciled-line protection does not exist (known-issues #8).
-
-## The draft the person reviews
-Beside the remittance or bank line: supplier, date, bank account, method, reference, a table of bills (number, supplier ref, due date, open before, applied now, open after), credits used, any unapplied remainder, FX note, and the journal (Cr bank, Dr A/P, Dr/Cr exchange gain or loss). Highlight: part payments, overdue vs not yet due, unapplied surplus, foreign currency.
-
-## What posting does
-Cr bank for the amount; Dr Accounts Payable for the allocated amounts at each bill's original rate (plus any unallocated cash). Creates `payment` links (and `credit` links) to each bill, updates `ap_bills.amountPaid`, `balance` and `accountingPaymentStatus` (Unpaid / Partially Paid / Paid). A bill with a payment applied can no longer be edited or deleted until the payment is removed. (chapter 11 "Bill payment", lib/accounting/documents.ts `syncNativeBillPaid`)
+## What Apply does
+Cr the bank account; Dr Accounts Payable for each allocation at the bill's own rate (plus any unallocated cash); exchange gain or loss when foreign. Creates payment (and credit) links, updates the bill's paid amount, balance and status (Unpaid / Partially Paid / Paid). A bill with a payment applied can no longer be edited or deleted until the payment is removed (lib/accounting/documents.ts `syncNativeBillPaid`, chapter 11).
 
 ## Refusals and what to tell the user
-- "Cannot apply more than the open balance (x) of a document." -> reduce the allocation.
-- "An applied document was not found or is already settled." -> it is paid, not native, or belongs to another supplier.
-- "This bill was raised in <CCY> — settle it with a payment entered in <CCY>."
-- "Applying an existing credit alongside a foreign-currency settlement isn't supported yet — settle this one by cash only."
+- "Cannot apply more than the open balance (x) of a document." -> lower the amount on that bill.
+- "An applied document was not found or is already settled." -> already paid, another supplier's, or kept in QuickBooks/Xero.
+- "This bill was raised in <CCY> — settle it with a payment entered in <CCY>." -> currency must match.
+- "Applying an existing credit alongside a foreign-currency settlement isn't supported yet..." -> pay by cash only, apply the credit separately.
 - "Credits applied exceed the amount being settled." / "Amount received is less than the amount being settled after credits." / "Enter an amount received."
 - "Select the account it was paid from." / "Pick the party from the list to apply to specific documents."
-- Closed books message. (lib/accounting/documents.ts, lib/ledger.ts)
+- "The books are closed through ..." -> later date, or an admin reopens (lib/ledger.ts).
 
-## Not possible today
-- Console cannot create `BillPayment` documents (not proposable); no tool to propose one.
-- Payment runs (`/payables/payment-runs`) are a tracking workflow only; never tell a user a run has paid anything. (known-issues #16)
-- No bank-feed matching and no automatic discount application; no payment lookup by supplier reference.
-- Credit-only settlement (amount 0 plus `creditApplications`) posts no journal entry and returns `id: null`; the agent must say so and verify via step 2. (lib/accounting/documents.ts lines 910-911, 1015)
+## Known gaps
+- No tool reads an uploaded remittance or bank statement; the chat takes text only (lib/pax/tools.ts).
+- No duplicate-payment guard; check `/api/payables/suppliers/{id}/transactions` if the user may have recorded it already.
+- No bank-feed matching, no automatic discount, no reconciliation protection on later edits (known-issues #8).
+- A credit-only settlement (amount 0) posts no journal entry and returns no document (lib/accounting/documents.ts); re-read the open bills to confirm.

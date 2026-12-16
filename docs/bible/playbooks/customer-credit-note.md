@@ -6,63 +6,63 @@ chapters: [documents-and-posting, receivables-and-collections, tax-currency-and-
 ---
 # Customer credit note / refund receipt
 
-> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+**Nothing changes until the person presses Apply.** `api_write` only proposes a card; Apply runs it as that person (lib/pax/tools.ts, lib/pax/policy.ts). Say "please review the card", never "done".
 
-**NOTHING POSTS WITHOUT THE PERSON'S CLICK.** Documents are not proposable today (lib/pax/policy.ts); the agent drafts and a person applies once the proposal path exists. "needs new tool" marks what is missing.
+**Talk in business words.** Customer name, invoice and credit numbers (INV-1007, CN-0004), item names, the reason in words ("damaged goods"), amounts with currency. Never ids, reason codes, routes or field names Write dates as 15 Dec 2026 and amounts as 12,500.00 USD (lib/pax/prompt.ts, lib/pax/knowledge.ts `PRESENTATION_RULES`).
 
-## Goal
-Raise the correct CreditNote (reduces what the customer owes) or RefundReceipt (money paid back), with a reason, the right goods-returned setting, and, if wanted, apply the credit to named invoices.
+**Budget.** About 8 steps, up to 3 calls per step (lib/pax/agent.ts). Normal shape: find the invoice, read its lines, (ask once), propose; applying the credit is a second card.
 
-## What the user gives us
-Customer's credit request, return note, our own handwritten credit note, or text.
-- **Required:** customer; date; item lines with amount (credit lines name an item); a **reason code**; whether goods came back.
-- **For a refund:** the account the money is paid from.
-- **Strongly advised:** which invoice it relates to (a credit note does NOT auto-apply), tax as on the original invoice, memo.
-- Handwriting: confirm quantity, price, and the invoice number it refers to.
+## Credit note or refund?
+- **Credit note** (`CreditNote`): reduces what the customer owes. It is NOT applied to any invoice by posting; the board keeps showing the invoice as owed until it is applied (chapter 11, chapter 20).
+- **Refund receipt** (`RefundReceipt`): money paid back, from a bank account you name.
 
-## Steps
-1. **Find the customer** and, if named, the original invoice. today: `GET /api/customers/{id}/transactions` (type Invoice) and `analyze` receivables with `number` filter for open ones (lib/pax/tools.ts). needs new tool: `find_invoices`.
-2. **Read the original invoice's lines** so item, price and tax match. needs new tool: `get_document` (a native invoice's stored form input is available server side via `documentPayload`, lib/accounting/documents.ts, but no route exposes it to the console).
-3. **Decide goods returned.** Ask. Ticked: stock goes back into the lots it was sold from, net of earlier returns, reversing cost of sale. Unticked: a price credit; no stock moves (chapter 11).
-4. **Reason code.** One of: `price_adjustment, goods_returned, damaged, wrong_item, short_delivery, billing_error, discount, goodwill, other` (lib/accounting/entry-reasons.ts). The API insists ("Choose why this credit is being given.").
-5. **Draft** (needs new tool `draft_document`, types `CreditNote` or `RefundReceipt`).
-6. **Apply** (the click): `POST /api/documents/CreditNote` body `{ date, partyType:"Customer", partyId, reasonCode, goodsReturned?, reference?, memo?, pricing?, currency?, exchangeRate?, lines:[{ itemId, qty?, rate?, amount, taxRateId|taxCodeId }] }`. RefundReceipt adds `bankAccountId` (paid-from). Always send `partyId`: a label-only credit cannot be found for later application and returned goods require it (lib/accounting/documents.ts lines 403, 470, chapter 11).
-7. **Apply the credit to invoices** (second, separate click; ask first): `POST /api/documents/Payment` with `amount: 0`, `allocations:[{ targetId:<invoice entry id>, amount }]`, `creditApplications:[{ sourceId:<credit note entry id>, amount }]`. Ids from `GET /api/transactions/open?side=customer&partyId=` and `GET /api/transactions/credits?side=customer&partyId=`. A zero-cash application posts no journal entry and returns `id: null` (chapter 11).
+## Where the books are
+Books in QuickBooks: never use `/api/documents` (lib/pax/prompt.ts). With `qbo_api` proposals allowed (admins), read the invoice and one existing `CreditMemo` to copy QuickBooks' shape and propose `qbo_api` POST `creditmemo` (lib/pax/knowledge.ts QuickBooks recipe); otherwise tell the user to raise it in QuickBooks. Xero or Sage: raise it there. Collections notes on the invoice (`record-promise-or-dispute`) still work.
+
+## Steps (books in the app)
+1. **Find the original invoice:** `analyze` `{ dataset:"receivables", filters:{ number:"INV-1007" }, withRows:true }` gives `customerId`, `currency`, `openBalance` and `entryId` (lib/pax/analysis.ts). A paid invoice is not open and will not appear: then `api_get` `/api/search` with query `q=INV-1007`; the "Transactions" group row's `id` is the invoice's ledger entry (lib/search.ts). No invoice named: search the customer by name the same way.
+2. **Read its lines:** `api_get` `/api/documents/Invoice/{entryId}` returns the invoice as it was entered: lines with `itemId`, `description`, `qty`, `rate`, `amount`, `taxRateId` or `taxCodeId` (app/api/documents/[type]/[id]/route.ts, lib/accounting/documents.ts `documentPayload`). For a refund, in the same step read `/api/accounting/accounts` with `fields:["id","name","type"]` for the bank account.
+3. **Ask once** for what is still missing (below).
+4. **Propose:** `api_write` POST `/api/documents/CreditNote` (or `/RefundReceipt`, adding `bankAccountId`) with body
+   `{ date, partyType:"Customer", partyId:<customerId>, reasonCode, goodsReturned, reference?, memo:"Credit against INV-1007", currency, pricing?, lines:[{ itemId, description, qty, rate, amount, taxRateId | taxCodeId }] }`
+   Copy item, rate and tax from the invoice's lines; change only the quantity or amount being credited (lib/pax/knowledge.ts `CHANGE_RECIPES`: sales documents need an item on every line, a credit needs a reason). `reasonCode` is one of `price_adjustment, goods_returned, damaged, wrong_item, short_delivery, billing_error, discount, goodwill, other` (lib/accounting/entry-reasons.ts `CREDIT_REASONS`; required by app/api/documents/[type]/route.ts). Always send `partyId`.
+5. **Apply it to the invoice** (second card, only if the user wants it, after the credit is applied): `api_get` `/api/transactions/credits` with query `side=customer&partyId=<customerId>` for the credit's id, then propose POST `/api/documents/Payment` with `amount: 0`, `allocations:[{ targetId:<invoice entryId>, amount }]`, `creditApplications:[{ sourceId:<credit id>, amount }]` (lib/accounting/documents.ts `settlePayment`).
+
+## Ask the user (once, all together)
+- Why the credit is given, if not said. Offer the reasons in words.
+- Did the goods come back into stock? Yes: stock returns to the lots it was sold from and cost of sales is reversed. No: a price credit, nothing moves (chapter 11).
+- Credit note or refund, and for a refund the bank account by name.
+- Which lines and how much, when the user did not say ("all of line 2, 3 of the 10 boxes?").
+- Apply it to INV-1007 now, or leave it unapplied?
 
 ## Matching rules
-- The credit's lines should mirror the original invoice line (same item, same unit price, same tax) unless the user states otherwise; difference from the original is shown, not silently corrected.
-- Credit amount must not exceed what was invoiced for that item; the system does not check amount against the invoice, but for returned stock it refuses more than was sold to this customer through lots: "only N was sold to this customer from tracked stock (net of earlier returns)... Untick 'Goods returned' for a price credit." (lib/inventory/valuation.ts line 684).
-- Which invoice to apply to: only the one the user names, or exact amount equals one open invoice and the user confirms. Apply cannot exceed the invoice's open balance or the credit's remaining amount (lib/accounting/documents.ts `settlePayment`).
+- Credit lines mirror the invoice's item, unit price and tax unless the user says otherwise; show any difference.
+- Do not credit more than was invoiced for that item. The system does not check this, except that returned stock cannot exceed what was sold to this customer from tracked lots (lib/inventory/valuation.ts).
+- Applying: not more than the invoice's open balance or the credit's remaining amount; not combined with a foreign-currency settlement (lib/accounting/documents.ts `settlePayment`).
 
-## Ask the user when
-1. **Reason code:** "Why is this credit given?" list the nine codes. 2. **Goods returned?** "Did the goods come back into stock?" (yes: stock returns; no: price credit). 3. **Credit or refund?** "Reduce what they owe (credit note), or pay them back (refund, from which account)?" 4. **Which invoice does it offset?** list open invoices; option "keep it unapplied for now". 5. Amount differs from the original invoice line. 6. Tax: same as the original? 7. Customer has several candidates, or the invoice is synced from QuickBooks/Xero (then the credit memo belongs in that system: ask). 8. Closed period date. 9. Goods returned but the original sale was not tracked through lots: refused; offer a price credit.
+## Never do
+- Never choose a reason the user did not give.
+- Never tick goods returned unless the goods came back.
+- Never apply the credit to an invoice the user did not name.
+- Never post to `/api/documents` when the books are in QuickBooks, Xero or Sage.
 
-## Checks before drafting
-Period lock (`GET /api/period-close`); customer currency lock; item exists and has an income account (returns use the sales-returns role for stocked items); original invoice exists and is the same customer; duplicate credit (same customer, date, amount, reason: `GET /api/customers/{id}/transactions`, type Credit Memo); credit does not exceed the invoice total; tax method consistent with the original; multi-currency; the open balance of the invoice the credit will be applied to is not already zero.
-
-## The draft the person reviews
-Original document (or the original invoice's lines) beside: customer, date, reason code (label), goods returned yes/no, lines vs original lines (qty, rate, tax), totals, refund account if any, and the proposed application (invoice, open before, credit applied, open after). Highlight: any line above the original, stock-return effect, amounts differing from the paper, an application that fully closes an invoice, closed period.
-
-## What posting does
-- **CreditNote:** Dr income (or sales returns for a returned stocked item), Dr tax, Cr Accounts Receivable for gross with the customer as name. Stock lines with `goodsReturned`: stock goes back to the original lots at current lot cost and cost of sales is reversed (chapter 11).
-- **RefundReceipt:** Dr income/returns, Dr tax, Cr the bank account.
-- A credit note is NOT mirrored into the `invoices` table and is not automatically applied: the Collections Board still shows the invoice as owed until the credit is applied (chapter 11, chapter 20).
-- Applying the credit creates `credit` links; a fully covered invoice should become Paid and stage Closed through `syncNativeInvoicePaid`. **But** a zero-cash application posts no entry, and the code only calls `syncNativeInvoicePaid` when an entry exists (`if (entry && (type === "Payment"...))`), so the `invoices` row (paid, status, stage) may NOT update; the Board can keep showing the invoice open while the links graph says settled (lib/accounting/documents.ts lines 914 and 1007). Found by reading, not run; flag it, tell the user to check the invoice, and report it (reconcile check `invoices.paid` vs links, lib/accounting/reconcile.ts).
-- Audit event `document_created`; numbering CN- and RFD-.
+## What Apply does
+- Credit note: Dr income (or sales returns for a returned stocked item), Dr tax, Cr Accounts Receivable for the gross with the customer as name; returned stock goes back into the original lots at their current cost (chapter 11). Numbered CN-.
+- Refund receipt: Dr income or returns, Dr tax, Cr the bank account. Numbered RFD-.
+- The credit appears on no invoice until applied.
 
 ## Refusals and what to tell the user
 | Message | Say |
 |---|---|
-| "Choose why this credit is being given." | Reason code required. |
-| "Unknown reason." | Use one of the nine codes. |
-| "Select a customer." / "Choose the customer from the list - returned goods go back into (or out of) the lots that party's transactions moved." | Need the customer record. |
-| "Select the account to refund from." | Refund needs a bank account. |
-| `<item>: only N was sold to this customer from tracked stock...` | More returned than sold; untick Goods returned. |
-| "Every line needs a product or service..." | Credit lines need an item. |
-| "A selected credit is no longer available." / "Cannot apply more than a credit's remaining amount (X)." | The credit is used up. |
-| "Cannot apply more than the open balance (X) of a document." | Lower the amount. |
-| "Applying an existing credit alongside a foreign-currency settlement isn't supported yet..." | Foreign invoices: cash only. |
-| "The books are closed through ..." | Date locked. |
+| "Choose why this credit is being given." / "Unknown reason." | Which reason? |
+| "Select a customer." / "Choose the customer from the list - returned goods go back into ... the lots that party's transactions moved." | I need the customer record. |
+| "Select the account to refund from." | Which bank account? |
+| "<item>: only N was sold to this customer from tracked stock..." | More is returned than was sold; make it a price credit instead. |
+| "Every line needs a product or service..." | Each line needs an item. |
+| "Cannot apply more than the open balance (X) of a document." / "Cannot apply more than a credit's remaining amount (X)." | Lower the amount. |
+| "The books are closed through ..." | Later date, or an admin reopens. |
 
-## Not possible today
-No file or draft tools; documents not proposable; a credit note cannot be applied from its own form (chapter 11); no link from a credit to the invoice it corrects, no check against the invoiced amount; zero-cash application may not refresh the invoice row (above); credits for synced QuickBooks/Xero invoices must be entered there.
+## Known gaps
+- No tool reads an uploaded credit request or return note; the chat takes text only (lib/pax/tools.ts).
+- A credit has no link to the invoice it corrects until it is applied.
+- A credit-only application (amount 0) posts no entry and may not refresh the invoice's paid status on the board (known-issues #21): after it is applied, tell the user to check the invoice.

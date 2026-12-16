@@ -39,12 +39,14 @@ If an agent finds that a chapter contradicts what a tool returns, **the tool is 
 | `chapters/11-documents-and-posting.md` | Every document type, its minimum fields, what it posts, edit/delete rules |
 | `chapters/12-tax-currency-and-periods.md` | Tax codes, inclusive pricing, multi-currency, fiscal year, book close |
 | `chapters/13-financial-reports-and-statements.md` | Statements, comparatives, export, IFRS, budgets, fixed assets |
+| `chapters/14-reports-catalogue.md` | **Every report in the app**: the question it answers, its columns, controls, route, gate, export, and which report to choose |
 | `chapters/20-receivables-and-collections.md` | Invoices, the board, promises, disputes, escalation, aging |
 | `chapters/21-customer-communications-and-portal.md` | Chase emails, references, inbox, the customer portal |
 | `chapters/22-provider-sync-and-data-studio.md` | QuickBooks / Xero / Sage mirroring, webhooks, Data Studio |
 | `chapters/30-purchasing-and-payables.md` | POs, receipts, three-way match, bills, supplier payments |
 | `chapters/31-sales-orders-and-shipping.md` | Estimates, sales orders, shipments, invoicing from shipments |
 | `chapters/32-parties-and-master-data.md` | Customers, suppliers, employees, terms, contacts, part numbers |
+| `chapters/33-payables-workspace-and-approvals.md` | Payables workspace, bill approval (in-app and approver link), payment runs, supplier queries, insight screens, stock-posting approvals |
 | `chapters/40-inventory-and-costing.md` | Items, lots, FIFO, locations, counts, stock vs ledger |
 | `chapters/41-manufacturing-and-job-work.md` | BOMs, manufacturing orders, completion, job work |
 | `chapters/42-posting-groups-and-account-roles.md` | Which accounts stock and production post to |
@@ -60,6 +62,7 @@ If an agent finds that a chapter contradicts what a tool returns, **the tool is 
 | `chapters/72-ai-console-and-mcp.md` | **What the AI console can and cannot do today** |
 | `chapters/73-engineering-gotchas.md` | Traps that have already cost us |
 | `chapters/74-screens-and-ui-conventions.md` | Where screens are and how they behave |
+| `chapters/75-settings-and-configuration.md` | Every Settings screen: what it changes, who may change it, whether PAX may; the employee and collector portals |
 
 Generated: `generated/modules.md`, `routes.md`, `pages.md`, `schema-index.md`, `schema.md`.
 

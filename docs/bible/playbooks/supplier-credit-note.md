@@ -6,60 +6,58 @@ chapters: [11-documents-and-posting, 30-purchasing-and-payables, 32-parties-and-
 ---
 # Record a supplier credit note (VendorCredit)
 
-> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+**Nothing changes until the person presses Apply.** `api_write` only proposes a card; Apply runs it as that person (lib/pax/tools.ts, lib/pax/policy.ts). Say "please review the card", never "done".
 
-**NOTHING POSTS WITHOUT THE PERSON'S CLICK.** Draft, show, wait for Apply. (chapter 72)
+**Talk in business words.** Supplier name, their credit note number, the bill it relates to (BILL-0012), the reason in words ("damaged goods"), account and item names, amounts with currency. Never ids, codes like `price_adjustment`, routes or field names Write dates as 15 Dec 2026 and amounts as 12,500.00 USD (lib/pax/prompt.ts, lib/pax/knowledge.ts `PRESENTATION_RULES`).
 
-## Goal
-Record what a supplier owes us back (price allowance, discount, error correction or returned goods) as an unapplied supplier credit, and say clearly that it still has to be applied to a bill.
+**Budget.** About 8 steps, up to 3 calls per step (lib/pax/agent.ts). Normal shape: one lookup step, (ask once), propose; applying it to a bill is a second, separate card.
 
-## What the user gives us
-- The credit note file or typed details. Required: supplier, credit note number, date, lines (item or description, quantity, amount), total, and WHY (reason). Optional: the bill it relates to, tax, currency, received date.
-- Read from the document as in `bill-from-uploaded-document` (needs new tool: `read_uploaded_document`).
+## Where the books are
+Books in QuickBooks: never use `/api/documents` (lib/pax/prompt.ts). With `qbo_api` proposals allowed (admins), read one existing `VendorCredit` to copy QuickBooks' shape and propose `qbo_api` POST `vendorcredit` (lib/pax/knowledge.ts QuickBooks recipe); otherwise tell the user to enter it in QuickBooks. Xero or Sage: enter it there.
 
-## Steps
-1. Supplier: today `GET /api/payables/suppliers?search=`, verify with `GET /api/parties/suppliers/[id]`. The credit and the bill must be the same supplier and currency. (chapter 32)
-2. Duplicate check on the credit's own reference. needs new tool: `find_supplier_bill_duplicates` (it must also search `VendorCredit` entries; the native post does not refuse a repeated reference, known-issues #5). (lib/accounting/documents.ts)
-3. Find the original bill when the credit refers to one: `GET /api/payables/bills?supplierId=` (rows: `billNumber`, `billDate`, `total`, `balance`, `accountingStatus`; the supplier's own reference is not returned, needs new tool: `find_supplier_bill_duplicates`) and `GET /api/transactions/open?side=vendor&partyId=` (open bills with `open` balance). (app/api/payables/bills/route.ts, app/api/transactions/open/route.ts)
-4. Decide the reason code with the user if not clear from the paper: one of `price_adjustment, goods_returned, damaged, wrong_item, short_delivery, billing_error, discount, goodwill, other`. The API route refuses a credit with no reason. (lib/accounting/entry-reasons.ts, app/api/documents/[type]/route.ts)
-5. Decide `goodsReturned` (true only if goods physically went back). If true: lines need `itemId` and `qty` for a stocked item, `partyId` is mandatory, stock leaves the lots THAT supplier supplied at lot cost; any gap between the credit and the lot cost goes to Purchase Price Variance. If false (price credit): a stocked line credits Purchase Price Variance, not inventory, and no stock moves. (lib/accounting/documents.ts `planDocumentInventory`, line 315)
-6. Return location: header `locationId` names where the goods left from; a Quarantine location is refused as the source. (lib/accounting/documents.ts)
-7. Tax: same method as the original bill; credit the input tax the supplier reversed. (chapter 12)
-8. Build the draft for `POST /api/documents/VendorCredit`: `date`, `partyType:"Vendor"`, `partyId`, `reference` (credit note no.), `reasonCode`, `goodsReturned`, `receivedDate?`, `currency/exchangeRate?`, `memo` (mention the bill number), `lines[]` as for a Bill (`itemId|accountId`, `qty`, `rate`, `amount`, tax). Show the draft; needs new tool: `propose_document`.
-9. After posting: ask whether to apply it to a bill now (below). Applying is a SECOND document, a `BillPayment` with `creditApplications`; see `pay-a-supplier-bill`. The credit is not linked to the bill by posting. (chapter 11 "Credit note is NOT automatically applied"; lib/accounting/documents.ts `settlePayment`)
+## Steps (books in the app)
+1. **One lookup step:**
+   - `api_get` `/api/payables/suppliers` with query `search=<name>` and `fields:["id","name","currency","status"]` (app/api/payables/suppliers/route.ts).
+   - `api_get` `/api/search` with query `q=<their credit note number>`: a ledger entry with that reference means it may be recorded already (lib/search.ts). Posting does not refuse a repeated reference (known-issues #5).
+   - `api_get` `/api/accounting/accounts` with `fields:["id","name","type","code"]` for the account each line credits (app/api/accounting/[entity]/route.ts).
+2. **If needed, one more step:** `api_get` `/api/transactions/open` with query `side=vendor&partyId=<id>` for the supplier's open bills (to name the bill in the memo and to apply later); `api_get` `/api/inventory/items` with `fields:["id","name","code","productType"]` when goods went back.
+3. **Ask once** for what is still missing (below).
+4. **Propose:** `api_write` POST `/api/documents/VendorCredit` with body
+   `{ date, partyType:"Vendor", partyId, reference:<their credit no.>, reasonCode, goodsReturned, receivedDate?, memo:"Credit against BILL-0012", currency?, exchangeRate?, lines:[{ accountId | itemId, description, qty?, rate?, amount, taxRateId? }] }`
+   (lib/accounting/documents.ts `PostDocInput`). `reasonCode` is required for a credit raised by a person (app/api/documents/[type]/route.ts `requireReason`); it is one of `price_adjustment, goods_returned, damaged, wrong_item, short_delivery, billing_error, discount, goodwill, other` (lib/accounting/entry-reasons.ts `CREDIT_REASONS`).
+5. **Applying it to a bill** is a second card, after the credit is applied: read `/api/transactions/credits` (side=vendor) and `/api/transactions/open` for the ids, then propose `POST /api/documents/BillPayment` with `amount: 0`, `allocations:[{ targetId:<bill entry id>, amount }]` and `creditApplications:[{ sourceId:<credit entry id>, amount }]` (see `pay-a-supplier-bill`). Posting the credit does not apply it to any bill (chapter 11).
+
+## Ask the user (once, all together)
+- Why the supplier is crediting you, if the paper does not say. Offer the reasons in words: price adjustment, goods returned, damaged, wrong item, short delivery, billing error, discount, goodwill, other.
+- Did the goods physically go back? Yes: stock leaves that supplier's lots. No: a price credit, no stock moves.
+- The account or item for each line you cannot match exactly.
+- Which bill it relates to, when the supplier has several open bills.
+- Apply it to that bill now (a second card), or leave it as unapplied credit?
+- A credit larger than the bill's open balance; tax different from the bill's; a total that does not add up; a closed-period date.
 
 ## Matching rules
-- Supplier: exact tax number/account number, else name; same discipline as every playbook. (chapter 32)
-- Which bill: the credit names the bill's reference/number; or total and lines equal part of one bill's lines; or the same supplier's single open bill with `open` >= credit total. More than one candidate -> ask.
-- Currency must equal the bill's; a foreign credit cannot be combined with other credit applications on a foreign settlement (refused later). (lib/accounting/documents.ts `settlePayment`)
-- Stock return: quantity cannot exceed what the supplier's lots still hold; the system takes from that supplier's lots only.
+- Supplier and currency must equal the bill's (chapter 32).
+- Goods returned: lines need the item and a quantity; stock leaves the lots THAT supplier supplied at lot cost, and any gap between the credit and lot cost goes to purchase price variance. Price credit on a stocked item: credits purchase price variance, never inventory (lib/accounting/documents.ts `planDocumentInventory`).
+- One tax method per document (known-issues #7).
 
-## Ask the user when
-- Reason unclear: "Why is <supplier> crediting you?" Options: the nine reasons in plain words.
-- Goods: "Did the goods go back?" Options: "Yes, goods returned (stock decreases, from <location>)", "No, price or discount only".
-- Which bill (see Matching): options each open bill with number, date, open balance.
-- Credit larger than the bill's open balance, or no open bill: "Leave it as unapplied credit on the supplier's account?"
-- Supplier credit shows more tax or a different rate than the bill.
-- Credit total on the paper does not equal the sum of lines.
-- Dates: credit dated in a closed period.
+## Never do
+- Never pick a reason the user or the paper did not give.
+- Never tick goods returned unless goods physically went back.
+- Never apply the credit to a bill the user did not choose.
+- Never post to `/api/documents` when the books are in QuickBooks, Xero or Sage.
 
-## Checks before drafting
-1. Duplicate credit reference. 2. Same supplier and currency as the bill. 3. Credit not larger than what was billed on that bill (warn). 4. Reason chosen. 5. For `goodsReturned`: supplier picked from list, stock item has lots from that supplier, return location not Quarantine. 6. Period lock. 7. The bill has no payment already applied? A payment on the bill does not block a credit (the credit is its own document), but tell the user the net amount payable. 8. Mixed tax methods on one document (known-issues #7).
-
-## The draft the person reviews
-Original credit note beside: supplier, credit number, date, reason (label), goods returned yes/no, lines (item/account, qty, amount, tax), total, bill it relates to (informational, in memo), the journal (Dr A/P, Cr expense or inventory or price variance, Cr input tax) and, if goods returned, which lots stock leaves from. Highlight: any gap against lot cost (goes to variance), credit exceeding the bill, unapplied status ("not yet applied to any bill").
-
-## What posting does
-Dr Accounts Payable (vendor as Name) for gross; Cr expense / inventory / Purchase Price Variance per line; Cr input tax. Creates an unapplied supplier credit usable by a BillPayment `creditApplications`. Not mirrored into `ap_bills`. Stock-return lines issue lots and book movements. Number series `VC-`. (chapter 11 "Supplier credit", lib/accounting/documents.ts)
+## What Apply does
+Dr Accounts Payable (supplier as name) for the gross; Cr expense, inventory or purchase price variance per line; Cr input tax. It leaves an unapplied supplier credit, not linked to any bill and not in the Payables bill list; numbered VC- (chapter 11 "Supplier credit", lib/accounting/documents.ts).
 
 ## Refusals and what to tell the user
-- "Choose why this credit is being given." -> ask the reason.
-- "Choose the supplier from the list — returned goods go back into (or out of) the lots that party's transactions moved." -> need `partyId`.
-- A shortage on the supplier's lots: the system refuses with available, allocated and requested quantities; offer to record a price credit instead. (lib/inventory/valuation.ts `refuseShortfall`)
-- Purchase Price Variance not mapped on the posting group -> admin maps it. (chapter 42)
-- Closed books message; "Received date can't be in the future."
+- "Choose why this credit is being given." / "Unknown reason." -> which reason?
+- "Choose the supplier from the list — returned goods go back into (or out of) the lots that party's transactions moved." -> needs the supplier record.
+- A stock shortage on that supplier's lots (available, allocated and requested quantities named) -> offer a price credit instead (lib/inventory/valuation.ts).
+- Purchase price variance not mapped on a posting group -> an admin maps it (chapter 42).
+- "The books are closed through ..." / "Received date can't be in the future."
 
-## Not possible today
-- No duplicate lookup on supplier references (#5); no automatic application of a credit to a bill (needs a BillPayment, chapter 11 gaps).
-- Console cannot propose `/api/documents/VendorCredit` (not in `PROPOSABLE`). (lib/pax/policy.ts)
-- Sourcing check exempts vendor credits, so a credit can name an item never bought from that supplier; the agent should ask if the item is not linked. (lib/inventory/sourcing-server.ts)
+## Known gaps
+- No tool reads the uploaded credit note; the user types or pastes it (lib/pax/tools.ts).
+- No duplicate guard at posting (known-issues #5).
+- The sourcing check exempts supplier credits, so a credit can name an item never bought from that supplier; ask if the item is not linked (lib/inventory/sourcing-server.ts).
+- A credit-only application (amount 0) posts no journal entry (lib/accounting/documents.ts); re-read the open bills to confirm.

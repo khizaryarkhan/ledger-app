@@ -16,3 +16,15 @@ Found 2026-12-15 while writing the bible. Nothing has been changed.
 | 12 | An expired subscription is **not blocked at the API**: only the browser gate and background jobs enforce it, and `past_due` is deliberately allowed. | `lib/api.ts`, `components/subscription-gate.tsx` | R |
 | 19 | **Since 2026-12-15 the console can propose almost any change** (a deny-list replaced the allowlist, commit `b6faa4ba`): customer status (On Hold), credit limit, terms and email; bills, invoices and payments; email sends; QuickBooks changes for admins. A person's click still applies it, as that person, and the app's role checks still decide, but the card shows the stored request, not a preview of what posts. A model that obeys text planted in a supplier document or an email could put a harmful proposal on the screen, and the safeguard is a person reading the card. Consider an extra confirmation for money documents, email and status or credit-limit changes. (The earlier mislabelled "auto-reminders" entry no longer exists.) | `lib/pax/policy.ts`, `app/api/pax-console/actions/[id]/route.ts` | V |
 | 8 | Edit and delete **do not check whether a line was bank-reconciled**, so reconciled lines are unprotected. | `lib/accounting/documents.ts` | R |
+
+### Found 2026-12-16 while writing chapters 33 and 75
+
+| # | Issue | Where | Status |
+|---|---|---|---|
+| 20 | **Fixed 2026-12-16.** The no-login bill approver link's per-bill submit updated any bill id the request named (no organisation or link check), so one valid link could approve or reject other bills, including another organisation's. It now refuses a bill outside the link or decided twice, and every bill read and write is scoped to the link's organisation. Pinned by `tests/approver-submit-scope.test.ts`. | `app/api/approver/[token]/submit/route.ts` | V, fixed |
+| 21 | Send-for-approval and supplier queries have **no role check**. | `app/api/payables/*` | R |
+| 22 | QuickBooks, Xero and Sage **connect, disconnect and sync have no admin check on the server**; only the screen hides the buttons. | `app/api/qbo/**`, `app/api/xero/**`, `app/api/sage/**` | R |
+| 23 | **Any member can replace the organisation's connected Gmail or Microsoft mailbox** (one per organisation; the last to sign in wins). Email templates have no admin check either. | email connect and template routes | R |
+| 24 | **Deleting a user removes their account and every membership in every organisation**, not only this one. | team user delete route | R |
+| 25 | The next document number can be set back to one already used, with no warning (document numbers are not unique). PAX Console can no longer propose it (refused in `NOT_PROPOSABLE` since 2026-12-16). | `app/api/numbering/route.ts` | R |
+

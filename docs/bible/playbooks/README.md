@@ -1,29 +1,35 @@
 # Playbooks
 
-A playbook is the written procedure the PAX agent follows for one accountant request, and the spec for the tools it still needs. Read `../README.md` and `../known-issues.md` first. Every playbook states the same rule: **NOTHING POSTS WITHOUT THE PERSON'S CLICK**, and every doubt is resolved by asking, never by guessing.
+A playbook is the procedure the PAX agent follows for one accountant request: which tool to call, with which fields, in what order, what to ask, and what never to do. Read `../README.md` and `../known-issues.md` first.
 
-Each file has the same sections: Goal, What the user gives us, Steps, Matching rules, Ask the user when, Checks before drafting, The draft the person reviews, What posting does, Refusals and what to tell the user, Not possible today. A step marked `today:` names a route that exists; `needs new tool:` names a tool that does not.
+**Nothing changes until the person presses Apply.** The agent reads with `analyze`, `api_get` and `bible`, and changes things only by proposing with `api_write` (or `qbo_api` POST for QuickBooks, admins only): the request is stored and shown as a card, and Apply runs it as that person, so their role, approval thresholds and posting rules decide whether it succeeds (lib/pax/tools.ts, lib/pax/policy.ts). Proposals may not delete, void or undo, change settings or rules, or name more than 100 records (lib/pax/policy.ts).
+
+## Shared rules (every playbook)
+- **Steps are scarce**: about 8 per conversation that may propose, up to 3 tool calls per step (lib/pax/agent.ts). Batch independent lookups in one step, ask the user once, then propose. Trust the routes named here and in `CHANGE_RECIPES`; do not probe with `list_api_routes` (lib/pax/knowledge.ts `CHANGE_RULES`).
+- **Check for duplicates before creating** a customer, supplier or item, and stop and ask if one exists (lib/pax/knowledge.ts `ENTRY_RULES`). Before creating a new record, ask once for the details in lib/pax/create-profiles.ts (`CREATE_ASK_INTRO`).
+- **Talk in business words**: names, document numbers (INV-1001, BILL-0042), account names, dates as 15 Dec 2026, amounts as 12,500.00 USD. Never ids, routes, field names, tool names or JSON (lib/pax/knowledge.ts `PRESENTATION_RULES`, lib/pax/prompt.ts).
+- **Books in QuickBooks, Xero or Sage**: never create documents with `/api/documents` (lib/pax/prompt.ts). Collections work (promises, disputes, stages, notes, tasks) stays in the app.
+- **No tool reads an uploaded file**: the chat takes text only, so the user types or pastes a document's contents (app/api/pax-console/chat/route.ts, lib/pax/tools.ts).
+
+Each playbook has the same sections: Steps, Ask the user, Matching rules, Never do, What Apply does, Refusals and what to tell the user, Known gaps.
 
 ## Supplier side
 | Playbook | Use when |
 |---|---|
-| `bill-from-uploaded-document.md` | A supplier bill with no PO: supplier match, lines as items or accounts, tax, due date, duplicate check |
-| `bill-against-po-and-receipt.md` | Three-way match: PO, goods receipt, invoice; quantities, price variance, partial billing |
-| `supplier-credit-note.md` | `VendorCredit`: reason codes, goods returned or price credit, applying it to a bill |
-| `pay-a-supplier-bill.md` | `BillPayment`: bank account, allocation to bills, part payment, credits, unapplied cash |
+| `bill-from-uploaded-document.md` | A supplier bill with no PO: supplier, lines as items or accounts, tax, due date, duplicate check |
+| `bill-against-po-and-receipt.md` | Three-way match: PO, goods receipt, invoice; quantities, price difference, whole-receipt billing |
+| `supplier-credit-note.md` | `VendorCredit`: reason, goods returned or price credit, applying it to a bill |
+| `pay-a-supplier-bill.md` | `BillPayment`: bank account, allocation to bills, part payment, credits |
 | `expense-or-receipt.md` | Paid at the time: `Expense` and the paying account |
 
-## Customer side (written by the customer-side author; names fixed)
+## Customer side
 | Playbook | Use when |
 |---|---|
-| `invoice-from-handwritten-document.md` | A handwritten or scanned customer order or delivery note becomes an invoice |
-| `invoice-without-order.md` | An invoice with no sales order behind it |
-| `customer-payment.md` | Recording money received from a customer and applying it |
-| `customer-credit-note.md` | A credit note to a customer, reason code, goods returned |
-| `record-promise-or-dispute.md` | A promise to pay or a dispute on an invoice (the only writes the console can propose today) |
-
-## New tools the supplier-side playbooks assume
-`read_uploaded_document`, `ask_user`, `find_party`, `find_supplier_bill_duplicates`, `match_bill_to_receipts`, `bill_from_receipt_lines`, `propose_document` (dry-run plus click-to-apply for documents and payments), `attach_source_document`. Inputs and outputs are in the author's hand-off; until they exist, the agent must say what it cannot do and name the screen that does it.
+| `invoice-from-handwritten-document.md` | A customer invoice checked against the sales order and its shipments |
+| `invoice-without-order.md` | An invoice or sales receipt with no sales order behind it |
+| `customer-payment.md` | Money received from a customer, applied to invoices |
+| `customer-credit-note.md` | A credit note or refund to a customer, reason, goods returned, applying it |
+| `record-promise-or-dispute.md` | A promise to pay, a dispute, a stage change, a note or a task on an invoice |
 
 ## Keeping them true
-A playbook ends every claim with its source. When a route, field or refusal message changes, update the playbook in the same change. If a playbook disagrees with a tool result, the tool is right: say so and flag the playbook.
+Every claim ends with the file it was verified in. When a route, field or refusal message changes, update the playbook in the same change, then run `npm run bible:generate` (the agent reads the compiled copy in lib/pax/bible-data.ts). If a playbook disagrees with a tool result, the tool is right: say so and flag the playbook.

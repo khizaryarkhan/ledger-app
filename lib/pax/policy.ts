@@ -130,6 +130,9 @@ export const NOT_PROPOSABLE: readonly { pattern: RegExp; why: string }[] = [
   { pattern: /(^|\/)blob-token$/i, why: "file uploads happen in the browser" },
   { pattern: /^\/api\/chat(\/|$)/i, why: "it is the older in-app assistant" },
   { pattern: /^\/api\/resources\/[^/]+\/login$/i, why: "giving or removing a login" },
+  { pattern: /^\/api\/numbering(\/|$)/i, why: "document number series are organisation set-up (setting one back re-uses numbers)" },
+  { pattern: /^\/api\/(regions|countries)(\/|$)/i, why: "regions and countries are organisation set-up" },
+  { pattern: /^\/api\/((qbo|xero|sage)\/)?sync(\/|$)/i, why: "a sync is started from Settings → Integrations, where its progress shows" },
 ];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

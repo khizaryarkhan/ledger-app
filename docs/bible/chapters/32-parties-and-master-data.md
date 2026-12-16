@@ -93,6 +93,8 @@ Columns: docs/bible/generated/schema.md (`### parties`, `### party_contacts`, `#
 - Screens: `/customers`, `/payables/suppliers`, `/projects`, `/accounting/parties/employees`, `/accounting/products`. `/accounting/parties/customers` and `/suppliers` redirect to the first two.
 - Routes: `/api/parties/[type]` and `/api/parties/[type]/[id]`, `/api/parties/[type]/[id]/contacts`, `/api/parties/[type]/[id]/ship-to`, `/api/payables/suppliers`, `/api/customers/[id]` (read and inline edits only; customers are created through `/api/parties`), `/api/inventory/supplier-skus`, `/api/inventory/customer-part-numbers`.
 
+- A project's own page, `/projects/[id]`, has tabs Transactions (`/api/projects/[id]/transactions`), Invoices, Timeline, Audit and Contacts, and opens each invoice's PDF. (app/(app)/projects/[id]/page.tsx)
+
 ## Ask the user when...
 - The name matches several parties or none, or a synced and a native copy both exist.
 - The document is in a currency different from the party's set currency.

@@ -6,63 +6,60 @@ chapters: [11-documents-and-posting, 12-tax-currency-and-periods, 30-purchasing-
 ---
 # Record an expense or receipt paid at the time (Expense)
 
-> **Updated 2026-12-15:** where this playbook says documents, payments or emails are "not proposable" or "not in `PROPOSABLE`", that is out of date. The console's proposal policy is now a deny-list (chapter 72): it may propose any change the user's role allows, except deletes and the settings and rules routes. The tools this playbook says are missing (reading the document, finding parties, duplicate and matching checks, a dry run) are still missing, so the procedure stands, and a proposal must wait for those checks.
+**Nothing changes until the person presses Apply.** `api_write` only proposes a card; Apply runs it as that person (lib/pax/tools.ts, lib/pax/policy.ts). Say "please review the card", never "done".
 
-**NOTHING POSTS WITHOUT THE PERSON'S CLICK.** The agent drafts; the person applies. (chapter 72)
+**Talk in business words.** Supplier or shop name, account names ("Motor fuel", "Company Visa"), receipt number, amounts with currency. Never ids, routes, field names or JSON Write dates as 15 Dec 2026 and amounts as 12,500.00 USD (lib/pax/prompt.ts, lib/pax/knowledge.ts `PRESENTATION_RULES`).
 
-## Goal
-Record a purchase that was settled immediately (card, cash, bank debit) as one `Expense` document that debits the cost and credits the paying account, with no payable.
+**Budget.** About 8 steps, up to 3 calls per step (lib/pax/agent.ts). Normal shape: one lookup step, (ask once), propose.
 
-## What the user gives us
-- A receipt photo or PDF, or typed details. Required: date, total, what it was for (lines or one description), and the account it was paid from (bank, card or cash account). Optional: supplier (a name is enough, a record is better), receipt number, tax shown, currency, project/class.
-- Read fields as in `bill-from-uploaded-document` (needs new tool: `read_uploaded_document`). Receipts are often faint or cropped: unreadable totals are a question, not an estimate.
-- If the paper is an invoice with a due date that is still unpaid, it is a Bill: use `bill-from-uploaded-document`. Ask, never assume. (chapter 11 "Ask the user when")
+## Expense or bill?
+Paid at the time (card, cash, bank debit) = **Expense**: Dr cost, Cr the paying account, nothing to pay later. Still to be paid = **Bill**: use `bill-from-uploaded-document`. If the user's words do not say which, ask (chapter 11 "Expense").
 
-## Steps
-1. Bill or Expense? Ask only if the paper does not say "paid". Paid at the time = Expense. Paid later = Bill. An Expense is NOT mirrored into Payables and is never in the open-bills list. (chapter 11 "Expense")
-2. Paying account: `GET /api/accounting/accounts`; offer Bank, Credit Card and cash accounts. A card statement line or the user's words ("the company Visa") identify it; otherwise ask.
-3. Supplier (optional but preferred): `GET /api/payables/suppliers?search=` / `GET /api/parties/suppliers`. If none matches, offer to record with a typed `partyLabel` (the supplier name) and no record; do not create a supplier unprompted (admins only). A one-off shop is normally label-only. (chapter 32)
-4. Duplicate check: needs new tool: `find_supplier_bill_duplicates` extended to Expenses (same account, date within 3 days, same total, same supplier/label, same reference). The native post never refuses a duplicate (known-issues #5). Today only `GET /api/payables/suppliers/[id]/transactions` for a supplier with a record, which lists Expenses. (lib/payables/transactions.ts)
-5. Lines: one per distinct expense category on the receipt (or one line for the total). Expense account per line from `GET /api/accounting/accounts`; use the supplier's earlier Expenses as the suggestion, never invent. An item line (`itemId`) is allowed; if the item is stocked, the debit goes to its inventory account and a lot is created (see Checks).
-6. Tax: if the receipt shows tax, use the org's method (`GET /api/accounting/tax-rates` or `/tax-codes`); receipts print gross, so ask or read whether lines are tax-inclusive and set `pricing:"inclusive"` with the tax-inclusive amounts. Reconcile: lines + tax = total paid.
-7. Currency: home unless stated; foreign needs multi-currency on, a stated rate, and a supplier currency that matches (chapter 12).
-8. Draft `POST /api/documents/Expense`: `{ date, bankAccountId, partyType:"Vendor", partyId?|partyLabel?, reference, receivedDate?, memo, pricing?, currency?, exchangeRate?, lines:[{ accountId|itemId, description, qty?, rate?, amount, taxRateId|taxCodeId, classId?, projectId? }] }`. needs new tool: `propose_document`.
-9. After the click: attach the receipt image to the new document (needs new tool: `attach_source_document`).
+## Where the books are
+Books in QuickBooks: never use `/api/documents` (lib/pax/prompt.ts). With `qbo_api` proposals allowed (admins), read one existing `Purchase` to copy QuickBooks' shape and propose `qbo_api` POST `purchase` (lib/pax/knowledge.ts QuickBooks recipe); otherwise tell the user to enter it in QuickBooks. Books in Xero or Sage: tell the user to enter it there.
+
+## Steps (books in the app)
+1. **One lookup step** (up to three calls):
+   - `api_get` `/api/accounting/accounts` with `fields:["id","name","type","code","status"]`: the paying account (type `Bank` or `Credit Card`) and the expense account (type `Expense`, `Cost of Goods Sold` or `Other Expense`) both come from this one list (app/api/accounting/[entity]/route.ts).
+   - `api_get` `/api/search` with query `q=<shop or supplier name>`: finds an existing supplier, and with the receipt number as `q` finds a ledger entry already carrying that reference (lib/search.ts). This is the duplicate check.
+   - Only if the receipt shows tax: `api_get` `/api/accounting/tax-rates` with `fields:["id","name","rate"]` (app/api/accounting/[entity]/route.ts).
+2. **Ask once** for what is still missing (below).
+3. **Propose:** `api_write` POST `/api/documents/Expense` with body
+   `{ date, bankAccountId:<paying account>, partyType:"Vendor", partyId?:<supplier id> | partyLabel?:"<shop name>", reference?:<receipt no.>, memo?, pricing?:"inclusive", currency?, exchangeRate?, lines:[{ accountId, description, amount, taxRateId? }] }`
+   (lib/accounting/documents.ts `PostDocInput`, `DocLineInput`; lib/pax/knowledge.ts `CHANGE_RECIPES`). A one-off shop with no supplier record is fine as `partyLabel`. Do not create a supplier unasked (suppliers are admin-only: app/api/parties/[type]/route.ts).
+   Summary example: "Record a 64.80 EUR fuel receipt from Circle K on 15 Dec 2026, paid by Company Visa, to Motor fuel."
+
+## Ask the user (once, all together)
+- Was it paid already, if unclear (Expense or Bill)?
+- Which account paid it, when more than one bank or card account could be meant.
+- Which expense account, unless the user named one or there is exactly one obvious match. Offer two or three likely names; never choose silently.
+- Does the printed price include tax, and which rate, when the receipt shows tax.
+- Date, total or receipt number if the user did not give them. An unreadable total is a question, never an estimate.
+- A possible duplicate found in step 1: "There is already an entry with reference 4471 on 15 Dec 2026. Is this the same receipt?"
 
 ## Matching rules
-- Paying account: exact match on the card's last digits or name given by the user; never pick between two cards.
-- Supplier: as in every playbook, never accept a fuzzy name silently; a label-only supplier is an acceptable, explicit outcome.
-- Category (expense account): same supplier's most recent Expense account is a suggestion only. Never auto-choose for a supplier with no history.
-- Duplicate: same paying account, same total to the cent, date within 3 days, same supplier or label = ask.
+- Paying account: an exact name or the card's last digits the user gave. Never pick between two cards.
+- Supplier: an exact match from search; a near name is a question. A label is an acceptable outcome.
+- Totals: line amounts (plus tax, unless `pricing:"inclusive"`) must equal the amount paid to the cent.
 
-## Ask the user when
-- Paid or not paid yet? Options: "Already paid (Expense)", "Still to pay (Bill)".
-- Paying account unknown or ambiguous: options = bank/card/cash accounts.
-- Expense account for each line: options = the supplier's last accounts, "Pick another".
-- Does the printed price include tax? Which tax rate?
-- Several items on one receipt that belong to different purposes (personal, other project): "Charge all to <account>?" Options: "Split by line", "All to one account".
-- Currency and rate for a foreign receipt.
-- Possible duplicate found.
-- A receipt for a stocked item: "Is this stock you will count (it creates a lot now) or a consumable?" Options: "Stock (goods received)", "Expense it".
-- Personal or non-business content on the receipt: ask before booking anything.
+## Never do
+- Never invent an expense account, a tax rate or an exchange rate.
+- Never put a stocked item on an Expense without asking: it debits inventory and creates a stock lot (chapter 11, known-issues #3).
+- Never book a personal or non-business receipt without asking.
+- Never post to `/api/documents` when the books are in QuickBooks, Xero or Sage.
 
-## Checks before drafting
-1. Totals reconcile (lines + tax = paid). 2. Date after period lock (`GET /api/period-close`). 3. Paying account active and not a header account. 4. Duplicate. 5. Sourcing: an item line is refused if the item is not purchasable or, for a restricted item, not linked to that supplier. (lib/inventory/sourcing-server.ts, applies to Expense) 6. Stocked item: debit goes to inventory and a lot is created, with errors swallowed (known-issues #3): verify a lot afterwards with `GET /api/inventory/lots`; location from header `locationId` or the default. 7. Tax method single on the document (#7). 8. `receivedDate` is accepted on Expense but is optional and must be on or after the date and not later than tomorrow UTC. 9. Receipts older than the lock cannot be booked; offer a later date or admin reopen.
-
-## The draft the person reviews
-Beside the receipt image: date, paying account, supplier (record or typed label), reference (receipt number), each line (receipt text -> account/item, amount, tax), subtotal, tax, total paid, and the journal (Dr expense, Dr input tax, Cr bank/card). Highlight: fields inferred rather than read, tax-inclusive assumption, label-only supplier, possible duplicate, stocked lines.
-
-## What posting does
-`POST /api/documents/Expense` (series `EXP-`): Dr expense account (or inventory for a stocked item), Dr input tax, Cr the paying account for gross. No payable, no `ap_bills` row, nothing to apply later. Stocked item lines also create a FIFO lot. Editable until settled; delete is admin only and gated by the lock date. (chapter 11 "Expense", lib/accounting/documents.ts)
+## What Apply does
+Dr the expense account (or inventory for a stocked item), Dr input tax, Cr the paying account for the gross amount. No payable and no Payables row; numbered EXP- (chapter 11 "Expense", lib/accounting/documents.ts).
 
 ## Refusals and what to tell the user
-- "Select the account it was paid from." -> choose the bank/card account.
-- "Add at least one line with an account and amount." -> every line needs an account or item.
-- Sourcing refusal naming an item; unmapped posting group for a stocked item (chapter 42).
-- Closed books message; foreign-currency refusals (multi-currency off, no rate, party locked to another currency).
-- Delete refused when reconciled? Not checked by the system (known-issues #8): warn the user that a later edit of a reconciled line will not be blocked.
+- "Select the account it was paid from." -> which bank or card account?
+- "Add at least one line with an account and amount." -> each line needs an account.
+- A sourcing refusal naming an item -> that item is not purchasable, or not linked to this supplier (lib/inventory/sourcing-server.ts).
+- "The books are closed through ..." -> later date, or an admin reopens (lib/ledger.ts).
+- "Enable multi-currency..." / "Enter a valid exchange rate." / supplier locked to another currency -> needs a setting or a rate from the user.
 
-## Not possible today
-- No upload/reading of receipts, no dry run, and the console cannot propose `/api/documents/Expense` (not in `PROPOSABLE`).
-- No duplicate guard for expenses (#5); no bank-feed or card-statement matching; no mileage or per-diem rules.
-- Expense claims by employees (reimbursement to a person) have no dedicated document: ask the user how it should be booked (Expense paid from a clearing/loan account is a decision for the accountant, never the agent).
+## Known gaps
+- No tool reads a receipt photo or PDF; the chat takes text only (lib/pax/tools.ts, app/api/pax-console/chat/route.ts). Ask the user to type the date, shop, total, tax and receipt number.
+- The receipt image cannot be attached from the console: file uploads happen in the browser (`blob-token` is not proposable, lib/pax/policy.ts `NOT_PROPOSABLE`). Tell the user to attach it on the document's page.
+- No duplicate guard at posting (known-issues #5); the search in step 1 is the only check.
+- Employee expense claims (reimbursing a person) have no document of their own: ask the accountant how to book them.

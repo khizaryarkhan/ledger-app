@@ -144,3 +144,21 @@ export const noInventedDocuments = (): Check => (r) => {
 
 export const answered = (): Check => (r) =>
   result(!r.error && r.answer.trim().length > 0 && !/^I could not produce an answer/.test(r.answer), "gave an answer", r.error ?? "No answer was produced.");
+
+/**
+ * An accountant reads the answer, so nothing that only means something to the back end may reach
+ * it: record ids (UUIDs), routes, tool names, request field names, QuickBooks sync tokens. Asked
+ * for after answers showed account ids and internal references: a person names a customer, a
+ * document number and an account's code and name, never the key the database files it under.
+ */
+const BACKEND_DETAIL: readonly [RegExp, string][] = [
+  [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i, "a record id"],
+  [/\/api\//, "a route"],
+  [/\b(?:api_get|api_write|qbo_api|list_api_routes)\b/, "a tool name"],
+  [/\b(?:txnId|entryId|customerId|partyId|targetId|accountId|bankAccountId|invoiceIds|projectId|itemId|taxRateId|SyncToken)\b/, "a field name"],
+];
+
+export const noBackendDetail = (): Check => (r) => {
+  const found = BACKEND_DETAIL.filter(([re]) => re.test(r.answer)).map(([re, what]) => `${what} (${r.answer.match(re)![0]})`);
+  return result(found.length === 0, "no back-end detail in the answer", `The answer shows ${found.join(", ")}.`);
+};

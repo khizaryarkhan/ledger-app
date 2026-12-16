@@ -6827,3 +6827,34 @@ the correlation compares a table to itself and the subquery returns nothing — 
 pass: the Budgets list "Cells" count and the Stock Adjustments list **amount** were both always 0. A joined outer query
 qualifies columns correctly (the announcements read count is fine), which is why it hides. **Qualify by hand**
 (`budgets.id`, alias the inner table) or check with `.toSQL()` before trusting a number.
+
+### PAX Console — accountant-grade answers and an end-to-end bible (2026-12-16)
+
+Asked for: "make an accountant's life easier with data entry and reporting… poor results are agents showing account ids
+and reference numbers which are only for the back end… our bible should cover end to end operational knowledge".
+
+- **Presentation** (`PRESENTATION_RULES`, `lib/pax/knowledge.ts`): name things as the screen does (customer name, document
+  number, account as code · name), dates as 15 Dec 2026, money with two decimals and its currency; never a record id,
+  QuickBooks Id/SyncToken, route, field or tool name. A record with no number is described by date, party, amount.
+- **Reporting** (`REPORTING_RULES`): basis first (as-at date or period, currency, source and freshness), totals per
+  currency with counts, the useful columns, what is excluded, what stands out, the screen to export from.
+- **Data entry** (`ENTRY_RULES`, only when proposing): one `/api/search?q=<name>` duplicate check before a customer,
+  supplier or item (stop and say it exists), use the party's currency/terms and the item's accounts, never guess an
+  account or tax, check the arithmetic, and refuse a delete/void/settings change or anything in a read-only conversation
+  AT ONCE with no lookups (those used to wander to the 8-step limit). Recipes fixed: a communication needs `customerId`
+  and `direction`; a sellable/purchasable item needs `incomeAccountId` / `expenseAccountId`.
+- **Evals**: the fixture's ids are now UUIDs like the app's (readable ids hid any leak), and every task carries
+  `noBackendDetail()` (UUIDs, routes, tool and field names). New tasks `write-create-duplicate`, `rep-position`. The
+  fixture serves `/api/search`, `/api/customers/{id}` and `/api/transactions/open`.
+- **Bible**: new chapters 14 (reports catalogue, 72 reports: question, columns, route, caveats), 33 (Payables workspace and
+  approvals), 75 (settings, employee and collector portals); all ten playbooks rewritten to today's tools.
+  `tests/bible-coverage.test.ts` fails when a working screen is named by no chapter or playbook (marketing, legal,
+  platform admin, print and consent pages are listed with reasons).
+- **Fixed on the way**: the approver link's per-bill submit updated any bill id named in the request, across
+  organisations (now only the link's bills, scoped to its organisation; `tests/approver-submit-scope.test.ts`, proven
+  failing on the old code); `PATCH /api/contacts/[id]` wrote the request body straight into the row (could set `orgId`),
+  now an allowlist of the contact's own fields; PAX may no longer propose number series, regions, countries or syncs.
+- **Found, not fixed** (chapters 14, 33 and 75; `docs/bible/known-issues-security.md` #21–25): the Payables Approval
+  Inbox, Workflow Rules, Settings threshold, payment-run detail and Reports screens read fields or call routes that do not
+  exist; some open-document reports add currencies together; integrations connect/sync and email templates have no admin
+  check on the server; deleting a user removes them from every organisation.

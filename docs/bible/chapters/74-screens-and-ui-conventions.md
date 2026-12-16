@@ -56,6 +56,9 @@ Screens read the app's own `/api` routes through `components/data-provider.tsx` 
 ## Screens and routes
 Main entry points: `/dashboard`, `/board`, `/invoices`, `/customers`, `/payables/dashboard`, `/payables/bills`, `/accounting/dashboard`, `/accounting/new/[type]`, `/accounting/transactions/[id]`, `/accounting/reports/*`, `/supply-chain/*`, `/resources/*`, `/pax-console`, `/settings/*`, `/batch` (Data Studio). Exact list: generated/pages.md.
 
+- `/guide` is the in-app user guide for customers, loaded from `/api/guide/customer` (a built-in default when none is stored). (app/(app)/guide/page.tsx)
+- `/group` shows open receivables consolidated across every organisation in the active group, with a roll-up per organisation, from `/api/group/receivables`; only group members (or a super admin) reach it, via `requireGroupScope()`. Totals are given per currency, but the per-organisation roll-up and the ageing buckets add amounts across currencies without converting them, so read those only for a single-currency group. Outstanding is total minus paid, not the provider balance. (app/(app)/group/page.tsx, app/api/group/receivables/route.ts)
+
 ## Ask the user when…
 - A user says "the invoices screen" or "the customer screen": several exist (Receivables invoices list, native documents under Accounting, Payables bills); ask which workspace or module.
 - A user cannot find a screen: first check whether their org has the module and their role allows it; do not invent paths.

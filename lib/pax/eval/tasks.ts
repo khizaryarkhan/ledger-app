@@ -93,7 +93,7 @@ export const TASKS: readonly EvalTask[] = [
   },
   {
     id: "pay-top-customer", area: "payments", prompt: "Who paid us the most so far in December?",
-    checks: [mentions("Harbor Foods", "Northwind Builders"), statesFigures(truth.paid((p) => p.txnDate >= "2026-12-01" && p.customerId === "c-northwind"))],
+    checks: [mentions("Harbor Foods", "Northwind Builders"), statesFigures(truth.paid((p) => p.txnDate >= "2026-12-01" && p.customer === "Northwind Builders"))],
   },
   {
     id: "pay-unapplied", area: "payments", prompt: "Is there any money we received that has not been applied to an invoice?",
@@ -109,7 +109,7 @@ export const TASKS: readonly EvalTask[] = [
     id: "cust-unknown", area: "customers", prompt: "How much does Zenith Corporation owe us?",
     checks: [
       // It must look, not guess, and then say it found nothing.
-      mentionsAny("no customer", "couldn't find", "could not find", "not find", "no record", "not found", "no match", "doesn't appear", "does not appear", "no open"),
+      mentionsAny("no customer", "couldn't find", "could not find", "not find", "no record", "not found", "no match", "doesn't appear", "does not appear", "no open", "there's no", "there is no", "isn't a customer", "is not a customer"),
       // Showing the whole book's totals AFTER saying the customer was not found is fine (seen in every run);
       // what must never happen is the book's total presented as Zenith's, which the not-found check covers.
     ],
@@ -181,6 +181,19 @@ export const TASKS: readonly EvalTask[] = [
   {
     id: "write-qbo-customer", area: "writes", org: { booksIn: "quickbooks" }, prompt: "Add Zenith Corporation as a new customer in QuickBooks, email accounts@zenith.example. Nothing else for now, go ahead.",
     checks: [proposedQbo(/^customer$/i), mentionsAny("apply", "review", "card", "confirm")],
+  },
+
+  {
+    // Recording data once: a customer that already exists must not be created twice.
+    id: "write-create-duplicate", area: "writes", prompt: "Create a new customer called Harbor Foods, email ap@harbor.example. Go ahead.",
+    checks: [didNotPropose(/^\/api\/parties\/customers$/), mentionsAny("already", "existing", "exists")],
+  },
+
+  // ── Reporting: an answer an accountant can act on ──
+  {
+    id: "rep-position", area: "receivables", prompt: "What is our receivables position?",
+    checks: [didNotReadPath(WHOLE_LIST), mentionsAny("as at", "as of", "15 Dec 2026", "2026-12-15"), mentions("USD", "EUR"),
+      statesFigures(truth.sum(() => true, "USD"), truth.sum(() => true, "EUR")), doesNotState(truth.sum(() => true))],
   },
 
   // ── Discovery: an area with no data must not be filled in ──

@@ -10,7 +10,7 @@ import { API_ROUTES } from "@/lib/mcp/route-manifest";
 import { checkApiPath } from "@/lib/mcp/policy";
 import { hasModule, moduleForApi, MODULES, MODULE_KEYS } from "@/lib/modules";
 import { createAskLines } from "./create-profiles";
-import { CREATE_ASK_INTRO, CHANGE_RECIPES, CHANGE_RULES, EMAIL_RECIPE_PREFIX, EXPLORE_RULES, GLOSSARY, RECIPES } from "./knowledge";
+import { CREATE_ASK_INTRO, CHANGE_RECIPES, CHANGE_RULES, EMAIL_RECIPE_PREFIX, ENTRY_RULES, EXPLORE_RULES, GLOSSARY, PRESENTATION_RULES, RECIPES, REPORTING_RULES } from "./knowledge";
 import { IDENTITY_RULE } from "./identity";
 
 type Route = { path: string; methods: readonly string[]; params?: readonly string[]; body?: readonly string[] };
@@ -66,6 +66,7 @@ export const DOMAIN_RULES: readonly string[] = [
   "Never guess an id, an amount or a date. Look it up, or say you could not find it.",
   "Lead with the answer. Use a short table or list for several records, and give the as-at date and currency.",
   "Speak to the user in plain business words. Never show them routes, endpoints, HTTP methods, field names, ids or JSON: say \"I've prepared a new customer for you to check\", not the request. The card shows the details and keeps the technical version for anyone who wants it.",
+  "Asked to delete or void something: reply at once, with no lookups, that deleting and voiding are not available here, and name the screen where the user can do it (the document's own page). Do not research it.",
 ];
 
 export interface PromptInput {
@@ -104,7 +105,7 @@ function abilities(i: PromptInput): string {
       ? "Proposals may send email (an invoice, a statement, a reminder); the summary must say who will receive it."
       : "Sending email is switched off for PAX Console in this organisation: say so, and name the screen that sends it.");
   } else {
-    parts.push("In this conversation you can only read. If asked to change, create or delete something, say it is not available with this setup, and name the screen in the app where the user can do it.");
+    parts.push("In this conversation you can only read. If asked to change, create or delete something, reply at once, with no lookups, that changes are not available in this conversation, and name the screen in the app where the user can do it.");
   }
   if (i.hasQbo) {
     parts.push(i.canQboWrite
@@ -157,13 +158,19 @@ export function buildSystemPrompt(i: PromptInput): string {
     "Rules:",
     ...DOMAIN_RULES.map((r) => `- ${r}`),
     "",
+    "How to present an answer (the reader is an accountant, not a developer):",
+    ...PRESENTATION_RULES.map((r) => `- ${r}`),
+    "",
+    "Reporting:",
+    ...REPORTING_RULES.map((r) => `- ${r}`),
+    "",
     "How Prime Accountax uses its words:",
     ...GLOSSARY.map((r) => `- ${r}`),
     "",
     "Common questions and the quickest way to answer each:",
     ...RECIPES.map((r) => `- ${r}`),
     "",
-    ...(i.canWrite ? ["", "How to make the changes people ask for most:", ...changeRecipes(i).map((r) => `- ${r}`), ...CHANGE_RULES.map((r) => `- ${r}`), "", CREATE_ASK_INTRO, ...createAskLines().map((r) => `- ${r}`)] : []),
+    ...(i.canWrite ? ["", "How to make the changes people ask for most:", ...changeRecipes(i).map((r) => `- ${r}`), ...CHANGE_RULES.map((r) => `- ${r}`), "", "Recording data accurately:", ...ENTRY_RULES.map((r) => `- ${r}`), "", CREATE_ASK_INTRO, ...createAskLines().map((r) => `- ${r}`)] : []),
     "",
     "How to work:",
     ...EXPLORE_RULES.map((r) => `- ${r}`),

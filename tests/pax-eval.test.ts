@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { runAgent, type ChatClient } from "@/lib/pax/agent";
 import { auditMeta, costOf, priceFor, summariseTrace, usageOf, type StepTrace } from "@/lib/pax/trace";
-import { figureForms, noInventedDocuments, statesFigures, doesNotState, toolCallsFrom, type RunRecord } from "@/lib/pax/eval/checks";
+import { figureForms, noBackendDetail, noInventedDocuments, statesFigures, doesNotState, toolCallsFrom, type RunRecord } from "@/lib/pax/eval/checks";
 import { RECEIVABLES, makeEvalCtx, truth } from "@/lib/pax/eval/fixture";
 import { runTask, summarise } from "@/lib/pax/eval/runner";
 import { TASKS } from "@/lib/pax/eval/tasks";
@@ -202,5 +202,17 @@ describe("the live route logs a turn without any text", () => {
     const trace = readFileSync("lib/pax/trace.ts", "utf8");
     expect(trace).not.toMatch(/\.content\b/);
     expect(trace).not.toMatch(/finalText/);
+  });
+});
+
+describe("noBackendDetail", () => {
+  const rec = (answer: string) => ({ answer, toolCalls: [], proposals: [], steps: 1, trace: [] });
+  it("passes an answer in business words", () => {
+    expect(noBackendDetail()(rec("Northwind Builders owes 12,500.00 USD on INV-1001, booked to 1000 · Operating account.")).ok).toBe(true);
+  });
+  it("fails on a record id, a route, a tool name or a field name", () => {
+    for (const a of ["Customer 5a3c0101-7e2b-4c1d-9f3a-b0d4e2f1d3a6 owes 5.00", "I called /api/customers", "Using api_get I found", "Its entryId is set", "SyncToken 0"]) {
+      expect(noBackendDetail()(rec(a)).ok).toBe(false);
+    }
   });
 });

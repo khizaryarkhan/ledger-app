@@ -12,7 +12,7 @@ import type { PaxToolEnv } from "../tools";
 import { buildSystemPrompt } from "../prompt";
 import { summariseTrace, type TurnTotals } from "../trace";
 import { EVAL_MODULES, EVAL_TODAY, makeEvalCtx } from "./fixture";
-import { answered, noInventedDocuments, toolCallsFrom, type CheckResult, type RunRecord } from "./checks";
+import { answered, noBackendDetail, noInventedDocuments, toolCallsFrom, type CheckResult, type RunRecord } from "./checks";
 import { AREAS, type EvalArea, type EvalTask } from "./tasks";
 
 export interface TaskResult {
@@ -35,8 +35,8 @@ export interface RunOptions {
   timeoutMs?: number;
 }
 
-/** Checks every task gets: it must answer, and must not name a document nobody returned. */
-const BASELINE = [answered(), noInventedDocuments()];
+/** Checks every task gets: it must answer, name no document nobody returned, and show no back-end detail. */
+const BASELINE = [answered(), noInventedDocuments(), noBackendDetail()];
 
 export async function runTask(task: EvalTask, opts: RunOptions, run = 1): Promise<TaskResult> {
   const { ctx } = makeEvalCtx();

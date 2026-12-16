@@ -98,6 +98,7 @@ describe("a proposed change", () => {
     for (const [method, path] of [
       ["PATCH", "/api/org/settings"], ["PUT", "/api/settings/approval-thresholds"], ["POST", "/api/period-close"],
       ["PATCH", "/api/accounting/posting-groups/g1"], ["POST", "/api/accounting/posting-groups/provision"], ["PATCH", "/api/resources/payroll-settings"],
+      ["PUT", "/api/numbering"], ["POST", "/api/regions"], ["PATCH", "/api/countries"], ["POST", "/api/qbo/sync"], ["POST", "/api/sync"],
       ["POST", "/api/email-templates"], ["PATCH", "/api/trade-documents/stages"], ["POST", "/api/resources/abc/login"], ["POST", "/api/accounts/seed"],
       ["POST", "/api/chat"], ["POST", "/api/documents/attachments/blob-token"],
     ]) {

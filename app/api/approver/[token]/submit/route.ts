@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { apApprovalTokens, apBills, apBillComments, organisations, users } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { sendEmail } from "@/lib/mailer";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 
@@ -42,6 +42,12 @@ export async function POST(req: Request, { params }: { params: { token: string }
         return Response.json({ error: `A rejection reason is required for each rejected bill.` }, { status: 400 });
       }
     }
+    // A link decides exactly the bills it was sent for: one decision each, none outside it. Without
+    // this, a holder of one valid link could name any bill id (even another organisation's).
+    const allowed = new Set(billIds);
+    const outside = perBill.filter(d => typeof d.billId !== "string" || !allowed.has(d.billId));
+    if (outside.length > 0) return Response.json({ error: "A decision names a bill that is not part of this request." }, { status: 400 });
+    if (new Set(perBill.map(d => d.billId)).size !== perBill.length) return Response.json({ error: "A bill has more than one decision." }, { status: 400 });
     // Ensure all token bills are covered
     const submittedIds = new Set(perBill.map(d => d.billId));
     const missing = billIds.filter(id => !submittedIds.has(id));
@@ -57,7 +63,7 @@ export async function POST(req: Request, { params }: { params: { token: string }
           ...(d.action === "approve" ? { approvedAt: now } : {}),
           updatedAt: now,
         })
-        .where(eq(apBills.id, d.billId));
+        .where(and(eq(apBills.id, d.billId), eq(apBills.orgId, tokenRow.orgId)));
 
       const commentBody = d.action === "approve"
         ? `Bill approved by ${approverLabel}${d.comment ? `\n\n"${d.comment}"` : ""}`
@@ -110,12 +116,12 @@ export async function POST(req: Request, { params }: { params: { token: string }
         ...(action === "approve" ? { approvedAt: now } : {}),
         updatedAt: now,
       })
-      .where(inArray(apBills.id, billIds));
+      .where(and(inArray(apBills.id, billIds), eq(apBills.orgId, tokenRow.orgId)));
   }
 
   const bills = billIds.length > 0
     ? await db.select({ billNumber: apBills.billNumber, total: apBills.total, currency: apBills.currency })
-        .from(apBills).where(inArray(apBills.id, billIds))
+        .from(apBills).where(and(inArray(apBills.id, billIds), eq(apBills.orgId, tokenRow.orgId)))
     : [];
 
   const commentBody = action === "approve"
@@ -161,7 +167,7 @@ async function _sendNotification(
     const statusLabel = allApproved ? "All Approved ✓" : allRejected ? "All Rejected ✗" : `${approvedCount} Approved / ${rejectedCount} Rejected`;
 
     const billRows = await db.select({ id: apBills.id, billNumber: apBills.billNumber, total: apBills.total, currency: apBills.currency })
-      .from(apBills).where(inArray(apBills.id, perBill.map(d => d.billId)));
+      .from(apBills).where(and(inArray(apBills.id, perBill.map(d => d.billId)), eq(apBills.orgId, tokenRow.orgId)));
     const billMap = Object.fromEntries(billRows.map(b => [b.id, b]));
 
     const sym = (billRows[0]?.currency === "GBP" ? "£" : billRows[0]?.currency === "EUR" ? "€" : "$");

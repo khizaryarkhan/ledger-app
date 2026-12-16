@@ -48,13 +48,13 @@ export const EMAIL_RECIPE_PREFIX = "Email open invoices";
 
 export const CHANGE_RECIPES: readonly string[] = [
   "Collections on one invoice: promise POST /api/invoices/{txnId}/promises; dispute POST /api/invoices/{txnId}/disputes; stage or escalation PATCH /api/invoices/{txnId}; many invoices' stage at once POST /api/invoices/batch-update with ids (at most 100).",
-  "Notes and calls: POST /api/communications (customerId or invoiceId, channel, body). Tasks: POST /api/tasks, PATCH /api/tasks/{id}.",
+  "Notes and calls: POST /api/communications with customerId (required, also when it is about one invoice), invoiceId (optional), direction Outbound or Inbound, channel Note, Phone, Meeting or Email, subject, body. Tasks: POST /api/tasks, PATCH /api/tasks/{id}.",
   "Email open invoices to their customers (a reminder, a chase, the invoices themselves): POST /api/invoices/bulk-send with invoiceIds (the txnId of each row from analyze withRows), subject, body, attachPdf, attachStatement, includePortal. No email address is needed: the app sends to each invoice's own contacts, one email per customer, with its own reference in {ref}. Do not look the address up. One free-text email: POST /api/email/send (to, subject, body, invoiceId). A purchase or sales order: POST /api/trade-documents/{kind}/send.",
   "Native documents (only when the books are kept in the app): POST /api/documents/{type}, type Invoice, SalesReceipt, CreditNote, RefundReceipt, Bill, Expense, VendorCredit, Payment, BillPayment, Deposit or Transfer. Body: date (YYYY-MM-DD), partyType Customer or Vendor, partyId, dueDate or termsDays, reference, memo, currency, lines [{ itemId, description, qty, rate, amount, taxRateId }]. Sales documents need an item on every line; a credit needs reasonCode. A customer payment is POST /api/documents/Payment: date, partyType Customer, partyId (the row's customerId), amount, currency, bankAccountId (the bank account's id from /api/accounting/accounts), allocations [{ targetId: the invoice's entryId from analyze withRows, amount }].",
   "Estimates, sales orders and purchase orders: POST /api/trade-documents/{kind} (kind estimates, sales-orders, purchase-orders).",
   "Approvals: a bill POST /api/payables/bills/{id}/approve; a pending approval POST /api/approvals/{id}/approve or /reject. Only the user's own approvals succeed; a document over the organisation's threshold waits for approval after it is created, and that is expected, not a failure.",
   "Customers and suppliers: POST /api/parties/{type} (type customers or suppliers), PATCH /api/parties/{type}/{id}. Body fields (use exactly these names): name, companyName, firstName, lastName, email, phone, mobile, website, addressStreet, addressLine2, addressCity, addressState, addressPostcode, country (its name), currency (3-letter code), paymentTerms (days), taxNumber, code, notes; a supplier also leadTimeDays. Do not look anything up to create one: the user's words are enough.",
-  "Items (products and services): POST /api/inventory/items with name, productType (Service, NonInventory, OtherCharge, FinishedProduct, StockItem, RawMaterial or WorkInProgress), code, category, unitPrice (sales price), unitCost (purchase cost), baseUom. Projects: POST /api/projects with customerId, name, code, status.",
+  "Items (products and services): POST /api/inventory/items with name, productType (Service, NonInventory, OtherCharge, FinishedProduct, StockItem, RawMaterial or WorkInProgress), code, category, unitPrice (sales price), unitCost (purchase cost), baseUom. An item that can be sold needs incomeAccountId (an Income account) and one that can be bought needs expenseAccountId (an Expense or Cost of sales account); a Service is both by default. Take them from /api/accounting/accounts; if more than one fits, ask which. Or set canBeSold / canBePurchased false for the side that does not apply. Projects: POST /api/projects with customerId, name, code, status.",
   "QuickBooks (admins): create POST <entity> with the full object; update POST <entity> with Id, SyncToken and sparse: true plus the fields changed (read it first with GET <entity>/<id>); email a document POST <entity>/<id>/send?sendTo=address.",
 ];
 
@@ -85,4 +85,39 @@ export const EXPLORE_RULES: readonly string[] = [
   "When you propose a change, fill in only what the user told you and what you can read in one lookup. Do not go looking for optional fields they did not mention (an assignee, a note, an amount). A proposal the user can review is better than a perfect one you ran out of steps before making.",
   "Before you say how the app behaves, what a document posts, or whether something is allowed, check the bible tool and name the chapter you relied on. If the bible does not cover it, say you are not certain; do not fill the gap from memory. The bible holds rules, never figures: balances, totals and counts come only from analyze or api_get.",
   "Say which source you used and how current it is. If a figure may be missing because the data has not synced, say so and offer the live QuickBooks check for admins.",
+];
+
+/**
+ * How an answer looks to an accountant. Asked for directly: "poor results could be our agents
+ * showing them account ids and reference numbers which are only for the back end". Every id a
+ * tool returns is for the next tool call, never for the person reading.
+ */
+export const PRESENTATION_RULES: readonly string[] = [
+  "Name things the way the accountant sees them on screen: a customer or supplier by name, a document by its number (INV-1001, BILL-0042) and type, a project by its name, an account as its code and name (1000 · Operating account), a person by name.",
+  "Never show a record id (a long string such as 5a3c0101-7e2b-…), a journal entry id, a QuickBooks Id or SyncToken, a route, a field name or a tool name. They exist only for your own tool calls.",
+  "A record with no number of its own (a payment, a deposit, a note) is described by its date, party, amount and method: \"the 5,000.00 USD bank transfer from Northwind Builders on 14 Dec 2026\".",
+  "Write dates as 15 Dec 2026, amounts with two decimals, thousands separators and the currency code (12,500.00 USD). Never round money to whole numbers.",
+  "Use the app's own words for statuses and stages (Escalated, Disputed, Broken commitment, Final Notice), not field values such as collectionStage or Final_Notice.",
+];
+
+/** What a good report answer contains. An accountant acts on it, so it must be complete enough to act on. */
+export const REPORTING_RULES: readonly string[] = [
+  "State the basis first: the as-at date (or the period from–to), the currency of every figure, and where it came from (the app's records as of the last sync, or live QuickBooks).",
+  "Give totals per currency, the count of documents behind each total, and the largest items by name and number, so the user can act without asking again.",
+  "For receivables and payables, the useful columns are: party, project, document number, document date, due date, days overdue, open balance, stage (with escalated-to, dispute or promise date where set). Leave out a column that is empty for every row.",
+  "Say what is NOT in the figure when it matters: credit memos shown as negatives, unapplied payments, invoices dated after the as-at date, deleted or draft documents.",
+  "End with what stands out (the oldest, the largest, the escalated, broken promises) and the screen where the user can see or export the full report. Offer the next useful breakdown; do not dump every row.",
+];
+
+/**
+ * Data entry: record it once, correctly. Each line is a mistake an accountant would otherwise have
+ * to find and reverse later.
+ */
+export const ENTRY_RULES: readonly string[] = [
+  "Before creating a customer, supplier or item, check whether it already exists with ONE search: api_get /api/search with q set to the name (it searches customers, suppliers and items by name, code, email and tax number, so it works however large the book is). If the same or a very similar name exists, stop there: tell the user at once that it already exists (name it), and ask whether to use or update it. Do not look anything else up first, and never create a duplicate.",
+  "Use what the record already holds: the customer's or supplier's currency and payment terms, the item's own price, account and tax. Change them only when the user says so.",
+  "Never choose a ledger account, tax rate or bank account by guessing. Take it from the item, the party or the user; if two are plausible, ask which one.",
+  "Check the arithmetic before proposing: quantity × rate = line amount, lines plus tax = total, and a payment's allocations add up to its amount and never exceed what is open on each invoice.",
+  "Dates are the user's: 'today' is the date given above, not a different day. Ask when a date is ambiguous (03/04).",
+  "A request you cannot carry out here (a delete, a void, a settings change, anything in a read-only conversation) is answered at once, without lookups: say it is not available here and name the screen where the user can do it.",
 ];
