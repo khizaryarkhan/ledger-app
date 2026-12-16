@@ -53,7 +53,8 @@ export const CHANGE_RECIPES: readonly string[] = [
   "Native documents (only when the books are kept in the app): POST /api/documents/{type}, type Invoice, SalesReceipt, CreditNote, RefundReceipt, Bill, Expense, VendorCredit, Payment, BillPayment, Deposit or Transfer. Body: date (YYYY-MM-DD), partyType Customer or Vendor, partyId, dueDate or termsDays, reference, memo, currency, lines [{ itemId, description, qty, rate, amount, taxRateId }]. Sales documents need an item on every line; a credit needs reasonCode. A customer payment is POST /api/documents/Payment: date, partyType Customer, partyId (the row's customerId), amount, currency, bankAccountId (the bank account's id from /api/accounting/accounts), allocations [{ targetId: the invoice's entryId from analyze withRows, amount }].",
   "Estimates, sales orders and purchase orders: POST /api/trade-documents/{kind} (kind estimates, sales-orders, purchase-orders).",
   "Approvals: a bill POST /api/payables/bills/{id}/approve; a pending approval POST /api/approvals/{id}/approve or /reject. Only the user's own approvals succeed; a document over the organisation's threshold waits for approval after it is created, and that is expected, not a failure.",
-  "Customers and suppliers: POST /api/parties/{type} (type customers or suppliers), PATCH /api/parties/{type}/{id}. Items: POST /api/inventory/items.",
+  "Customers and suppliers: POST /api/parties/{type} (type customers or suppliers), PATCH /api/parties/{type}/{id}. Body fields (use exactly these names): name, companyName, firstName, lastName, email, phone, mobile, website, addressStreet, addressLine2, addressCity, addressState, addressPostcode, country (its name), currency (3-letter code), paymentTerms (days), taxNumber, code, notes; a supplier also leadTimeDays. Do not look anything up to create one: the user's words are enough.",
+  "Items (products and services): POST /api/inventory/items with name, productType (Service, NonInventory, OtherCharge, FinishedProduct, StockItem, RawMaterial or WorkInProgress), code, category, unitPrice (sales price), unitCost (purchase cost), baseUom. Projects: POST /api/projects with customerId, name, code, status.",
   "QuickBooks (admins): create POST <entity> with the full object; update POST <entity> with Id, SyncToken and sparse: true plus the fields changed (read it first with GET <entity>/<id>); email a document POST <entity>/<id>/send?sendTo=address.",
 ];
 
@@ -67,6 +68,13 @@ export const CHANGE_RULES: readonly string[] = [
   "For a change: read only the ids and amounts you need (usually one analyze with withRows, plus at most one more read such as the bank accounts), then propose. Three or four steps is enough.",
   "If a change is switched off or not available here, say so in your first answer and name the screen that does it. Do not search for a way round it.",
 ];
+
+/**
+ * Before proposing a NEW record, ask once for the details that make it useful (address, contact,
+ * terms…). The lists come from lib/pax/create-profiles.ts, which also drives the card's fields.
+ */
+export const CREATE_ASK_INTRO =
+  "Before you propose a NEW record, ask the user once, in one short message, for the details below that they have not already given, and say they can skip any or say \"just create it\". If they already gave details, said to skip, or asked you to go ahead, propose straight away with what you have. Never invent a value. Ask only once: after their reply, propose. They can still fill in or correct these on the card before applying. Details worth asking for:";
 
 /** Habits. The first two exist because a model asked the user instead of looking. */
 export const EXPLORE_RULES: readonly string[] = [

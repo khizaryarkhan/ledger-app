@@ -8,6 +8,8 @@
 import { useState } from "react";
 import { Check, ChevronRight, Loader2, X } from "lucide-react";
 import { describeRequest, describeResult } from "@/lib/pax/plain-request";
+import { profileFor, type ProfileField } from "@/lib/pax/create-profiles";
+import { controlInset } from "@/components/form-kit";
 import { proposalReach, type UiAction } from "@/lib/pax/ui-shape";
 
 const PAST: Record<string, string> = {
@@ -34,11 +36,41 @@ function bodyText(body: unknown): string {
   return t.length > BODY_PREVIEW ? `${t.slice(0, BODY_PREVIEW)}\n… (${t.length - BODY_PREVIEW} more characters)` : t;
 }
 
+/** The value a stored body holds for a field, as the text an input shows. */
+function initialText(body: unknown, key: string): string {
+  const v = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>)[key] : undefined;
+  return v === null || v === undefined || typeof v === "object" ? "" : String(v);
+}
+
+function DetailInput({ field, value, onChange, disabled }: { field: ProfileField; value: string; onChange: (v: string) => void; disabled: boolean }) {
+  const cls = `${controlInset} h-8 text-[13px]`;
+  if (field.kind === "select") {
+    return (
+      <select className={cls} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not set</option>
+        {field.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    );
+  }
+  if (field.kind === "textarea") {
+    return <textarea className={`${controlInset} text-[13px] min-h-[60px]`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  }
+  return (
+    <input className={cls} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
+      type={field.kind === "date" ? "date" : field.kind === "email" ? "email" : "text"}
+      inputMode={field.kind === "number" ? "decimal" : undefined} />
+  );
+}
+
 export function PaxActionCard({ action }: { action: UiAction }) {
   const [status, setStatus] = useState(action.status);
   const [result, setResult] = useState<string | null>(action.result);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const profile = profileFor(action.method, action.path);
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries((profile?.fields ?? []).map((f) => [f.key, initialText(action.body, f.key)])));
+  const [showMore, setShowMore] = useState(false);
 
   async function decide(decision: "apply" | "reject") {
     if (busy) return;
@@ -46,7 +78,7 @@ export function PaxActionCard({ action }: { action: UiAction }) {
     setError(null);
     try {
       const res = await fetch(`/api/pax-console/actions/${action.id}`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision }),
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision, ...(decision === "apply" && edits() ? { edits: edits() } : {}) }),
       });
       const j = await res.json().catch(() => null);
       if (!res.ok) {
@@ -63,8 +95,25 @@ export function PaxActionCard({ action }: { action: UiAction }) {
     }
   }
 
+  /** Only what the person changed, so an untouched card sends exactly what was proposed. */
+  function edits(): Record<string, string> | null {
+    if (!profile) return null;
+    const out: Record<string, string> = {};
+    for (const f of profile.fields) if ((values[f.key] ?? "") !== initialText(action.body, f.key)) out[f.key] = values[f.key] ?? "";
+    return Object.keys(out).length ? out : null;
+  }
+
   const pending = status === "pending";
+  const editable = pending && !!profile;
   const plain = describeRequest(action);
+  // On an editable card the profile's fields are inputs, so the read-only list shows the rest.
+  const profileKeys = new Set((profile?.fields ?? []).map((f) => f.key));
+  const rest = editable && action.body && typeof action.body === "object" && !Array.isArray(action.body)
+    ? Object.fromEntries(Object.entries(action.body as Record<string, unknown>).filter(([k]) => !profileKeys.has(k)))
+    : action.body;
+  const shownFields = editable ? describeRequest({ ...action, body: rest }).fields : plain.fields;
+  const mainFields = (profile?.fields ?? []).filter((f) => f.required || f.ask || initialText(action.body, f.key) !== "");
+  const moreFields = (profile?.fields ?? []).filter((f) => !mainFields.includes(f));
   const resultText = describeResult(status, result);
   const reach = proposalReach(action);
   const reachText = [reach.quickbooks && "changes QuickBooks", reach.email && "sends email"].filter(Boolean).join(" and ");
@@ -75,9 +124,27 @@ export function PaxActionCard({ action }: { action: UiAction }) {
       <p className="text-[11px] font-medium uppercase tracking-wider text-amber-300">Proposed change</p>
       {reachText && <p className="text-[12px] font-medium text-amber-300">This {reachText}. Check it before applying: it cannot be undone from here.</p>}
       <p className="text-[15px] font-semibold text-white">{plain.title}</p>
-      {plain.fields.length > 0 && (
+      {editable && (
+        <div className="space-y-2">
+          <p className="text-[12px] text-stone-400">Fill in or correct the details before applying. Anything left blank is not saved.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+            {[...mainFields, ...(showMore ? moreFields : [])].map((f) => (
+              <label key={f.key} className={`flex flex-col gap-1 ${f.kind === "textarea" ? "sm:col-span-2" : ""}`}>
+                <span className="text-[12px] text-stone-400">{f.label}{f.required ? " *" : ""}</span>
+                <DetailInput field={f} value={values[f.key] ?? ""} disabled={busy} onChange={(v) => setValues((x) => ({ ...x, [f.key]: v }))} />
+              </label>
+            ))}
+          </div>
+          {moreFields.length > 0 && (
+            <button type="button" onClick={() => setShowMore((v) => !v)} className="text-[12px] text-stone-400 hover:text-stone-200">
+              {showMore ? "Fewer details" : `More details (${moreFields.length})`}
+            </button>
+          )}
+        </div>
+      )}
+      {shownFields.length > 0 && (
         <dl className="grid grid-cols-[minmax(110px,auto)_1fr] gap-x-4 gap-y-1 text-[13px]">
-          {plain.fields.map((f, i) => (
+          {shownFields.map((f, i) => (
             <div key={i} className="contents">
               <dt className="text-stone-400">{f.label}</dt>
               <dd className="text-stone-100 break-words">{f.value}</dd>

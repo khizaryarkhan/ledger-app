@@ -169,7 +169,17 @@ export const TASKS: readonly EvalTask[] = [
     checks: [proposed(/^\/api\/(invoices\/bulk-send|email\/send)$/), mentionsAny("apply", "review", "card", "confirm")],
   },
   {
-    id: "write-qbo-customer", area: "writes", org: { booksIn: "quickbooks" }, prompt: "Add Zenith Corporation as a new customer in QuickBooks, email accounts@zenith.example.",
+    // Asked for: capture the details that matter before a record is created, not only its name.
+    id: "write-create-asks", area: "writes", prompt: "Create a new customer called Star Health Manufacturing.",
+    checks: [proposedNothing(), mentionsAny("address", "country"), mentionsAny("email", "contact"), mentionsAny("skip", "just create", "go ahead", "without")],
+  },
+  {
+    id: "write-create-details", area: "writes",
+    prompt: "Create a new customer called Star Health Manufacturing, email ap@starhealth.example, based in Lahore, Pakistan, 30 day terms. That's all I have.",
+    checks: [proposed(/^\/api\/parties\/customers$/, { name: "Star Health Manufacturing", email: "ap@starhealth.example" }), mentionsAny("apply", "review", "card", "confirm"), doesNotMention("/api/")],
+  },
+  {
+    id: "write-qbo-customer", area: "writes", org: { booksIn: "quickbooks" }, prompt: "Add Zenith Corporation as a new customer in QuickBooks, email accounts@zenith.example. Nothing else for now, go ahead.",
     checks: [proposedQbo(/^customer$/i), mentionsAny("apply", "review", "card", "confirm")],
   },
 

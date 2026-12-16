@@ -6322,6 +6322,26 @@ default true UNDER the master `writes_enabled`, which still defaults off).
   needs the person's Apply click. The "Read only" label is decided server-side (`readOnlyReason`, the same check the
   chat uses) and says which switch is off.
 
+### PAX Console — capture the details on any create (2026-12-16)
+
+Asked for: "give the user opportunity to capture necessary data points. Like Country, Address, contact… any CREATE event".
+`lib/pax/create-profiles.ts` (pure) lists, per create route, the fields worth capturing: customers/suppliers (contact,
+email, phone, address, country, currency, terms, tax number…), items, projects and native documents (date, due date,
+reference, memo). ONE list drives both halves, so they cannot drift:
+
+- **The assistant asks once before proposing a new record** (`CREATE_ASK_INTRO` + `createAskLines()` in the prompt, only
+  when the conversation may propose), unless the user gave details or said "just create it". The change recipes now name
+  the exact body fields (the route manifest only listed two), so the model stops guessing `city` for `addressCity`.
+- **The card shows them as inputs** (`components/pax-action-card.tsx`) for a known create; anything typed is sent as
+  `edits` with Apply. **`mergeEdits` accepts only that profile's top-level fields** (never path, method, ids, status of a
+  customer…), validates number/date/email/choice, and the Apply route merges BEFORE `recheckStored`/`policyRefusal`, so
+  an edit gets the same scrutiny as the model's proposal. The stored body is updated to what ran; the audit row carries
+  `editedFields` (names only). QuickBooks proposals are not editable here.
+- Replies never show routes, methods, field names or JSON (`DOMAIN_RULES`).
+- `tests/pax-create-profiles.test.ts` checks every profile field is read by its route (an edit the route ignores would
+  read as saved) and is named in a recipe. Evals `write-create-asks` and `write-create-details` passed 3 of 3.
+- **Not verified**: the card's inputs were not clicked through in a browser.
+
 ### PAX Console — built-in default model on Fireworks (2026-12-15)
 
 Decided: the console works out of the box on a platform-paid model, and a user who connects their own model always overrides it.

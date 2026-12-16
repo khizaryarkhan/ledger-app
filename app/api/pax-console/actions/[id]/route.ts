@@ -25,6 +25,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
 import { isQboAdminRole, policyRefusal, QBO_API_PATH, recheckStored } from "@/lib/pax/policy";
 import { aiWritesEnabled, loadOrgPolicy } from "@/lib/pax/policy-server";
+import { mergeEdits } from "@/lib/pax/create-profiles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +33,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const Body = z.object({ decision: z.enum(["apply", "reject"]) }).strict();
+const Body = z.object({
+  decision: z.enum(["apply", "reject"]),
+  // Details the person filled in or corrected on the card. Only a create profile's own fields
+  // are accepted (mergeEdits), and the merged request is re-checked like the model's was.
+  edits: z.record(z.union([z.string().max(500), z.number(), z.boolean(), z.null()])).optional(),
+}).strict();
 const MAX_RESULT = 1500;
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
@@ -74,14 +80,21 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const [policy, aiOn] = await Promise.all([loadOrgPolicy(orgId!), aiWritesEnabled(orgId!)]);
   if (!policy.writesEnabled || !aiOn) return bad("An admin has switched off changes from PAX Console, so this was not applied.", 403);
 
-  const still = recheckStored(row);
+  // What the person typed on the card goes into the request BEFORE it is re-checked, so an edit
+  // gets exactly the scrutiny the model's own proposal had.
+  const merged = mergeEdits(row.method, row.path, row.body, parsed.data.edits);
+  if (merged.ok === false) return bad(merged.reason);
+  const finalBody = merged.body;
+  const still = recheckStored({ ...row, body: finalBody });
   if (still.ok === false) return bad(`This change is no longer allowed, so it was not applied: ${still.reason}`, 403);
   const switched = policyRefusal(still.proposal, { policy, isQboAdmin: isQboAdminRole(role) });
   if (switched) return bad(`This change is no longer allowed, so it was not applied: ${switched}`, 403);
   const isQbo = row.path.toLowerCase() === QBO_API_PATH;
 
   // One atomic claim: only a single request can move it out of "pending".
-  const claimed = await db.update(paxPendingActions).set({ status: "running", decidedAt: new Date() })
+  const claimed = await db.update(paxPendingActions).set({
+    status: "running", decidedAt: new Date(), ...(merged.changed.length ? { body: finalBody as any } : {}),
+  })
     .where(and(decided, gt(paxPendingActions.expiresAt, new Date()))).returning({ id: paxPendingActions.id });
   if (!claimed.length) return bad("This proposal was already decided.", 409);
 
@@ -93,7 +106,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (!live) throw new Error("Your access to this organisation has been removed.");
     // A QuickBooks change carries the proposal's id as its idempotency key, so a retried apply
     // gets QuickBooks' first answer back instead of creating the record twice.
-    const body = isQbo ? { ...(row.body as Record<string, unknown>), idempotencyKey: row.id } : row.body ?? undefined;
+    const body = isQbo ? { ...(row.body as Record<string, unknown>), idempotencyKey: row.id } : finalBody ?? undefined;
     const result = await callInternalApi({
       requestUrl: req.url, userId, orgId: orgId!, method: row.method as "POST" | "PUT" | "PATCH", path: row.path,
       query: (row.query as Record<string, unknown> | null) ?? undefined, body,
@@ -112,7 +125,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // The summary and a hash of the body say what the person agreed to, without storing the body again.
     meta: {
       via: "pax_console_apply", method: row.method, path: row.path, kind: still.proposal.kind, sends: still.proposal.sends, status, ref, proposal: row.id,
-      summary: row.summary.slice(0, 200), bodyHash: createHash("sha256").update(JSON.stringify([row.query ?? null, row.body ?? null])).digest("hex").slice(0, 16),
+      summary: row.summary.slice(0, 200), bodyHash: createHash("sha256").update(JSON.stringify([row.query ?? null, finalBody ?? null])).digest("hex").slice(0, 16),
+      // Field names only: the person changed or added these on the card before applying.
+      ...(merged.changed.length ? { editedFields: merged.changed } : {}),
     },
   }).catch(() => {});
   return ok({ status, result: text });
