@@ -26,6 +26,7 @@ import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
 import { isQboAdminRole, policyRefusal, QBO_API_PATH, recheckStored } from "@/lib/pax/policy";
 import { aiWritesEnabled, loadOrgPolicy } from "@/lib/pax/policy-server";
 import { mergeEdits } from "@/lib/pax/create-profiles";
+import { duplicateRefusal } from "@/lib/pax/duplicates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,6 +91,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const switched = policyRefusal(still.proposal, { policy, isQboAdmin: isQboAdminRole(role) });
   if (switched) return bad(`This change is no longer allowed, so it was not applied: ${switched}`, 403);
   const isQbo = row.path.toLowerCase() === QBO_API_PATH;
+
+  // Created since the card was made (by anyone, in any tab)? Then it is not created a second time.
+  const already = await duplicateRefusal(orgId!, row.method, row.path, finalBody).catch(() => null);
+  if (already) {
+    await db.update(paxPendingActions).set({ status: "failed", decidedAt: new Date(), result: already }).where(decided);
+    return ok({ status: "failed", result: already });
+  }
 
   // One atomic claim: only a single request can move it out of "pending".
   const claimed = await db.update(paxPendingActions).set({

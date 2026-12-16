@@ -130,6 +130,7 @@ export function PaxConsole() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [applyingAll, setApplyingAll] = useState(false);
   useEffect(() => {
     if (!busy) { setElapsed(0); return; }
     const t0 = Date.now();
@@ -188,6 +189,24 @@ export function PaxConsole() {
   }
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [blocks]);
+
+
+  /** Apply every card still waiting, one after another, exactly as if each Apply had been pressed (no edits). */
+  async function applyAll() {
+    if (!activeId || applyingAll) return;
+    const waiting = blocks.filter((b): b is Extract<UiBlock, { kind: "action" }> => b.kind === "action" && b.status === "pending");
+    if (waiting.length < 2) return;
+    setApplyingAll(true);
+    try {
+      for (const a of waiting) {
+        await fetch(`/api/pax-console/actions/${a.id}`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "apply" }),
+        }).catch(() => null);
+      }
+      const j = await (await fetch(`/api/pax-console/conversations/${activeId}`)).json();
+      setBlocks(j.blocks ?? []);
+    } finally { setApplyingAll(false); }
+  }
 
   async function open(id: string) {
     if (busy) return;
@@ -376,6 +395,15 @@ export function PaxConsole() {
                     : <Bubble key={i} block={g} />)
                 )}
                 {busy && blocks[blocks.length - 1]?.kind !== "tool" && <div className="self-start inline-flex items-center gap-2 text-[12px] text-stone-500"><Loader2 size={12} className="animate-spin" />Working on it{elapsed > 0 ? ` ${elapsed}s` : ""}</div>}
+                {(() => {
+                  const n = blocks.filter((b) => b.kind === "action" && b.status === "pending").length;
+                  return n >= 2 ? (
+                    <button type="button" onClick={applyAll} disabled={applyingAll || busy}
+                      className="self-start h-8 px-3 rounded-lg bg-primary hover:bg-primary-hover disabled:opacity-60 text-white text-[13px] font-medium inline-flex items-center gap-2">
+                      {applyingAll ? <Loader2 size={13} className="animate-spin" /> : null}Apply all {n} waiting
+                    </button>
+                  ) : null;
+                })()}
                 <div ref={endRef} />
               </div>
             </div>

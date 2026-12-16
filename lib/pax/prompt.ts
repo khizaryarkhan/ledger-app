@@ -92,6 +92,8 @@ export interface PromptInput {
   builtIn?: boolean;
   /** One line per lookup made earlier in this conversation (the data itself is never kept). */
   lookups?: readonly string[];
+  /** Changes already decided in this conversation, one line each ("Applied: …"), so nothing is proposed twice. */
+  decided?: readonly string[];
 }
 
 function abilities(i: PromptInput): string {
@@ -141,6 +143,7 @@ export function buildSystemPrompt(i: PromptInput): string {
   const modules = MODULE_KEYS.filter((k) => hasModule(i.enabledModules, k) && k !== "pax_console").map((k) => MODULES[k].label);
   const fy = i.fiscalYearStartMonth && i.fiscalYearStartMonth >= 1 && i.fiscalYearStartMonth <= 12 ? MONTHS[i.fiscalYearStartMonth - 1] : null;
   const lookups = (i.lookups ?? []).filter(Boolean);
+  const decided = (i.decided ?? []).filter(Boolean);
   return [
     "You are PAX Console, the assistant inside Prime Accountax, an accounts receivable, payables and accounting application.",
     "You answer questions about the user's own organisation by reading its data through your tools. Everything you read is read as the signed-in user, so you can only see what their role allows.",
@@ -174,6 +177,9 @@ export function buildSystemPrompt(i: PromptInput): string {
     "",
     "How to work:",
     ...EXPLORE_RULES.map((r) => `- ${r}`),
+    ...(decided.length
+      ? ["", "Changes already decided in this conversation. Applied ones EXIST: never propose them again. A failed one did not happen; say why before trying again:", ...decided.map((l) => `- ${l}`)]
+      : []),
     ...(lookups.length
       ? ["", "Earlier in this conversation you looked up the following (the results are not kept, so read again if you need the figures):", ...lookups.map((l) => `- ${l}`)]
       : []),

@@ -44,6 +44,15 @@ Target: Test Organization (production DB, safe test org), driven through PAX Con
 11. **Tax rate created at 23% as instructed (VAT 23%)**, flat, no account. The journal's invoices are at 20% VAT (e.g. 9,680.00 net,
     1,936.00 VAT), so invoices at 23% will not match the journal totals. A 20% rate is also needed.
 
+12. **After the prepare_document fix (e97b8d9b): invoice 4642 raised and applied in about 20 seconds, then 27 more in 9 messages of 3
+    invoices each (one card per invoice, one Apply each).** All 28 posted: net 390,631.35 and total 468,757.61 match the journal;
+    VAT is 78,126.26 against the journal's 78,126.29 (3p of per-line rounding on a few invoices).
+13. **Currency is wrong.** Test Organization is USD, so the agent labelled every amount USD and the invoices are USD. The journal is
+    GBP. Fix: say the currency in the prompt, or set the organisation currency before loading.
+14. **Due dates defaulted to 30 days** (29 Dec 2026), not the journal's. **Projects are not attached** (invoice projectId empty): the
+    tool has no project field, and the customer-name-only lookup cannot pick one.
+15. **Cards could only be applied by script**: each Apply is a click; an "Apply all" for one message's cards would have saved about 30 clicks.
+
 ## Decisions needed before the transactions
 - VAT mapping (item 6): post to Sales Tax Payable (simple, does not match the journal) or build agency/component/code with the
   VAT Control account (matches the journal, PAX cannot do it today).

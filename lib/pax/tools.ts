@@ -19,7 +19,7 @@ import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 import { runBibleTool } from "./bible";
-import { DOCUMENT_TYPES, isSalesType, resolveDocument, type DocumentRequest, type NamedRecord } from "./document-resolve";
+import { DOCUMENT_TYPES, isSalesType, resolveDocument, type DocumentRequest, type NamedRecord, type ProjectRecord } from "./document-resolve";
 
 export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze", "bible"] as const;
 export type PaxToolName = (typeof PAX_READ_TOOLS)[number];
@@ -180,6 +180,8 @@ const PREPARE_DOCUMENT_TOOL: OpenAiTool = {
         dueDate: { type: "string", description: "YYYY-MM-DD." },
         termsDays: { type: "number" },
         reasonCode: { type: "string", description: "Required for CreditNote, RefundReceipt and VendorCredit." },
+        project: { type: "string", description: "A project of that customer, by code or name (sales documents). It must already exist." },
+        currency: { type: "string", description: "3-letter code, only when the document is in a currency other than the customer's or the organisation's own." },
         lines: {
           type: "array",
           items: {
@@ -220,7 +222,13 @@ async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>
     listOf(ctx, "/api/accounting/tax-rates"),
   ]);
   if (!parties || !items || !taxRates) return { ok: false, text: "Could not read the customers, items or tax rates. Tell the user to try again." };
-  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates });
+  let projects: ProjectRecord[] | undefined;
+  if (typeof args.project === "string" && args.project.trim()) {
+    const who = parties.find((p) => p.name.toLowerCase().replace(/\s+/g, " ").trim() === String(args.party ?? "").toLowerCase().replace(/\s+/g, " ").trim());
+    const list = await listOf(ctx, who ? `/api/projects?customerId=${encodeURIComponent(who.id)}` : "/api/projects");
+    projects = (list ?? []) as ProjectRecord[];
+  }
+  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates, projects });
   if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
   const checked = checkProposal({ method: "POST", path: `/api/documents/${type}`, body: res.body, summary: res.summary });
   if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };

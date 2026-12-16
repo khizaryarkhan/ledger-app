@@ -57,4 +57,23 @@ describe("resolveDocument", () => {
   it("matches exactly before partially, ignoring case and spacing", () => {
     expect(matchName("  ark  m&e services LTD ", lists.parties, "customer")).toMatchObject({ ok: true, row: { id: "c2" } });
   });
+
+  it("resolves a project of THAT customer and ignores another customer's", () => {
+    const withProjects = { ...lists, projects: [
+      { id: "p1", name: "L26010 - 36-46 Albert Embankment", code: "L26010", customerId: "c1" },
+      { id: "p2", name: "L26008 - 6-9 Eldon Street", code: "L26008", customerId: "c3" },
+    ] };
+    const ok = resolveDocument({ ...base, project: "L26010 - 36-46 Albert Embankment", lines: [{ item: "Salt", rate: 1 }] }, withProjects);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.body.projectId).toBe("p1");
+    const other = resolveDocument({ ...base, project: "L26008", lines: [{ item: "Salt", rate: 1 }] }, withProjects);
+    expect(other.ok).toBe(false);
+    expect(resolveDocument({ type: "Bill", party: "JMK Group", date: "2026-11-29", project: "L26008", lines: [{ item: "Salt", rate: 1 }] }, withProjects).ok).toBe(false);
+  });
+
+  it("passes a validated currency and refuses a bad one", () => {
+    const r = resolveDocument({ ...base, currency: "gbp", lines: [{ item: "Salt", rate: 1 }] }, lists);
+    expect(r.ok && r.body.currency).toBe("GBP");
+    expect(resolveDocument({ ...base, currency: "pounds", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
+  });
 });

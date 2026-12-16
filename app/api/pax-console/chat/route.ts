@@ -18,7 +18,7 @@
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, organisations, paxConversations, paxMessages, paxPendingActions } from "@/db/schema";
 import { bad, requireOrg } from "@/lib/api";
@@ -33,6 +33,8 @@ import { acquire } from "@/lib/pax/inflight";
 import { orgDailyCap } from "@/lib/pax/default-model";
 import { getEffectiveModel } from "@/lib/pax/keys";
 import { buildSystemPrompt } from "@/lib/pax/prompt";
+import { restoreTypedNames } from "@/lib/pax/exact-names";
+import { duplicateRefusal, pendingDuplicate, proposalKey } from "@/lib/pax/duplicates";
 import { canPropose, isQboAdminRole, policyRefusal, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
 import { aiWritesEnabled, hasConsented, loadOrgPolicy } from "@/lib/pax/policy-server";
 import type { PaxToolEnv } from "@/lib/pax/tools";
@@ -152,6 +154,15 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .slice(-30);
 
+    // What was already applied, failed or rejected here. Without it the model cannot know a card it raised
+    // earlier was applied, and offers to create the same record again.
+    const decidedRows = await db.select({ status: paxPendingActions.status, summary: paxPendingActions.summary, result: paxPendingActions.result })
+      .from(paxPendingActions)
+      .where(and(eq(paxPendingActions.conversationId, convId), inArray(paxPendingActions.status, ["applied", "failed", "rejected"])))
+      .orderBy(desc(paxPendingActions.decidedAt)).limit(40);
+    const decided = decidedRows.reverse().map((d) =>
+      `${d.status === "applied" ? "Applied" : d.status === "rejected" ? "Rejected" : "Failed"}: ${d.summary.slice(0, 140)}${d.status === "failed" && d.result ? ` (${d.result.slice(0, 100)})` : ""}`);
+
     // Where the books are kept, judged by the chart (as isSyncedOrg does): a synced chart means the
     // provider is the book of record, and a document posted here would never reach it.
     const [synced] = await db.select({ source: accounts.source }).from(accounts)
@@ -161,6 +172,7 @@ export async function POST(req: NextRequest) {
     system = buildSystemPrompt({
       booksIn,
       lookups,
+      decided,
       userName: (session?.user as { name?: string | null } | undefined)?.name ?? null,
       role: role ?? "user",
       orgName: org?.displayName || org?.name || "this organisation",
@@ -195,10 +207,22 @@ export async function POST(req: NextRequest) {
         canQbo: mayReadQbo,
         canQboWrite: mayPropose && mayReadQbo && policy.qboWritesEnabled,
         refusal: (p) => policyRefusal(p, { policy, isQboAdmin: mayReadQbo }),
-        propose: async (p) => {
+        propose: async (proposed) => {
+          // A name goes in exactly as the user typed it (a model may collapse a double space).
+          const p = /^\/api\/(parties\/(customers|suppliers)|accounting\/(accounts|tax-rates)|inventory\/items|projects)\/?$/.test(proposed.path)
+            ? { ...proposed, body: restoreTypedNames(proposed.body, message) }
+            : proposed;
           const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(paxPendingActions)
             .where(and(eq(paxPendingActions.conversationId, id), eq(paxPendingActions.status, "pending")));
           if (Number(n) >= MAX_PENDING) return { ok: false, text: `Refused: ${MAX_PENDING} proposals are already waiting. Ask the user to apply or reject them first.` };
+          // The same thing twice: one already waiting on a card, or one that now exists. Say which, in words.
+          const key = proposalKey(p.method, p.path, p.body);
+          if (key) {
+            const waiting = await db.select({ method: paxPendingActions.method, path: paxPendingActions.path, body: paxPendingActions.body }).from(paxPendingActions)
+              .where(and(eq(paxPendingActions.conversationId, id), eq(paxPendingActions.status, "pending")));
+            const dupe = pendingDuplicate(key, waiting.map((w) => proposalKey(w.method, w.path, w.body))) ?? await duplicateRefusal(orgId!, p.method, p.path, p.body);
+            if (dupe) return { ok: false, text: `Refused: ${dupe}` };
+          }
           const [row] = await db.insert(paxPendingActions).values({
             orgId: orgId!, userId, conversationId: id, method: p.method, path: p.path, query: p.query ?? null,
             body: (p.body ?? null) as never, summary: p.summary, expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS),

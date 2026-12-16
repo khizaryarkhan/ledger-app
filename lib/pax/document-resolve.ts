@@ -37,10 +37,16 @@ export interface DocumentRequest {
   dueDate?: string;
   termsDays?: number;
   reasonCode?: string;
+  /** A project of that customer, by code or name (sales documents with item lines). */
+  project?: string;
+  /** 3-letter currency code. Leave out to use the customer's or the organisation's own. */
+  currency?: string;
   lines: DocumentLineRequest[];
 }
 
-export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[] }
+export interface ProjectRecord extends NamedRecord { code?: string | null; customerId?: string | null }
+
+export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[]; projects?: ProjectRecord[] }
 
 export type ResolveResult =
   | { ok: true; body: Record<string, unknown>; summary: string; net: number }
@@ -78,6 +84,24 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
   const party = matchName(String(req.party ?? ""), lists.parties, isSalesType(type) ? "customer" : "supplier");
   if (party.ok === false) problems.push(party.problem);
 
+  if (req.currency !== undefined && !/^[A-Za-z]{3}$/.test(String(req.currency))) problems.push("The currency must be a 3-letter code such as GBP.");
+
+  // A project belongs to exactly one customer: only that customer's projects are candidates.
+  let projectId: string | undefined;
+  if (req.project && norm(req.project)) {
+    if (!isSalesType(type)) problems.push("A project can only be set on a sales document.");
+    else if (party.ok) {
+      const mine = (lists.projects ?? []).filter((p) => !p.customerId || p.customerId === party.row.id);
+      const wanted = norm(req.project);
+      const exact = mine.filter((p) => norm(p.name) === wanted || norm(p.code ?? "") === wanted);
+      const partial = exact.length ? exact : mine.filter((p) => norm(p.name).includes(wanted) || (p.code && norm(p.code) === wanted.split(" ")[0]));
+      if (partial.length === 1) projectId = partial[0].id;
+      else problems.push(partial.length > 1
+        ? `"${req.project}" could be ${partial.slice(0, 4).map((p) => `"${p.name}"`).join(", ")}. Say which project.`
+        : `${party.row.name} has no project called "${req.project}". Create it first, or leave the project out.`);
+    }
+  }
+
   const lines: Record<string, unknown>[] = [];
   let net = 0;
   (Array.isArray(req.lines) ? req.lines : []).forEach((l, i) => {
@@ -112,10 +136,12 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
     ...(req.dueDate ? { dueDate: req.dueDate } : {}),
     ...(req.termsDays !== undefined ? { termsDays: req.termsDays } : {}),
     ...(req.reasonCode ? { reasonCode: req.reasonCode } : {}),
+    ...(projectId ? { projectId } : {}),
+    ...(req.currency ? { currency: String(req.currency).toUpperCase() } : {}),
   };
   const label = type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   const summary =
     `Post ${/^[aeiou]/.test(label) ? "an" : "a"} ${label}${req.docNumber ? ` ${req.docNumber}` : ""} for ${party.row.name}, ` +
-    `dated ${req.date}, ${lines.length} line${lines.length === 1 ? "" : "s"}, ${money(round2(net))} before tax.`;
+    `dated ${req.date}${req.currency ? `, ${String(req.currency).toUpperCase()}` : ""}, ${lines.length} line${lines.length === 1 ? "" : "s"}, ${money(round2(net))} before tax.`;
   return { ok: true, body, summary, net: round2(net) };
 }
