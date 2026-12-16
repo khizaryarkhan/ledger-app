@@ -1,0 +1,121 @@
+// Turns a document described in NAMES (customer, item, tax rate) into the exact body
+// POST /api/documents/{type} takes, with every id resolved. Pure: the lists are passed in.
+//
+// Why it exists: a model asked for "invoice 4642 for Ark, Design Fees, VAT 23%" used to
+// spend its whole step budget looking up the customer, item, tax rate, numbering and
+// projects one call at a time and never reached the proposal. One call that resolves the
+// names on the server removes those steps, and it never guesses: a name that matches
+// nothing, or more than one record, is returned as a problem for the user to settle.
+
+export const DOCUMENT_TYPES = ["Invoice", "SalesReceipt", "CreditNote", "RefundReceipt", "Bill", "Expense", "VendorCredit"] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
+const SALES: readonly string[] = ["Invoice", "SalesReceipt", "CreditNote", "RefundReceipt"];
+const CREDITS: readonly string[] = ["CreditNote", "RefundReceipt", "VendorCredit"];
+export const isSalesType = (t: string): boolean => SALES.includes(t);
+
+export interface NamedRecord { id: string; name: string }
+export interface TaxRateRecord extends NamedRecord { rate?: number | string | null }
+
+export interface DocumentLineRequest {
+  item: string;
+  description?: string;
+  qty?: number;
+  rate: number;
+  taxRate?: string;
+}
+
+export interface DocumentRequest {
+  type: string;
+  /** The customer (sales types) or supplier (purchase types), by name. */
+  party: string;
+  /** YYYY-MM-DD. */
+  date: string;
+  docNumber?: string;
+  reference?: string;
+  memo?: string;
+  dueDate?: string;
+  termsDays?: number;
+  reasonCode?: string;
+  lines: DocumentLineRequest[];
+}
+
+export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[] }
+
+export type ResolveResult =
+  | { ok: true; body: Record<string, unknown>; summary: string; net: number }
+  | { ok: false; problems: string[] };
+
+const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
+const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const money = (n: number): string => n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** Exact (case and spacing ignored) wins; otherwise a single "contains" match; otherwise a problem. */
+export function matchName<T extends NamedRecord>(wanted: string, list: T[], what: string): { ok: true; row: T } | { ok: false; problem: string } {
+  const w = norm(wanted);
+  if (!w) return { ok: false, problem: `No ${what} was named.` };
+  const exact = list.filter((r) => norm(r.name) === w);
+  if (exact.length === 1) return { ok: true, row: exact[0] };
+  if (exact.length > 1) return { ok: false, problem: `More than one ${what} is called "${wanted}". Say which one.` };
+  const partial = list.filter((r) => norm(r.name).includes(w) || w.includes(norm(r.name)));
+  if (partial.length === 1) return { ok: true, row: partial[0] };
+  if (partial.length > 1) return { ok: false, problem: `"${wanted}" could be ${partial.slice(0, 4).map((r) => `"${r.name}"`).join(", ")}. Say which ${what}.` };
+  return { ok: false, problem: `There is no ${what} called "${wanted}".` };
+}
+
+export function resolveDocument(req: DocumentRequest, lists: ResolveLists): ResolveResult {
+  const problems: string[] = [];
+  const type = req.type;
+  if (!(DOCUMENT_TYPES as readonly string[]).includes(type)) {
+    return { ok: false, problems: [`${type} cannot be prepared this way. Use one of: ${DOCUMENT_TYPES.join(", ")}.`] };
+  }
+  if (!isDate(req.date)) problems.push("The date must be written YYYY-MM-DD.");
+  if (req.dueDate !== undefined && !isDate(req.dueDate)) problems.push("The due date must be written YYYY-MM-DD.");
+  if (!Array.isArray(req.lines) || req.lines.length === 0) problems.push("At least one line is needed.");
+  if (CREDITS.includes(type) && !req.reasonCode) problems.push("A credit needs a reason code.");
+
+  const party = matchName(String(req.party ?? ""), lists.parties, isSalesType(type) ? "customer" : "supplier");
+  if (party.ok === false) problems.push(party.problem);
+
+  const lines: Record<string, unknown>[] = [];
+  let net = 0;
+  (Array.isArray(req.lines) ? req.lines : []).forEach((l, i) => {
+    const at = `Line ${i + 1}`;
+    const item = matchName(String(l?.item ?? ""), lists.items, "product or service");
+    if (item.ok === false) { problems.push(`${at}: ${item.problem}`); return; }
+    const qty = l.qty === undefined ? 1 : Number(l.qty);
+    const rate = Number(l.rate);
+    if (!Number.isFinite(qty) || qty <= 0) { problems.push(`${at}: the quantity must be a positive number.`); return; }
+    if (!Number.isFinite(rate)) { problems.push(`${at}: the rate must be a number.`); return; }
+    let taxRateId: string | undefined;
+    if (l.taxRate && norm(String(l.taxRate)) !== "none") {
+      const t = matchName(String(l.taxRate), lists.taxRates, "tax rate");
+      if (t.ok === false) { problems.push(`${at}: ${t.problem}`); return; }
+      taxRateId = t.row.id;
+    }
+    const amount = round2(qty * rate);
+    net += amount;
+    lines.push({ itemId: item.row.id, description: l.description ?? "", qty, rate, amount, ...(taxRateId ? { taxRateId } : {}) });
+  });
+
+  if (problems.length || party.ok === false) return { ok: false, problems };
+
+  const body: Record<string, unknown> = {
+    date: req.date,
+    partyType: isSalesType(type) ? "Customer" : "Vendor",
+    partyId: party.row.id,
+    lines,
+    ...(req.docNumber ? { docNumber: req.docNumber } : {}),
+    ...(req.reference ? { reference: req.reference } : {}),
+    ...(req.memo ? { memo: req.memo } : {}),
+    ...(req.dueDate ? { dueDate: req.dueDate } : {}),
+    ...(req.termsDays !== undefined ? { termsDays: req.termsDays } : {}),
+    ...(req.reasonCode ? { reasonCode: req.reasonCode } : {}),
+  };
+  const label = type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  const summary =
+    `Post ${/^[aeiou]/.test(label) ? "an" : "a"} ${label}${req.docNumber ? ` ${req.docNumber}` : ""} for ${party.row.name}, ` +
+    `dated ${req.date}, ${lines.length} line${lines.length === 1 ? "" : "s"}, ${money(round2(net))} before tax.`;
+  return { ok: true, body, summary, net: round2(net) };
+}

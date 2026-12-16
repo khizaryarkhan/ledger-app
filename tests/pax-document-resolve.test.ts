@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { matchName, resolveDocument, type ResolveLists } from "@/lib/pax/document-resolve";
+import { checkProposal } from "@/lib/pax/policy";
+
+const lists: ResolveLists = {
+  parties: [
+    { id: "c1", name: "Ark Mechanical & Electrical Services Ltd" },
+    { id: "c2", name: "Ark M&E Services Ltd" },
+    { id: "c3", name: "JMK Group" },
+  ],
+  items: [{ id: "i1", name: "Design Fees" }, { id: "i2", name: "Salt" }],
+  taxRates: [{ id: "t1", name: "VAT 23%", rate: 23 }],
+};
+const base = { type: "Invoice", party: "Ark Mechanical & Electrical Services Ltd", date: "2026-11-29", docNumber: "4642" };
+
+describe("resolveDocument", () => {
+  it("resolves names to ids and totals the net", () => {
+    const r = resolveDocument({ ...base, lines: [{ item: "design fees", description: "D1", rate: 9680, taxRate: "VAT 23%" }] }, lists);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.body).toMatchObject({ partyType: "Customer", partyId: "c1", docNumber: "4642", date: "2026-11-29" });
+      expect((r.body.lines as any[])[0]).toMatchObject({ itemId: "i1", qty: 1, rate: 9680, amount: 9680, taxRateId: "t1" });
+      expect(r.net).toBe(9680);
+    }
+  });
+
+  it("produces a body the proposal policy accepts", () => {
+    const r = resolveDocument({ ...base, lines: [{ item: "Design Fees", rate: 10 }] }, lists);
+    if (r.ok === false) throw new Error("expected ok");
+    expect(checkProposal({ method: "POST", path: "/api/documents/Invoice", body: r.body, summary: r.summary }).ok).toBe(true);
+  });
+
+  it("never guesses: an unknown or ambiguous name is a problem, not a proposal", () => {
+    const unknown = resolveDocument({ ...base, party: "Nobody Ltd", lines: [{ item: "Design Fees", rate: 1 }] }, lists);
+    expect(unknown.ok).toBe(false);
+    const ambiguous = resolveDocument({ ...base, party: "Ark", lines: [{ item: "Design Fees", rate: 1 }] }, lists);
+    expect(ambiguous.ok).toBe(false);
+    const noItem = resolveDocument({ ...base, lines: [{ item: "Widgets", rate: 1 }] }, lists);
+    expect(noItem.ok).toBe(false);
+    const noTax = resolveDocument({ ...base, lines: [{ item: "Salt", rate: 1, taxRate: "VAT 20%" }] }, lists);
+    expect(noTax.ok).toBe(false);
+  });
+
+  it("rejects bad dates, empty lines and a credit without a reason", () => {
+    expect(resolveDocument({ ...base, date: "29/11/2026", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
+    expect(resolveDocument({ ...base, lines: [] }, lists).ok).toBe(false);
+    expect(resolveDocument({ ...base, type: "CreditNote", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
+    expect(resolveDocument({ ...base, type: "Journal", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
+  });
+
+  it("uses the supplier list and Vendor party for purchase documents", () => {
+    const r = resolveDocument({ type: "Bill", party: "JMK Group", date: "2026-11-29", lines: [{ item: "Salt", qty: 2, rate: 1.005 }] }, lists);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.body.partyType).toBe("Vendor");
+  });
+
+  it("matches exactly before partially, ignoring case and spacing", () => {
+    expect(matchName("  ark  m&e services LTD ", lists.parties, "customer")).toMatchObject({ ok: true, row: { id: "c2" } });
+  });
+});

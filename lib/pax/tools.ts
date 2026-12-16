@@ -19,6 +19,7 @@ import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 import { runBibleTool } from "./bible";
+import { DOCUMENT_TYPES, isSalesType, resolveDocument, type DocumentRequest, type NamedRecord } from "./document-resolve";
 
 export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze", "bible"] as const;
 export type PaxToolName = (typeof PAX_READ_TOOLS)[number];
@@ -157,6 +158,75 @@ const PROPOSE_TOOL: OpenAiTool = {
   },
 };
 
+
+const PREPARE_DOCUMENT_TOOL: OpenAiTool = {
+  type: "function",
+  function: {
+    name: "prepare_document",
+    description:
+      "Propose an invoice, bill, credit or similar document from NAMES, in ONE call. It finds the customer or supplier, each product or service and each tax rate by name, " +
+      "checks the arithmetic and shows the user the card to apply. Use it instead of looking those records up one by one and instead of api_write for these documents. " +
+      "If a name matches nothing or more than one record it returns the problem and proposes nothing: tell the user, or create the missing record first. " +
+      "Pass docNumber when the user gave a document number. Dates are YYYY-MM-DD. A credit needs reasonCode.",
+    parameters: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: [...DOCUMENT_TYPES] },
+        party: { type: "string", description: "Customer name (sales documents) or supplier name (Bill, Expense, VendorCredit)." },
+        date: { type: "string", description: "YYYY-MM-DD." },
+        docNumber: { type: "string" },
+        reference: { type: "string", description: "Supplier's bill number or the customer's PO." },
+        memo: { type: "string" },
+        dueDate: { type: "string", description: "YYYY-MM-DD." },
+        termsDays: { type: "number" },
+        reasonCode: { type: "string", description: "Required for CreditNote, RefundReceipt and VendorCredit." },
+        lines: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              item: { type: "string", description: "Product or service name." },
+              description: { type: "string" },
+              qty: { type: "number", description: "Default 1." },
+              rate: { type: "number" },
+              taxRate: { type: "string", description: "Tax rate name, or omit for none." },
+            },
+            required: ["item", "rate"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["type", "party", "date", "lines"],
+      additionalProperties: false,
+    },
+  },
+};
+
+async function listOf(ctx: McpContext, path: string): Promise<NamedRecord[] | null> {
+  const r = await ctx.callApi({ method: "GET", path });
+  if (r.ok === false || r.status >= 400) return null;
+  try {
+    const j = JSON.parse(r.text);
+    const rows = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : [];
+    return rows.filter((x: any) => x && typeof x.id === "string" && typeof x.name === "string");
+  } catch { return null; }
+}
+
+async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
+  const type = String(args.type ?? "");
+  const [parties, items, taxRates] = await Promise.all([
+    listOf(ctx, isSalesType(type) ? "/api/parties/customers" : "/api/parties/suppliers"),
+    listOf(ctx, "/api/accounting/items"),
+    listOf(ctx, "/api/accounting/tax-rates"),
+  ]);
+  if (!parties || !items || !taxRates) return { ok: false, text: "Could not read the customers, items or tax rates. Tell the user to try again." };
+  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates });
+  if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
+  const checked = checkProposal({ method: "POST", path: `/api/documents/${type}`, body: res.body, summary: res.summary });
+  if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
+  return proposeChecked(checked.proposal, env);
+}
+
 /**
  * The MCP server's own QuickBooks tool. In PAX Console a GET reads; any other request becomes a
  * PROPOSAL (a card the user applies), never a call, and only when changes to QuickBooks are allowed.
@@ -183,12 +253,12 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
-  if (env.canPropose && env.propose) out.push(PROPOSE_TOOL);
+  if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PROPOSE_TOOL);
   return out;
 }
 
 const isOffered = (name: unknown, env: PaxToolEnv): boolean =>
-  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || (name === "api_write" && env.canPropose === true && !!env.propose);
+  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document") && env.canPropose === true && !!env.propose);
 
 const cut = (text: string): string =>
   text.length > MAX_TOOL_CHARS
@@ -222,6 +292,8 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
 
   if (name === "bible") return runBibleTool(args);
   if (name === "analyze") return runAnalyze(ctx, args);
+
+  if (name === "prepare_document") return runPrepareDocument(ctx, args, env);
 
   if (name === "api_write") {
     const checked = checkProposal(args);

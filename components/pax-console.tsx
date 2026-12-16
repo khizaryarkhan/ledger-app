@@ -5,7 +5,7 @@
 // A change is only ever a card the model proposes and you apply.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Loader2, MessageSquarePlus, Send, Settings2, Trash2, Database, X } from "lucide-react";
+import { ChevronRight, Download, Loader2, MessageSquarePlus, Send, Settings2, Trash2, Database, X } from "lucide-react";
 import { useData } from "@/components/data-provider";
 import { PaxActionCard } from "@/components/pax-action-card";
 import { PaxMarkdown } from "@/components/pax-markdown";
@@ -42,6 +42,40 @@ function Bubble({ block }: { block: Shown }) {
   if (block.kind === "error") return <p className="text-[13px] text-red-400 max-w-[68ch]">{block.text}</p>;
   if (block.kind === "action") return <PaxActionCard action={block} />;
   return <PaxMarkdown text={block.text} />;
+}
+
+type Group = Shown | { kind: "activity"; labels: string[] };
+
+/** Consecutive lookups fold into ONE line, so a long chain of work does not fill the screen. */
+function groupBlocks(blocks: Shown[]): Group[] {
+  const out: Group[] = [];
+  for (const b of blocks) {
+    const last = out[out.length - 1];
+    if (b.kind !== "tool") { out.push(b); continue; }
+    if (last && last.kind === "activity") last.labels.push(b.label);
+    else out.push({ kind: "activity", labels: [b.label] });
+  }
+  return out;
+}
+
+/** One quiet line: what is happening now (or how much was done), with the steps behind a chevron. */
+function Activity({ labels, live, seconds }: { labels: string[]; live: boolean; seconds: number }) {
+  const [open, setOpen] = useState(false);
+  const failed = labels.filter((l) => l.endsWith("(refused or failed)")).length;
+  const head = live
+    ? `${labels[labels.length - 1]}…`
+    : `Looked at ${labels.length} ${labels.length === 1 ? "thing" : "things"}${failed ? `, ${failed} did not work` : ""}`;
+  return (
+    <div className="self-start text-[12px] text-stone-500 -my-1.5">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 hover:text-stone-300" aria-expanded={open}>
+        {live ? <Loader2 size={12} className="animate-spin" /> : <Database size={11} />}
+        <span>{head}</span>
+        {live && seconds > 0 && <span className="text-stone-600">{seconds}s</span>}
+        <ChevronRight size={12} className={`transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && <ul className="mt-1 ml-4 space-y-0 leading-snug">{labels.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+    </div>
+  );
 }
 
 type ReadOnly = "org_switch" | "ai_writes_off" | "model" | null;
@@ -95,6 +129,13 @@ export function PaxConsole() {
   const [blocks, setBlocks] = useState<Shown[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) { setElapsed(0); return; }
+    const t0 = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false); // set synchronously, so a double Enter cannot send twice before the state re-renders
@@ -294,7 +335,7 @@ export function PaxConsole() {
 
           <section className="flex-1 min-w-0 flex flex-col">
             <div className="flex-1 overflow-y-auto px-6 py-6">
-              <div className="max-w-3xl mx-auto flex flex-col gap-4" aria-live="polite">
+              <div className="max-w-3xl mx-auto flex flex-col gap-3" aria-live="polite">
                 {notConnected && (
                   <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200 flex flex-wrap items-center gap-3">
                     Connect your AI model to start chatting.
@@ -330,9 +371,11 @@ export function PaxConsole() {
                     </div>
                   </div>
                 ) : (
-                  blocks.map((b, i) => <Bubble key={i} block={b} />)
+                  groupBlocks(blocks).map((g, i, all) => g.kind === "activity"
+                    ? <Activity key={i} labels={g.labels} live={busy && i === all.length - 1} seconds={elapsed} />
+                    : <Bubble key={i} block={g} />)
                 )}
-                {busy && <div className="self-start inline-flex items-center gap-2 text-[12px] text-stone-500"><Loader2 size={13} className="animate-spin" />Working on it</div>}
+                {busy && blocks[blocks.length - 1]?.kind !== "tool" && <div className="self-start inline-flex items-center gap-2 text-[12px] text-stone-500"><Loader2 size={12} className="animate-spin" />Working on it{elapsed > 0 ? ` ${elapsed}s` : ""}</div>}
                 <div ref={endRef} />
               </div>
             </div>
