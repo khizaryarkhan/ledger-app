@@ -57,3 +57,21 @@ Target: Test Organization (production DB, safe test org), driven through PAX Con
 - VAT mapping (item 6): post to Sales Tax Payable (simple, does not match the journal) or build agency/component/code with the
   VAT Control account (matches the journal, PAX cannot do it today).
 - Whether to continue through PAX card by card (est. 40+ more rounds) or add a bulk path first.
+
+## Run 2 (2026-12-17): duplicates, projects, bills, payments, journals
+
+Result: the whole journal is posted in Test Organization and the trial balance balances (557,712.91). Currency stays
+USD (customers are locked to USD); the journal is GBP.
+
+16. Duplicate guard: re-asking for invoice 4642 raised no card (the model found it first). The apply-time guard was not exercised live.
+17. 13 projects raised only 3 cards: 14 lookups spent finding customer ids. Fixed with `prepare_project` (names in, up to 10 cards per call, the per-conversation waiting-card cap).
+18. Bills use ledger accounts, not items. `prepare_document` now takes `account` on purchase lines and `bankAccount` for expenses.
+19. "Apply all" leaves stale cards: the Apply buttons stay until the page is reloaded although the documents exist.
+20. Cards show backend id fragments ("linked record (...ae7c)") for customer, project, supplier, account and tax rate; they should show names.
+21. Customers are locked to USD, so a GBP document is refused at Apply.
+22. Due dates default to +30 days; the journal has none.
+23. Payments and journals had no one-call tool and stalled on step limits. Added `prepare_payment` (settles the single open document of that exact amount, or the ones named, else on account) and `prepare_journal` (balanced, names not ids). Two same-day payments of the same amount to different bills are kept apart by the duplicate key.
+24. The journal gives no credit reason or journal purpose; "other" was used for both credit notes and most journals.
+25. VAT posts to Sales Tax Payable, not "VAT Control - HMRC"; the 50,021.48 VAT payment debits VAT Suspense, which now carries that balance.
+26. Canada Life payment of 365.92 and the Glackin receipt of 64,800.00 have no matching open document and sit on account.
+27. A long "Apply all" run can exceed the 45-second browser-tool limit; wait and poll instead.
