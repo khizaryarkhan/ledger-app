@@ -35,6 +35,7 @@ import { getEffectiveModel } from "@/lib/pax/keys";
 import { buildSystemPrompt } from "@/lib/pax/prompt";
 import { restoreTypedNames } from "@/lib/pax/exact-names";
 import { duplicateRefusal, pendingDuplicate, proposalKey } from "@/lib/pax/duplicates";
+import { collectIds, nameMap } from "@/lib/pax/names";
 import { canPropose, isQboAdminRole, policyRefusal, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
 import { aiWritesEnabled, hasConsented, loadOrgPolicy } from "@/lib/pax/policy-server";
 import type { PaxToolEnv } from "@/lib/pax/tools";
@@ -231,7 +232,9 @@ export async function POST(req: NextRequest) {
             orgId: orgId!, eventType: "pax_proposal", actorId: userId, actorName: null,
             meta: { id: row.id, method: p.method, path: p.path, kind: p.kind, sends: p.sends, summary: p.summary.slice(0, 200), state: "proposed" },
           }).catch(() => {});
-          send({ type: "proposal", id: row.id, method: p.method, path: p.path, query: p.query ?? null, body: p.body ?? null, summary: p.summary, kind: p.kind, sends: p.sends, status: "pending" });
+          // Names for the ids in the request, so the card reads "Design Fees" and not "linked record" on arrival (same lookup as a reload).
+          const names = await nameMap(orgId!, collectIds([p.body])).catch(() => ({} as Record<string, string>));
+          send({ type: "proposal", id: row.id, method: p.method, path: p.path, query: p.query ?? null, body: p.body ?? null, summary: p.summary, kind: p.kind, sends: p.sends, names, status: "pending" });
           return { ok: true, text: "Proposed. The user now sees a card with an Apply button. Nothing has changed yet. Tell them what you proposed and ask them to review and apply it; do not say it has been done." };
         },
       };

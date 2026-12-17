@@ -253,7 +253,7 @@ export function PaxConsole() {
         return last < 0 ? b : b.map((x, i) => (i === last && x.kind === "tool" ? { ...x, label: `${x.label} (refused or failed)` } : x));
       });
     }
-    else if (ev.type === "proposal") setBlocks((b) => [...b, { kind: "action", id: ev.id, method: ev.method, path: ev.path, query: ev.query, body: ev.body, summary: ev.summary, status: "pending", result: null }]);
+    else if (ev.type === "proposal") setBlocks((b) => [...b, { kind: "action", id: ev.id, method: ev.method, path: ev.path, query: ev.query, body: ev.body, summary: ev.summary, names: ev.names, status: "pending", result: null }]);
     else if (ev.type === "text" && ev.text) setBlocks((b) => [...b, { kind: "assistant", text: ev.text }]);
     else if (ev.type === "error") setBlocks((b) => [...b, { kind: "error", text: ev.message }]);
   }
