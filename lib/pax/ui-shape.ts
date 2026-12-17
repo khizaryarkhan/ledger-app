@@ -13,6 +13,8 @@ export interface UiAction {
   query: unknown;
   body: unknown;
   summary: string;
+  /** id -> name for the records the request points at, so a card can show names. */
+  names?: Record<string, string>;
   /** pending | running | applied | rejected | expired | failed */
   status: string;
   result: string | null;

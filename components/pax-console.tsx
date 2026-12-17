@@ -28,7 +28,7 @@ const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
   { area: "Resources", module: "resources", prompts: ["Who has unapproved timesheets?", "Which projects are over their planned hours?"] },
 ];
 
-function Bubble({ block }: { block: Shown }) {
+function Bubble({ block, locked = false }: { block: Shown; locked?: boolean }) {
   if (block.kind === "user") {
     return <div className="self-end max-w-[80%] rounded-lg bg-stone-800 px-3 py-2 text-[13px] text-stone-100 whitespace-pre-wrap">{block.text}</div>;
   }
@@ -40,7 +40,7 @@ function Bubble({ block }: { block: Shown }) {
     );
   }
   if (block.kind === "error") return <p className="text-[13px] text-red-400 max-w-[68ch]">{block.text}</p>;
-  if (block.kind === "action") return <PaxActionCard action={block} />;
+  if (block.kind === "action") return <PaxActionCard action={block} locked={locked} />;
   return <PaxMarkdown text={block.text} />;
 }
 
@@ -202,6 +202,11 @@ export function PaxConsole() {
         await fetch(`/api/pax-console/actions/${a.id}`, {
           method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "apply" }),
         }).catch(() => null);
+        // Show each card's outcome as soon as it lands, not only when the whole run ends.
+        try {
+          const j1 = await (await fetch(`/api/pax-console/conversations/${activeId}`)).json();
+          if (j1?.blocks) setBlocks(j1.blocks);
+        } catch { /* the final reload below still catches up */ }
       }
       const j = await (await fetch(`/api/pax-console/conversations/${activeId}`)).json();
       setBlocks(j.blocks ?? []);
@@ -392,7 +397,7 @@ export function PaxConsole() {
                 ) : (
                   groupBlocks(blocks).map((g, i, all) => g.kind === "activity"
                     ? <Activity key={i} labels={g.labels} live={busy && i === all.length - 1} seconds={elapsed} />
-                    : <Bubble key={i} block={g} />)
+                    : <Bubble key={i} block={g} locked={applyingAll} />)
                 )}
                 {busy && blocks[blocks.length - 1]?.kind !== "tool" && <div className="self-start inline-flex items-center gap-2 text-[12px] text-stone-500"><Loader2 size={12} className="animate-spin" />Working on it{elapsed > 0 ? ` ${elapsed}s` : ""}</div>}
                 {(() => {

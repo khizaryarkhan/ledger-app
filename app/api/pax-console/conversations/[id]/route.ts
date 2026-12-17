@@ -8,6 +8,7 @@ import { paxConversations, paxMessages, paxPendingActions } from "@/db/schema";
 import { bad, ok, requireOrg } from "@/lib/api";
 import { isAiCall, sameOrigin, userIdOf } from "@/lib/pax/http";
 import { toUiBlocks } from "@/lib/pax/ui-shape";
+import { collectIds, nameMap } from "@/lib/pax/names";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,10 +41,11 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       .where(and(inArray(paxPendingActions.id, stale.map((a) => a.id)), eq(paxPendingActions.status, "running"))).catch(() => {});
     actions = actions.map((a) => (stale.includes(a) ? { ...a, status: "failed", result } : a));
   }
+  const names = await nameMap(orgId!, collectIds(actions.map((a) => a.body)));
   return ok({
     id: c.id, title: c.title,
     blocks: toUiBlocks(rows, actions.map((a) => ({
-      id: a.id, method: a.method, path: a.path, query: a.query, body: a.body, summary: a.summary,
+      id: a.id, method: a.method, path: a.path, query: a.query, body: a.body, summary: a.summary, names,
       // A pending proposal past its time is shown as expired even before anyone clicks it.
       status: a.status === "pending" && a.expiresAt.getTime() <= Date.now() ? "expired" : a.status,
       result: a.result, createdAt: a.createdAt,

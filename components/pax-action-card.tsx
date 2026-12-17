@@ -5,7 +5,7 @@
 // under "Technical details". Nothing happens until the person presses Apply. Applying runs
 // it on the server as them, so their own permissions decide.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronRight, Loader2, X } from "lucide-react";
 import { describeRequest, describeResult } from "@/lib/pax/plain-request";
 import { profileFor, type ProfileField } from "@/lib/pax/create-profiles";
@@ -62,9 +62,12 @@ function DetailInput({ field, value, onChange, disabled }: { field: ProfileField
   );
 }
 
-export function PaxActionCard({ action }: { action: UiAction }) {
+/** locked: an "Apply all" run owns every waiting card, so the individual buttons are off until it ends. */
+export function PaxActionCard({ action, locked = false }: { action: UiAction; locked?: boolean }) {
   const [status, setStatus] = useState(action.status);
   const [result, setResult] = useState<string | null>(action.result);
+  // A refreshed conversation hands this card new props; without this the card kept its first status for ever.
+  useEffect(() => { setStatus(action.status); setResult(action.result); }, [action.status, action.result]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const profile = profileFor(action.method, action.path);
@@ -105,13 +108,13 @@ export function PaxActionCard({ action }: { action: UiAction }) {
 
   const pending = status === "pending";
   const editable = pending && !!profile;
-  const plain = describeRequest(action);
+  const plain = describeRequest(action, action.names);
   // On an editable card the profile's fields are inputs, so the read-only list shows the rest.
   const profileKeys = new Set((profile?.fields ?? []).map((f) => f.key));
   const rest = editable && action.body && typeof action.body === "object" && !Array.isArray(action.body)
     ? Object.fromEntries(Object.entries(action.body as Record<string, unknown>).filter(([k]) => !profileKeys.has(k)))
     : action.body;
-  const shownFields = editable ? describeRequest({ ...action, body: rest }).fields : plain.fields;
+  const shownFields = editable ? describeRequest({ ...action, body: rest }, action.names).fields : plain.fields;
   const mainFields = (profile?.fields ?? []).filter((f) => f.required || f.ask || initialText(action.body, f.key) !== "");
   const moreFields = (profile?.fields ?? []).filter((f) => !mainFields.includes(f));
   const resultText = describeResult(status, result);
@@ -131,7 +134,7 @@ export function PaxActionCard({ action }: { action: UiAction }) {
             {[...mainFields, ...(showMore ? moreFields : [])].map((f) => (
               <label key={f.key} className={`flex flex-col gap-1 ${f.kind === "textarea" ? "sm:col-span-2" : ""}`}>
                 <span className="text-[12px] text-stone-400">{f.label}{f.required ? " *" : ""}</span>
-                <DetailInput field={f} value={values[f.key] ?? ""} disabled={busy} onChange={(v) => setValues((x) => ({ ...x, [f.key]: v }))} />
+                <DetailInput field={f} value={values[f.key] ?? ""} disabled={busy || locked} onChange={(v) => setValues((x) => ({ ...x, [f.key]: v }))} />
               </label>
             ))}
           </div>
@@ -172,14 +175,15 @@ export function PaxActionCard({ action }: { action: UiAction }) {
       </details>
       {pending ? (
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => decide("apply")} disabled={busy}
+          <button type="button" onClick={() => decide("apply")} disabled={busy || locked}
             className="h-8 px-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-[13px] font-medium disabled:opacity-50 inline-flex items-center gap-2">
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}Apply
           </button>
-          <button type="button" onClick={() => decide("reject")} disabled={busy}
+          <button type="button" onClick={() => decide("reject")} disabled={busy || locked}
             className="h-8 px-3 rounded-lg text-[13px] text-stone-300 hover:bg-stone-800 disabled:opacity-50 inline-flex items-center gap-2">
             <X size={13} />Reject
           </button>
+          {locked && <span className="text-[12px] text-stone-400">Included in Apply all: it will be applied in turn.</span>}
         </div>
       ) : (
         <p className={`text-[13px] ${tone}`}>{PAST[status] ?? status}{resultText ? `: ${resultText}` : ""}</p>

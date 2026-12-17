@@ -43,6 +43,8 @@ function nounOf(seg: string): string {
   if (seg in NOUN) return NOUN[seg];
   return seg.replace(/[-_]/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().replace(/s$/, "");
 }
+/** "customer" -> "customers", "search" -> "searches", "tax" -> "taxes"; already-plural words are kept. */
+export const plural = (n: string): string => (/(s|x|ch|sh)$/i.test(n) ? (/(ch|sh|x)$/i.test(n) ? `${n}es` : n) : `${n}s`);
 const article = (n: string) => (/^[aeiou]/i.test(n) ? "an" : "a");
 
 /** "Create a customer" / "Update an invoice" / "Add a promise to pay to an invoice" / "Send an invoice". */
@@ -72,6 +74,9 @@ export function labelFor(key: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : key;
 }
 
+/** id -> name for the request being described (set for the duration of one describeRequest call). */
+let NAMES: Record<string, string> = {};
+
 const MAX_TEXT = 200;
 function valueText(v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
@@ -79,7 +84,7 @@ function valueText(v: unknown): string {
   if (typeof v === "number") return String(v);
   if (typeof v === "string") {
     // An id means nothing to a person; say what it is and keep a tail to tell two apart.
-    if (ID_RE.test(v) && v.length > 12) return `linked record (…${v.slice(-4)})`;
+    if (ID_RE.test(v) && v.length > 12) return NAMES[v.toLowerCase()] ?? `linked record (…${v.slice(-4)})`;
     return v.length > MAX_TEXT ? `${v.slice(0, MAX_TEXT)}…` : v;
   }
   if (Array.isArray(v)) return v.every((x) => typeof x !== "object" || x === null) ? v.map(valueText).filter(Boolean).join(", ") : `${v.length} item${v.length === 1 ? "" : "s"}`;
@@ -94,9 +99,16 @@ function valueText(v: unknown): string {
 }
 
 const MAX_ROWS = 25;
+/** Debit and Credit belong side by side, Debit first, after the descriptive columns (as in any ledger). */
+export function debitCreditLast(keys: string[]): string[] {
+  const has = (k: string) => keys.includes(k);
+  if (!has("debit") && !has("credit")) return keys;
+  return [...keys.filter((k) => k !== "debit" && k !== "credit"), ...(has("debit") ? ["debit"] : []), ...(has("credit") ? ["credit"] : [])];
+}
 function tableFor(key: string, arr: Record<string, unknown>[]): PlainTable {
-  const keys: string[] = [];
+  let keys: string[] = [];
   for (const r of arr) for (const k of Object.keys(r)) if (!keys.includes(k) && arr.some((x) => valueText(x[k]) !== "")) keys.push(k);
+  keys = debitCreditLast(keys);
   return {
     label: labelFor(key),
     columns: keys.map(labelFor),
@@ -127,7 +139,12 @@ function bodyParts(body: unknown): { fields: PlainField[]; tables: PlainTable[] 
 const QBO_PATH = "/api/qbo/api";
 
 /** The whole card body: a title and the fields that will be sent, in plain words. */
-export function describeRequest(r: { method: string; path: string; body: unknown }): PlainRequest {
+export function describeRequest(r: { method: string; path: string; body: unknown }, names?: Record<string, string>): PlainRequest {
+  NAMES = names ?? {};
+  try { return describeRequestInner(r); } finally { NAMES = {}; }
+}
+
+function describeRequestInner(r: { method: string; path: string; body: unknown }): PlainRequest {
   if (r.path.toLowerCase() === QBO_PATH) {
     const q = (r.body ?? {}) as { method?: unknown; path?: unknown; body?: unknown; query?: unknown };
     const qPath = String(q.path ?? "").replace(/^\/+|\/+$/g, "");
@@ -152,7 +169,7 @@ export function lookupLabel(path: string): string {
   const thing = things.pop();
   if (!thing) return "Looked up your data";
   const one = segs.length > 0 && isId(segs[segs.length - 1]);
-  return one ? `Opened ${article(thing)} ${thing}` : `Looked up ${thing.endsWith("s") ? thing : `${thing}s`}`;
+  return one ? `Opened ${article(thing)} ${thing}` : `Looked up ${plural(thing)}`;
 }
 
 /**

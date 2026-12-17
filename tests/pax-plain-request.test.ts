@@ -64,7 +64,7 @@ describe("chips a person sees vs notes the model reads", () => {
 describe("the card", () => {
   it("leads with plain words and keeps the exact request behind Technical details", () => {
     const src = require("fs").readFileSync("components/pax-action-card.tsx", "utf8");
-    expect(src).toMatch(/describeRequest\(action\)/);
+    expect(src).toMatch(/describeRequest\(action(, action\.names)?\)/);
     expect(src).toMatch(/<details[\s\S]*Technical details[\s\S]*action\.method[\s\S]*<\/details>/);
     expect(src).toMatch(/describeResult\(status, result\)/);
   });
