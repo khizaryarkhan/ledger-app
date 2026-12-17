@@ -37,6 +37,7 @@ import { loadItemCostInfo, planIssue, commitReceipt, commitIssue, commitLotIncre
 import { resolveLocationId } from "@/lib/inventory/locations";
 import { resolveTaxCodes } from "@/lib/accounting/tax-engine-server";
 import { calcLineTax, aggregateDocumentTax, type TaxComponentAmount } from "@/lib/accounting/tax-engine";
+import { settleFlatTax } from "@/lib/accounting/flat-tax";
 import { baseQtyOfLine } from "@/lib/inventory/order-options";
 import { roundQty } from "@/lib/inventory/round";
 import { checkReason, checkReceivedDate } from "@/lib/accounting/entry-reasons";
@@ -232,17 +233,22 @@ async function withTax(orgId: string, lines: DocLineInput[], opts: { isSale: boo
     : [];
   const rateById = new Map(rates.map(r => [r.id, Number(r.rate) || 0]));
 
-  return lines.map(l => {
+  // Flat-rate lines are settled together, once per rate on the document total (see flat-tax.ts).
+  const flatIdx = lines.map((l, i) => (l.taxCodeId ? -1 : i)).filter(i => i >= 0);
+  const flat = settleFlatTax(
+    flatIdx.map(i => ({ amount: lines[i].amount, pct: lines[i].taxRateId ? (rateById.get(lines[i].taxRateId!) ?? 0) : 0 })),
+    opts.pricing,
+  );
+  const flatAt = new Map(flatIdx.map((i, k) => [i, flat[k]]));
+
+  return lines.map((l, i) => {
     if (l.taxCodeId) {
       const code = codes.get(l.taxCodeId) ?? null;
       const r = calcLineTax(l.amount, opts.pricing, code, opts.isSale);
       return { ...l, net: r.net, tax: r.taxTotal, taxComponents: r.componentAmounts };
     }
-    const pct = l.taxRateId ? (rateById.get(l.taxRateId) ?? 0) : 0;
-    if (!pct) { const net = round2(l.amount); return { ...l, net, tax: 0, taxComponents: [] as TaxComponentAmount[] }; }
-    const net = opts.pricing === "inclusive" ? round2(l.amount / (1 + pct / 100)) : round2(l.amount);
-    const tax = opts.pricing === "inclusive" ? round2(l.amount - net) : round2(net * pct / 100);
-    return { ...l, net, tax, taxComponents: [] as TaxComponentAmount[] };
+    const f = flatAt.get(i)!;
+    return { ...l, net: f.net, tax: f.tax, taxComponents: [] as TaxComponentAmount[] };
   });
 }
 

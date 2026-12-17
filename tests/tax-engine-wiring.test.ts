@@ -35,7 +35,9 @@ describe("tax engine wiring never branches on chart sync status", () => {
     const withTaxBody = src.slice(src.indexOf("async function withTax("), src.indexOf("\nconst seriesFor"));
     expect(withTaxBody).toMatch(/if \(l\.taxCodeId\)/);
     // The flat ap_tax_rates branch must still be keyed on taxRateId, unconditionally.
-    expect(withTaxBody).toMatch(/l\.taxRateId \? \(rateById\.get\(l\.taxRateId\)/);
+    expect(withTaxBody).toMatch(/lines\[i\]\.taxRateId \? \(rateById\.get\(lines\[i\]\.taxRateId!\)/);
+    // ...and only lines WITHOUT a taxCodeId take part in the flat settlement.
+    expect(withTaxBody).toMatch(/l\.taxCodeId \? -1 : i/);
   });
 
   it("DocLineInput's taxCodeId is documented as opt-in, not a replacement for taxRateId", () => {
