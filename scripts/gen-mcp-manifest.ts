@@ -82,7 +82,10 @@ export function scanApiRoutes(root: string = path.join(process.cwd(), "app", "ap
     const params = [...new Set([...src.matchAll(PARAM_RE)].map((m) => m[1]))].sort();
     const rel = path.relative(root, path.dirname(file)).split(path.sep).filter((s) => !/^\(.*\)$/.test(s));
     const writes = [...methods].some((m) => m === "POST" || m === "PUT" || m === "PATCH");
-    const body = writes ? bodyFieldsOf(src).filter((f) => !params.includes(f)) : [];
+    // A route whose schema lives in a shared file says so (`// manifest-body-from: lib/pax/analyze-schema.ts`), so
+    // moving a schema out of a route does not quietly drop its field names from what a model is told.
+    const schemaSrc = [...src.matchAll(/manifest-body-from:\s*([\w./-]+)/g)].map((m) => readFileSync(path.join(process.cwd(), m[1]), "utf8")).join("\n");
+    const body = writes ? bodyFieldsOf(`${src}\n${schemaSrc}`).filter((f) => !params.includes(f)) : [];
     routes.push({ path: "/api" + (rel.length ? "/" + rel.join("/") : ""), methods: [...methods].sort(), ...(params.length ? { params } : {}), ...(body.length ? { body } : {}) });
   }
   return routes.sort((a, b) => a.path.localeCompare(b.path));

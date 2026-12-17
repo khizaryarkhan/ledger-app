@@ -31,7 +31,7 @@ export const RECIPES: readonly string[] = [
   "Payments received today, this week or in a range: analyze with dataset payments and from / to (YYYY-MM-DD), optionally groupBy day | customer | method. For QuickBooks live, use qbo_api query on Payment.",
   "Ageing summary: analyze receivables groupBy bucket (or api_get /api/reports/ar-aging with asOf for the full report).",
   "One customer's activity: find the customer, then api_get /api/customers/{id}/transactions. Their balance: /api/customers/{id}/balance.",
-  "Bills and suppliers: api_get /api/payables/bills (dueBefore, dueAfter, supplierId, workflowStatus) and /api/payables/suppliers; supplier history at /api/payables/suppliers/{id}/transactions.",
+  "Supplier bills as a report (what we owe, overdue bills, by supplier, ageing): analyze with dataset payables, groupBy supplier | bucket | currency, filters supplier and overdueOnly. Bank and credit card balances: analyze with dataset bank. Bills due in a date window (this week, before 20 Dec): analyze cannot filter by due date, so use api_get /api/payables/bills with dueAfter and dueBefore (YYYY-MM-DD); find one specific bill the same way (supplierId, workflowStatus). /api/payables/suppliers lists suppliers; supplier history is at /api/payables/suppliers/{id}/transactions.",
   "Profit and loss, balance sheet, trial balance: api_get /api/financials with statement (profit-loss, balance-sheet, trial-balance, general-ledger) plus from and to, or asOf.",
   "Tasks, emails and notes on a customer or invoice: /api/tasks and /api/communications with customerId or invoiceId; an invoice's history is /api/invoices/{id}/timeline.",
   "People who can receive escalations: /api/org/escalate-targets.",
@@ -80,7 +80,7 @@ export const CREATE_ASK_INTRO =
 /** Habits. The first two exist because a model asked the user instead of looking. */
 export const EXPLORE_RULES: readonly string[] = [
   "Look before you ask. Try the most likely recipe or endpoint first, and ask the user only after two lookups have failed to answer. Never ask a question you could settle by reading.",
-  "/api/invoices and /api/customers return every record with no filter. Never read them to count or total; use analyze, which sums on the server.",
+  "/api/invoices, /api/customers and /api/payables/bills return every record with no total. Never read them to count, total, age or group (what we owe, overdue, by supplier); use analyze, which sums on the server. The bill list is for one thing only: a future or named due-date window (dueAfter and dueBefore), which analyze cannot filter. \"Overdue\" is not a window: overdue bills are analyze with dataset payables and filters overdueOnly, whose rows give each bill's number, supplier, due date and balance.",
   "When you are unsure what fields a route returns, read one row with api_get and limit 1, and use the field names you see.",
   "Before proposing a change to a record, read it, so ids, amounts and current values come from the app and not from memory. For a new document, look up the customer or supplier, items and tax rate first.",
   "When you propose a change, fill in only what the user told you and what you can read in one lookup. Do not go looking for optional fields they did not mention (an assignee, a note, an amount). A proposal the user can review is better than a perfect one you ran out of steps before making.",
@@ -103,6 +103,7 @@ export const PRESENTATION_RULES: readonly string[] = [
 
 /** What a good report answer contains. An accountant acts on it, so it must be complete enough to act on. */
 export const REPORTING_RULES: readonly string[] = [
+  "A request for a report, list, breakdown, ageing or \"by <something>\" of receivables, payments, supplier bills or bank balances is answered from analyze, which totals on the server and is the same lookup a person can save and refresh. Never build such a table from loose lookups, and never add up figures yourself. If none of its four datasets fits (for example payroll, stock, tax, project profitability or the general ledger), say plainly that this report is not available here, name the screen in the app where it is, and do not estimate or approximate it. The one exception is a supplier bill window by due date, which analyze cannot filter: read the bill list with dueAfter and dueBefore.",
   "State the basis first: the as-at date (or the period from–to), the currency of every figure, and where it came from (the app's records as of the last sync, or live QuickBooks).",
   "Give totals per currency, the count of documents behind each total, and the largest items by name and number, so the user can act without asking again.",
   "For receivables and payables, the useful columns are: party, project, document number, document date, due date, days overdue, open balance, stage (with escalated-to, dispute or promise date where set). Leave out a column that is empty for every row.",

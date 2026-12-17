@@ -1,0 +1,710 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`analyze route: answers > bank balances 1`] = `
+{
+  "body": {
+    "accounts": [
+      {
+        "balance": -300,
+        "code": "2100",
+        "name": "Card",
+        "type": "Credit Card",
+      },
+      {
+        "balance": 12000.5,
+        "code": "1000",
+        "name": "Operating account",
+        "type": "Bank",
+      },
+    ],
+    "dataset": "bank",
+    "note": "Balances are the ledger's own (posted entries), in the organisation's home currency, as at today: what the books say, not the bank statement. A credit card shows what is owed as a negative.",
+    "totalBank": 12000.5,
+    "totalCreditCards": -300,
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > payables, aged and filtered 1`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "payables",
+    "groupBy": "supplier",
+    "groups": [
+      {
+        "amount": 900,
+        "count": 1,
+        "currency": "USD",
+        "key": "Steelcraft Supplies",
+        "oldestDaysPastDue": 44,
+      },
+      {
+        "amount": 400,
+        "count": 1,
+        "currency": "USD",
+        "key": "Halo Insurance",
+        "oldestDaysPastDue": 0,
+      },
+    ],
+    "matched": 2,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open supplier bills (a balance still owed), aged from their due date as at asOf. Totals are per currency and never added across currencies. Bills a supplier has not sent yet are not here.",
+    "rows": [],
+    "totals": [
+      {
+        "amount": 1300,
+        "count": 2,
+        "currency": "USD",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > payables, aged and filtered 2`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "payables",
+    "groupBy": null,
+    "groups": [],
+    "matched": 1,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open supplier bills (a balance still owed), aged from their due date as at asOf. Totals are per currency and never added across currencies. Bills a supplier has not sent yet are not here.",
+    "rows": [
+      {
+        "approval": "approved",
+        "balance": 900,
+        "billDate": "2026-10-01",
+        "billNumber": "BILL-1",
+        "bucket": "31-60 overdue",
+        "currency": "USD",
+        "daysPastDue": 44,
+        "dueDate": "2026-11-01",
+        "supplier": "Steelcraft Supplies",
+        "total": 900,
+      },
+    ],
+    "totals": [
+      {
+        "amount": 900,
+        "count": 1,
+        "currency": "USD",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > payables, aged and filtered 3`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "payables",
+    "groupBy": null,
+    "groups": [],
+    "matched": 1,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open supplier bills (a balance still owed), aged from their due date as at asOf. Totals are per currency and never added across currencies. Bills a supplier has not sent yet are not here.",
+    "rows": [
+      {
+        "approval": "approved",
+        "balance": 400,
+        "billDate": "2026-12-01",
+        "billNumber": "BILL-2",
+        "bucket": "Not yet due",
+        "currency": "USD",
+        "daysPastDue": -17,
+        "dueDate": "2027-01-01",
+        "supplier": "Halo Insurance",
+        "total": 400,
+      },
+    ],
+    "totals": [
+      {
+        "amount": 400,
+        "count": 1,
+        "currency": "USD",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > payments over a range, and a collector's own 1`] = `
+{
+  "body": {
+    "dataset": "payments",
+    "from": "2026-12-01",
+    "groupBy": "method",
+    "groups": [
+      {
+        "amount": 5000,
+        "count": 1,
+        "currency": "USD",
+        "key": "Bank Transfer",
+        "unapplied": 0,
+      },
+      {
+        "amount": 900,
+        "count": 1,
+        "currency": "EUR",
+        "key": "Card",
+        "unapplied": 900,
+      },
+    ],
+    "matched": 2,
+    "moreGroups": 0,
+    "morePayments": 0,
+    "note": "Payments synced from QuickBooks or Xero. A payment entered very recently may not have synced yet; an admin can check QuickBooks live with qbo_api.",
+    "payments": [
+      {
+        "currency": "USD",
+        "customer": "Northwind Builders",
+        "customerId": "c1",
+        "depositAccount": "Operating",
+        "id": "p-a",
+        "method": "Bank Transfer",
+        "ref": null,
+        "totalAmount": 5000,
+        "txnDate": "2026-12-14",
+        "unappliedAmount": 0,
+      },
+      {
+        "currency": "EUR",
+        "customer": "Nile Traders",
+        "customerId": "c2",
+        "depositAccount": "Operating",
+        "id": "p-b",
+        "method": "Card",
+        "ref": "R",
+        "totalAmount": 900,
+        "txnDate": "2026-12-10",
+        "unappliedAmount": 900,
+      },
+    ],
+    "to": "2026-12-15",
+    "totals": [
+      {
+        "amount": 900,
+        "count": 1,
+        "currency": "EUR",
+        "unapplied": 900,
+      },
+      {
+        "amount": 5000,
+        "count": 1,
+        "currency": "USD",
+        "unapplied": 0,
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > payments over a range, and a collector's own 2`] = `
+{
+  "body": {
+    "dataset": "payments",
+    "from": "2026-12-01",
+    "groupBy": null,
+    "groups": [],
+    "matched": 2,
+    "moreGroups": 0,
+    "morePayments": 0,
+    "note": "Payments synced from QuickBooks or Xero. A payment entered very recently may not have synced yet; an admin can check QuickBooks live with qbo_api.",
+    "payments": [
+      {
+        "currency": "USD",
+        "customer": "Northwind Builders",
+        "customerId": "c1",
+        "depositAccount": "Operating",
+        "id": "p-a",
+        "method": "Bank Transfer",
+        "ref": null,
+        "totalAmount": 5000,
+        "txnDate": "2026-12-14",
+        "unappliedAmount": 0,
+      },
+      {
+        "currency": "EUR",
+        "customer": "Nile Traders",
+        "customerId": "c2",
+        "depositAccount": "Operating",
+        "id": "p-b",
+        "method": "Card",
+        "ref": "R",
+        "totalAmount": 900,
+        "txnDate": "2026-12-10",
+        "unappliedAmount": 900,
+      },
+    ],
+    "to": "2026-12-15",
+    "totals": [
+      {
+        "amount": 900,
+        "count": 1,
+        "currency": "EUR",
+        "unapplied": 900,
+      },
+      {
+        "amount": 5000,
+        "count": 1,
+        "currency": "USD",
+        "unapplied": 0,
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > payments over a range, and a collector's own 3`] = `
+{
+  "body": {
+    "dataset": "payments",
+    "from": "2026-12-01",
+    "groupBy": null,
+    "groups": [],
+    "matched": 1,
+    "moreGroups": 0,
+    "morePayments": 0,
+    "note": "Payments synced from QuickBooks or Xero. A payment entered very recently may not have synced yet; an admin can check QuickBooks live with qbo_api.",
+    "payments": [
+      {
+        "currency": "EUR",
+        "customer": "Nile Traders",
+        "customerId": "c2",
+        "depositAccount": "Operating",
+        "id": "p-b",
+        "method": "Card",
+        "ref": "R",
+        "totalAmount": 900,
+        "txnDate": "2026-12-10",
+        "unappliedAmount": 900,
+      },
+    ],
+    "to": "2026-12-15",
+    "totals": [
+      {
+        "amount": 900,
+        "count": 1,
+        "currency": "EUR",
+        "unapplied": 900,
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > receivables narrowed to a collector's own book 1`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "receivables",
+    "filters": {},
+    "groupBy": "customer",
+    "groups": [
+      {
+        "amount": 800.5,
+        "count": 1,
+        "currency": "EUR",
+        "key": "Nile Traders",
+        "oldestDaysPastDue": 10,
+      },
+    ],
+    "matched": 1,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open balances come from the AR aging engine (synced invoices, credit memos and journals; credits are negative), the same figures as the AR Aging report. Totals are per currency and are never added across currencies. Unapplied customer payments are not included.",
+    "rows": [
+      {
+        "bucket": "1-30",
+        "currency": "EUR",
+        "customer": "Nile Traders",
+        "customerId": "c2",
+        "daysPastDue": 10,
+        "disputed": true,
+        "dueDate": "2026-11-01",
+        "entryId": null,
+        "escalatedTo": null,
+        "escalationType": null,
+        "openBalance": 800.5,
+        "project": null,
+        "promiseDate": "2026-12-22",
+        "stage": "No stage",
+        "txnDate": "2026-10-01",
+        "txnId": "i2",
+        "txnNumber": "INV-1002",
+        "txnType": "Invoice",
+      },
+    ],
+    "totals": [
+      {
+        "amount": 800.5,
+        "count": 1,
+        "currency": "EUR",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > receivables, grouped and filtered 1`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "receivables",
+    "filters": {},
+    "groupBy": "stage",
+    "groups": [
+      {
+        "amount": 12500,
+        "count": 1,
+        "currency": "USD",
+        "key": "Final Notice",
+        "oldestDaysPastDue": 95,
+      },
+      {
+        "amount": 800.5,
+        "count": 1,
+        "currency": "EUR",
+        "key": "No stage",
+        "oldestDaysPastDue": 10,
+      },
+      {
+        "amount": -300,
+        "count": 1,
+        "currency": "USD",
+        "key": "Credit Memo",
+        "oldestDaysPastDue": 0,
+      },
+    ],
+    "matched": 3,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open balances come from the AR aging engine (synced invoices, credit memos and journals; credits are negative), the same figures as the AR Aging report. Totals are per currency and are never added across currencies. Unapplied customer payments are not included.",
+    "rows": [
+      {
+        "bucket": "90+",
+        "currency": "USD",
+        "customer": "Northwind Builders",
+        "customerId": "c1",
+        "daysPastDue": 95,
+        "disputed": false,
+        "dueDate": "2026-11-01",
+        "entryId": "e1",
+        "escalatedTo": "Sara Malik",
+        "escalationType": "Final Account",
+        "openBalance": 12500,
+        "project": "Harbour Quay",
+        "promiseDate": null,
+        "stage": "Final Notice",
+        "txnDate": "2026-10-01",
+        "txnId": "i1",
+        "txnNumber": "INV-1001",
+        "txnType": "Invoice",
+      },
+      {
+        "bucket": "1-30",
+        "currency": "EUR",
+        "customer": "Nile Traders",
+        "customerId": "c2",
+        "daysPastDue": 10,
+        "disputed": true,
+        "dueDate": "2026-11-01",
+        "entryId": null,
+        "escalatedTo": null,
+        "escalationType": null,
+        "openBalance": 800.5,
+        "project": null,
+        "promiseDate": "2026-12-22",
+        "stage": "No stage",
+        "txnDate": "2026-10-01",
+        "txnId": "i2",
+        "txnNumber": "INV-1002",
+        "txnType": "Invoice",
+      },
+      {
+        "bucket": "Current",
+        "currency": "USD",
+        "customer": "Northwind Builders",
+        "customerId": "c1",
+        "daysPastDue": 0,
+        "disputed": false,
+        "dueDate": "2026-11-01",
+        "entryId": null,
+        "escalatedTo": null,
+        "escalationType": null,
+        "openBalance": -300,
+        "project": null,
+        "promiseDate": null,
+        "stage": "Credit Memo",
+        "txnDate": "2026-10-01",
+        "txnId": "cm1",
+        "txnNumber": "CM-1",
+        "txnType": "Credit Memo",
+      },
+    ],
+    "totals": [
+      {
+        "amount": 800.5,
+        "count": 1,
+        "currency": "EUR",
+      },
+      {
+        "amount": 12200,
+        "count": 2,
+        "currency": "USD",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > receivables, grouped and filtered 2`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "receivables",
+    "filters": {
+      "minDaysPastDue": 30,
+      "type": "Invoice",
+    },
+    "groupBy": "customer",
+    "groups": [
+      {
+        "amount": 12500,
+        "count": 1,
+        "currency": "USD",
+        "key": "Northwind Builders",
+        "oldestDaysPastDue": 95,
+      },
+    ],
+    "matched": 1,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open balances come from the AR aging engine (synced invoices, credit memos and journals; credits are negative), the same figures as the AR Aging report. Totals are per currency and are never added across currencies. Unapplied customer payments are not included.",
+    "rows": [],
+    "totals": [
+      {
+        "amount": 12500,
+        "count": 1,
+        "currency": "USD",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: answers > receivables, grouped and filtered 3`] = `
+{
+  "body": {
+    "asOf": "2026-12-15",
+    "dataset": "receivables",
+    "filters": {},
+    "groupBy": null,
+    "groups": [],
+    "matched": 3,
+    "moreGroups": 0,
+    "moreRows": 0,
+    "note": "Open balances come from the AR aging engine (synced invoices, credit memos and journals; credits are negative), the same figures as the AR Aging report. Totals are per currency and are never added across currencies. Unapplied customer payments are not included.",
+    "rows": [
+      {
+        "bucket": "90+",
+        "currency": "USD",
+        "customer": "Northwind Builders",
+        "customerId": "c1",
+        "daysPastDue": 95,
+        "disputed": false,
+        "dueDate": "2026-11-01",
+        "entryId": "e1",
+        "escalatedTo": "Sara Malik",
+        "escalationType": "Final Account",
+        "openBalance": 12500,
+        "project": "Harbour Quay",
+        "promiseDate": null,
+        "stage": "Final Notice",
+        "txnDate": "2026-10-01",
+        "txnId": "i1",
+        "txnNumber": "INV-1001",
+        "txnType": "Invoice",
+      },
+      {
+        "bucket": "1-30",
+        "currency": "EUR",
+        "customer": "Nile Traders",
+        "customerId": "c2",
+        "daysPastDue": 10,
+        "disputed": true,
+        "dueDate": "2026-11-01",
+        "entryId": null,
+        "escalatedTo": null,
+        "escalationType": null,
+        "openBalance": 800.5,
+        "project": null,
+        "promiseDate": "2026-12-22",
+        "stage": "No stage",
+        "txnDate": "2026-10-01",
+        "txnId": "i2",
+        "txnNumber": "INV-1002",
+        "txnType": "Invoice",
+      },
+      {
+        "bucket": "Current",
+        "currency": "USD",
+        "customer": "Northwind Builders",
+        "customerId": "c1",
+        "daysPastDue": 0,
+        "disputed": false,
+        "dueDate": "2026-11-01",
+        "entryId": null,
+        "escalatedTo": null,
+        "escalationType": null,
+        "openBalance": -300,
+        "project": null,
+        "promiseDate": null,
+        "stage": "Credit Memo",
+        "txnDate": "2026-10-01",
+        "txnId": "cm1",
+        "txnNumber": "CM-1",
+        "txnType": "Credit Memo",
+      },
+    ],
+    "totals": [
+      {
+        "amount": 800.5,
+        "count": 1,
+        "currency": "EUR",
+      },
+      {
+        "amount": 12200,
+        "count": 2,
+        "currency": "USD",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`analyze route: refusals > passes the module gate's refusal through 1`] = `
+{
+  "body": {
+    "error": "Payables is not enabled",
+  },
+  "status": 403,
+}
+`;
+
+exports[`analyze route: refusals > passes the module gate's refusal through 2`] = `
+{
+  "body": {
+    "error": "Payables is not enabled",
+  },
+  "status": 403,
+}
+`;
+
+exports[`analyze route: refusals > refuses a bad payment range 1`] = `
+{
+  "body": {
+    "error": "from must not be after to.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses a bad payment range 2`] = `
+{
+  "body": {
+    "error": "Ask for at most 366 days at a time.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses a groupBy that does not belong to the dataset 1`] = `
+{
+  "body": {
+    "error": "For receivables, groupBy is one of: stage, customer, project, currency, bucket, escalated_to, escalation_type, disputed, type.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses a groupBy that does not belong to the dataset 2`] = `
+{
+  "body": {
+    "error": "For payables, groupBy is one of: supplier, bucket, currency.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses a groupBy that does not belong to the dataset 3`] = `
+{
+  "body": {
+    "error": "For payments, groupBy is one of: day, month, customer, method, currency.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses payables and bank to a collector 1`] = `
+{
+  "body": {
+    "error": "Supplier bills and bank balances are not available to collectors.",
+  },
+  "status": 403,
+}
+`;
+
+exports[`analyze route: refusals > refuses payables and bank to a collector 2`] = `
+{
+  "body": {
+    "error": "Supplier bills and bank balances are not available to collectors.",
+  },
+  "status": 403,
+}
+`;
+
+exports[`analyze route: refusals > refuses unknown keys and an unknown dataset 1`] = `
+{
+  "body": {
+    "error": "Unrecognized key(s) in object: 'surprise'",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses unknown keys and an unknown dataset 2`] = `
+{
+  "body": {
+    "error": "Invalid enum value. Expected 'receivables' | 'payments' | 'payables' | 'bank', received 'payroll'",
+  },
+  "status": 400,
+}
+`;
+
+exports[`analyze route: refusals > refuses unknown keys and an unknown dataset 3`] = `
+{
+  "body": {
+    "error": "Expected object, received null",
+  },
+  "status": 400,
+}
+`;

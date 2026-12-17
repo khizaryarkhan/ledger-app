@@ -8,7 +8,7 @@
 import type { McpContext } from "@/lib/mcp/server";
 import { paxToolDefs, runPaxTool, type PaxToolEnv } from "./tools";
 import { noteLabel } from "./ui-shape";
-import { usageOf, type StepTrace, type ToolTrace } from "./trace";
+import { refusalCodeOf, usageOf, type StepTrace, type ToolTrace } from "./trace";
 import { scrubModelNames } from "./identity";
 
 export const MAX_STEPS = 6;
@@ -155,7 +155,7 @@ export async function runAgent(opts: {
       opts.emit({ type: "tool", name: c.name, args: safeArgs(c.args) });
       const toolStart = Date.now();
       const out = await runPaxTool(opts.ctx, c.name, c.args, env);
-      const toolTrace: ToolTrace = { name: c.name, ok: out.ok, ms: Date.now() - toolStart, chars: out.text.length };
+      const toolTrace: ToolTrace = { name: c.name, ok: out.ok, ms: Date.now() - toolStart, chars: out.text.length, ...(out.ok ? {} : { refusal: refusalCodeOf(c.name, out.text) }) };
       stepTrace.tools.push(toolTrace);
       opts.emit({ type: "tool_done", name: c.name, ok: out.ok, summary: firstLine(out.text) });
       notes.push(`${noteLabel(c.name, c.args)} (${out.ok ? firstLine(out.text) : "refused or failed"})`);

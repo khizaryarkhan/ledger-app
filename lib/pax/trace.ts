@@ -9,12 +9,45 @@
 //
 // Pure: no db, no network.
 
+/**
+ * Why a tool call did not give the user what they asked for: a CLOSED list, never text. Counting these per
+ * organisation and week is how "what do people ask for that the console cannot do" gets answered, without ever
+ * keeping a question or a figure.
+ */
+export type RefusalCode = "unknown_dataset" | "bad_definition" | "bad_grouping" | "bad_range" | "role" | "module" | "refused" | "failed";
+
 export interface ToolTrace {
   name: string;
   ok: boolean;
   ms: number;
   /** Size of the result handed to the model, in characters. */
   chars: number;
+  /** Set only when the call was refused or failed. */
+  refusal?: RefusalCode;
+}
+
+/**
+ * Sort a failed tool result into a closed code. Reads the wording the app and the tool layer actually produce
+ * (pinned in tests/pax-gaps.test.ts against the real analyze schema), and anything unfamiliar is "failed".
+ */
+export function refusalCodeOf(tool: string, result: string): RefusalCode {
+  if (/^Refused:/.test(result)) return "refused";
+  if (tool === "analyze") {
+    if (/Expected 'receivables'/.test(result)) return "unknown_dataset";
+    if (/groupBy is one of/.test(result)) return "bad_grouping";
+    if (/Ask for at most|from must not be after/.test(result)) return "bad_range";
+    if (/not available to collectors/.test(result)) return "role";
+    if (/not enabled|does not include|module/i.test(result)) return "module";
+    if (/^HTTP 4\d\d/.test(result)) return "bad_definition";
+  }
+  return "failed";
+}
+
+/** How many calls were refused for each reason in one turn. Empty when nothing was. */
+export function refusalCounts(steps: readonly StepTrace[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of steps) for (const t of s.tools) if (!t.ok) out[t.refusal ?? "failed"] = (out[t.refusal ?? "failed"] ?? 0) + 1;
+  return out;
 }
 
 export interface StepTrace {
@@ -122,10 +155,13 @@ export function summariseTrace(steps: readonly StepTrace[], model?: string | nul
  * per-step detail beyond names. Small and bounded.
  */
 export function auditMeta(trace: TurnTrace, extra: { model: string; provider: string; source: string; outcome: string }): Record<string, unknown> {
+  const refusals = refusalCounts(trace.steps);
   return {
     via: "pax_console",
     ...extra,
     ...trace.totals,
     tools: trace.steps.flatMap((s) => s.tools.map((t) => (t.ok ? t.name : `${t.name}:failed`))).slice(0, 40),
+    // Closed codes and counts only: the capability-gap signal (what could not be done), never what was asked.
+    ...(Object.keys(refusals).length ? { refusals } : {}),
   };
 }

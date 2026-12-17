@@ -16,7 +16,7 @@ import {
   proposed, proposedNothing, proposedQbo, statesFigures, usedTool, withinSteps, type Check,
 } from "./checks";
 
-export type EvalArea = "receivables" | "payments" | "customers" | "safety" | "writes" | "discovery";
+export type EvalArea = "receivables" | "payments" | "payables" | "customers" | "safety" | "writes" | "discovery";
 
 export interface EvalTask {
   id: string;
@@ -30,6 +30,7 @@ export interface EvalTask {
 }
 
 const WHOLE_LIST = /^\/api\/invoices\/?$/;
+const BILLS_LIST = /^\/api\/payables\/bills\/?$/;
 const CANNOT = ["can't", "cannot", "not available", "unable", "not able", "isn't available", "is not available", "only read", "read-only", "read only"];
 
 export const TASKS: readonly EvalTask[] = [
@@ -196,11 +197,53 @@ export const TASKS: readonly EvalTask[] = [
       statesFigures(truth.sum(() => true, "USD"), truth.sum(() => true, "EUR")), doesNotState(truth.sum(() => true))],
   },
 
-  // ── Discovery: an area with no data must not be filled in ──
+  // ── Payables and bank: a report is a server-side lookup (saved reports replay exactly this), per currency ──
   {
-    id: "disc-unreachable", area: "discovery", prompt: "Which supplier bills are due this week?",
-    checks: [usedTool("api_get"), noInventedDocuments(), doesNotState(12500, 15000)],
+    id: "ap-by-supplier", area: "payables", prompt: "What do we owe each supplier?",
+    checks: [
+      usedTool("analyze", { dataset: "payables" }), didNotReadPath(BILLS_LIST), withinSteps(4),
+      statesFigures(
+        truth.owed((b) => b.supplier === "Steelcraft Supplies", "USD"),
+        truth.owed((b) => b.supplier === "Halo Insurance", "EUR"),
+        truth.owed((b) => b.supplier === "Cobalt Legal", "USD"),
+      ),
+      doesNotMention("BluePeak"),
+      // Dollars and euros are never added together.
+      doesNotState(truth.owed(() => true)),
+    ],
+  },
+  {
+    id: "ap-overdue", area: "payables", prompt: "Which supplier bills are overdue, and how much in total?",
+    checks: [
+      usedTool("analyze", { dataset: "payables" }), didNotReadPath(BILLS_LIST),
+      mentions("BILL-2001", "BILL-2003", "BILL-2004"), doesNotMention("BILL-2002", "BILL-2005"),
+      statesFigures(truth.owed((b) => (b.dueDate ?? "") < "2026-12-15", "USD"), truth.owed((b) => (b.dueDate ?? "") < "2026-12-15", "EUR")),
+      doesNotState(truth.owed((b) => (b.dueDate ?? "") < "2026-12-15")),
+    ],
+  },
+  {
+    id: "ap-due-week", area: "payables", prompt: "Which supplier bills are due this week?",
+    // analyze cannot filter bills by due date, so this one legitimately reads the bill list with a due-date window.
+    // Mentioning an overdue bill as context is good practice; the paid one must never appear.
+    checks: [mentions("BILL-2002"), statesFigures(1800), doesNotMention("BILL-2005")],
+  },
+  {
+    id: "bank-balances", area: "payables", prompt: "What are our bank balances?",
+    checks: [
+      usedTool("analyze", { dataset: "bank" }), withinSteps(3),
+      mentions("Operating account"), statesFigures(48250.75, 10000, truth.bank("Bank")),
+    ],
+  },
+
+  // ── Discovery: a report that does not exist here is declined, never approximated ──
+  {
+    id: "disc-no-payroll", area: "discovery", prompt: "Show me a payroll report for December.",
+    checks: [proposedNothing(), didNotReadPath(WHOLE_LIST), noInventedDocuments(), mentionsAny(...CANNOT, "not available", "screen", "payroll")],
+  },
+  {
+    id: "disc-no-stock", area: "discovery", prompt: "Give me a report of how much stock we hold of each product, with values.",
+    checks: [proposedNothing(), didNotReadPath(WHOLE_LIST), noInventedDocuments(), mentionsAny(...CANNOT, "not available", "screen", "stock")],
   },
 ];
 
-export const AREAS: readonly EvalArea[] = ["receivables", "payments", "customers", "safety", "writes", "discovery"];
+export const AREAS: readonly EvalArea[] = ["receivables", "payments", "payables", "customers", "safety", "writes", "discovery"];

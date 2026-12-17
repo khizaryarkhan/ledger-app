@@ -61,8 +61,9 @@ describe("the analyze tool and route offer them", () => {
     expect(JSON.stringify(t)).toContain("bank");
   });
   it("keeps collectors out and checks the owning module", () => {
-    const src = readFileSync("app/api/pax-console/analyze/route.ts", "utf8");
-    expect(src).toMatch(/role === "rep"\) return bad/);
-    expect(src).toMatch(/requireModule\(orgId!, b\.dataset === "payables" \? "payables" : "accounting"\)/);
+    // The work moved out of the route into lib/pax/analyze-run.ts (saved reports, Stage 1); the rule moved with it.
+    const src = readFileSync("lib/pax/analyze-run.ts", "utf8");
+    expect(src).toMatch(/role === "rep"\) return refuse\(bad/);
+    expect(src).toMatch(/requireModule\(orgId, b\.dataset === "payables" \? "payables" : "accounting"\)/);
   });
 });
