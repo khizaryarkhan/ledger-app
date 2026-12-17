@@ -41,11 +41,22 @@ describe("resolveDocument", () => {
     expect(noTax.ok).toBe(false);
   });
 
-  it("rejects bad dates, empty lines and a credit without a reason", () => {
+  it("rejects bad dates, empty lines and an unknown document type", () => {
     expect(resolveDocument({ ...base, date: "29/11/2026", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
     expect(resolveDocument({ ...base, lines: [] }, lists).ok).toBe(false);
-    expect(resolveDocument({ ...base, type: "CreditNote", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
     expect(resolveDocument({ ...base, type: "Journal", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
+  });
+
+  it("chooses a credit's reason from the wording, and keeps one that was given", () => {
+    const wording = resolveDocument({ ...base, type: "CreditNote", memo: "Goods returned damaged", lines: [{ item: "Salt", rate: 1 }] }, lists);
+    expect(wording.ok).toBe(true);
+    if (wording.ok) { expect(wording.body.reasonCode).toBe("goods_returned"); expect(wording.summary).toContain("chosen from the wording"); }
+    const none = resolveDocument({ ...base, type: "CreditNote", lines: [{ item: "Salt", rate: 1 }] }, lists);
+    if (none.ok) expect(none.body.reasonCode).toBe("other");
+    const given = resolveDocument({ ...base, type: "CreditNote", reasonCode: "goodwill", memo: "returned", lines: [{ item: "Salt", rate: 1 }] }, lists);
+    if (given.ok) { expect(given.body.reasonCode).toBe("goodwill"); expect(given.summary).not.toContain("chosen from the wording"); }
+    const invoice = resolveDocument({ ...base, lines: [{ item: "Salt", rate: 1 }] }, lists);
+    if (invoice.ok) expect(invoice.body.reasonCode).toBeUndefined();
   });
 
   it("uses the supplier list and Vendor party for purchase documents", () => {

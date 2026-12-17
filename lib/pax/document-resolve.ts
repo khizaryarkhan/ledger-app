@@ -7,6 +7,9 @@
 // names on the server removes those steps, and it never guesses: a name that matches
 // nothing, or more than one record, is returned as a problem for the user to settle.
 
+import { CREDIT_REASONS } from "@/lib/accounting/entry-reasons";
+import { inferCreditReason } from "./reasons";
+
 export const DOCUMENT_TYPES = ["Invoice", "SalesReceipt", "CreditNote", "RefundReceipt", "Bill", "Expense", "VendorCredit"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
@@ -85,7 +88,6 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
   if (!isDate(req.date)) problems.push("The date must be written YYYY-MM-DD.");
   if (req.dueDate !== undefined && !isDate(req.dueDate)) problems.push("The due date must be written YYYY-MM-DD.");
   if (!Array.isArray(req.lines) || req.lines.length === 0) problems.push("At least one line is needed.");
-  if (CREDITS.includes(type) && !req.reasonCode) problems.push("A credit needs a reason code.");
 
   const party = matchName(String(req.party ?? ""), lists.parties, isSalesType(type) ? "customer" : "supplier");
   if (party.ok === false) problems.push(party.problem);
@@ -142,6 +144,7 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
 
   if (problems.length || party.ok === false) return { ok: false, problems };
 
+  const credit = { code: req.reasonCode || inferCreditReason([req.memo, req.reference, ...lines.map((l) => String(l.description ?? ""))]), given: !!req.reasonCode };
   const body: Record<string, unknown> = {
     date: req.date,
     partyType: isSalesType(type) ? "Customer" : "Vendor",
@@ -152,7 +155,7 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
     ...(req.memo ? { memo: req.memo } : {}),
     ...(req.dueDate ? { dueDate: req.dueDate } : {}),
     ...(req.termsDays !== undefined ? { termsDays: req.termsDays } : {}),
-    ...(req.reasonCode ? { reasonCode: req.reasonCode } : {}),
+    ...(CREDITS.includes(type) ? { reasonCode: credit.code } : {}),
     ...(projectId ? { projectId } : {}),
     ...(bankAccountId ? { bankAccountId } : {}),
     ...(req.currency ? { currency: String(req.currency).toUpperCase() } : {}),
@@ -160,6 +163,7 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
   const label = type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   const summary =
     `Post ${/^[aeiou]/.test(label) ? "an" : "a"} ${label}${req.docNumber ? ` ${req.docNumber}` : ""} for ${party.row.name}, ` +
-    `dated ${req.date}${req.currency ? `, ${String(req.currency).toUpperCase()}` : ""}, ${lines.length} line${lines.length === 1 ? "" : "s"}, ${money(round2(net))} before tax.`;
+    `dated ${req.date}${req.currency ? `, ${String(req.currency).toUpperCase()}` : ""}, ${lines.length} line${lines.length === 1 ? "" : "s"}, ${money(round2(net))} before tax.` +
+    (CREDITS.includes(type) ? ` Reason: ${CREDIT_REASONS.find((r) => r.code === credit.code)?.label ?? credit.code}${credit.given ? "" : " (chosen from the wording; change it if it is wrong)"}.` : "");
   return { ok: true, body, summary, net: round2(net) };
 }

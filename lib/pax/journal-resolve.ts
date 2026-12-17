@@ -8,6 +8,7 @@
 
 import { matchName, type NamedRecord } from "./document-resolve";
 import { JOURNAL_REASONS } from "@/lib/accounting/entry-reasons";
+import { inferJournalReason } from "./reasons";
 
 export interface AccountRecord extends NamedRecord { type?: string | null }
 
@@ -24,7 +25,7 @@ export interface JournalRequest {
   docNumber?: string;
   memo?: string;
   /** One of the journal purposes: accrual, prepayment, depreciation, provision, reclass, correction, payroll, fx_revaluation, write_off, other. */
-  reason: string;
+  reason?: string;
   lines: JournalLineRequest[];
 }
 
@@ -40,11 +41,12 @@ const CONTROL_TYPES = ["Accounts Receivable", "Accounts Payable"];
 export function resolveJournal(req: JournalRequest, accounts: AccountRecord[]): JournalResult {
   const problems: string[] = [];
   if (!isDate(req.date)) problems.push("The date must be written YYYY-MM-DD.");
-  const reason = String(req.reason ?? "").trim().toLowerCase();
-  if (!JOURNAL_REASONS.some((r) => r.code === reason)) problems.push(`The purpose must be one of: ${JOURNAL_REASONS.map((r) => r.code).join(", ")}.`);
+  const given = String(req.reason ?? "").trim().toLowerCase();
+  if (given && !JOURNAL_REASONS.some((r) => r.code === given)) problems.push(`The purpose must be one of: ${JOURNAL_REASONS.map((r) => r.code).join(", ")}.`);
   if (!Array.isArray(req.lines) || req.lines.length < 2) problems.push("A journal needs at least two lines.");
 
   const lines: Record<string, unknown>[] = [];
+  const wording: string[] = [req.memo ?? ""];
   let debit = 0;
   let credit = 0;
   (Array.isArray(req.lines) ? req.lines : []).forEach((l, i) => {
@@ -59,11 +61,14 @@ export function resolveJournal(req: JournalRequest, accounts: AccountRecord[]): 
     if ((d > 0) === (c > 0)) { problems.push(`${at}: give either a debit or a credit, not both and not neither.`); return; }
     debit = round2(debit + d);
     credit = round2(credit + c);
+    wording.push(row.name, String(l.description ?? ""));
     lines.push({ accountId: row.id, ...(d > 0 ? { debit: d } : { credit: c }), ...(l.description ? { description: String(l.description) } : {}) });
   });
   if (!problems.length && Math.abs(debit - credit) > 0.005) problems.push(`The journal does not balance: debits ${money(debit)}, credits ${money(credit)} (difference ${money(Math.abs(debit - credit))}).`);
   if (problems.length) return { ok: false, problems };
 
+  const reason = given || inferJournalReason(wording);
+  const label = JOURNAL_REASONS.find((r) => r.code === reason)?.label ?? reason;
   const body: Record<string, unknown> = {
     entryDate: req.date,
     reasonCode: reason,
@@ -71,6 +76,6 @@ export function resolveJournal(req: JournalRequest, accounts: AccountRecord[]): 
     ...(req.docNumber ? { docNumber: String(req.docNumber) } : {}),
     ...(req.memo ? { memo: req.memo } : {}),
   };
-  const summary = `Post a journal${req.docNumber ? ` ${req.docNumber}` : ""} dated ${req.date}, ${lines.length} lines, ${money(debit)} each side.`;
+  const summary = `Post a journal${req.docNumber ? ` ${req.docNumber}` : ""} dated ${req.date}, ${lines.length} lines, ${money(debit)} each side. Purpose: ${label}${given ? "" : " (chosen from the wording; change it if it is wrong)"}.`;
   return { ok: true, body, summary, total: debit };
 }

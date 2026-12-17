@@ -68,3 +68,17 @@ describe('Apply all locks the individual buttons', () => {
     expect(card).toMatch(/useEffect\(\(\) => \{ setStatus\(action\.status\)/);
   });
 });
+
+describe('reason inference', () => {
+  it('chooses a journal purpose from the wording and falls back to other', async () => {
+    const { inferJournalReason, inferCreditReason } = await import('@/lib/pax/reasons');
+    expect(inferJournalReason(['Salaries', 'PAYE/NIC Payable'])).toBe('payroll');
+    expect(inferJournalReason(['Month end', 'Accruals'])).toBe('accrual');
+    expect(inferJournalReason(['VAT payment', 'VAT Suspense'])).toBe('reclass');
+    expect(inferJournalReason(['Software Expense', 'Prepayments'])).toBe('prepayment');
+    expect(inferJournalReason(['Office', 'Cash'])).toBe('other');
+    expect(inferCreditReason(['Duplicate invoice'])).toBe('billing_error');
+    expect(inferCreditReason(['10% early payment discount'])).toBe('discount');
+    expect(inferCreditReason([undefined, ''])).toBe('other');
+  });
+});

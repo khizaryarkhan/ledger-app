@@ -173,7 +173,7 @@ const PREPARE_DOCUMENT_TOOL: OpenAiTool = {
       "Propose an invoice, bill, credit or similar document from NAMES, in ONE call. It finds the customer or supplier, each product or service and each tax rate by name, " +
       "checks the arithmetic and shows the user the card to apply. Use it instead of looking those records up one by one and instead of api_write for these documents. " +
       "If a name matches nothing or more than one record it returns the problem and proposes nothing: tell the user, or create the missing record first. " +
-      "Pass docNumber when the user gave a document number. Dates are YYYY-MM-DD. A credit needs reasonCode.",
+      "Pass docNumber when the user gave a document number. Dates are YYYY-MM-DD. A credit's reasonCode is chosen from the memo and line wording if you leave it out; give it only when the user stated a reason.",
     parameters: {
       type: "object",
       properties: {
@@ -185,7 +185,7 @@ const PREPARE_DOCUMENT_TOOL: OpenAiTool = {
         memo: { type: "string" },
         dueDate: { type: "string", description: "YYYY-MM-DD." },
         termsDays: { type: "number" },
-        reasonCode: { type: "string", description: "Required for CreditNote, RefundReceipt and VendorCredit." },
+        reasonCode: { type: "string", description: "Credits only, and only when the user stated a reason; otherwise it is chosen from the wording." },
         project: { type: "string", description: "A project of that customer, by code or name (sales documents). It must already exist." },
         bankAccount: { type: "string", description: "Expense, SalesReceipt, RefundReceipt: the bank, card or cash account paid through, exactly as in the chart." },
         currency: { type: "string", description: "3-letter code, only when the document is in a currency other than the customer's or the organisation's own." },
@@ -283,7 +283,7 @@ const PREPARE_JOURNAL_TOOL: OpenAiTool = {
     description:
       "Propose a manual journal entry in ONE call, from ACCOUNT NAMES. It checks that debits equal credits, that each line is a debit or a credit, and that every account exists, then raises the card. " +
       "Use it for accruals, prepayments, payroll, transfers between accounts and a tax payment against a suspense account. It cannot use receivable or payable accounts. " +
-      "reason is the purpose: accrual, prepayment, depreciation, provision, reclass, correction, payroll, fx_revaluation, write_off or other. Copy descriptions exactly as given.",
+      "reason is the purpose, only when the user stated one (otherwise it is chosen from the wording): accrual, prepayment, depreciation, provision, reclass, correction, payroll, fx_revaluation, write_off or other. Copy descriptions exactly as given.",
     parameters: {
       type: "object",
       properties: {
@@ -306,7 +306,7 @@ const PREPARE_JOURNAL_TOOL: OpenAiTool = {
           },
         },
       },
-      required: ["date", "reason", "lines"],
+      required: ["date", "lines"],
       additionalProperties: false,
     },
   },
