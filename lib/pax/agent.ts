@@ -69,6 +69,15 @@ function safeArgs(raw: unknown): Record<string, unknown> {
   try { const v = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; }
 }
 
+/** A lookup that changes nothing: safe to run alongside others. Proposals and anything unknown are not. */
+export function isReadCall(name: string, rawArgs: string): boolean {
+  if (name === "whoami" || name === "list_api_routes" || name === "api_get" || name === "analyze" || name === "bible") return true;
+  if (name === "qbo_api") {
+    try { return String(JSON.parse(rawArgs || "{}")?.method ?? "GET").toUpperCase() === "GET"; } catch { return false; }
+  }
+  return false;
+}
+
 export async function runAgent(opts: {
   client: ChatClient;
   model: string;
@@ -139,13 +148,10 @@ export async function runAgent(opts: {
     });
 
     // Every tool call must be answered, or the next request is rejected by the API.
-    for (let i = 0; i < calls.length; i++) {
-      const c = calls[i];
-      if (i >= MAX_CALLS_PER_STEP) {
-        produced.push({ role: "tool", tool_call_id: c.id, content: "Skipped: too many tool calls at once. Ask for fewer, one step at a time." });
-        continue;
-      }
-      if (opts.signal?.aborted) throw new Error("Cancelled.");
+    // Consecutive read-only lookups run TOGETHER (a step of three lookups costs the slowest, not the sum);
+    // anything that proposes a change runs alone and in order, because duplicate checks and the cap on
+    // waiting cards depend on what came before it.
+    const runCall = async (c: (typeof calls)[number]): Promise<ChatMessage> => {
       opts.emit({ type: "tool", name: c.name, args: safeArgs(c.args) });
       const toolStart = Date.now();
       const out = await runPaxTool(opts.ctx, c.name, c.args, env);
@@ -153,7 +159,24 @@ export async function runAgent(opts: {
       stepTrace.tools.push(toolTrace);
       opts.emit({ type: "tool_done", name: c.name, ok: out.ok, summary: firstLine(out.text) });
       notes.push(`${noteLabel(c.name, c.args)} (${out.ok ? firstLine(out.text) : "refused or failed"})`);
-      produced.push({ role: "tool", tool_call_id: c.id, content: out.text });
+      return { role: "tool", tool_call_id: c.id, content: out.text };
+    };
+    let i = 0;
+    while (i < calls.length) {
+      if (opts.signal?.aborted) throw new Error("Cancelled.");
+      if (i >= MAX_CALLS_PER_STEP) {
+        produced.push({ role: "tool", tool_call_id: calls[i].id, content: "Skipped: too many tool calls at once. Ask for fewer, one step at a time." });
+        i++;
+        continue;
+      }
+      if (!isReadCall(calls[i].name, calls[i].args)) { produced.push(await runCall(calls[i])); i++; continue; }
+      let j = i;
+      while (j < calls.length && j < MAX_CALLS_PER_STEP && isReadCall(calls[j].name, calls[j].args)) j++;
+      const group = calls.slice(i, j);
+      // Results are placed in the model's own order, whichever lookup finishes first.
+      const results = await Promise.all(group.map((c) => runCall(c)));
+      for (const m of results) produced.push(m);
+      i = j;
     }
   }
 

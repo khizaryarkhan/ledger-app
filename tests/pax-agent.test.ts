@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_CALLS_PER_STEP, runAgent, textOnlyHistory, type AgentEvent, type ChatClient } from "@/lib/pax/agent";
+import { MAX_CALLS_PER_STEP, isReadCall, runAgent, textOnlyHistory, type AgentEvent, type ChatClient } from "@/lib/pax/agent";
 import { MAX_TOOL_CHARS, PAX_READ_TOOLS, paxToolDefs, runPaxTool } from "@/lib/pax/tools";
 import type { McpContext } from "@/lib/mcp/server";
 
@@ -225,5 +225,34 @@ describe("the conversation loop", () => {
     const { ctx } = fakeCtx();
     const { client } = scripted([{ choices: [] }]);
     await expect(runAgent({ ...base, client, ctx, emit: () => {} })).rejects.toThrow(/no answer/);
+  });
+});
+
+describe('lookups in one step run together', () => {
+  it('overlaps read-only calls but keeps the model\'s order in the answers', async () => {
+    let live = 0; let peak = 0;
+    const slow = vi.fn(async (req: { path?: string }) => {
+      live++; peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, req.path === '/api/a' ? 40 : 5)); // the first call finishes LAST
+      live--;
+      return { ok: true as const, status: 200, contentType: 'application/json', text: JSON.stringify({ path: req.path }), truncated: false };
+    });
+    const { ctx } = fakeCtx({ callApi: slow as any });
+    const { client, create } = scripted([
+      answer({ content: null, tool_calls: [toolCall('c1', 'api_get', { path: '/api/a' }), toolCall('c2', 'api_get', { path: '/api/b' }), toolCall('c3', 'api_get', { path: '/api/c' })] }),
+      answer({ content: 'Done.' }),
+    ]);
+    await runAgent({ client, model: 'm', system: 's', history: [{ role: 'user', content: 'hi' }], ctx, emit: () => {} });
+    expect(peak).toBe(3);
+    const second = (create.mock.calls[1] as unknown[])[0] as { messages: { role: string; tool_call_id?: string }[] };
+    expect(second.messages.filter((m) => m.role === 'tool').map((m) => m.tool_call_id)).toEqual(['c1', 'c2', 'c3']);
+  });
+
+  it('treats only lookups as safe to overlap; proposals and unknown tools run alone', () => {
+    for (const n of ['whoami', 'list_api_routes', 'api_get', 'analyze', 'bible']) expect(isReadCall(n, '{}')).toBe(true);
+    for (const n of ['api_write', 'prepare_document', 'prepare_payment', 'prepare_journal', 'prepare_project', 'mystery']) expect(isReadCall(n, '{}')).toBe(false);
+    expect(isReadCall('qbo_api', '{"method":"GET"}')).toBe(true);
+    expect(isReadCall('qbo_api', '{"method":"POST"}')).toBe(false);
+    expect(isReadCall('qbo_api', 'not json')).toBe(false);
   });
 });
