@@ -76,4 +76,23 @@ describe("resolveDocument", () => {
     expect(r.ok && r.body.currency).toBe("GBP");
     expect(resolveDocument({ ...base, currency: "pounds", lines: [{ item: "Salt", rate: 1 }] }, lists).ok).toBe(false);
   });
+
+  it('lets a purchase line name a ledger account instead of a product', () => {
+    const accounts = [{ id: 'a1', name: 'Subscriptions' }, { id: 'a2', name: 'Travel & Ent:Staff Travel Expenses - General' }];
+    const r = resolveDocument({ type: 'Bill', party: 'JMK Group', date: '2026-11-26', reference: 'Nov 2026', lines: [{ account: 'Subscriptions', rate: 122.06 }, { account: 'travel & ent:staff travel expenses - general', rate: 115.64 }] }, { ...lists, accounts });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      const ls = r.body.lines as any[];
+      expect(ls[0]).toMatchObject({ accountId: 'a1', amount: 122.06 });
+      expect(ls[0].itemId).toBeUndefined();
+      expect(ls[1].accountId).toBe('a2');
+      expect(r.net).toBe(237.7);
+    }
+  });
+
+  it('refuses an unknown account and an account on a sales document', () => {
+    const accounts = [{ id: 'a1', name: 'Subscriptions' }];
+    expect(resolveDocument({ type: 'Bill', party: 'JMK Group', date: '2026-11-26', lines: [{ account: 'Nothing', rate: 1 }] }, { ...lists, accounts }).ok).toBe(false);
+    expect(resolveDocument({ ...base, lines: [{ account: 'Subscriptions', rate: 1 }] }, { ...lists, accounts }).ok).toBe(false);
+  });
 });

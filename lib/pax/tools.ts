@@ -19,7 +19,7 @@ import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 import { runBibleTool } from "./bible";
-import { DOCUMENT_TYPES, isSalesType, resolveDocument, type DocumentRequest, type NamedRecord, type ProjectRecord } from "./document-resolve";
+import { DOCUMENT_TYPES, isSalesType, matchName, resolveDocument, type DocumentRequest, type NamedRecord, type ProjectRecord } from "./document-resolve";
 
 export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze", "bible"] as const;
 export type PaxToolName = (typeof PAX_READ_TOOLS)[number];
@@ -188,12 +188,13 @@ const PREPARE_DOCUMENT_TOOL: OpenAiTool = {
             type: "object",
             properties: {
               item: { type: "string", description: "Product or service name." },
+              account: { type: "string", description: "Purchase documents only, when the line has no product: the ledger account name exactly as in the chart (e.g. Subscriptions). Give item OR account." },
               description: { type: "string" },
               qty: { type: "number", description: "Default 1." },
-              rate: { type: "number" },
+              rate: { type: "number", description: "The line amount when the quantity is 1." },
               taxRate: { type: "string", description: "Tax rate name, or omit for none." },
             },
-            required: ["item", "rate"],
+            required: ["rate"],
             additionalProperties: false,
           },
         },
@@ -216,23 +217,84 @@ async function listOf(ctx: McpContext, path: string): Promise<NamedRecord[] | nu
 
 async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
   const type = String(args.type ?? "");
-  const [parties, items, taxRates] = await Promise.all([
+  const wantsAccounts = Array.isArray(args.lines) && (args.lines as any[]).some((l) => l && typeof l.account === "string" && l.account.trim());
+  const [parties, items, taxRates, accounts] = await Promise.all([
     listOf(ctx, isSalesType(type) ? "/api/parties/customers" : "/api/parties/suppliers"),
     listOf(ctx, "/api/accounting/items"),
     listOf(ctx, "/api/accounting/tax-rates"),
+    wantsAccounts ? listOf(ctx, "/api/accounting/accounts") : Promise.resolve([] as NamedRecord[]),
   ]);
-  if (!parties || !items || !taxRates) return { ok: false, text: "Could not read the customers, items or tax rates. Tell the user to try again." };
+  if (!parties || !items || !taxRates || !accounts) return { ok: false, text: "Could not read the customers, items, accounts or tax rates. Tell the user to try again." };
   let projects: ProjectRecord[] | undefined;
   if (typeof args.project === "string" && args.project.trim()) {
     const who = parties.find((p) => p.name.toLowerCase().replace(/\s+/g, " ").trim() === String(args.party ?? "").toLowerCase().replace(/\s+/g, " ").trim());
     const list = await listOf(ctx, who ? `/api/projects?customerId=${encodeURIComponent(who.id)}` : "/api/projects");
     projects = (list ?? []) as ProjectRecord[];
   }
-  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates, projects });
+  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates, projects, accounts });
   if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
   const checked = checkProposal({ method: "POST", path: `/api/documents/${type}`, body: res.body, summary: res.summary });
   if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
   return proposeChecked(checked.proposal, env);
+}
+
+const MAX_PROJECTS_PER_CALL = 10; // a conversation holds at most 10 waiting cards
+
+const PREPARE_PROJECT_TOOL: OpenAiTool = {
+  type: "function",
+  function: {
+    name: "prepare_project",
+    description:
+      "Propose one or MANY projects in ONE call, each as its own card. Give the customer by NAME: it is looked up here, so do not search for customers or ids first. " +
+      "A customer that matches nothing, or more than one record, is reported and no card is made for that project. Use it for every request to create projects, at most 10 per call (that is how many cards may wait at once: for more, make 10, tell the user to apply them, then do the next batch).",
+    parameters: {
+      type: "object",
+      properties: {
+        projects: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              customer: { type: "string", description: "Customer name." },
+              code: { type: "string", description: "Project code, e.g. L26010." },
+              name: { type: "string", description: "Project name." },
+            },
+            required: ["customer", "code", "name"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["projects"],
+      additionalProperties: false,
+    },
+  },
+};
+
+async function runPrepareProject(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
+  const asked = Array.isArray(args.projects) ? (args.projects as any[]) : [];
+  if (asked.length === 0) return { ok: false, text: "Nothing proposed. Give at least one project." };
+  if (asked.length > MAX_PROJECTS_PER_CALL) return { ok: false, text: `Nothing proposed. At most ${MAX_PROJECTS_PER_CALL} projects at a time: send the rest in another call.` };
+  const customers = await listOf(ctx, "/api/parties/customers");
+  if (!customers) return { ok: false, text: "Could not read the customers. Tell the user to try again." };
+  const notes: string[] = [];
+  let made = 0;
+  for (const a of asked) {
+    const code = String(a?.code ?? "").trim();
+    const name = String(a?.name ?? "").trim();
+    const who = matchName(String(a?.customer ?? ""), customers, "customer");
+    if (!code || !name) { notes.push(`${code || name || "A project"}: a code and a name are both needed.`); continue; }
+    if (who.ok === false) { notes.push(`${code}: ${who.problem}`); continue; }
+    const checked = checkProposal({
+      method: "POST",
+      path: "/api/projects",
+      body: { customerId: who.row.id, code, name },
+      summary: `Create project ${code} - ${name} for ${who.row.name}.`,
+    });
+    if (checked.ok === false) { notes.push(`${code}: refused - ${checked.reason}`); continue; }
+    const out = await proposeChecked(checked.proposal, env);
+    if (out.ok) made += 1; else notes.push(`${code}: ${out.text}`);
+  }
+  return { ok: made > 0, text: `${made} of ${asked.length} project card${asked.length === 1 ? "" : "s"} prepared for the user to apply.${notes.length ? ` Not prepared: ${notes.join(" ")}` : ""}` };
 }
 
 /**
@@ -261,12 +323,12 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
-  if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PROPOSE_TOOL);
+  if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PREPARE_PROJECT_TOOL, PROPOSE_TOOL);
   return out;
 }
 
 const isOffered = (name: unknown, env: PaxToolEnv): boolean =>
-  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document") && env.canPropose === true && !!env.propose);
+  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project") && env.canPropose === true && !!env.propose);
 
 const cut = (text: string): string =>
   text.length > MAX_TOOL_CHARS
@@ -302,6 +364,7 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
   if (name === "analyze") return runAnalyze(ctx, args);
 
   if (name === "prepare_document") return runPrepareDocument(ctx, args, env);
+  if (name === "prepare_project") return runPrepareProject(ctx, args, env);
 
   if (name === "api_write") {
     const checked = checkProposal(args);

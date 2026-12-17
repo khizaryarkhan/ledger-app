@@ -18,7 +18,10 @@ export interface NamedRecord { id: string; name: string }
 export interface TaxRateRecord extends NamedRecord { rate?: number | string | null }
 
 export interface DocumentLineRequest {
-  item: string;
+  /** Product or service name. For a purchase line with no product, leave it out and give `account`. */
+  item?: string;
+  /** Ledger account name (purchase documents only), exactly as in the chart. */
+  account?: string;
   description?: string;
   qty?: number;
   rate: number;
@@ -46,7 +49,7 @@ export interface DocumentRequest {
 
 export interface ProjectRecord extends NamedRecord { code?: string | null; customerId?: string | null }
 
-export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[]; projects?: ProjectRecord[] }
+export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[]; projects?: ProjectRecord[]; accounts?: NamedRecord[] }
 
 export type ResolveResult =
   | { ok: true; body: Record<string, unknown>; summary: string; net: number }
@@ -106,7 +109,12 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
   let net = 0;
   (Array.isArray(req.lines) ? req.lines : []).forEach((l, i) => {
     const at = `Line ${i + 1}`;
-    const item = matchName(String(l?.item ?? ""), lists.items, "product or service");
+    // A purchase line may name a ledger account instead of a product (a bill for travel, a subscription).
+    const byAccount = !!(l?.account && String(l.account).trim()) && !(l?.item && String(l.item).trim());
+    if (byAccount && isSalesType(type)) { problems.push(`${at}: a sales line needs a product or service, not an account.`); return; }
+    const item = byAccount
+      ? matchName(String(l.account), lists.accounts ?? [], "account")
+      : matchName(String(l?.item ?? ""), lists.items, "product or service");
     if (item.ok === false) { problems.push(`${at}: ${item.problem}`); return; }
     const qty = l.qty === undefined ? 1 : Number(l.qty);
     const rate = Number(l.rate);
@@ -120,7 +128,7 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
     }
     const amount = round2(qty * rate);
     net += amount;
-    lines.push({ itemId: item.row.id, description: l.description ?? "", qty, rate, amount, ...(taxRateId ? { taxRateId } : {}) });
+    lines.push({ ...(byAccount ? { accountId: item.row.id } : { itemId: item.row.id }), description: l.description ?? "", qty, rate, amount, ...(taxRateId ? { taxRateId } : {}) });
   });
 
   if (problems.length || party.ok === false) return { ok: false, problems };
