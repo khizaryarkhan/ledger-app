@@ -34,6 +34,7 @@ export async function nameMap(orgId: string, ids: Iterable<string>): Promise<Rec
     safe(() => db.select({ id: accounts.id, label: accounts.name }).from(accounts).where(and(eq(accounts.orgId, orgId), inArray(accounts.id, list)))),
     safe(() => db.select({ id: apItems.id, label: apItems.name }).from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, list)))),
     safe(() => db.select({ id: apTaxRates.id, label: apTaxRates.name }).from(apTaxRates).where(and(eq(apTaxRates.orgId, orgId), inArray(apTaxRates.id, list)))),
+    safe(() => db.select({ id: taxCodes.id, label: taxCodes.name }).from(taxCodes).where(and(eq(taxCodes.orgId, orgId), inArray(taxCodes.id, list)))),
     safe(async () => (await db.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects).where(and(eq(projects.orgId, orgId), inArray(projects.id, list))))
       .map((p) => ({ id: p.id, label: p.code ? `${p.code} · ${p.name}` : p.name }))),
   ]);

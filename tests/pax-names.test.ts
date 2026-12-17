@@ -91,3 +91,12 @@ describe('a freshly raised card carries its names', () => {
     expect(readFileSync('components/pax-console.tsx', 'utf8')).toContain('names: ev.names');
   });
 });
+
+describe('name lookup covers every id a card can carry', () => {
+  it('looks up native tax codes as well as flat rates', () => {
+    const src = readFileSync('lib/pax/names.ts', 'utf8');
+    for (const t of ['customers', 'apSuppliers', 'accounts', 'apItems', 'apTaxRates', 'taxCodes', 'projects']) {
+      expect(src, t).toMatch(new RegExp(`from\\(${t}\\)`));
+    }
+  });
+});
