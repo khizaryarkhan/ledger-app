@@ -107,3 +107,30 @@ describe("resolveDocument", () => {
     expect(resolveDocument({ ...base, lines: [{ account: 'Subscriptions', rate: 1 }] }, { ...lists, accounts }).ok).toBe(false);
   });
 });
+
+describe("native tax codes", () => {
+  const withCodes: ResolveLists = { ...lists, taxRates: [{ id: "t1", name: "VAT 20%", rate: 20 }], taxCodes: [{ id: "k1", name: "VAT 20%" }, { id: "k2", name: "Zero rated" }] };
+  const line = (taxRate: string) => ({ ...base, lines: [{ item: "Salt", rate: 100, taxRate }] });
+
+  it("uses the native tax code when its name matches exactly, so VAT posts to its agency's account", () => {
+    const r = resolveDocument(line("vat 20%"), withCodes);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      const l = (r.body.lines as any[])[0];
+      expect(l.taxCodeId).toBe("k1");
+      expect(l.taxRateId).toBeUndefined();
+    }
+  });
+
+  it("falls back to the flat rate when there is no such code, and when codes are not offered", () => {
+    const flat = resolveDocument(line("VAT 20%"), { ...withCodes, taxCodes: [] });
+    expect(flat.ok && (flat.body.lines as any[])[0].taxRateId).toBe("t1");
+    const none = resolveDocument(line("VAT 20%"), { ...withCodes, taxCodes: undefined });
+    expect(none.ok && (none.body.lines as any[])[0].taxRateId).toBe("t1");
+  });
+
+  it("does not guess between two codes with the same name", () => {
+    const dup = resolveDocument(line("VAT 20%"), { ...withCodes, taxCodes: [{ id: "k1", name: "VAT 20%" }, { id: "k9", name: "VAT 20%" }] });
+    expect(dup.ok && (dup.body.lines as any[])[0].taxCodeId).toBeFalsy();
+  });
+});

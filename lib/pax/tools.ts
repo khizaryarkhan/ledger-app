@@ -222,6 +222,17 @@ async function listOf(ctx: McpContext, path: string): Promise<NamedRecord[] | nu
   } catch { return null; }
 }
 
+/** Active native tax codes. Fails soft to none: a synced organisation, or a role that cannot read them, just uses flat rates. */
+async function nativeTaxCodes(ctx: McpContext): Promise<NamedRecord[]> {
+  try {
+    const r = await ctx.callApi({ method: "GET", path: "/api/accounting/tax-codes" });
+    if (r.ok === false || r.status >= 400) return [];
+    const j = JSON.parse(r.text);
+    const codes = Array.isArray(j?.codes) ? j.codes : Array.isArray(j?.data?.codes) ? j.data.codes : [];
+    return codes.filter((c: any) => c && typeof c.id === "string" && typeof c.name === "string" && (c.status ?? "Active") === "Active");
+  } catch { return []; }
+}
+
 async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
   const type = String(args.type ?? "");
   const wantsAccounts = (typeof args.bankAccount === "string" && args.bankAccount.trim().length > 0) || Array.isArray(args.lines) && (args.lines as any[]).some((l) => l && typeof l.account === "string" && l.account.trim());
@@ -238,7 +249,8 @@ async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>
     const list = await listOf(ctx, who ? `/api/projects?customerId=${encodeURIComponent(who.id)}` : "/api/projects");
     projects = (list ?? []) as ProjectRecord[];
   }
-  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates, projects, accounts });
+  const taxCodes = await nativeTaxCodes(ctx);
+  const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates, taxCodes, projects, accounts });
   if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
   const checked = checkProposal({ method: "POST", path: `/api/documents/${type}`, body: res.body, summary: res.summary });
   if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };

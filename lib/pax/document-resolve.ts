@@ -55,7 +55,7 @@ export interface DocumentRequest {
 
 export interface ProjectRecord extends NamedRecord { code?: string | null; customerId?: string | null }
 
-export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[]; projects?: ProjectRecord[]; accounts?: NamedRecord[] }
+export interface ResolveLists { parties: NamedRecord[]; items: NamedRecord[]; taxRates: TaxRateRecord[]; /** The organisation's native tax codes (active ones). */ taxCodes?: NamedRecord[]; projects?: ProjectRecord[]; accounts?: NamedRecord[] }
 
 export type ResolveResult =
   | { ok: true; body: Record<string, unknown>; summary: string; net: number }
@@ -132,14 +132,22 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
     if (!Number.isFinite(qty) || qty <= 0) { problems.push(`${at}: the quantity must be a positive number.`); return; }
     if (!Number.isFinite(rate)) { problems.push(`${at}: the rate must be a number.`); return; }
     let taxRateId: string | undefined;
+    let taxCodeId: string | undefined;
     if (l.taxRate && norm(String(l.taxRate)) !== "none") {
-      const t = matchName(String(l.taxRate), lists.taxRates, "tax rate");
-      if (t.ok === false) { problems.push(`${at}: ${t.problem}`); return; }
-      taxRateId = t.row.id;
+      // A native tax code (which posts to its agency's own liability account) wins when the name matches it exactly;
+      // anything else falls back to the flat rate list, as before.
+      const wanted = norm(String(l.taxRate));
+      const code = (lists.taxCodes ?? []).filter((c) => norm(c.name) === wanted);
+      if (code.length === 1) taxCodeId = code[0].id;
+      else {
+        const t = matchName(String(l.taxRate), lists.taxRates, "tax rate");
+        if (t.ok === false) { problems.push(`${at}: ${t.problem}`); return; }
+        taxRateId = t.row.id;
+      }
     }
     const amount = round2(qty * rate);
     net += amount;
-    lines.push({ ...(byAccount ? { accountId: item.row.id } : { itemId: item.row.id }), description: l.description ?? "", qty, rate, amount, ...(taxRateId ? { taxRateId } : {}) });
+    lines.push({ ...(byAccount ? { accountId: item.row.id } : { itemId: item.row.id }), description: l.description ?? "", qty, rate, amount, ...(taxCodeId ? { taxCodeId } : taxRateId ? { taxRateId } : {}) });
   });
 
   if (problems.length || party.ok === false) return { ok: false, problems };

@@ -7,7 +7,7 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { accounts, apItems, apSuppliers, apTaxRates, customers, projects } from "@/db/schema";
+import { accounts, apItems, apSuppliers, apTaxRates, customers, projects, taxCodes } from "@/db/schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IDS = 400;
