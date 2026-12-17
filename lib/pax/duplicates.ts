@@ -43,14 +43,37 @@ export function proposalKey(method: string, path: string, body: unknown): string
     if (number) return `doc:${type}:no:${number}`;
     const ref = norm(b.reference);
     if (ref && PURCHASE.includes(type) && b.partyId) return `doc:${type}:ref:${String(b.partyId)}:${ref}`;
+    // A payment has no number of its own: the same party, day and amount is the same payment.
+    if ((type === "Payment" || type === "BillPayment") && b.partyId && b.date && Number.isFinite(Number(b.amount))) {
+      return `pay:${type}:${String(b.partyId)}:${String(b.date)}:${Number(b.amount).toFixed(2)}:${allocationsKey(b.allocations)}`;
+    }
     return null;
   }
+  if (p === JOURNAL_PATH) return journalKey(b);
   const kind = NAME_PATHS[p];
   if (kind) {
     const name = norm(b.name ?? b.displayName);
     return name ? `name:${kind}:${name}` : null;
   }
   return null;
+}
+
+/** What a payment settles, order-independent, so two same-day payments of one amount to different bills stay distinct. */
+export function allocationsKey(a: unknown): string {
+  const rows = Array.isArray(a) ? (a as Record<string, unknown>[]) : [];
+  return rows.map((x) => `${String(x?.targetId ?? "")}=${Number(x?.amount ?? 0).toFixed(2)}`).sort().join(",");
+}
+
+const JOURNAL_PATH = "/api/ledger/journal";
+
+/** A journal is the same by its number, else by date + memo + total debits. */
+function journalKey(b: Record<string, unknown>): string | null {
+  const number = norm(b.docNumber);
+  if (number) return `journal:no:${number}`;
+  const lines = Array.isArray(b.lines) ? (b.lines as Record<string, unknown>[]) : [];
+  if (!b.entryDate || lines.length === 0) return null;
+  const total = lines.reduce((s, l) => s + (Number(l?.debit) || 0), 0);
+  return `journal:${String(b.entryDate)}:${norm(b.memo)}:${total.toFixed(2)}`;
 }
 
 /** Refuse a proposal that matches one already waiting in this conversation. */
@@ -74,6 +97,13 @@ export async function duplicateRefusal(orgId: string, method: string, path: stri
     const number = String(b.docNumber ?? "").trim();
     const ref = String(b.reference ?? "").trim();
     const live = and(eq(journalEntries.orgId, orgId), eq(journalEntries.sourceType, type), ne(journalEntries.status, "Reversed"));
+    if (!number && (type === "Payment" || type === "BillPayment") && b.partyId && b.date) {
+      const cents = Number(b.amount).toFixed(2);
+      const [hit] = await db.select({ date: journalEntries.entryDate }).from(journalEntries)
+        .where(and(live, eq(journalEntries.entryDate, String(b.date)), sql`${journalEntries.sourcePayload}->>'partyId' = ${String(b.partyId)}`, sql`(${journalEntries.sourcePayload}->>'amount')::numeric = ${cents}::numeric`, sql`coalesce(${journalEntries.sourcePayload}->'allocations', '[]'::jsonb) = ${JSON.stringify(Array.isArray(b.allocations) ? b.allocations : [])}::jsonb`)).limit(1);
+      if (hit) return `A ${type === "Payment" ? "payment" : "supplier payment"} of ${cents} for that party on ${hit.date} already exists, so it was not recorded again.`;
+      return null;
+    }
     if (number) {
       const [hit] = await db.select({ date: journalEntries.entryDate }).from(journalEntries)
         .where(and(live, sql`upper(${journalEntries.docNumber}) = ${number.toUpperCase()}`)).limit(1);
@@ -84,6 +114,21 @@ export async function duplicateRefusal(orgId: string, method: string, path: stri
       if (hit) return `A ${type} with reference ${ref} already exists for that supplier (dated ${hit.date}), so it was not created again.`;
     }
     return null;
+  }
+
+  if (p === JOURNAL_PATH) {
+    const live = and(eq(journalEntries.orgId, orgId), eq(journalEntries.sourceType, "Manual"), ne(journalEntries.status, "Reversed"));
+    const number = String(b.docNumber ?? "").trim();
+    if (number) {
+      const [hit] = await db.select({ date: journalEntries.entryDate }).from(journalEntries)
+        .where(and(live, sql`upper(${journalEntries.docNumber}) = ${number.toUpperCase()}`)).limit(1);
+      return hit ? `Journal ${number} already exists (dated ${hit.date}), so it was not posted again.` : null;
+    }
+    const memo = String(b.memo ?? "").trim();
+    if (!memo || !b.entryDate) return null;
+    const [hit] = await db.select({ n: journalEntries.docNumber }).from(journalEntries)
+      .where(and(live, eq(journalEntries.entryDate, String(b.entryDate)), sql`lower(${journalEntries.memo}) = ${memo.toLowerCase()}`)).limit(1);
+    return hit ? `A journal dated ${String(b.entryDate)} with that description already exists, so it was not posted again.` : null;
   }
 
   const wanted = norm(b.name ?? b.displayName);

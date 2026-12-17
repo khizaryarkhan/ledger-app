@@ -19,6 +19,8 @@ import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 import { runBibleTool } from "./bible";
+import { resolvePayment, type OpenDocRecord, type PaymentRequest } from "./payment-resolve";
+import { resolveJournal, type AccountRecord, type JournalRequest } from "./journal-resolve";
 import { DOCUMENT_TYPES, isSalesType, matchName, resolveDocument, type DocumentRequest, type NamedRecord, type ProjectRecord } from "./document-resolve";
 
 export const PAX_READ_TOOLS = ["whoami", "list_api_routes", "api_get", "analyze", "bible"] as const;
@@ -181,6 +183,7 @@ const PREPARE_DOCUMENT_TOOL: OpenAiTool = {
         termsDays: { type: "number" },
         reasonCode: { type: "string", description: "Required for CreditNote, RefundReceipt and VendorCredit." },
         project: { type: "string", description: "A project of that customer, by code or name (sales documents). It must already exist." },
+        bankAccount: { type: "string", description: "Expense, SalesReceipt, RefundReceipt: the bank, card or cash account paid through, exactly as in the chart." },
         currency: { type: "string", description: "3-letter code, only when the document is in a currency other than the customer's or the organisation's own." },
         lines: {
           type: "array",
@@ -217,7 +220,7 @@ async function listOf(ctx: McpContext, path: string): Promise<NamedRecord[] | nu
 
 async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
   const type = String(args.type ?? "");
-  const wantsAccounts = Array.isArray(args.lines) && (args.lines as any[]).some((l) => l && typeof l.account === "string" && l.account.trim());
+  const wantsAccounts = (typeof args.bankAccount === "string" && args.bankAccount.trim().length > 0) || Array.isArray(args.lines) && (args.lines as any[]).some((l) => l && typeof l.account === "string" && l.account.trim());
   const [parties, items, taxRates, accounts] = await Promise.all([
     listOf(ctx, isSalesType(type) ? "/api/parties/customers" : "/api/parties/suppliers"),
     listOf(ctx, "/api/accounting/items"),
@@ -234,6 +237,111 @@ async function runPrepareDocument(ctx: McpContext, args: Record<string, unknown>
   const res = resolveDocument(args as unknown as DocumentRequest, { parties, items, taxRates, projects, accounts });
   if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
   const checked = checkProposal({ method: "POST", path: `/api/documents/${type}`, body: res.body, summary: res.summary });
+  if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
+  return proposeChecked(checked.proposal, env);
+}
+
+const PREPARE_PAYMENT_TOOL: OpenAiTool = {
+  type: "function",
+  function: {
+    name: "prepare_payment",
+    description:
+      "Propose a payment RECEIVED from a customer (type Payment) or PAID to a supplier (type BillPayment), in ONE call, from NAMES. " +
+      "It finds the party and the bank account, looks at the party's open invoices or bills, and settles the one whose open balance equals the amount; " +
+      "if none is exactly that amount the payment is recorded on account. Give applyTo (document numbers, optional amount each) when the user named the documents. " +
+      "If two open documents have the same balance it reports that and proposes nothing: ask the user which. Dates are YYYY-MM-DD.",
+    parameters: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: ["Payment", "BillPayment"] },
+        party: { type: "string", description: "Customer (Payment) or supplier (BillPayment) name." },
+        date: { type: "string", description: "YYYY-MM-DD." },
+        amount: { type: "number" },
+        bankAccount: { type: "string", description: "The bank, card or cash account, exactly as in the chart." },
+        paymentMethod: { type: "string", description: "Cheque, Card, Cash, Bank transfer..." },
+        reference: { type: "string" },
+        memo: { type: "string" },
+        applyTo: {
+          type: "array",
+          items: { type: "object", properties: { document: { type: "string", description: "Invoice or bill number." }, amount: { type: "number" } }, required: ["document"], additionalProperties: false },
+        },
+      },
+      required: ["type", "party", "date", "amount", "bankAccount"],
+      additionalProperties: false,
+    },
+  },
+};
+
+const PREPARE_JOURNAL_TOOL: OpenAiTool = {
+  type: "function",
+  function: {
+    name: "prepare_journal",
+    description:
+      "Propose a manual journal entry in ONE call, from ACCOUNT NAMES. It checks that debits equal credits, that each line is a debit or a credit, and that every account exists, then raises the card. " +
+      "Use it for accruals, prepayments, payroll, transfers between accounts and a tax payment against a suspense account. It cannot use receivable or payable accounts. " +
+      "reason is the purpose: accrual, prepayment, depreciation, provision, reclass, correction, payroll, fx_revaluation, write_off or other. Copy descriptions exactly as given.",
+    parameters: {
+      type: "object",
+      properties: {
+        date: { type: "string", description: "YYYY-MM-DD." },
+        docNumber: { type: "string", description: "The journal number the user gave, if any." },
+        memo: { type: "string" },
+        reason: { type: "string" },
+        lines: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              account: { type: "string", description: "Account name exactly as in the chart." },
+              debit: { type: "number" },
+              credit: { type: "number" },
+              description: { type: "string" },
+            },
+            required: ["account"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["date", "reason", "lines"],
+      additionalProperties: false,
+    },
+  },
+};
+
+async function runPreparePayment(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
+  const type = String(args.type ?? "");
+  const isCust = type === "Payment";
+  const [parties, accounts] = await Promise.all([
+    listOf(ctx, isCust ? "/api/parties/customers" : "/api/parties/suppliers"),
+    listOf(ctx, "/api/accounting/accounts"),
+  ]);
+  if (!parties || !accounts) return { ok: false, text: "Could not read the parties or accounts. Tell the user to try again." };
+  const who = matchName(String(args.party ?? ""), parties, isCust ? "customer" : "supplier");
+  let openDocs: OpenDocRecord[] = [];
+  if (who.ok) {
+    const r = await ctx.callApi({ method: "GET", path: `/api/transactions/open?side=${isCust ? "customer" : "vendor"}&partyId=${encodeURIComponent(who.row.id)}` });
+    if (r.ok === false || r.status >= 400) return { ok: false, text: "Could not read the open documents. Tell the user to try again." };
+    try {
+      const j = JSON.parse(r.text);
+      const rows = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : [];
+      openDocs = rows.filter((x: any) => x && typeof x.id === "string" && typeof x.docNumber === "string" && Number.isFinite(Number(x.open)))
+        .map((x: any) => ({ id: x.id, docNumber: x.docNumber, open: Number(x.open) }));
+    } catch { return { ok: false, text: "Could not read the open documents. Tell the user to try again." }; }
+  }
+  const res = resolvePayment(args as unknown as PaymentRequest, { parties, accounts, openDocs });
+  if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
+  const checked = checkProposal({ method: "POST", path: `/api/documents/${type}`, body: res.body, summary: res.summary });
+  if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
+  const out = await proposeChecked(checked.proposal, env);
+  return out.ok ? { ok: true, text: `${out.text} ${res.note}` } : out;
+}
+
+async function runPrepareJournal(ctx: McpContext, args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
+  const accounts = await listOf(ctx, "/api/accounting/accounts");
+  if (!accounts) return { ok: false, text: "Could not read the chart of accounts. Tell the user to try again." };
+  const res = resolveJournal(args as unknown as JournalRequest, accounts as AccountRecord[]);
+  if (res.ok === false) return { ok: false, text: `Nothing proposed. ${res.problems.join(" ")}` };
+  const checked = checkProposal({ method: "POST", path: "/api/ledger/journal", body: res.body, summary: res.summary });
   if (checked.ok === false) return { ok: false, text: `Refused: ${checked.reason}` };
   return proposeChecked(checked.proposal, env);
 }
@@ -323,12 +431,12 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
-  if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PREPARE_PROJECT_TOOL, PROPOSE_TOOL);
+  if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PREPARE_PROJECT_TOOL, PREPARE_PAYMENT_TOOL, PREPARE_JOURNAL_TOOL, PROPOSE_TOOL);
   return out;
 }
 
 const isOffered = (name: unknown, env: PaxToolEnv): boolean =>
-  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project") && env.canPropose === true && !!env.propose);
+  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
 
 const cut = (text: string): string =>
   text.length > MAX_TOOL_CHARS
@@ -365,6 +473,8 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
 
   if (name === "prepare_document") return runPrepareDocument(ctx, args, env);
   if (name === "prepare_project") return runPrepareProject(ctx, args, env);
+  if (name === "prepare_payment") return runPreparePayment(ctx, args, env);
+  if (name === "prepare_journal") return runPrepareJournal(ctx, args, env);
 
   if (name === "api_write") {
     const checked = checkProposal(args);

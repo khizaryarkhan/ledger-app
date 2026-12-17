@@ -54,6 +54,8 @@ export function toolLabel(name: string, rawArgs: unknown): string {
   if (name === "qbo_api") return "Read from QuickBooks";
   if (name === "api_write" && typeof args.path === "string") return `Prepared: ${titleFor(String(args.method ?? "POST"), args.path)}`.slice(0, MAX_LABEL);
   if (name === "api_write") return "Prepared a change";
+  if (name === "prepare_payment") return "Prepared: payment";
+  if (name === "prepare_journal") return "Prepared: journal";
   if (name === "prepare_project") return "Prepared: projects";
   if (name === "prepare_document") return `Prepared: ${typeof args.type === "string" ? args.type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase() : "document"}`.slice(0, MAX_LABEL);
   if (name === "bible") return "Checked how the app works";

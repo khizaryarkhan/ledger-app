@@ -10,7 +10,8 @@
 export const DOCUMENT_TYPES = ["Invoice", "SalesReceipt", "CreditNote", "RefundReceipt", "Bill", "Expense", "VendorCredit"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-const SALES: readonly string[] = ["Invoice", "SalesReceipt", "CreditNote", "RefundReceipt"];
+const NEEDS_BANK: readonly string[] = ["Expense", "SalesReceipt", "RefundReceipt"];
+const SALES: readonly string[] =["Invoice", "SalesReceipt", "CreditNote", "RefundReceipt"];
 const CREDITS: readonly string[] = ["CreditNote", "RefundReceipt", "VendorCredit"];
 export const isSalesType = (t: string): boolean => SALES.includes(t);
 
@@ -44,6 +45,8 @@ export interface DocumentRequest {
   project?: string;
   /** 3-letter currency code. Leave out to use the customer's or the organisation's own. */
   currency?: string;
+  /** Expense, SalesReceipt, RefundReceipt: the bank / card / cash account it was paid from or into, by name. */
+  bankAccount?: string;
   lines: DocumentLineRequest[];
 }
 
@@ -87,7 +90,13 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
   const party = matchName(String(req.party ?? ""), lists.parties, isSalesType(type) ? "customer" : "supplier");
   if (party.ok === false) problems.push(party.problem);
 
-  if (req.currency !== undefined && !/^[A-Za-z]{3}$/.test(String(req.currency))) problems.push("The currency must be a 3-letter code such as GBP.");
+  let bankAccountId: string | undefined;
+  if (req.bankAccount && norm(req.bankAccount)) {
+    const b = matchName(String(req.bankAccount), lists.accounts ?? [], "bank account");
+    if (b.ok === false) problems.push(b.problem); else bankAccountId = b.row.id;
+  } else if (NEEDS_BANK.includes(type)) problems.push("Say which bank, card or cash account it was paid through (bankAccount).");
+
+  if (req.currency !== undefined &&!/^[A-Za-z]{3}$/.test(String(req.currency))) problems.push("The currency must be a 3-letter code such as GBP.");
 
   // A project belongs to exactly one customer: only that customer's projects are candidates.
   let projectId: string | undefined;
@@ -145,6 +154,7 @@ export function resolveDocument(req: DocumentRequest, lists: ResolveLists): Reso
     ...(req.termsDays !== undefined ? { termsDays: req.termsDays } : {}),
     ...(req.reasonCode ? { reasonCode: req.reasonCode } : {}),
     ...(projectId ? { projectId } : {}),
+    ...(bankAccountId ? { bankAccountId } : {}),
     ...(req.currency ? { currency: String(req.currency).toUpperCase() } : {}),
   };
   const label = type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
