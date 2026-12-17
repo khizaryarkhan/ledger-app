@@ -11,6 +11,7 @@ import { PaxActionCard } from "@/components/pax-action-card";
 import { PaxMarkdown } from "@/components/pax-markdown";
 import { PaxModelSettings } from "@/components/pax-model-settings";
 import { PaxOrgControls } from "@/components/pax-org-controls";
+import { SaveReportCard, SavedReportsPanel, type ReportOffer } from "@/components/pax-saved-reports";
 import { hasModule, type ModuleKey } from "@/lib/modules";
 import { toolLabel, type UiBlock } from "@/lib/pax/ui-shape";
 import { providerById } from "@/lib/pax/providers";
@@ -18,7 +19,8 @@ import type { PublicModel } from "@/lib/pax/keys";
 import type { PublicBuiltIn } from "@/lib/pax/default-model";
 
 type Convo = { id: string; title: string; updatedAt: string };
-type Shown = UiBlock | { kind: "error"; text: string };
+// A report offer is client-only: it is built from the answer just given and is not kept in the conversation.
+type Shown = UiBlock | { kind: "error"; text: string } | ({ kind: "report" } & ReportOffer);
 
 const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
   { area: "Receivables", module: "receivables", prompts: ["Which invoices are overdue by more than 60 days?", "Which customers owe us the most right now?"] },
@@ -28,7 +30,8 @@ const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
   { area: "Resources", module: "resources", prompts: ["Who has unapproved timesheets?", "Which projects are over their planned hours?"] },
 ];
 
-function Bubble({ block, locked = false }: { block: Shown; locked?: boolean }) {
+function Bubble({ block, locked = false, onReportSaved }: { block: Shown; locked?: boolean; onReportSaved?: () => void }) {
+  if (block.kind === "report") return <SaveReportCard offer={block} onSaved={onReportSaved ?? (() => {})} />;
   if (block.kind === "user") {
     return <div className="self-end max-w-[80%] rounded-lg bg-stone-800 px-3 py-2 text-[13px] text-stone-100 whitespace-pre-wrap">{block.text}</div>;
   }
@@ -113,13 +116,15 @@ function exportMarkdown(blocks: Shown[]): string {
     if (b.kind === "tool") return `_${b.label}_`;
     if (b.kind === "assistant") return b.text;
     if (b.kind === "action") return `> Proposed change (${b.status}): ${b.summary}`;
+    if (b.kind === "report") return `> Report offered: ${b.about}`;
     return `> ${b.text}`;
   }).join("\n\n");
 }
 
 export function PaxConsole() {
   const { orgSettings } = useData();
-  const [tab, setTab] = useState<"chat" | "model" | "admin">("chat");
+  const [tab, setTab] = useState<"chat" | "reports" | "model" | "admin">("chat");
+  const [reportsKey, setReportsKey] = useState(0);
   const [model, setModel] = useState<PublicModel | null | undefined>(undefined);
   const [builtIn, setBuiltIn] = useState<PublicBuiltIn | null>(null);
   const [info, setInfo] = useState<PolicyInfo | null>(null);
@@ -254,6 +259,7 @@ export function PaxConsole() {
       });
     }
     else if (ev.type === "proposal") setBlocks((b) => [...b, { kind: "action", id: ev.id, method: ev.method, path: ev.path, query: ev.query, body: ev.body, summary: ev.summary, names: ev.names, status: "pending", result: null }]);
+    else if (ev.type === "report" && ev.definition && typeof ev.about === "string") setBlocks((b) => [...b, { kind: "report", definition: ev.definition, about: ev.about }]);
     else if (ev.type === "text" && ev.text) setBlocks((b) => [...b, { kind: "assistant", text: ev.text }]);
     else if (ev.type === "error") setBlocks((b) => [...b, { kind: "error", text: ev.message }]);
   }
@@ -318,6 +324,7 @@ export function PaxConsole() {
         </div>
         <div className="flex items-center gap-1 ml-2">
           <button type="button" aria-pressed={tab === "chat"} className={tabBtn(tab === "chat")} onClick={() => setTab("chat")}>Chat</button>
+          <button type="button" aria-pressed={tab === "reports"} className={tabBtn(tab === "reports")} onClick={() => setTab("reports")}>Saved reports</button>
           <button type="button" aria-pressed={tab === "model"} className={tabBtn(tab === "model")} onClick={() => setTab("model")}>Your model</button>
           {info?.isAdmin && <button type="button" aria-pressed={tab === "admin"} className={tabBtn(tab === "admin")} onClick={() => setTab("admin")}>Admin controls</button>}
         </div>
@@ -331,7 +338,9 @@ export function PaxConsole() {
         </span>
       </div>
 
-      {tab === "model" ? (
+      {tab === "reports" ? (
+        <SavedReportsPanel reloadKey={reportsKey} />
+      ) : tab === "model" ? (
         <PaxModelSettings model={model ?? null} builtIn={builtIn} onChange={(m) => { setModel(m); loadPolicy(); }} allowedProviders={info?.policy.allowedProviders ?? null} />
       ) : tab === "admin" && info?.isAdmin ? (
         <PaxOrgControls onSaved={loadPolicy} />
@@ -397,7 +406,7 @@ export function PaxConsole() {
                 ) : (
                   groupBlocks(blocks).map((g, i, all) => g.kind === "activity"
                     ? <Activity key={i} labels={g.labels} live={busy && i === all.length - 1} seconds={elapsed} />
-                    : <Bubble key={i} block={g} locked={applyingAll} />)
+                    : <Bubble key={i} block={g} locked={applyingAll} onReportSaved={() => setReportsKey((k) => k + 1)} />)
                 )}
                 {busy && blocks[blocks.length - 1]?.kind !== "tool" && <div className="self-start inline-flex items-center gap-2 text-[12px] text-stone-500"><Loader2 size={12} className="animate-spin" />Working on it{elapsed > 0 ? ` ${elapsed}s` : ""}</div>}
                 {(() => {

@@ -41,6 +41,9 @@ export type EventType =
   | "pax_proposal"            // a PAX Console model proposed a change, or the user rejected one (nothing ran)
   | "pax_consent"            // a user acknowledged that PAX Console sends data to their chosen provider
   | "pax_turn"               // one PAX Console answer: tokens, timings, tool names and outcome (numbers only, never text)
+  | "pax_report_saved"       // a user saved a PAX Console report (ids, dataset, date mode only)
+  | "pax_report_run"         // a saved report was refreshed (ids, dataset, row counts only, never figures)
+  | "pax_report_deleted"     // a user deleted a saved report
   // ── Payables / Procurement ───────────────────────────────────────────────
   | "purchase_request_created"
   | "purchase_request_submitted"

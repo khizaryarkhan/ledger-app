@@ -97,7 +97,8 @@ describe("the routing rule: every report request goes to analyze, and a report t
 describe("who may call the shared analyze function", () => {
   // runAnalyzeQuery trusts the identity it is handed. A caller that passed someone else's (a saved report's owner)
   // would widen access, so every caller is listed here and a new one is a deliberate decision, reviewed.
-  const ALLOWED = new Set(["app/api/pax-console/analyze/route.ts"]);
+  // The analyze route (identity from requireOrg) and the saved-report refresh (same; it re-validates the stored definition first).
+  const ALLOWED = new Set(["app/api/pax-console/analyze/route.ts", "app/api/pax-console/reports/[id]/run/route.ts"]);
   const walk = (dir: string, out: string[] = []): string[] => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (e.name === "node_modules" || e.name === ".next" || e.name === ".git") continue;

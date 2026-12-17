@@ -2418,6 +2418,19 @@ A change the model PROPOSED. The model never runs it: the server runs this store
 - fk user_id → users.id
 - fk conversation_id → pax_conversations.id
 
+### pax_saved_reports
+PAX Console saved reports (Stage 2, "just me"): a RECIPE, never figures. `definition` is the strict analyze lookup plus its date mode; it is re-validated against the live schema on every run. Every query is scoped by org AND owner. The unique-name index is on lower(title) and lives in the SQL migra…
+- id: uuid pk NN
+- org_id: uuid NN
+- owner_user_id: uuid NN
+- title: varchar(80) NN
+- definition: jsonb NN
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- last_run_at: timestamp
+- fk org_id → organisations.id
+- fk owner_user_id → users.id
+
 ### payment_applications
 PAYMENT_APPLICATIONS — how each payment was applied One row per (payment, target) where target is an invoice or credit memo. targetType discriminates which table the targetQboId points to.
 - id: uuid pk NN

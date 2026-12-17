@@ -202,6 +202,7 @@ export async function POST(req: NextRequest) {
         conversationId: id, role: m.role, message: m, createdAt: new Date(base + 1 + i),
       })));
       send({ type: "conversation", id });
+      let proposedThisTurn = false;
       // A proposal is stored and shown as a card; nothing runs until the user presses Apply.
       const env: PaxToolEnv = {
         canPropose: mayPropose,
@@ -234,6 +235,7 @@ export async function POST(req: NextRequest) {
           }).catch(() => {});
           // Names for the ids in the request, so the card reads "Design Fees" and not "linked record" on arrival (same lookup as a reload).
           const names = await nameMap(orgId!, collectIds([p.body])).catch(() => ({} as Record<string, string>));
+          proposedThisTurn = true;
           send({ type: "proposal", id: row.id, method: p.method, path: p.path, query: p.query ?? null, body: p.body ?? null, summary: p.summary, kind: p.kind, sends: p.sends, names, status: "pending" });
           return { ok: true, text: "Proposed. The user now sees a card with an Apply button. Nothing has changed yet. Tell them what you proposed and ask them to review and apply it; do not say it has been done." };
         },
@@ -241,6 +243,9 @@ export async function POST(req: NextRequest) {
       try {
         const client = await makeClient({ provider: model.provider, baseUrl: model.baseUrl, apiKey: model.apiKey });
         const result = await runAgent({ client, model: model.model, system, history: [...history, userMessage], ctx, emit: (e) => send(e), signal: req.signal, env, hideModel: source === "default" });
+        // A Save button only for a read-only turn: one that proposed a change is not a report. The definition
+        // is checked again by the save route, so this event is an offer, never an authority.
+        if (!proposedThisTurn) for (const r of result.reports) send({ type: "report", definition: r.definition, about: r.about });
         // The words and the lookups, not what the lookups returned.
         const words: ChatMessage[] = result.produced.filter((m) => m.role !== "tool");
         // Lookup labels ride along as a `note` row after the words; history and the screen ignore that role.

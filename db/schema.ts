@@ -4867,6 +4867,23 @@ export const reportViews = pgTable("report_views", {
 }));
 export type ReportView = typeof reportViews.$inferSelect;
 
+// PAX Console saved reports (Stage 2, "just me"): a RECIPE, never figures. `definition` is the strict
+// analyze lookup plus its date mode; it is re-validated against the live schema on every run. Every query
+// is scoped by org AND owner. The unique-name index is on lower(title) and lives in the SQL migration only.
+export const paxSavedReports = pgTable("pax_saved_reports", {
+  id:          uuid("id").defaultRandom().primaryKey(),
+  orgId:       uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  ownerUserId: uuid("owner_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title:       varchar("title", { length: 80 }).notNull(),
+  definition:  jsonb("definition").notNull(),
+  createdAt:   timestamp("created_at").notNull().defaultNow(),
+  updatedAt:   timestamp("updated_at").notNull().defaultNow(),
+  lastRunAt:   timestamp("last_run_at"),
+}, (t) => ({
+  byOwner: index("pax_saved_reports_owner_idx").on(t.orgId, t.ownerUserId),
+}));
+export type PaxSavedReport = typeof paxSavedReports.$inferSelect;
+
 export const announcementReads = pgTable("announcement_reads", {
   id:             uuid("id").defaultRandom().primaryKey(),
   announcementId: uuid("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
