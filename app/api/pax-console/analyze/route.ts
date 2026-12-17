@@ -9,7 +9,10 @@
 import { z } from "zod";
 import { and, eq, gte, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { customers, invoices, payments, projects } from "@/db/schema";
+import { apBills, apSuppliers, customers, invoices, payments, projects } from "@/db/schema";
+import { bankAccounts } from "@/lib/accounting/reconciliation";
+import { requireModule } from "@/lib/modules-server";
+import { PAYABLE_GROUPS, summariseBank, summarisePayables, toApRows, type PayableGroup } from "@/lib/pax/analysis-ap";
 import { bad, ok, requireOrg } from "@/lib/api";
 import { computeArAging } from "@/lib/ar-aging";
 import { today } from "@/lib/format";
@@ -25,8 +28,8 @@ export const maxDuration = 60;
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates are YYYY-MM-DD.");
 const Body = z.object({
-  dataset: z.enum(["receivables", "payments"]),
-  groupBy: z.enum([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS] as [string, ...string[]]).optional(),
+  dataset: z.enum(["receivables", "payments", "payables", "bank"]),
+  groupBy: z.enum([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS, ...PAYABLE_GROUPS] as [string, ...string[]]).optional(),
   asOf: date.optional(),
   from: date.optional(),
   to: date.optional(),
@@ -42,6 +45,8 @@ const Body = z.object({
     disputed: z.boolean().optional(),
     type: z.string().max(40).optional(),
     number: z.string().max(60).optional(),
+    supplier: z.string().max(120).optional(),
+    overdueOnly: z.boolean().optional(),
   }).strict().optional(),
 }).strict();
 
@@ -53,6 +58,36 @@ export async function POST(req: Request) {
   if (!parsed.success) return bad(parsed.error.issues[0]?.message ?? "Check the arguments.");
   const b = parsed.data;
   const scope = await getRepScope(orgId!, role, repId);
+
+  if (b.dataset === "payables" || b.dataset === "bank") {
+    // Supplier bills and bank balances are not a collector's book: a rep is refused rather than shown the company's.
+    if (role === "rep") return bad("Supplier bills and bank balances are not available to collectors.", 403);
+    const gate = await requireModule(orgId!, b.dataset === "payables" ? "payables" : "accounting");
+    if (gate.error) return gate.error;
+    if (b.dataset === "bank") {
+      const accts = await bankAccounts(orgId!);
+      return ok({
+        dataset: "bank",
+        ...summariseBank(accts.map((a) => ({ name: a.name, code: a.code ?? null, type: a.type, balance: Number(a.balance) }))),
+        note: "Balances are the ledger's own (posted entries), in the organisation's home currency, as at today: what the books say, not the bank statement. A credit card shows what is owed as a negative.",
+      });
+    }
+    if (b.groupBy && !(PAYABLE_GROUPS as readonly string[]).includes(b.groupBy)) {
+      return bad(`For payables, groupBy is one of: ${PAYABLE_GROUPS.join(", ")}.`);
+    }
+    const asOf = b.asOf ?? today();
+    const raw = await db.select({
+      supplier: apSuppliers.name, billNumber: apBills.billNumber, reference: apBills.reference, billDate: apBills.billDate, dueDate: apBills.dueDate,
+      currency: apBills.currency, total: apBills.total, balance: apBills.balance, approval: apBills.approvalStatus,
+    }).from(apBills).leftJoin(apSuppliers, eq(apSuppliers.id, apBills.supplierId)).where(eq(apBills.orgId, orgId!));
+    const s = summarisePayables(toApRows(raw, asOf), {
+      groupBy: b.groupBy as PayableGroup | undefined, limit: b.limit, supplier: b.filters?.supplier, overdueOnly: b.filters?.overdueOnly,
+    });
+    return ok({
+      dataset: "payables", asOf, groupBy: b.groupBy ?? null, ...s,
+      note: "Open supplier bills (a balance still owed), aged from their due date as at asOf. Totals are per currency and never added across currencies. Bills a supplier has not sent yet are not here.",
+    });
+  }
 
   if (b.dataset === "receivables") {
     if (b.groupBy && !(RECEIVABLE_GROUPS as readonly string[]).includes(b.groupBy)) {

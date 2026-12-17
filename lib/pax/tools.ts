@@ -50,13 +50,15 @@ const ANALYZE_TOOL: OpenAiTool = {
       "It returns totals per currency, the groups, and the largest items with their document numbers and txnId, the id that /api/invoices/{id}/... routes take. " +
       "To act on an invoice you know by number: analyze receivables with filters.number and withRows, then use that row's txnId. " +
       "Payments carry an unapplied figure: money received that is not yet applied to an invoice. " +
+      "dataset payables: open supplier bills as at asOf, grouped by groupBy (supplier, bucket, currency); filters.supplier (name contains) and filters.overdueOnly; the largest bills are listed with supplier, bill number, due date and balance. " +
+      "dataset bank: the ledger balance of every bank and credit card account, with totals; it takes no other arguments. " +
       "dataset payments: payments received between from and to (YYYY-MM-DD; both default to today), grouped by day, month, customer, method or currency. " +
       "Amounts are never added across currencies. Use this instead of reading /api/invoices or looping over customers.",
     parameters: {
       type: "object",
       properties: {
-        dataset: { type: "string", enum: ["receivables", "payments"] },
-        groupBy: { type: "string", enum: [...new Set([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS])], description: "For receivables: stage, customer, project, currency, bucket, escalated_to, escalation_type, disputed, type. For payments: day, month, customer, method, currency." },
+        dataset: { type: "string", enum: ["receivables", "payments", "payables", "bank"] },
+        groupBy: { type: "string", enum: [...new Set([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS, "supplier"])], description: "For receivables: stage, customer, project, currency, bucket, escalated_to, escalation_type, disputed, type. For payments: day, month, customer, method, currency." },
         asOf: { type: "string", description: "Receivables only. YYYY-MM-DD." },
         from: { type: "string", description: "Payments only. YYYY-MM-DD." },
         to: { type: "string", description: "Payments only. YYYY-MM-DD." },
@@ -74,6 +76,8 @@ const ANALYZE_TOOL: OpenAiTool = {
             disputed: { type: "boolean" },
             type: { type: "string", description: "Invoice or Credit Memo." },
             number: { type: "string", description: "Document number contains, e.g. INV-1007." },
+            supplier: { type: "string", description: "Payables: supplier name contains." },
+            overdueOnly: { type: "boolean", description: "Payables: only bills past their due date." },
           },
           additionalProperties: false,
         },
