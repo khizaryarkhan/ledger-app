@@ -16,6 +16,7 @@ import { and, eq } from "drizzle-orm";
 import { verifyOAuthState } from "@/lib/oauth-state";
 import { encryptSecret } from "@/lib/crypto";
 import { logEvent } from "@/lib/audit";
+import { microsoftScopeParam } from "@/lib/email-scopes";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
         client_secret: clientSecret,
         redirect_uri:  redirectUri,
         grant_type:    "authorization_code",
-        scope:         "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/User.Read offline_access",
+        scope:         microsoftScopeParam(),
       }),
     });
 

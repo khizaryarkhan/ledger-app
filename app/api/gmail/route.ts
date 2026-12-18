@@ -4,6 +4,7 @@ import { oauthConnections } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireOrg } from "@/lib/api";
 import { signOAuthState } from "@/lib/oauth-state";
+import { gmailScopeParam } from "@/lib/email-scopes";
 
 export async function GET(req: Request) {
   // requireOrg validates membership against the active org and gives us the
@@ -36,6 +37,6 @@ export async function GET(req: Request) {
   }
   const userId = (session!.user as any).id;
   const state  = signOAuthState(orgId!, userId);
-  const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent("https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email")}&access_type=offline&prompt=consent&state=${encodeURIComponent(state)}`;
+  const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(gmailScopeParam())}&access_type=offline&prompt=consent&include_granted_scopes=true&state=${encodeURIComponent(state)}`;
   return NextResponse.redirect(url);
 }

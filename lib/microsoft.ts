@@ -45,7 +45,9 @@ export async function getValidMicrosoftToken(orgId: string) {
           client_secret: process.env.MICROSOFT_CLIENT_SECRET!,
           refresh_token: refreshToken,
           grant_type:    "refresh_token",
-          scope:         "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/User.Read offline_access",
+          // No `scope`: Microsoft then re-issues exactly what this org consented
+          // to. Naming the wider read scopes here would make every send-only
+          // connection (made before they existed) fail to refresh.
         }),
       }
     );

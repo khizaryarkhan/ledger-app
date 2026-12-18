@@ -6,7 +6,8 @@
  *
  * Azure app registration required:
  *   Redirect URI: MICROSOFT_REDIRECT_URI
- *   Scopes: Mail.Send, User.Read, offline_access
+ *   Delegated permissions: Mail.ReadWrite, Mail.Send, User.Read, offline_access
+ *   (see lib/email-scopes.ts; add Mail.ReadWrite under API permissions in Azure)
  *   Account type: Accounts in any organizational directory + personal Microsoft accounts
  *
  * Env vars required:
@@ -20,6 +21,7 @@ import { oauthConnections } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireOrg } from "@/lib/api";
 import { signOAuthState } from "@/lib/oauth-state";
+import { microsoftScopeParam } from "@/lib/email-scopes";
 
 export async function GET(req: Request) {
   const { error, session, orgId } = await requireOrg();
@@ -60,7 +62,7 @@ export async function GET(req: Request) {
     `&redirect_uri=${encodeURIComponent(redirectUri)}` +
     `&response_type=code` +
     `&response_mode=query` +
-    `&scope=${encodeURIComponent("https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/User.Read offline_access")}` +
+    `&scope=${encodeURIComponent(microsoftScopeParam())}` +
     `&state=${encodeURIComponent(state)}`;
 
   return NextResponse.redirect(url);

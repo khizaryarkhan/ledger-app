@@ -56,8 +56,15 @@ export default function PrivacyPolicyPage() {
                 Google API Services User Data Policy
               </a>, including the Limited Use requirements. Specifically, we use the Gmail
               <code> gmail.send</code> permission only to send emails that you explicitly compose, trigger, or
-              schedule within the Service. We do not read your mailbox, and we do not transfer, sell, or use
-              Google user data for advertising, model training, or any purpose other than sending those emails.
+              schedule within the Service. We use the <code>gmail.modify</code> permission only to read messages
+              and attachments in the mailbox you connect, to show customer replies next to the related invoices,
+              to help you turn emails you receive (for example supplier invoices and customer orders) into
+              draft records in the Service, and to label or mark those messages as processed. Any record created
+              from an email is proposed to you and is created only after you approve it. We never permanently
+              delete mail. We do not transfer, sell, or use Google user data for advertising or for any
+              purpose other than providing these user-facing features. Microsoft mailboxes connected through Microsoft 365 are used in the same way
+              (<code>Mail.ReadWrite</code> and <code>Mail.Send</code>). You can disconnect a mailbox at any time in
+              the Service&rsquo;s settings.
             </p>
           </section>
 
