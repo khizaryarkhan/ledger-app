@@ -12,6 +12,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { oauthConnections } from "@/db/schema";
+import { ensureInboxSubscription } from "@/lib/ms-mail-subscription";
 import { and, eq } from "drizzle-orm";
 import { verifyOAuthState } from "@/lib/oauth-state";
 import { encryptSecret } from "@/lib/crypto";
@@ -93,6 +94,9 @@ export async function GET(req: Request) {
         accessTokenExpiresAt,
       });
     }
+
+    // Start instant reply capture. Best effort: a failure here must not undo the connect.
+    await ensureInboxSubscription(orgId).catch((e) => console.error("Microsoft inbox subscription failed:", e));
 
     await logEvent({ orgId, eventType: "integration_connected", actorId: userId, meta: { provider: "Microsoft", email } });
     return NextResponse.redirect(new URL("/settings/email?microsoft=connected", base));

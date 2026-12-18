@@ -9,6 +9,7 @@ import { communications, orgSmtpSettings } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { decryptSecret } from "@/lib/crypto";
+import { pollMicrosoftInbox } from "@/lib/inbound-ar";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 
@@ -18,6 +19,29 @@ export const maxDuration = 30;
 export async function POST() {
   const { error, orgId } = await requireOrg();
   if (error) return error;
+
+  // Outlook (Microsoft) connected orgs read their inbox through Graph, not IMAP.
+  const ms = await pollMicrosoftInbox(orgId!).catch((e: any) => {
+    return { captured: 0, scanned: 0, status: "error" as const, message: e?.message as string };
+  });
+  if (ms.status === "error") return bad(`Outlook sync failed: ${ms.message}`, 502);
+  if (ms.status === "no_read_access") {
+    return NextResponse.json(
+      {
+        error: "Your Outlook connection can send mail but not read it. Reconnect it in Settings → Email and accept the new permission to capture customer replies.",
+        code: "no_read_access",
+      },
+      { status: 403 },
+    );
+  }
+  if (ms.status === "ok" || ms.status === "nothing_sent_yet") {
+    return ok({
+      captured: ms.captured,
+      scanned: ms.scanned,
+      source: "microsoft",
+      message: ms.status === "nothing_sent_yet" ? "No outbound emails tracked yet" : undefined,
+    });
+  }
 
   const [cfg] = await db
     .select()

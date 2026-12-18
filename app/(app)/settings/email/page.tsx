@@ -181,7 +181,7 @@ export default function EmailSettingsPage() {
     try {
       const res = await fetch("/api/email/sync-inbox", { method: "POST" });
       const data = await res.json();
-      if (res.ok) setSyncResult({ ok: true, message: `Captured ${data.captured} new repl${data.captured === 1 ? "y" : "ies"} via ${data.imapHost}` });
+      if (res.ok) setSyncResult({ ok: true, message: `Captured ${data.captured} new repl${data.captured === 1 ? "y" : "ies"} via ${data.imapHost || "Outlook"}` });
       else setSyncResult({ ok: false, message: data.error || "Sync failed" });
     } catch {
       setSyncResult({ ok: false, message: "Request failed" });
@@ -318,10 +318,15 @@ export default function EmailSettingsPage() {
                 </div>
                 <div className="shrink-0 ml-2">
                   {msStatus.connected ? (
+                    <>
+                    <Button variant="secondary" size="sm" onClick={handleSyncInbox} disabled={syncingInbox} className="mr-1">
+                      {syncingInbox ? "Checking…" : "Check replies now"}
+                    </Button>
                     <Button variant="ghost" size="sm" onClick={handleMsDisconnect} disabled={msDisconnecting}>
                       <Unlink size={13} className="mr-1" />
                       {msDisconnecting ? "Disconnecting…" : "Disconnect"}
                     </Button>
+                    </>
                   ) : (
                     <Button
                       size="sm"
