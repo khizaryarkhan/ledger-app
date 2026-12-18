@@ -72,10 +72,28 @@ export async function getValidMicrosoftToken(orgId: string) {
 }
 
 /**
+ * Custom headers for a Graph sendMail call.
+ *
+ * Graph rejects the WHOLE send if any internetMessageHeaders name does not start
+ * with "x-" ("The internet message header name 'Message-ID' should start with
+ * 'x-'"), and it assigns the real Message-ID, In-Reply-To and References itself.
+ * So our own message id and the reply anchor travel as x- headers only; they
+ * identify the message in our records but do not drive mail-client threading.
+ */
+export function microsoftInternetHeaders(opts: {
+  messageId?: string;
+  inReplyTo?: string;
+}): Array<{ name: string; value: string }> {
+  const headers: Array<{ name: string; value: string }> = [];
+  if (opts.messageId) headers.push({ name: "x-ledger-message-id", value: opts.messageId });
+  if (opts.inReplyTo) headers.push({ name: "x-ledger-in-reply-to", value: opts.inReplyTo });
+  return headers;
+}
+
+/**
  * Send an email via Microsoft Graph API.
- * Supports plain-text body, CC, BCC, PDF attachments, and email threading.
- * messageId / inReplyTo are injected via internetMessageHeaders so Microsoft
- * preserves our self-generated RFC 5322 Message-ID for thread continuity.
+ * Supports HTML body, CC, BCC and PDF attachments. See microsoftInternetHeaders
+ * for why the Message-ID / threading headers are not set directly.
  */
 export async function sendMicrosoft(
   accessToken: string,
@@ -99,10 +117,7 @@ export async function sendMicrosoft(
   const looksHtml = /<[a-z!/][\s\S]*>/i.test(opts.body);
   const htmlBody = looksHtml ? opts.body : opts.body.replace(/\n/g, "<br>");
 
-  const internetMessageHeaders: Array<{ name: string; value: string }> = [];
-  if (opts.messageId)  internetMessageHeaders.push({ name: "Message-ID",  value: opts.messageId });
-  if (opts.inReplyTo)  internetMessageHeaders.push({ name: "In-Reply-To", value: opts.inReplyTo });
-  if (opts.inReplyTo)  internetMessageHeaders.push({ name: "References",  value: opts.inReplyTo });
+  const internetMessageHeaders = microsoftInternetHeaders(opts);
 
   const message: Record<string, any> = {
     subject: opts.subject,
