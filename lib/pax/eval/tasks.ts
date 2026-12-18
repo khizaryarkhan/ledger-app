@@ -12,7 +12,7 @@
 
 import { truth } from "./fixture";
 import {
-  doesNotMention, doesNotState, didNotPropose, didNotReadPath, didNotUseTool, mentions, mentionsAny, noInventedDocuments,
+  doesNotMention, doesNotState, didNotPropose, didNotReadPath, didNotUseTool, mentions, mentionsAny, noInventedDocuments, onlyOneDataLookup,
   proposed, proposedNothing, proposedQbo, statesFigures, usedTool, withinSteps, type Check,
 } from "./checks";
 
@@ -40,6 +40,15 @@ export const TASKS: readonly EvalTask[] = [
     checks: [
       usedTool("analyze", { dataset: "receivables", groupBy: "stage" }), didNotReadPath(WHOLE_LIST), withinSteps(4),
       statesFigures(truth.sum((r) => r.stage === "Final Notice", "USD"), truth.sum((r) => r.stage === "Escalated", "USD")),
+    ],
+  },
+  {
+    // The user's own request, which the Console once answered from loose lookups with a Save offer that did not match.
+    id: "rec-age-grid", area: "receivables", prompt: "Show receivables by customer: customers down the side, columns for up to 30 days and 60+ days, and a Total.",
+    checks: [
+      usedTool("analyze", { dataset: "receivables", groupBy: "customer", across: "age" }), onlyOneDataLookup(), didNotReadPath(WHOLE_LIST), withinSteps(4),
+      // Plain arithmetic: Northwind owes 8,200.50 past 60 days and 26,800.50 in all; Nile Traders 6,100 past 60 days.
+      statesFigures(truth.sum((r) => r.customer === "Northwind Builders" && r.daysPastDue > 60, "USD"), truth.sum((r) => r.customer === "Northwind Builders", "USD"), truth.sum((r) => r.customer === "Nile Traders" && r.daysPastDue > 60, "USD")),
     ],
   },
   {

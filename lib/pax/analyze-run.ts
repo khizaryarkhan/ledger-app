@@ -17,6 +17,7 @@ import { apBills, apSuppliers, customers, invoices, payments, projects } from "@
 import { bankAccounts } from "@/lib/accounting/reconciliation";
 import { requireModule } from "@/lib/modules-server";
 import { PAYABLE_GROUPS, summariseBank, summarisePayables, toApRows, type PayableGroup } from "@/lib/pax/analysis-ap";
+import { crosstabReceivables } from "@/lib/pax/analysis-grid";
 import { bad } from "@/lib/api";
 import { computeArAging } from "@/lib/ar-aging";
 import { today } from "@/lib/format";
@@ -43,6 +44,8 @@ const answer = (data: Record<string, unknown>): AnalyzeOutcome => ({ ok: true, d
 
 export async function runAnalyzeQuery(who: AnalyzeCaller, b: AnalyzeBody): Promise<AnalyzeOutcome> {
   const { orgId, role, repId } = who;
+  // Refused before any data is read: the age-band grid is a receivables lookup.
+  if ((b.across || b.bands) && b.dataset !== "receivables") return refuse(bad("across and bands (the age-band grid) are available for receivables only."));
   const scope = await getRepScope(orgId, role, repId);
 
   if (b.dataset === "payables" || b.dataset === "bank") {
@@ -121,6 +124,16 @@ export async function runAnalyzeQuery(who: AnalyzeCaller, b: AnalyzeBody): Promi
       });
 
     const filtered = filterReceivables(rows, b.filters ?? {});
+    // The grid: customers (or any group) down, age bands across, a Total column and row. One lookup, so the
+    // answer and a saved report are the same thing.
+    if (b.across || b.bands) {
+      const grid = crosstabReceivables(filtered, { groupBy: b.groupBy as never, bands: b.bands, limit: b.limit });
+      return answer({
+        dataset: "receivables", asOf, groupBy: b.groupBy ?? null, across: "age", filters: b.filters ?? {}, matched: filtered.length,
+        totals: grid.totals.map((t) => ({ currency: t.currency, count: t.count, amount: t.total })), grid,
+        note: "Open balances by age band (days past the due date as at asOf; not yet due is Current), from the AR aging engine, the same figures as the AR Aging report. Each row and the total row add up across; currencies are never added together. Credits are negative. Unapplied customer payments are not included.",
+      });
+    }
     const s = summariseReceivables(filtered, { groupBy: b.groupBy as never, limit: b.limit, withRows: b.withRows });
     return answer({
       dataset: "receivables", asOf, groupBy: b.groupBy ?? null, filters: b.filters ?? {}, matched: filtered.length,

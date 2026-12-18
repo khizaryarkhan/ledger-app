@@ -47,6 +47,7 @@ const ANALYZE_TOOL: OpenAiTool = {
       "Totals and lists computed on the server, so you never have to page through records. " +
       "dataset receivables: open balances as at asOf (default today), grouped by groupBy (stage, escalated_to, escalation_type, customer, project, bucket, currency, disputed). " +
       "Narrow it with filters: stage (array), bucket (array), customer (name contains), currency, escalatedTo (name contains), minDaysPastDue, disputed, type (exactly Invoice or Credit Memo: use type Invoice to count invoices, because credits are listed with them), number (document number contains, e.g. INV-1007). " +
+      "Ageing grid (rows x age columns, with totals): receivables with across age and groupBy; bands sets the column edges in days. " +
       "It returns totals per currency, the groups, and the largest items with their document numbers and txnId, the id that /api/invoices/{id}/... routes take. " +
       "To act on an invoice you know by number: analyze receivables with filters.number and withRows, then use that row's txnId. " +
       "Payments carry an unapplied figure: money received that is not yet applied to an invoice. " +
@@ -59,6 +60,8 @@ const ANALYZE_TOOL: OpenAiTool = {
       properties: {
         dataset: { type: "string", enum: ["receivables", "payments", "payables", "bank"] },
         groupBy: { type: "string", enum: [...new Set([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS, "supplier"])], description: "For receivables: stage, customer, project, currency, bucket, escalated_to, escalation_type, disputed, type. For payments: day, month, customer, method, currency." },
+        across: { type: "string", enum: ["age"], description: "Receivables only: put the age bands across as columns (a grid with Total column and row)." },
+        bands: { type: "array", items: { type: "number" }, description: "With across: ascending upper edges in days past due, 1 to 4 of them, e.g. [30, 60]." },
         asOf: { type: "string", description: "Receivables only. YYYY-MM-DD." },
         from: { type: "string", description: "Payments only. YYYY-MM-DD." },
         to: { type: "string", description: "Payments only. YYYY-MM-DD." },

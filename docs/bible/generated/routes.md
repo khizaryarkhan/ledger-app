@@ -115,7 +115,7 @@ Names only: a listed query parameter or body field is something the route reads,
 ## pax_console (10)
 
 - `POST /api/pax-console/actions/[id]` — body: decision
-- `POST /api/pax-console/analyze` — body: asOf, bucket, currency, customer, dataset, disputed, escalatedTo, filters, from, groupBy, limit, minDaysPastDue, number, overdueOnly, stage, supplier, to, type, withRows
+- `POST /api/pax-console/analyze` — body: across, asOf, bucket, currency, customer, dataset, disputed, escalatedTo, filters, from, groupBy, limit, minDaysPastDue, number, overdueOnly, stage, supplier, to, type, withRows
 - `POST /api/pax-console/chat` — body: conversationId, message
 - `GET /api/pax-console/conversations`
 - `DELETE,GET /api/pax-console/conversations/[id]`

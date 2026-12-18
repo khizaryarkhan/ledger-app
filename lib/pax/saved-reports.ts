@@ -81,6 +81,7 @@ export function suggestDates(body: AnalyzeBody): "fixed" | "rolling" {
   return body.asOf || body.from || body.to ? "fixed" : "rolling";
 }
 
+
 const DATASET_LABEL: Record<AnalyzeBody["dataset"], string> = {
   receivables: "Receivables", payments: "Payments received", payables: "Supplier bills", bank: "Bank and card balances",
 };
@@ -90,6 +91,27 @@ export function describeDefinition(def: SavedDefinition): string {
   const b = def.body;
   let out = DATASET_LABEL[b.dataset];
   if (b.dataset !== "bank" && b.groupBy) out += ` by ${b.groupBy.replace(/_/g, " ")}`;
+  if (b.across || b.bands) out += ", by age band";
   if (b.filters?.overdueOnly) out += ", overdue only";
   return out;
+}
+
+export interface SaveableReport { definition: SavedDefinition; about: string }
+export interface LookupRecord { name: string; ok: boolean; args: unknown }
+
+/** Lookups that only explain the app or the user; they are not data in the answer. */
+const NOT_DATA = new Set(["whoami", "list_api_routes", "bible"]);
+
+/**
+ * The Save offer for one answer. Offered ONLY when the data in the answer came from exactly one successful
+ * `analyze` lookup, so what is saved is exactly what the person saw. Two lookups, or one mixed with another
+ * way of reading data, mean the model composed the answer, and a saved recipe would be something else.
+ */
+export function pickSaveable(lookups: readonly LookupRecord[]): SaveableReport[] {
+  const data = lookups.filter((l) => l.ok && !NOT_DATA.has(l.name));
+  if (data.length !== 1 || data[0].name !== "analyze") return [];
+  const def = parseStoredDefinition({ v: 1, body: data[0].args, dates: "rolling" });
+  if (def.ok === false) return [];
+  const value: SavedDefinition = { ...def.value, dates: suggestDates(def.value.body) };
+  return [{ definition: value, about: describeDefinition(value) }];
 }

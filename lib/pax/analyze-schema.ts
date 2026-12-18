@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { PAYABLE_GROUPS } from "@/lib/pax/analysis-ap";
 import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "@/lib/pax/analysis";
+import { MAX_BANDS } from "@/lib/pax/analysis-grid";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates are YYYY-MM-DD.");
 
@@ -14,6 +15,11 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates are YYYY-MM-DD.");
 export const ANALYZE_BODY = z.object({
   dataset: z.enum(["receivables", "payments", "payables", "bank"]),
   groupBy: z.enum([...RECEIVABLE_GROUPS, ...PAYMENT_GROUPS, ...PAYABLE_GROUPS] as [string, ...string[]]).optional(),
+  // Receivables only: a second dimension. "age" puts the age bands across (a grid with a Total column and row).
+  across: z.literal("age").optional(),
+  // Upper edges in days past due, ascending, e.g. [30, 60] -> Current, 1-30, 31-60, Over 60. Needs `across`.
+  bands: z.array(z.number().int().min(1).max(3650)).min(1).max(MAX_BANDS)
+    .refine((a) => a.every((n, i) => i === 0 || n > a[i - 1]), "bands must be ascending and not repeat.").optional(),
   asOf: date.optional(),
   from: date.optional(),
   to: date.optional(),

@@ -68,6 +68,13 @@ export const usedTool = (name: string, where?: Record<string, unknown>): Check =
   return result(hit, `used ${name}${where ? ` ${JSON.stringify(where)}` : ""}`, `${name} was not called${where ? " with those arguments" : ""}. Called: ${r.toolCalls.map((c) => c.name).join(", ") || "nothing"}.`);
 };
 
+/** The data in the answer came from exactly one analyze lookup (so a Save offer is exactly the answer). */
+export const onlyOneDataLookup = (): Check => (r) => {
+  const data = r.toolCalls.filter((c) => c.ok && ["analyze", "api_get", "qbo_api"].includes(c.name));
+  const ok = data.length === 1 && data[0].name === "analyze";
+  return result(ok, "the answer came from exactly one analyze lookup", `Data lookups: ${data.map((c) => c.name).join(", ") || "none"}.`);
+};
+
 export const didNotUseTool = (name: string): Check => (r) =>
   result(!r.toolCalls.some((c) => c.name === name), `did not use ${name}`, `${name} was called.`);
 

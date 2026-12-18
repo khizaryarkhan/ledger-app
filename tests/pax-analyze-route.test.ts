@@ -134,6 +134,38 @@ describe("analyze route: answers", () => {
   it("bank balances", async () => {
     expect(await call({ dataset: "bank" })).toMatchSnapshot();
   });
+  it("the age-band grid: customers down, bands across, totals, from the same rows as every other answer", async () => {
+    const r = await call({ dataset: "receivables", asOf: "2026-12-15", groupBy: "customer", across: "age" });
+    expect(r.status).toBe(200);
+    const g = r.body.grid;
+    expect(g.columns).toEqual(["Current", "1-30", "31-60", "61-90", "90+"]);
+    const nw = g.rows.find((x: any) => x.key === "Northwind Builders");
+    expect(nw.cells).toEqual({ "Current": -300, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 12500 });
+    expect(nw.total).toBe(12200);
+    expect(g.rows.find((x: any) => x.key === "Nile Traders").cells["1-30"]).toBe(800.5);
+    // A zero-balance document is not in the figures, and each currency has its own total row.
+    expect(g.totals.map((t: any) => `${t.currency}:${t.total}`)).toEqual(["EUR:800.5", "USD:12200"]);
+    expect(r.body.totals).toEqual([{ currency: "EUR", count: 1, amount: 800.5 }, { currency: "USD", count: 2, amount: 12200 }]);
+    const custom = await call({ dataset: "receivables", asOf: "2026-12-15", groupBy: "customer", bands: [30, 60] });
+    expect(custom.body.grid.columns).toEqual(["Current", "1-30", "31-60", "Over 60"]);
+    expect(custom.body.grid.rows.find((x: any) => x.key === "Northwind Builders").cells["Over 60"]).toBe(12500);
+  });
+  it("the grid never widens a collector's own book", async () => {
+    state.session = { orgId: "org-1", role: "rep", repId: "r1" };
+    state.scope = { invoiceIds: new Set(["i2"]), customerIds: new Set(["c2"]), projectIds: new Set() };
+    const r = await call({ dataset: "receivables", asOf: "2026-12-15", groupBy: "customer", across: "age" });
+    expect(r.body.grid.rows.map((x: any) => x.key)).toEqual(["Nile Traders"]);
+    expect(r.body.grid.totals.map((t: any) => t.total)).toEqual([800.5]);
+  });
+  it("across is refused for any other dataset, before anything is read", async () => {
+    for (const dataset of ["payables", "payments", "bank"]) {
+      const r = await call({ dataset, across: "age" });
+      expect(r.status, dataset).toBe(400);
+      expect(r.body.error).toMatch(/receivables only/);
+    }
+    state.session = { orgId: "org-1", role: "rep", repId: "r1" };
+    expect((await call({ dataset: "payables", across: "age" })).status).toBe(400);
+  });
   it("payments over a range, and a collector's own", async () => {
     expect(await call({ dataset: "payments", from: "2026-12-01", to: "2026-12-15", groupBy: "method" })).toMatchSnapshot();
     expect(await call({ dataset: "payments", from: "2026-12-01", to: "2026-12-15" })).toMatchSnapshot();

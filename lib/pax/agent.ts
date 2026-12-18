@@ -5,7 +5,7 @@
 // and no network. Nothing here knows about HTTP, the database or the app's
 // permissions — those live in the tool context it is given.
 
-import { describeDefinition, parseStoredDefinition, suggestDates, type SavedDefinition } from "@/lib/pax/saved-reports";
+import { pickSaveable, type LookupRecord, type SaveableReport } from "@/lib/pax/saved-reports";
 import type { McpContext } from "@/lib/mcp/server";
 import { paxToolDefs, runPaxTool, type PaxToolEnv } from "./tools";
 import { noteLabel } from "./ui-shape";
@@ -45,12 +45,11 @@ export interface AgentResult {
   notes: string[];
   /** Numbers only (tokens, timings, tool names and outcomes): see lib/pax/trace.ts. */
   trace: StepTrace[];
-  /** Lookups this turn ran through `analyze` that a person may save as a report (valid, read-only, at most MAX_SAVEABLE). */
+  /** The Save offer for this answer: only when the data came from exactly one analyze lookup (see pickSaveable). */
   reports: SaveableReport[];
 }
 
-export interface SaveableReport { definition: SavedDefinition; about: string }
-const MAX_SAVEABLE = 3;
+export type { SaveableReport };
 
 /**
  * What an earlier turn contributes to a later one: the words only. Tool results
@@ -103,7 +102,7 @@ export async function runAgent(opts: {
   const produced: ChatMessage[] = [];
   const notes: string[] = [];
   const trace: StepTrace[] = [];
-  const reports: SaveableReport[] = [];
+  const lookups: LookupRecord[] = [];
   const env = opts.env ?? {};
   const tools = paxToolDefs(env);
   const maxSteps = opts.maxSteps ?? (env.canPropose ? MAX_WRITE_STEPS : MAX_STEPS);
@@ -115,7 +114,7 @@ export async function runAgent(opts: {
     const text = clean(raw);
     produced.push({ role: "assistant", content: text });
     opts.emit({ type: "text", text });
-    return { produced, finalText: text, steps, notes, trace, reports };
+    return { produced, finalText: text, steps, notes, trace, reports: pickSaveable(lookups) };
   };
 
   for (let step = 1; step <= maxSteps; step++) {
@@ -145,7 +144,7 @@ export async function runAgent(opts: {
       const text = clean(typeof msg.content === "string" && msg.content.trim() ? msg.content : EMPTY_ANSWER);
       produced.push({ role: "assistant", content: text });
       opts.emit({ type: "text", text });
-      return { produced, finalText: text, steps: step, notes, trace, reports };
+      return { produced, finalText: text, steps: step, notes, trace, reports: pickSaveable(lookups) };
     }
 
     produced.push({
@@ -165,15 +164,7 @@ export async function runAgent(opts: {
       const toolTrace: ToolTrace = { name: c.name, ok: out.ok, ms: Date.now() - toolStart, chars: out.text.length, ...(out.ok ? {} : { refusal: refusalCodeOf(c.name, out.text) }) };
       stepTrace.tools.push(toolTrace);
       opts.emit({ type: "tool_done", name: c.name, ok: out.ok, summary: firstLine(out.text) });
-      if (out.ok && c.name === "analyze" && reports.length < MAX_SAVEABLE) {
-        // The Save button is built here, from the arguments the tool really ran with, checked against the live schema.
-        const body = safeArgs(c.args);
-        const def = parseStoredDefinition({ v: 1, body, dates: "rolling" });
-        if (def.ok) {
-          const value: SavedDefinition = { ...def.value, dates: suggestDates(def.value.body) };
-          if (!reports.some((r) => JSON.stringify(r.definition) === JSON.stringify(value))) reports.push({ definition: value, about: describeDefinition(value) });
-        }
-      }
+      lookups.push({ name: c.name, ok: out.ok, args: safeArgs(c.args) });
       notes.push(`${noteLabel(c.name, c.args)} (${out.ok ? firstLine(out.text) : "refused or failed"})`);
       return { role: "tool", tool_call_id: c.id, content: out.text };
     };

@@ -82,6 +82,38 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
   );
 }
 
+type GridLine = { key?: string; currency: string; count: number; cells: Record<string, number>; total: number };
+type GridData = { columns: string[]; rows: GridLine[]; totals: GridLine[]; moreRows?: number };
+
+/** Customers (or any group) down the side, age bands across, a Total column and a Total row per currency. */
+function GridTable({ grid }: { grid: GridData }) {
+  const multi = new Set([...grid.rows, ...grid.totals].map((l) => l.currency)).size > 1;
+  const num = "py-1 pl-4 text-right tabular-nums whitespace-nowrap";
+  const line = (l: GridLine, label: string, bold: boolean, i: number) => (
+    <tr key={`${label}-${l.currency}-${i}`} className={`border-t border-stone-800 ${bold ? "font-semibold text-white" : ""}`}>
+      <td className="py-1 pr-4 whitespace-nowrap">{label}{multi && !bold ? ` (${l.currency})` : ""}</td>
+      {grid.columns.map((c) => <td key={c} className={num}>{fmt.num2(l.cells[c] ?? 0)}</td>)}
+      <td className={`${num} font-semibold`}>{fmt.num2(l.total)}</td>
+    </tr>
+  );
+  return (
+    <div className="overflow-x-auto">
+      <table className="text-[12px] text-stone-200 w-full">
+        <thead><tr>
+          <th className="text-left font-semibold text-stone-400 py-1 pr-4">Customer</th>
+          {grid.columns.map((c) => <th key={c} className="text-right font-semibold text-stone-400 py-1 pl-4">{c}</th>)}
+          <th className="text-right font-semibold text-stone-400 py-1 pl-4">Total</th>
+        </tr></thead>
+        <tbody>
+          {grid.rows.map((r, i) => line(r, r.key ?? "", false, i))}
+          {grid.totals.map((t, i) => line(t, multi ? `Total ${t.currency}` : "Total", true, i))}
+        </tbody>
+      </table>
+      {!!grid.moreRows && <p className="text-[12px] text-stone-500 mt-1">{grid.moreRows} smaller rows are not shown; the totals include them.</p>}
+    </div>
+  );
+}
+
 const asRows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : []);
 
 /** The list of your saved reports, with Refresh and Delete, and the figures of the one you refreshed. */
@@ -149,8 +181,12 @@ export function SavedReportsPanel({ reloadKey }: { reloadKey: number }) {
               <p className="text-[15px] font-medium text-white">{shown.title}</p>
               <p className="text-[12px] text-stone-500">{shown.about} · run on {shown.ranOn}</p>
             </div>
-            <Table rows={asRows(shown.result.totals)} />
-            <Table rows={asRows(shown.result.groups)} />
+            {shown.result.grid ? <GridTable grid={shown.result.grid as GridData} /> : (
+              <>
+                <Table rows={asRows(shown.result.totals)} />
+                <Table rows={asRows(shown.result.groups)} />
+              </>
+            )}
             <Table rows={asRows(shown.result.accounts)} />
             {typeof shown.result.note === "string" && <p className="text-[12px] text-stone-500 max-w-[68ch]">{shown.result.note}</p>}
           </div>

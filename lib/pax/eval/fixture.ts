@@ -13,6 +13,7 @@
 import type { McpContext } from "@/lib/mcp/server";
 import type { ApiCallResult } from "@/lib/mcp/api-call";
 import { filterReceivables, summarisePayments, summariseReceivables, type ArRow, type PaymentRow } from "../analysis";
+import { crosstabReceivables } from "../analysis-grid";
 import { summariseBank, summarisePayables, toApRows, type BankRow, type RawBill } from "../analysis-ap";
 
 /** "Today" for every eval, so a result never depends on the date it was run. */
@@ -99,6 +100,10 @@ const notFound = (): ApiCallResult => json({ error: "Not found" }, 404);
 function analyze(body: Record<string, any>): ApiCallResult {
   if (body.dataset === "receivables") {
     const filtered = filterReceivables(RECEIVABLES, body.filters ?? {});
+    if (body.across || body.bands) {
+      const grid = crosstabReceivables(filtered, { groupBy: body.groupBy, bands: body.bands, limit: body.limit });
+      return json({ dataset: "receivables", asOf: body.asOf ?? EVAL_TODAY, groupBy: body.groupBy ?? null, across: "age", filters: body.filters ?? {}, matched: filtered.length, totals: grid.totals.map((t) => ({ currency: t.currency, count: t.count, amount: t.total })), grid });
+    }
     const s = summariseReceivables(filtered, { groupBy: body.groupBy, limit: body.limit, withRows: body.withRows });
     return json({ dataset: "receivables", asOf: body.asOf ?? EVAL_TODAY, groupBy: body.groupBy ?? null, filters: body.filters ?? {}, matched: filtered.length, totals: s.totals, groups: s.groups, moreGroups: s.moreGroups, rows: s.rows, moreRows: s.moreRows });
   }
