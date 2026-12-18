@@ -20,6 +20,8 @@ import { db } from "@/db";
 import { communications, oauthConnections, orgSmtpSettings } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getValidGmailToken } from "@/lib/gmail";
+import { getValidMicrosoftToken } from "@/lib/microsoft";
+import { extractEmailRef, headerValue } from "@/lib/email-reply-match";
 import { decryptSecret } from "@/lib/crypto";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -64,7 +66,21 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Microsoft orgs: TODO after Mail.Read re-auth
+  // --- Microsoft orgs (Graph). A connection made before Mail.ReadWrite was
+  // requested has no read access; Graph answers 401/403 and the org is skipped
+  // until it reconnects.
+  const msOrgs = await db
+    .select({ orgId: oauthConnections.orgId })
+    .from(oauthConnections)
+    .where(eq(oauthConnections.provider, "microsoft"));
+  for (const { orgId } of msOrgs) {
+    if (!orgId) continue;
+    try {
+      captured += await pollMicrosoftInbox(orgId);
+    } catch (e: any) {
+      errors.push(`microsoft:${orgId}: ${e.message}`);
+    }
+  }
 
   return NextResponse.json({ ok: true, captured, errors: errors.length ? errors : undefined });
 }
@@ -180,8 +196,78 @@ async function pollSmtpImap(cfg: typeof orgSmtpSettings.$inferSelect): Promise<n
 }
 
 // ---------------------------------------------------------------------------
+// Microsoft (Graph) inbox poll
+// ---------------------------------------------------------------------------
+async function pollMicrosoftInbox(orgId: string): Promise<number> {
+  const token = await getValidMicrosoftToken(orgId);
+  if (!token) return 0;
+
+  const knownIds  = await getOutboundMessageIds(orgId);
+  const knownRefs = await getOutboundRefs(orgId);
+  if (!knownIds.size && !knownRefs.size) return 0;
+
+  const url =
+    "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages" +
+    "?$top=50&$orderby=receivedDateTime desc" +
+    "&$select=internetMessageId,subject,from,receivedDateTime,body,internetMessageHeaders";
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token.accessToken}`,
+      Prefer: 'outlook.body-content-type="text"',
+    },
+  });
+  // 401/403: this connection was made send-only. Skip until the org reconnects.
+  if (res.status === 401 || res.status === 403) return 0;
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message ?? `Microsoft inbox list failed (${res.status})`);
+  }
+  const data = await res.json();
+  const ownAddress = (token.email ?? "").toLowerCase();
+
+  let captured = 0;
+  for (const m of data.value ?? []) {
+    try {
+      const from: string = m.from?.emailAddress?.address ?? "";
+      if (ownAddress && from.toLowerCase() === ownAddress) continue; // our own mail
+
+      const inReplyTo = headerValue(m.internetMessageHeaders, "in-reply-to");
+      const ref = extractEmailRef(m.subject);
+      const threaded = !!inReplyTo && knownIds.has(inReplyTo);
+      const byRef = !!ref && knownRefs.has(ref);
+      if (!threaded && !byRef) continue;
+
+      captured += await createInboundIfNew(
+        orgId,
+        m.internetMessageId ?? null,
+        threaded ? inReplyTo : null,
+        {
+          subject: m.subject ?? "",
+          from:    m.from?.emailAddress ? `${m.from.emailAddress.name ?? ""} <${from}>`.trim() : "",
+          sentAt:  m.receivedDateTime ? new Date(m.receivedDateTime) : new Date(),
+          body:    m.body?.content ?? "",
+        },
+        threaded ? null : ref,
+      );
+    } catch {}
+  }
+  return captured;
+}
+
+// ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
+async function getOutboundRefs(orgId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ refNumber: communications.refNumber })
+    .from(communications)
+    .where(and(
+      eq(communications.orgId, orgId),
+      eq(communications.direction, "Outbound"),
+    ));
+  return new Set(rows.map(r => (r.refNumber ?? "").toUpperCase()).filter(Boolean));
+}
+
 async function getOutboundMessageIds(orgId: string): Promise<Set<string>> {
   const rows = await db
     .select({ messageId: communications.messageId })
@@ -196,8 +282,9 @@ async function getOutboundMessageIds(orgId: string): Promise<Set<string>> {
 async function createInboundIfNew(
   orgId: string,
   rfcMessageId: string | null,
-  inReplyTo: string,
+  inReplyTo: string | null,
   meta: { subject: string; from: string; sentAt: Date; body: string },
+  ref: string | null = null,
 ): Promise<number> {
   // Dedup: if we already stored this messageId, skip.
   if (rfcMessageId) {
@@ -223,7 +310,9 @@ async function createInboundIfNew(
     .from(communications)
     .where(and(
       eq(communications.orgId, orgId),
-      eq(communications.messageId, inReplyTo),
+      inReplyTo
+        ? eq(communications.messageId, inReplyTo)
+        : and(eq(communications.refNumber, ref ?? ""), eq(communications.direction, "Outbound")),
     ))
     .limit(1);
   if (!original) return 0;
@@ -241,7 +330,7 @@ async function createInboundIfNew(
     body:       meta.body,
     messageId:  rfcMessageId,
     inReplyTo,
-    matchedBy:  "thread",
+    matchedBy:  inReplyTo ? "thread" : "ref",
     sentAt:     meta.sentAt,
   });
   return 1;
