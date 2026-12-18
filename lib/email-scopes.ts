@@ -14,12 +14,25 @@
  * they simply cannot read until the org reconnects (see `hasReadAccess`).
  */
 
-export const GMAIL_SCOPES: readonly string[] = [
-  // Read messages and attachments, apply labels, mark read. No permanent delete.
-  "https://www.googleapis.com/auth/gmail.modify",
+/** The scopes Google has verified for production use. Never widen this list. */
+export const GMAIL_VERIFIED_SCOPES: readonly string[] = [
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/userinfo.email",
 ];
+
+/**
+ * Read messages and attachments, apply labels, mark read. No permanent delete.
+ * RESTRICTED by Google: until its verification is approved, requesting it from
+ * production shows every customer the unverified-app screen and spends the
+ * unverified-user quota. So it is added only when GMAIL_READ_SCOPE_ENABLED=1
+ * (staging, or a separate project used to record the review demo).
+ */
+export const GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
+
+export const gmailReadScopeEnabled = (): boolean => process.env.GMAIL_READ_SCOPE_ENABLED === "1";
+
+export const gmailScopes = (): readonly string[] =>
+  gmailReadScopeEnabled() ? [GMAIL_READ_SCOPE, ...GMAIL_VERIFIED_SCOPES] : GMAIL_VERIFIED_SCOPES;
 
 export const MICROSOFT_SCOPES: readonly string[] = [
   "https://graph.microsoft.com/Mail.ReadWrite",
@@ -28,7 +41,7 @@ export const MICROSOFT_SCOPES: readonly string[] = [
   "offline_access",
 ];
 
-export const gmailScopeParam = (): string => GMAIL_SCOPES.join(" ");
+export const gmailScopeParam = (): string => gmailScopes().join(" ");
 export const microsoftScopeParam = (): string => MICROSOFT_SCOPES.join(" ");
 
 const GMAIL_READ_SCOPES: readonly string[] = [
