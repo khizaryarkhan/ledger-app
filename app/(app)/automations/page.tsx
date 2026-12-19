@@ -10,13 +10,13 @@ import {
   FileText, Plus, Pencil, Trash2, X, ChevronDown,
 } from "lucide-react";
 import { fmt } from "@/lib/format";
-import { Drawer } from "@/components/form-kit";
+import { Drawer, SelectField, control } from "@/components/form-kit";
 import { ESCALATION_TYPE_LABELS } from "@/lib/escalation-types";
 
 // ─────────────────────────────────────────────
 // REMINDER PROGRAMME TAB
 // ─────────────────────────────────────────────
-function ReminderProgramme() {
+function ReminderProgramme({ mailOk }: { mailOk: boolean | null }) {
   const { customers, projects, contacts, invoices, communications, orgSettings, refresh, toast } = useData();
 
   // Active (visible) collection stages for this org
@@ -25,15 +25,6 @@ function ReminderProgramme() {
     .filter((s: any) => typeof s === "string" || s.visible !== false)
     .map((s: any) => (typeof s === "string" ? s : (s.label ?? s.key ?? "")))
     .filter(Boolean);
-
-  const [smtpOk, setSmtpOk] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    fetch("/api/email/status")
-      .then((res) => res.ok ? res.json() : null)
-      .then((data) => { if (data) setSmtpOk(data.configured); })
-      .catch(() => {});
-  }, []);
 
   const [search, setSearch]       = useState("");
   const [saving, setSaving]       = useState<Record<string, boolean>>({});
@@ -511,10 +502,16 @@ function ReminderProgramme() {
       effectiveStatus === "On Hold"  ? { label: "On Hold",  cls: "bg-amber-500/15 text-amber-400 ring-amber-500/30"       } :
                                        { label: "Inactive", cls: "bg-stone-800 text-stone-500 ring-stone-700"              };
 
+    const curMode: "off" | "on" | "by-project" = entity.chaseByProject ? "by-project" : isOn ? "on" : "off";
+    const applyMode = (mode: "off" | "on" | "by-project") => {
+      if (mode === "on" && !emailVal && !entity.chaseByProject) { toast("Enter an email address first", "error"); return; }
+      handleChaseMode(entity, row, mode);
+    };
+
     return (
       <div
         key={entity.id}
-        className={`grid grid-cols-[40px_1fr_90px_100px_140px_2fr_110px_155px] gap-3 items-center px-4 py-3 border-b border-stone-800 last:border-0 transition-colors ${
+        className={`grid grid-cols-[40px_minmax(200px,1.4fr)_96px_120px_170px_minmax(220px,1.6fr)_100px_210px] gap-3 items-center px-4 py-3.5 border-b border-stone-800 last:border-0 transition-colors ${
           entity.chaseByProject ? "bg-violet-500/5" : isSelected ? "bg-stone-800/40" : ""
         } ${isSaving ? "opacity-60" : ""}`}
       >
@@ -530,7 +527,7 @@ function ReminderProgramme() {
 
         {/* Entity name — no code/QBO ID shown */}
         <div className="min-w-0">
-          <div className="text-sm font-medium text-white truncate">{entity.name}</div>
+          <div className="text-sm font-semibold text-white truncate">{entity.name}</div>
           <div className="flex items-center gap-2 mt-0.5">
             {!isProjectLevel && projectCount !== null && (
               <span className="text-[11px] text-stone-400">
@@ -538,7 +535,7 @@ function ReminderProgramme() {
               </span>
             )}
             {openInvoices.length > 0 && (
-              <span className="text-[10px] text-emerald-600">
+              <span className="text-[11px] text-emerald-400">
                 {!isProjectLevel ? "· " : ""}{openInvoices.length} open invoice{openInvoices.length !== 1 ? "s" : ""}
               </span>
             )}
@@ -566,20 +563,18 @@ function ReminderProgramme() {
         {/* Stage dropdown */}
         <div>
           {openInvoices.length > 0 && orgStages.length > 0 ? (
-            <select
+            <SelectField
               value={currentStage ?? ""}
               disabled={isStageChange}
               onChange={e => handleStageChange(entity.id, openInvoices, e.target.value)}
-              className={`w-full h-8 px-2 text-xs rounded-md border focus:border-primary focus:outline-none bg-stone-800 disabled:opacity-50 ${
-                isMixed ? "text-amber-400 border-amber-500/50" : "text-stone-300 border-stone-700"
-              }`}
+              className={`!h-8 !text-xs ${isMixed ? "!border-amber-500/50 !text-amber-400" : ""}`}
             >
               {isMixed && <option value="">Mixed stages</option>}
               {!currentStage && !isMixed && <option value="">—</option>}
               {orgStages.map((s: string) => (
                 <option key={s} value={s}>{s}</option>
               ))}
-            </select>
+            </SelectField>
           ) : (
             <span className="text-[11px] text-stone-400">—</span>
           )}
@@ -605,9 +600,7 @@ function ReminderProgramme() {
               }}
               onKeyDown={(e) => { if (e.key === "Enter") saveEmail(entity, emailVal, row); }}
               onBlur={() => { if (isDirty && emailVal.trim()) saveEmail(entity, emailVal, row); }}
-              className={`w-full h-8 px-2.5 text-sm rounded-md border focus:border-primary focus:outline-none transition-colors text-white placeholder:text-stone-500 ${
-                isDirty ? "border-amber-500/50 bg-amber-500/10" : "border-stone-700 bg-stone-800"
-              }`}
+              className={`${control} !h-8 ${isDirty ? "!border-amber-500/60" : ""}`}
             />
             {isDirty && (
               <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-amber-400 font-medium pointer-events-none">unsaved</span>
@@ -637,38 +630,34 @@ function ReminderProgramme() {
               days  < 30   ? `${Math.floor(days / 7)}w ago` :
                              d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
             return (
-              <span className="text-stone-500" title={d.toLocaleString("en-GB")}>
+              <span className="text-stone-400" title={d.toLocaleString("en-GB")}>
                 {label}
               </span>
             );
           })() : (
-            <span className="text-stone-300 italic">Never</span>
+            <span className="text-stone-500">Never</span>
           )}
         </div>
 
         {/* Programme control */}
         <div className="flex items-center justify-center">
           {!isProjectLevel ? (
-            // By Customer: 3-state dropdown
-            <select
-              disabled={isSaving}
-              value={entity.chaseByProject ? "by-project" : isOn ? "on" : "off"}
-              onChange={(e) => {
-                const mode = e.target.value as "off" | "on" | "by-project";
-                if (mode === "on" && !emailVal && !entity.chaseByProject) { toast("Enter an email address first", "error"); return; }
-                handleChaseMode(entity, row, mode);
-              }}
-              className={`h-8 pl-2.5 pr-6 text-[12px] font-semibold rounded-lg border focus:outline-none appearance-none cursor-pointer transition-colors disabled:opacity-50 ${
-                entity.chaseByProject
-                  ? "bg-violet-500/15 border-violet-500/30 text-violet-300"
-                  : isOn ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400" : "bg-stone-800 border-stone-700 text-stone-400"
-              }`}
-              style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 6px center" }}
-            >
-              <option value="off">Off</option>
-              <option value="on">Programme On</option>
-              <option value="by-project">By Project ↗</option>
-            </select>
+            // By Customer: three-way switch
+            <div className={`flex w-full gap-0.5 p-0.5 rounded-lg bg-stone-800 ${isSaving ? "opacity-50 pointer-events-none" : ""}`}>
+              {([["off", "Off"], ["on", "On"], ["by-project", "By project"]] as const).map(([m, label]) => {
+                const activeCls = m === "on" ? "bg-emerald-600 text-[#fff]" : m === "by-project" ? "bg-violet-600 text-[#fff]" : "bg-card text-white";
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => applyMode(m)}
+                    className={`h-7 rounded-md text-[12px] font-semibold transition-colors ${m === "by-project" ? "flex-[1.4]" : "flex-1"} ${curMode === m ? `${activeCls} shadow-sm` : "text-stone-400 hover:text-stone-200"}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           ) : (
             // By Project: ON/OFF toggle
             <div className="flex items-center gap-2">
@@ -693,52 +682,66 @@ function ReminderProgramme() {
   return (
     <div className="space-y-4">
 
-      {/* ── SMTP health check banner ── */}
-      {smtpOk === false && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-5 py-3.5 flex items-center gap-3 mb-4 text-sm">
+      {/* ── No mailbox connected ── */}
+      {mailOk === false && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-5 py-3.5 flex items-center gap-3 text-sm">
           <AlertTriangle size={16} className="text-amber-400 shrink-0" />
-          <span className="flex-1 text-amber-200">
-            <strong>Email is not configured</strong> — automated reminders won&apos;t send.{" "}
-            Connect Gmail, Microsoft or SMTP in Settings → Email to enable sending.
+          <span className="flex-1 text-stone-300">
+            <strong className="text-white">No email account connected</strong> — automated reminders can&apos;t send until you connect Gmail, Microsoft or SMTP.
           </span>
-          <Link
-            href="/settings/company"
-            className="shrink-0 text-amber-300 font-semibold hover:underline whitespace-nowrap"
-          >
-            Go to Settings →
+          <Link href="/settings/email" className="shrink-0 text-amber-400 font-semibold hover:underline whitespace-nowrap">
+            Connect email →
           </Link>
         </div>
       )}
 
-      {/* ── Run Now panel ── */}
-      <div className="bg-stone-900 rounded-xl border border-stone-800 px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <div className="text-sm font-semibold text-white">Manual trigger</div>
-          <div className="text-[11px] text-stone-400 mt-0.5">
-            Send collection emails now from your connected mailbox using the template assigned to each invoice&apos;s collection stage.
-            Use <span className="font-medium text-stone-300">Preview</span> first to see what would be sent.
-            Contacts with no matching template are skipped.
-          </div>
+      {/* ── Summary + send now ── */}
+      <div className="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[
+            { label: "Reminders on",   value: onCount,      color: "text-emerald-400", bar: "bg-emerald-500", note: `${rows.length ? Math.round((onCount / rows.length) * 100) : 0}% of ${isProjectLevel ? "projects" : "customers"} shown` },
+            { label: "Reminders off",  value: offCount,     color: "text-white",       bar: "bg-stone-500",   note: "Chased by hand" },
+            { label: "Missing an email", value: noEmailCount, color: "text-amber-400", bar: "bg-amber-500",   note: noEmailCount === 0 ? "Nobody is blocked" : "Add an address to start reminders" },
+          ].map(({ label, value, color, bar, note }) => (
+            <div key={label} className="bg-card rounded-xl border border-stone-800 px-5 py-4 flex flex-col gap-1.5">
+              <div className="text-[13px] font-medium text-stone-400">{label}</div>
+              <div className={`text-[32px] leading-none font-semibold tracking-tight tabular-nums ${color}`}>{value}</div>
+              <div className="h-1 rounded-full bg-stone-800 mt-1">
+                <div className={`h-1 rounded-full ${bar}`} style={{ width: `${rows.length ? Math.round((value / rows.length) * 100) : 0}%` }} />
+              </div>
+              <div className="text-[12px] text-stone-400">{note}</div>
+            </div>
+          ))}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => handleRunNow(true)}
-            disabled={triggerState === "running"}
-            className="h-8 px-4 text-xs font-medium rounded-md border border-stone-700 text-stone-300 hover:bg-stone-800 disabled:opacity-50 transition-colors"
-          >
-            {triggerState === "running" ? "Running…" : "Preview"}
-          </button>
-          <button
-            onClick={() => handleRunNow(false)}
-            disabled={triggerState === "running"}
-            className="h-8 px-4 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-white disabled:opacity-50 transition-colors"
-          >
-            {triggerState === "running" ? "Sending…" : "Send Now"}
-          </button>
-          {triggerState === "done" && (
-            <button onClick={() => { setTriggerState("idle"); setTriggerResult(null); }}
-              className="h-8 px-3 text-xs text-stone-500 hover:text-stone-300">✕</button>
-          )}
+
+        <div className="rounded-xl bg-primary px-5 py-5 flex flex-col gap-3 text-white">
+          <div>
+            <div className="text-[15px] font-semibold text-white">Send reminders now</div>
+            <div className="text-[13px] leading-relaxed text-white/75 mt-1">
+              Uses the template for each invoice&apos;s collection stage, sent from your connected mailbox. Preview first to see exactly what would go out. Contacts with no matching template are skipped.
+            </div>
+          </div>
+          <div className="flex items-center gap-2 mt-auto">
+            <button
+              onClick={() => handleRunNow(true)}
+              disabled={triggerState === "running"}
+              className="h-9 px-4 text-[13px] font-semibold rounded-lg border border-white/40 text-[#fff] hover:bg-white/10 disabled:opacity-50 transition-colors"
+            >
+              {triggerState === "running" ? "Running…" : "Preview"}
+            </button>
+            <button
+              onClick={() => handleRunNow(false)}
+              disabled={triggerState === "running"}
+              className="h-9 px-4 text-[13px] font-semibold rounded-lg bg-[#fff] text-[#1e3a8a] hover:bg-[#e8eefc] disabled:opacity-50 transition-colors"
+            >
+              {triggerState === "running" ? "Sending…" : "Send now"}
+            </button>
+            {triggerState === "done" && (
+              <button onClick={() => { setTriggerState("idle"); setTriggerResult(null); }}
+                aria-label="Dismiss result"
+                className="h-9 px-3 text-[13px] text-white/70 hover:text-[#fff]">✕</button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -795,90 +798,73 @@ function ReminderProgramme() {
         </div>
       )}
 
-      {/* KPI cards */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: "Programme ON",   value: onCount,      color: "text-emerald-400" },
-          { label: "Programme OFF",  value: offCount,     color: "text-stone-400"   },
-          { label: "No email set",   value: noEmailCount, color: "text-amber-400"   },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="bg-stone-900 rounded-lg border border-stone-800 px-4 py-3 text-center">
-            <div className={`text-2xl font-bold ${color}`}>{value}</div>
-            <div className="text-[11px] text-stone-500 mt-0.5">{label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Controls */}
-      <div className="flex items-center gap-3 flex-wrap">
-        {/* Level toggle */}
-        <div className="flex items-center gap-1 bg-stone-800 rounded-lg p-1">
+      {/* Table card: toolbar, bulk bar, then the rows */}
+      <Card padding="none" className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3.5 border-b border-stone-800">
+          <div className="flex items-center gap-0.5 bg-stone-800 rounded-lg p-0.5">
             <button onClick={() => { setViewLevel("customer"); setSelected(new Set()); setStatusFilter("Active"); }}
-            title="Customers chased at account level"
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-colors ${viewLevel === "customer" ? "bg-stone-700 text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
-            <Users size={12} /> By Customer
-          </button>
-          <button onClick={() => { setViewLevel("project"); setSelected(new Set()); setStatusFilter("Active"); }}
-            title="Projects for customers flagged 'Chase by Project'"
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-colors ${viewLevel === "project" ? "bg-stone-700 text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
-            <Briefcase size={12} /> By Project
-          </button>
+              title="Customers chased at account level"
+              className={`flex items-center gap-1.5 h-8 px-3.5 rounded-md text-[13px] font-semibold transition-colors ${viewLevel === "customer" ? "bg-card text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
+              <Users size={13} /> By customer
+            </button>
+            <button onClick={() => { setViewLevel("project"); setSelected(new Set()); setStatusFilter("Active"); }}
+              title="Projects for customers flagged 'Chase by Project'"
+              className={`flex items-center gap-1.5 h-8 px-3.5 rounded-md text-[13px] font-semibold transition-colors ${viewLevel === "project" ? "bg-card text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
+              <Briefcase size={13} /> By project
+            </button>
+          </div>
+
+          <div className="w-40">
+            <SelectField
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value as any); setSelected(new Set()); }}
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+              <option value="On Hold">On Hold</option>
+              <option value="All">All statuses</option>
+            </SelectField>
+          </div>
+
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Search ${isProjectLevel ? "projects" : "customers"}…`}
+              className={`${control} pl-9`} />
+          </div>
+
+          <div className="ml-auto text-[13px] text-stone-400">{rows.length} {isProjectLevel ? "projects" : "customers"}</div>
         </div>
 
-        {/* Status filter */}
-        <select
-          value={statusFilter}
-          onChange={(e) => { setStatusFilter(e.target.value as any); setSelected(new Set()); }}
-          className="h-9 px-2.5 pr-7 text-sm rounded-md border border-stone-700 focus:border-primary focus:outline-none bg-stone-800 text-stone-300"
-        >
-          <option value="Active">Active</option>
-          <option value="Inactive">Inactive</option>
-          <option value="On Hold">On Hold</option>
-          <option value="All">All statuses</option>
-        </select>
-
-        {/* Search */}
-        <div className="relative flex-1 max-w-xs">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search ${isProjectLevel ? "projects" : "customers"}…`}
-            className="w-full h-9 pl-8 pr-3 text-sm rounded-md border border-stone-700 focus:border-primary focus:outline-none bg-stone-800 text-stone-300 placeholder-stone-500" />
-        </div>
-
-        <div className="ml-auto text-[11px] text-stone-500">{rows.length} {isProjectLevel ? "projects" : "customers"}</div>
-      </div>
-
-      {/* Bulk action bar */}
-      {someSelected && (
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-stone-900 text-white rounded-lg">
-          <span className="text-sm font-medium">{selected.size} selected</span>
-          <div className="flex items-center gap-2 ml-auto">
+        {someSelected && (
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 bg-primary/10 border-b border-stone-800">
+            <span className="text-[13px] font-semibold text-white">{selected.size} selected</span>
+            <span className="text-[13px] text-stone-400">Change reminders for all of them:</span>
             <button
               onClick={() => handleBulk(true)}
               disabled={bulkSaving}
-              className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-medium rounded-md transition-colors disabled:opacity-50"
+              className="h-8 px-3.5 bg-emerald-600 hover:bg-emerald-500 text-[#fff] text-[13px] font-semibold rounded-lg transition-colors disabled:opacity-50"
             >
-              Turn ON ({selected.size})
+              Turn on
             </button>
             <button
               onClick={() => handleBulk(false)}
               disabled={bulkSaving}
-              className="px-3 py-1.5 bg-stone-700 hover:bg-stone-600 text-white text-sm font-medium rounded-md transition-colors disabled:opacity-50"
+              className="h-8 px-3.5 border border-stone-700 bg-card hover:bg-stone-800 text-white text-[13px] font-semibold rounded-lg transition-colors disabled:opacity-50"
             >
-              Turn OFF ({selected.size})
+              Turn off
             </button>
             <button onClick={() => setSelected(new Set())}
-              className="px-2 py-1.5 text-stone-400 hover:text-white text-sm rounded-md transition-colors">
-              Cancel
+              className="h-8 px-2.5 text-stone-400 hover:text-white text-[13px] font-medium rounded-lg transition-colors">
+              Clear
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Table */}
-      <Card padding="none">
+        <div className="overflow-x-auto">
+        <div className="min-w-[1120px]">
         {/* Header */}
-        <div className="grid grid-cols-[40px_1fr_90px_100px_140px_2fr_110px_155px] gap-3 px-4 py-2.5 border-b border-stone-800 bg-stone-900/60">
+        <div className="grid grid-cols-[40px_minmax(200px,1.4fr)_96px_120px_170px_minmax(220px,1.6fr)_100px_210px] gap-3 px-4 py-2.5 border-b border-stone-800 bg-stone-900/60">
           {/* Select all */}
           <div className="flex items-center justify-center">
             <button
@@ -895,25 +881,25 @@ function ReminderProgramme() {
               {someSelected && !allSelected && <Minus size={10} className="text-white" strokeWidth={3} />}
             </button>
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider">
             {isProjectLevel ? "Project" : "Customer"}
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider">
             Status
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider text-right">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider text-right">
             Outstanding
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider">
             Stage
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider">
             Reminder Email
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider">
             Last Sent
           </div>
-          <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider text-center">
+          <div className="text-[12px] font-semibold text-stone-400 uppercase tracking-wider text-center">
             Programme
           </div>
         </div>
@@ -956,8 +942,8 @@ function ReminderProgramme() {
 
         {/* By Customer: flat list */}
         {!isProjectLevel && rows.map((row) => renderRow(row))}
-
-
+        </div>
+        </div>
       </Card>
 
       {/* Footer note */}
@@ -1042,7 +1028,6 @@ function EmailTemplates() {
   const [isNew, setIsNew]           = useState(false);
   const [saving, setSaving]         = useState(false);
   const [deleting, setDeleting]     = useState<string | null>(null);
-  const [showHelp, setShowHelp]     = useState(false);
 
   // ── Load ──────────────────────────────────
   const load = useCallback(async () => {
@@ -1161,152 +1146,162 @@ function EmailTemplates() {
   return (
     <div className="space-y-4">
 
-      {/* Info banner */}
-      <div className="rounded-xl bg-blue-500/10 border border-blue-500/30 p-4">
-        <div className="flex items-start gap-3">
-          <Info size={18} className="text-blue-400 mt-0.5 flex-shrink-0" />
-          <div className="text-sm text-blue-200">
-            <div className="font-medium mb-1">You control every word — we never decide for you</div>
-            <div className="text-blue-300">
-              Write your own email for each collection stage. When an email is sent, the tool looks at the
-              invoice's current <strong className="text-blue-200">collection stage</strong> and uses the matching template.
-              No wording is ever chosen based on age numbers.
-            </div>
-          </div>
-        </div>
-      </div>
+      <div className="flex flex-wrap items-start gap-5">
 
-      {/* Placeholder reference — collapsible */}
-      <div className="rounded-xl border border-stone-800 bg-stone-900 overflow-hidden">
-        <button
-          onClick={() => setShowHelp((v) => !v)}
-          className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-stone-300 hover:bg-stone-800 transition-colors"
-        >
-          <span className="flex items-center gap-2"><FileText size={14} className="text-stone-500" /> Template placeholder reference</span>
-          <ChevronDown size={14} className={`text-stone-500 transition-transform ${showHelp ? "rotate-180" : ""}`} />
-        </button>
-        {showHelp && (
-          <div className="px-4 pb-4 border-t border-stone-800">
-            <p className="text-[12px] text-stone-400 mt-3 mb-2">Use these placeholders anywhere in your subject or body — they are replaced automatically when an email is sent:</p>
-            <div className="space-y-1.5">
+        {/* Template list */}
+        <div className="flex-1 basis-[640px] min-w-0 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-[15px] font-semibold text-white">
+              {templates.length === 0 ? "No templates yet" : `${templates.length} template${templates.length !== 1 ? "s" : ""}`}
+            </div>
+            <button
+              onClick={openNew}
+              className="flex items-center gap-1.5 h-9 px-4 text-[13px] font-semibold rounded-lg bg-primary hover:bg-primary-hover text-white transition-colors"
+            >
+              <Plus size={14} /> New template
+            </button>
+          </div>
+
+          {loading && <div className="text-sm text-stone-400 py-8 text-center">Loading…</div>}
+
+          {!loading && templates.length === 0 && (
+            <Card>
+              <div className="py-8 text-center">
+                <Mail size={28} className="mx-auto text-stone-500 mb-3" />
+                <div className="text-sm font-medium text-white mb-1">No email templates yet</div>
+                <div className="text-[13px] text-stone-400 mb-4 max-w-xs mx-auto">
+                  Create a template for each collection stage you use — e.g. &ldquo;1st Reminder Sent&rdquo;, &ldquo;Final Demand Sent&rdquo;.
+                </div>
+                <button onClick={openNew} className="flex items-center gap-1.5 h-9 px-4 text-[13px] font-semibold rounded-lg bg-primary hover:bg-primary-hover text-white transition-colors mx-auto">
+                  <Plus size={14} /> Create first template
+                </button>
+              </div>
+            </Card>
+          )}
+
+          {!loading && templates.length > 0 && (
+            <Card padding="none" className="overflow-hidden divide-y divide-stone-800">
+              {templates.map((t) => (
+                <div key={t.id} className="flex flex-wrap items-start gap-4 px-5 py-4">
+                  <div className="w-44 shrink-0">
+                    {t.collectionStage ? (
+                      <span className="inline-flex items-center min-h-[26px] px-2.5 py-0.5 rounded-md text-[12px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        {t.collectionStage}{t.escalationType ? ` · ${t.escalationType}` : ""}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center min-h-[26px] px-2.5 py-0.5 rounded-md text-[12px] font-semibold bg-stone-800 text-stone-400 border border-stone-700">
+                        Unassigned
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-[220px]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-white">{t.name}</span>
+                      {t.isDefault && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary-ink">Default</span>
+                      )}
+                      {!t.isActive && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-stone-800 text-stone-400 border border-stone-700">Inactive</span>
+                      )}
+                    </div>
+                    <div className="text-[13px] text-stone-300 mt-0.5 truncate">
+                      <span className="text-stone-500">Subject</span> · {t.subject}
+                    </div>
+                    <div className="text-[13px] text-stone-400 mt-1 line-clamp-2 whitespace-pre-wrap leading-relaxed">
+                      {t.body.slice(0, 180)}{t.body.length > 180 ? "…" : ""}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    {t.sendIntervalDays && (
+                      <span className="text-[12px] font-semibold px-2.5 py-1 rounded-md bg-stone-800 text-stone-300">
+                        {FREQUENCY_OPTIONS.find(o => o.days === t.sendIntervalDays)?.label ?? `Every ${t.sendIntervalDays} days`}
+                      </span>
+                    )}
+                    <div className="flex items-center gap-1">
+                      {!t.isDefault && (
+                        <button
+                          onClick={() => handleSetDefault(t.id)}
+                          className="h-8 px-2.5 text-[12px] font-medium rounded-md text-stone-400 hover:bg-stone-800 hover:text-white transition-colors"
+                          title="Use as default email when sending invoices"
+                        >
+                          Set default
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openEdit(t)}
+                        className="h-8 w-8 flex items-center justify-center rounded-md hover:bg-stone-800 text-stone-400 hover:text-white transition-colors"
+                        title="Edit template"
+                        aria-label="Edit template"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(t.id)}
+                        disabled={deleting === t.id}
+                        className="h-8 w-8 flex items-center justify-center rounded-md hover:bg-rose-500/15 text-stone-400 hover:text-rose-400 transition-colors disabled:opacity-40"
+                        title="Delete template"
+                        aria-label="Delete template"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+        </div>
+
+        {/* Side rail: coverage, how it works, placeholders */}
+        <aside className="w-full lg:w-[340px] shrink-0 space-y-4">
+          <Card>
+            <div className="text-sm font-semibold text-white">Stage coverage</div>
+            <p className="text-[13px] leading-relaxed text-stone-400 mt-1 mb-3">An invoice is only chased if its stage has an active template.</p>
+            {orgStages.map((stage) => {
+              const covered = templates.some((t) => t.isActive && t.collectionStage === stage);
+              const paused = ["Disputed", "On Hold", "Promised", "Promise to Pay"].includes(stage);
+              return (
+                <div key={stage} className="flex items-center justify-between gap-3 py-2 border-t border-stone-800 text-[13px]">
+                  <span className="text-white">{stage}</span>
+                  <span className={`font-semibold text-right ${covered ? "text-emerald-400" : paused ? "text-stone-500" : "text-amber-400"}`}>
+                    {covered ? "Template set" : paused ? "Never chased" : "No template — skipped"}
+                  </span>
+                </div>
+              );
+            })}
+          </Card>
+
+          <Card>
+            <div className="flex items-start gap-3">
+              <Info size={16} className="text-stone-400 mt-0.5 shrink-0" />
+              <div className="text-[13px] leading-relaxed text-stone-400">
+                <div className="font-semibold text-white mb-1">You control every word</div>
+                Write your own email for each collection stage. When an email is sent, the invoice&apos;s current{" "}
+                <strong className="text-stone-200">collection stage</strong> picks the matching template. No wording is ever chosen from age numbers.
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+              <FileText size={14} className="text-stone-400" /> Fill-in fields
+            </div>
+            <div className="space-y-2.5">
               {PLACEHOLDER_HELP.map(({ key, desc }) => (
-                <div key={key} className="flex items-start gap-3">
+                <div key={key} className="flex items-baseline gap-3">
                   <code className="text-[12px] font-mono bg-stone-800 px-2 py-0.5 rounded text-emerald-400 shrink-0">{key}</code>
-                  <span className="text-[12px] text-stone-300">{desc}</span>
+                  <span className="text-[13px] text-stone-400">{desc}</span>
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-stone-500 mt-3">
-              The invoice reference and entity code are automatically appended to the subject line — you don&apos;t need to add those manually.
+            <p className="text-[12px] text-stone-500 mt-3">
+              The invoice reference and entity code are appended to the subject automatically.
             </p>
-          </div>
-        )}
+          </Card>
+        </aside>
       </div>
-
-      {/* Template list */}
-      <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold text-white">
-          {templates.length === 0 ? "No templates yet" : `${templates.length} template${templates.length !== 1 ? "s" : ""}`}
-        </div>
-        <button
-          onClick={openNew}
-          className="flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-white transition-colors"
-        >
-          <Plus size={13} /> New Template
-        </button>
-      </div>
-
-      {loading && <div className="text-sm text-stone-400 py-8 text-center">Loading…</div>}
-
-      {!loading && templates.length === 0 && (
-        <Card>
-          <div className="py-8 text-center">
-            <Mail size={28} className="mx-auto text-stone-600 mb-3" />
-            <div className="text-sm font-medium text-stone-300 mb-1">No email templates yet</div>
-            <div className="text-[12px] text-stone-500 mb-4 max-w-xs mx-auto">
-              Create a template for each collection stage you use — e.g. &ldquo;1st Reminder Sent&rdquo;, &ldquo;Final Demand Sent&rdquo;.
-            </div>
-            <button onClick={openNew} className="flex items-center gap-1.5 h-8 px-4 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-white transition-colors mx-auto">
-              <Plus size={13} /> Create first template
-            </button>
-          </div>
-        </Card>
-      )}
-
-      {!loading && templates.map((t) => (
-        <Card key={t.id} padding="none">
-          <div className="px-4 py-3 flex items-start gap-3">
-            {/* Stage badge / unassigned */}
-            <div className="shrink-0 mt-0.5">
-              {t.collectionStage ? (
-                <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  {t.collectionStage}{t.escalationType ? ` · ${t.escalationType}` : ""}
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold bg-stone-800 text-stone-500 border border-stone-700">
-                  Unassigned
-                </span>
-              )}
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-semibold text-white">{t.name}</span>
-                {t.isDefault && (
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Default</span>
-                )}
-                {!t.isActive && (
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-stone-800 text-stone-500 border border-stone-700">Inactive</span>
-                )}
-              </div>
-              <div className="text-[12px] text-stone-400 mt-0.5 truncate">
-                <strong className="text-stone-300">Subject:</strong> {t.subject}
-              </div>
-              <div className="text-[11px] text-stone-500 mt-1 line-clamp-2 whitespace-pre-wrap leading-relaxed">
-                {t.body.slice(0, 180)}{t.body.length > 180 ? "…" : ""}
-              </div>
-              {t.sendIntervalDays && (
-                <div className="flex items-center gap-1 mt-1.5">
-                  <span className="text-[10px] text-stone-500 font-medium">Sends</span>
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-stone-800 text-stone-300 border border-stone-700">
-                    {FREQUENCY_OPTIONS.find(o => o.days === t.sendIntervalDays)?.label
-                      ?? `every ${t.sendIntervalDays} days`}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Actions */}
-            <div className="flex items-center gap-1 shrink-0">
-              {!t.isDefault && (
-                <button
-                  onClick={() => handleSetDefault(t.id)}
-                  className="h-8 px-2 flex items-center gap-1 text-[10px] font-medium rounded-md hover:bg-emerald-500/15 text-stone-500 hover:text-emerald-400 transition-colors"
-                  title="Use as default email when sending invoices"
-                >
-                  Set default
-                </button>
-              )}
-              <button
-                onClick={() => openEdit(t)}
-                className="h-8 w-8 flex items-center justify-center rounded-md hover:bg-stone-800 text-stone-500 hover:text-stone-300 transition-colors"
-                title="Edit template"
-              >
-                <Pencil size={13} />
-              </button>
-              <button
-                onClick={() => handleDelete(t.id)}
-                disabled={deleting === t.id}
-                className="h-8 w-8 flex items-center justify-center rounded-md hover:bg-rose-500/15 text-stone-500 hover:text-rose-400 transition-colors disabled:opacity-40"
-                title="Delete template"
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-          </div>
-        </Card>
-      ))}
 
       {/* ── Editor modal ── */}
       {editing && (
@@ -1508,12 +1503,12 @@ function EmailTemplates() {
 function CronStatusBanner() {
   const { orgSettings } = useData() as any;
   const { lastCronRun, lastCronStats } = orgSettings ?? {};
+  const chip = "inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-[13px]";
 
   if (!lastCronRun) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800/50 border border-stone-700 text-[12px] text-stone-400">
-        <span className="w-2 h-2 rounded-full bg-stone-600 flex-shrink-0" />
-        Automated emails have not run yet. Cron fires daily at 9 AM UTC.
+      <div className={`${chip} bg-card border-stone-800 text-stone-400`}>
+        Runs daily at 9:00 AM UTC · <span className="font-medium text-white">no run yet</span>
       </div>
     );
   }
@@ -1529,54 +1524,83 @@ function CronStatusBanner() {
   const hasErrors = (lastCronStats?.errors?.length ?? 0) > 0;
 
   return (
-    <div className={`flex items-center gap-3 px-3 py-2 rounded-lg border text-[12px] ${hasErrors ? "bg-rose-500/10 border-rose-500/30" : "bg-emerald-500/10 border-emerald-500/30"}`}>
-      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${hasErrors ? "bg-rose-400" : "bg-emerald-500"}`} />
-      <span className={hasErrors ? "text-rose-300" : "text-emerald-300"}>
-        Last run <strong>{timeLabel}</strong>
-        {lastCronStats && (
-          <> — {lastCronStats.emailsSent} email{lastCronStats.emailsSent !== 1 ? "s" : ""} sent
-          {hasErrors && `, ${lastCronStats.errors.length} error${lastCronStats.errors.length !== 1 ? "s" : ""}`}</>
-        )}
-      </span>
+    <>
+      <div className={`${chip} ${hasErrors ? "bg-rose-500/10 border-rose-500/30 text-rose-300" : "bg-card border-stone-800 text-stone-400"}`}>
+        <span className={`w-2 h-2 rounded-full flex-shrink-0 ${hasErrors ? "bg-rose-400" : "bg-emerald-500"}`} />
+        <span>
+          Last run <strong className="text-white">{timeLabel}</strong>
+          {lastCronStats && (
+            <> · {lastCronStats.emailsSent} email{lastCronStats.emailsSent !== 1 ? "s" : ""} sent
+            {hasErrors && `, ${lastCronStats.errors.length} error${lastCronStats.errors.length !== 1 ? "s" : ""}`}</>
+          )}
+        </span>
+      </div>
       {hasErrors && (
-        <details className="ml-auto cursor-pointer">
-          <summary className="text-[11px] text-rose-600 font-medium list-none hover:underline">View errors</summary>
-          <ul className="mt-1 space-y-0.5 text-[11px] text-rose-600">
+        <details className="basis-full cursor-pointer rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2">
+          <summary className="text-[13px] text-rose-300 font-medium">View errors</summary>
+          <ul className="mt-1.5 space-y-0.5 text-[12px] text-rose-300">
             {lastCronStats.errors.map((e: string, i: number) => <li key={i}>• {e}</li>)}
           </ul>
         </details>
       )}
-    </div>
+    </>
   );
 }
 
 // ─────────────────────────────────────────────
+const MAIL_SOURCE_LABEL: Record<string, string> = { gmail: "Gmail", microsoft: "Microsoft 365", smtp: "SMTP" };
+
 export default function AutomationsPage() {
   const [tab, setTab] = useState<"templates" | "programme">("templates");
+  const [mail, setMail] = useState<{ configured: boolean; source?: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/email/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (data) setMail(data); })
+      .catch(() => {});
+  }, []);
+
+  const mailOk = mail ? mail.configured : null;
+  const chip = "inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-[13px] font-medium";
 
   return (
-    <div className="p-6 max-w-[1100px] mx-auto">
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold text-white tracking-tight">Automations</h1>
-        <p className="text-sm text-stone-400 mt-1">Your email templates and reminder programme</p>
-      </div>
-      <div className="mb-5">
-        <CronStatusBanner />
+    <div className="px-8 py-8 max-w-[1360px] mx-auto space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-white tracking-tight">Automations</h1>
+          <p className="text-sm text-stone-400 mt-1">Decide who gets reminders, what they say, and when they go out.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {mailOk === true && (
+            <div className={`${chip} bg-emerald-500/10 border-emerald-500/30 text-emerald-400`}>
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Sending from your {MAIL_SOURCE_LABEL[mail?.source ?? ""] ?? "email"} account
+            </div>
+          )}
+          {mailOk === false && (
+            <Link href="/settings/email" className={`${chip} bg-amber-500/10 border-amber-500/30 text-amber-400 hover:underline`}>
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              No email account connected
+            </Link>
+          )}
+          <CronStatusBanner />
+        </div>
       </div>
 
-      <div className="flex items-center gap-1 mb-5 border-b border-stone-800">
+      <div className="inline-flex gap-1 p-1 rounded-xl bg-stone-800">
         {(["templates", "programme"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === t ? "border-emerald-500 text-white" : "border-transparent text-stone-500 hover:text-stone-300"
+            className={`h-8 px-4 rounded-lg text-[13px] font-semibold transition-colors ${
+              tab === t ? "bg-card text-white shadow-sm" : "text-stone-400 hover:text-stone-200"
             }`}>
-            {t === "templates" ? "Email Templates" : "Reminder Programme"}
+            {t === "templates" ? "Email templates" : "Reminder programme"}
           </button>
         ))}
       </div>
 
       {tab === "templates" && <EmailTemplates />}
-      {tab === "programme" && <ReminderProgramme />}
+      {tab === "programme" && <ReminderProgramme mailOk={mailOk} />}
     </div>
   );
 }
