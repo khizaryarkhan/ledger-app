@@ -699,7 +699,7 @@ function ReminderProgramme() {
           <AlertTriangle size={16} className="text-amber-400 shrink-0" />
           <span className="flex-1 text-amber-200">
             <strong>Email is not configured</strong> — automated reminders won&apos;t send.{" "}
-            Set up SMTP in Settings → Email to enable sending.
+            Connect Gmail, Microsoft or SMTP in Settings → Email to enable sending.
           </span>
           <Link
             href="/settings/company"
@@ -715,7 +715,7 @@ function ReminderProgramme() {
         <div>
           <div className="text-sm font-semibold text-white">Manual trigger</div>
           <div className="text-[11px] text-stone-400 mt-0.5">
-            Send collection emails now via SMTP using the template assigned to each invoice&apos;s collection stage.
+            Send collection emails now from your connected mailbox using the template assigned to each invoice&apos;s collection stage.
             Use <span className="font-medium text-stone-300">Preview</span> first to see what would be sent.
             Contacts with no matching template are skipped.
           </div>

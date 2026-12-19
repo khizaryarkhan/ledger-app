@@ -1,34 +1,31 @@
 import { requireOrg, ok } from "@/lib/api";
-import { db } from "@/db";
-import { orgSmtpSettings } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { getSmtpConfig } from "@/lib/mailer";
+import { getValidGmailToken } from "@/lib/gmail";
+import { getValidMicrosoftToken } from "@/lib/microsoft";
 
+/**
+ * Can this organisation send email at all, and through what?
+ *
+ * Must agree with `hasEmailTransport` / `sendEmail` in lib/mailer.ts, which try
+ * Gmail, then Microsoft, then SMTP. This route used to check SMTP only, so an
+ * organisation connected through Gmail or Microsoft was told "Email is not
+ * configured" while its mail was in fact sending.
+ *
+ * Returns the source only, never a token or a password.
+ */
 export async function GET() {
   const { error, orgId } = await requireOrg();
   if (error) return error;
 
-  // Check org-specific SMTP settings first.
-  // IMPORTANT: select only the columns needed — do NOT use db.select() (fetches full row
-  // including the encrypted password, which would be sent to the client in a mis-route).
-  const [orgSmtp] = await db
-    .select({
-      host:      orgSmtpSettings.host,
-      user:      orgSmtpSettings.user,
-      pass:      orgSmtpSettings.pass,
-      fromEmail: orgSmtpSettings.fromEmail,
-    })
-    .from(orgSmtpSettings)
-    .where(eq(orgSmtpSettings.orgId, orgId!))
-    .limit(1);
+  const gmail = await getValidGmailToken(orgId!).catch(() => null);
+  if (gmail) return ok({ configured: true, source: "gmail" as const });
 
-  if (orgSmtp?.host && orgSmtp?.user && orgSmtp?.pass && orgSmtp?.fromEmail) {
-    return ok({
-      configured: true,
-      from: orgSmtp.fromEmail,
-      source: "org" as const,
-    });
-  }
+  const microsoft = await getValidMicrosoftToken(orgId!).catch(() => null);
+  if (microsoft) return ok({ configured: true, source: "microsoft" as const });
 
-  // Each org must configure their own SMTP — no global env var fallback.
-  return ok({ configured: false, from: "", source: "none" as const });
+  const smtp = await getSmtpConfig(orgId!).catch(() => null);
+  if (smtp) return ok({ configured: true, source: "smtp" as const, from: smtp.from });
+
+  // Each org must configure its own transport — no global env var fallback.
+  return ok({ configured: false, source: "none" as const });
 }
