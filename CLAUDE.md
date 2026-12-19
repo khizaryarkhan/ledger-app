@@ -317,6 +317,27 @@ create — not a simple form) that doesn't already match it:
   quick-preset gaps were closed the same week** — see "QBO-parity reporting
   controls" below.
 
+## Reports are one product: a shared frame (2026-12-19)
+
+Client feedback: "our reports are not like a product... everything has to be consistent." Every report is now built from
+`components/report-frame.tsx` (period controls `RangeControls`/`AsAtControls`, `ReportToolbar`, `ReportTitleBlock`,
+`ReportSheet`, `CollapseButtons`, `CustomiseButton`, `ColumnsDrawer`, `useStoredColumns`) and the period hooks in
+`components/use-report-period.ts` (`useRangePeriod`/`useAsAtPeriod`: presets follow the org's fiscal year; typing a date
+switches to Custom). `ReportShell`'s body is a centred `max-w-[1400px]` canvas, and a one-figure-per-line statement uses
+`<ReportSheet narrow>` (centred, `max-w-4xl`), so nothing sits against the left edge.
+
+- **Journal, General Ledger and Trial Balance behave the same**: grouped (by transaction / account / account type),
+  collapsible, sortable headers, a "Total for …" row per group and a grand total, and the QuickBooks-style **Customise**
+  drawer (Reorder / More columns). The chosen columns are kept per browser (`localStorage`, re-checked on load) and are
+  exactly the columns of the Excel/PDF/Print export. Rules are pure and shared: `lib/reports/columns.ts` (key ops) plus one
+  registry per report (`journal-report.ts`, `gl-report.ts`, `tb-report.ts`) and a builder in `lib/reports/builders/`.
+- The General Ledger API now also returns each line's class, location, cost centre, customer and project names, so those
+  are offered as columns. Trial Balance moved out of `reports/[statement]` into its own `reports/trial-balance` page.
+- **Not yet on the frame** (still centred through `ReportShell`, but with their own controls and no Customise): Aged
+  Receivables/Payables use the shared As-at control only; Budget vs Actual, Credits & Adjustments, FX, Stock and the
+  other Supply Chain reports keep their own toolbars. P&L, Balance Sheet, Comprehensive Income and Changes in Equity have
+  the shared period controls and sheet but no Customise panel. `tests/report-consistency.test.ts` guards what is converted.
+
 ## Report export: Excel, PDF, Print from one model (Phase 0–1, 2026-11-25)
 
 Prompted by "is our reporting better than Crystal Reports?": the honest gap was that no report could be exported or printed.

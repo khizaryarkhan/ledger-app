@@ -17,7 +17,7 @@
 
 import { notReversalOfClosing } from "@/lib/accounting/closing-filter";
 import { db } from "@/db";
-import { journalLines, journalEntries, accounts, apDimensions } from "@/db/schema";
+import { journalLines, journalEntries, accounts, apDimensions, customers, projects } from "@/db/schema";
 import { and, eq, ne, inArray, gte, lte, sql, isNull } from "drizzle-orm";
 import { typeDef, classificationForType, type Classification, type Statement } from "./account-types";
 import { isProvision, isOciReserve, equityCategory } from "./ifrs";
@@ -479,8 +479,14 @@ export async function generalLedger(orgIds: string[], opts: { accountId?: string
     entryNumber: journalEntries.entryNumber,
     txnNo: journalEntries.txnNo,
     memo: journalEntries.memo,
+    reference: journalEntries.reference,
+    status: journalEntries.status,
     description: journalLines.description,
     nameLabel: journalLines.nameLabel,
+    nameType: journalLines.nameType,
+    classId: journalLines.classId,
+    locationId: journalLines.locationId,
+    costCentreId: journalLines.costCentreId,
     customerId: journalLines.customerId,
     projectId: journalLines.projectId,
     lineNo: journalLines.lineNo,
@@ -499,6 +505,21 @@ export async function generalLedger(orgIds: string[], opts: { accountId?: string
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
     .where(and(...conds))
     .orderBy(journalEntries.entryDate, journalEntries.entryNumber, journalLines.lineNo);
+
+  // Names for the dimension ids a line carries (class, location, cost centre, customer, project), read once for
+  // the whole result so the Customise panel can offer them as columns without a lookup per row.
+  const idsOf = (pick: (r: (typeof rows)[number]) => string | null) => [...new Set(rows.map(pick).filter((v): v is string => !!v))];
+  const dimIds = [...new Set([...idsOf((r) => r.classId), ...idsOf((r) => r.locationId), ...idsOf((r) => r.costCentreId)])];
+  const custIds = idsOf((r) => r.customerId);
+  const projIds = idsOf((r) => r.projectId);
+  type NameRow = { id: string; name: string };
+  const [dimRows, custRows, projRows] = await Promise.all([
+    dimIds.length ? db.select({ id: apDimensions.id, name: apDimensions.name }).from(apDimensions).where(and(inArray(apDimensions.orgId, orgIds), inArray(apDimensions.id, dimIds))) : [],
+    custIds.length ? db.select({ id: customers.id, name: customers.name }).from(customers).where(and(inArray(customers.orgId, orgIds), inArray(customers.id, custIds))) : [],
+    projIds.length ? db.select({ id: projects.id, name: projects.name }).from(projects).where(and(inArray(projects.orgId, orgIds), inArray(projects.id, projIds))) : [],
+  ]);
+  const nameMap = (list: unknown) => new Map<string, string>((list as NameRow[]).map((x) => [x.id, x.name] as [string, string]));
+  const dimName = nameMap(dimRows), custName = nameMap(custRows), projName = nameMap(projRows);
 
   // Group per account; opening balance = movement strictly before `from`.
   const byAccount = new Map<string, typeof rows>();
@@ -521,6 +542,13 @@ export async function generalLedger(orgIds: string[], opts: { accountId?: string
       ledgerRows.push({
         entryId: r.entryId, date: r.date, sourceType: r.sourceType, docNumber: r.docNumber ?? `JE-${r.entryNumber}`, txnNo: r.txnNo,
         name: r.nameLabel ?? null, memo: r.description || r.memo || null,
+        description: r.description || r.memo || null, entryMemo: r.memo ?? null, reference: r.reference ?? null, status: r.status,
+        nameType: r.nameType ?? null,
+        className: r.classId ? dimName.get(r.classId) ?? null : null,
+        locationName: r.locationId ? dimName.get(r.locationId) ?? null : null,
+        costCentreName: r.costCentreId ? dimName.get(r.costCentreId) ?? null : null,
+        customerName: r.customerId ? custName.get(r.customerId) ?? null : null,
+        projectName: r.projectId ? projName.get(r.projectId) ?? null : null,
         debit: round(d), credit: round(c), balance,
         currency: r.currency ?? null, exchangeRate: r.exchangeRate != null ? Number(r.exchangeRate) : null,
         fxDebit: r.fxDebit != null ? Number(r.fxDebit) : null, fxCredit: r.fxCredit != null ? Number(r.fxCredit) : null,

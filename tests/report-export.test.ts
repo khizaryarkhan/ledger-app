@@ -10,10 +10,11 @@ import { parseReportModel } from "@/lib/reports/export-schema";
 import { buildReportHtml, esc, formatCell, safeLogo } from "@/lib/reports/export-html";
 import { buildReportWorkbook, excelDateSerial } from "@/lib/reports/export-excel";
 import {
-  buildBalanceSheetModel, buildMultiProfitLossModel, buildProfitLossModel, buildTrialBalanceModel, buildStatementModel,
+  buildBalanceSheetModel, buildMultiProfitLossModel, buildProfitLossModel, buildStatementModel,
   type StatementInfo,
 } from "@/lib/reports/builders/statements";
 import { buildGeneralLedgerModel } from "@/lib/reports/builders/general-ledger";
+import { buildTrialBalanceModel } from "@/lib/reports/builders/trial-balance";
 import { buildAgingModel } from "@/lib/reports/builders/aging";
 import { buildCashFlowModel } from "@/lib/reports/builders/cash-flow";
 import { buildBudgetModel, groupTotal, varianceOf } from "@/lib/reports/builders/budget";
@@ -209,12 +210,24 @@ describe("statement builders match what the screen shows", () => {
     expect(buildBalanceSheetModel({ ...bs, balanced: false }, info).notes[0]).toMatch(/Does not balance/);
   });
 
-  it("Trial Balance: debits and credits stay in their own columns", () => {
-    const tb = { rows: [{ code: "1000", name: "Cash", debit: 100, credit: 0 }, { code: "2000", name: "Payables", debit: 0, credit: 100 }], totalDebit: 100, totalCredit: 100, balanced: true };
-    const m = buildTrialBalanceModel(tb, info);
-    expect(m.sections[0].rows[0].cells).toEqual(["1000", "Cash", 100, null]);
-    expect(m.sections[0].rows[1].cells).toEqual(["2000", "Payables", null, 100]);
-    expect(m.sections[0].rows.at(-1)!.cells).toEqual([null, "Total", 100, 100]);
+  it("Trial Balance: accounts group by type, debits and credits stay in their own columns, and totals are kept", () => {
+    const tb = {
+      rows: [
+        { accountId: "a", code: "1000", name: "Cash", type: "Bank", classification: "Asset", debit: 100, credit: 0 },
+        { accountId: "b", code: "1010", name: "Savings", type: "Bank", classification: "Asset", debit: 50, credit: 0 },
+        { accountId: "c", code: "2000", name: "Payables", type: "Accounts Payable", classification: "Liability", debit: 0, credit: 150 },
+      ],
+      totalDebit: 150, totalCredit: 150, balanced: true,
+    };
+    const m = buildTrialBalanceModel(tb, { entity: "Acme", currency: "EUR", periodLine: "p", params: [], columns: ["code", "account", "debit", "credit"] });
+    const rows = m.sections[0].rows;
+    expect(rows.map((r) => r.kind)).toEqual(["heading", "line", "line", "subtotal", "heading", "line", "subtotal", "total"]);
+    expect(rows[1].cells).toEqual(["1000", "Cash", 100, null]);
+    expect(rows[3].cells).toEqual(["Total for Bank", null, 150, 0]);
+    expect(rows[5].cells).toEqual(["2000", "Payables", null, 150]);
+    expect(rows.at(-1)!.cells).toEqual(["Total", null, 150, 150]);
+    expect(m.notes).toEqual([]);
+    expect(buildTrialBalanceModel({ ...tb, balanced: false, totalCredit: 140 }, { entity: "A", currency: null, periodLine: "p", params: [], columns: [] }).notes[0]).toMatch(/Out of balance/);
   });
 
   it("multi-column: a zero cell is blank, totals are kept, one value per column", () => {
@@ -236,36 +249,36 @@ describe("statement builders match what the screen shows", () => {
 });
 
 describe("General Ledger builder", () => {
-  const data = {
-    meta: { entity: "Acme Ltd", currency: "EUR" },
-    accounts: [{
-      account: { id: "a1", code: "1000", name: "Cash" }, opening: 10, closing: 35,
-      rows: [
-        { date: "2026-07-01", sourceType: "Invoice", docNumber: "INV-1", name: "Bob", memo: "July", debit: 25, credit: 0, balance: 35, currency: "USD", fxDebit: 27, exchangeRate: 1.08 },
-      ],
-    }],
-  };
-  it("emits opening, postings and closing for each account, with literal dates", () => {
-    const m = buildGeneralLedgerModel(data, { title: "General Ledger", periodLine: "p", params: [], showFx: false });
+  const row = { entryId: "e1", date: "2026-07-01", sourceType: "Invoice", docNumber: "INV-1", txnNo: 7, name: "Bob", nameType: null, description: "July",
+    entryMemo: null, reference: null, status: "Posted", className: "Retail", locationName: null, costCentreName: null, customerName: null, projectName: null,
+    currency: "USD", exchangeRate: 1.08, fxDebit: 27, fxCredit: null, debit: 25, credit: 0, balance: 35 };
+  const accounts = [{ account: { id: "a1", code: "1000", name: "Cash", type: null }, opening: 10, closing: 35, rows: [row] }];
+  const info = { title: "General Ledger", periodLine: "p", params: [], entity: "Acme Ltd", currency: "EUR" };
+
+  it("emits opening, postings and a total per account in the chosen columns, with literal dates", () => {
+    const m = buildGeneralLedgerModel(accounts, { ...info, columns: ["date", "no", "class", "debit", "credit", "balance"] });
     const rows = m.sections[0].rows;
     expect(m.sections[0].heading).toBe("1000 · Cash");
-    expect(rows[0].cells[3]).toBe("Opening balance");
-    expect(rows[0].cells[6]).toBe(10);
-    expect(rows[1].cells[0]).toBe("2026-07-01");
-    expect(rows[1].cells[2]).toBe("INV-1");
-    expect(rows[1].cells[3]).toBe("Bob · July");
-    expect(rows.at(-1)!.cells[6]).toBe(35);
-    expect(m.sections[0].columns.length).toBe(7);
+    expect(m.sections[0].columns.map((c) => c.key)).toEqual(["date", "no", "class", "debit", "credit", "balance"]);
+    expect(rows[0].cells).toEqual(["Opening balance", null, null, null, null, 10]);
+    expect(rows[1].cells).toEqual(["2026-07-01", "INV-1", "Retail", 25, null, 35]);
+    // the label sits in the first non-money column (here Date); the total carries debit, credit and the closing balance
+    expect(rows[2].cells).toEqual(["Total for 1000 · Cash", null, null, 25, 0, 35]);
+    expect(rows[3].kind).toBe("total");
+    expect(rows[3].cells.slice(3, 5)).toEqual([25, 0]);
   });
-  it("adds foreign-currency columns only when asked and present", () => {
-    const m = buildGeneralLedgerModel(data, { title: "General Ledger", periodLine: "p", params: [], showFx: true });
-    expect(m.sections[0].columns.length).toBe(10);
-    expect(m.sections[0].rows[1].cells.slice(7)).toEqual([27, "USD", 1.08]);
-    const none = { ...data, accounts: [{ ...data.accounts[0], rows: [{ ...data.accounts[0].rows[0], currency: null }] }] };
-    expect(buildGeneralLedgerModel(none, { title: "G", periodLine: "p", params: [], showFx: true }).sections[0].columns.length).toBe(7);
+  it("offers foreign-currency columns only when they are chosen, and leaves them blank without a currency", () => {
+    const m = buildGeneralLedgerModel(accounts, { ...info, columns: ["date", "currency", "exchangeRate", "fxDebit"] });
+    expect(m.sections[0].rows[1].cells).toEqual(["2026-07-01", "USD", 1.08, 27]);
+    const none = [{ ...accounts[0], rows: [{ ...row, currency: null }] }];
+    expect(buildGeneralLedgerModel(none, { ...info, columns: ["date", "currency", "fxDebit"] }).sections[0].rows[1].cells).toEqual(["2026-07-01", null, null]);
+  });
+  it("unknown columns are dropped, and none left means the default set", () => {
+    expect(buildGeneralLedgerModel(accounts, { ...info, columns: ["nope"] }).sections[0].columns.map((c) => c.key))
+      .toEqual(["date", "type", "no", "name", "description", "debit", "credit", "balance"]);
   });
   it("a ledger with no postings still exports a header-only section and says so", () => {
-    const m = buildGeneralLedgerModel({ meta: {}, accounts: [] }, { title: "G", periodLine: "p", params: [], showFx: false });
+    const m = buildGeneralLedgerModel([], { ...info, columns: ["date"] });
     expect(m.sections.length).toBe(1);
     expect(m.notes[0]).toMatch(/No postings/);
   });

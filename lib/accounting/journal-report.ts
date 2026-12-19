@@ -6,6 +6,7 @@
  * column a person adds on screen is the column they get in the file.
  */
 import { txnTypeLabel } from "@/lib/accounting/doc-format";
+import { addColumnKey, moveColumnKey, removeColumnKey, sanitizeColumnKeys } from "@/lib/reports/columns";
 
 export type JournalColumnKind = "text" | "date" | "money" | "qty";
 
@@ -87,39 +88,13 @@ export const DEFAULT_JOURNAL_COLUMNS: readonly string[] = ["date", "type", "no",
 const BY_KEY = new Map(JOURNAL_COLUMNS.map((c) => [c.key, c]));
 export const columnDef = (key: string): JournalColumnDef | undefined => BY_KEY.get(key);
 
-/**
- * A stored or typed column list is untrusted: keep only known keys, once each, in the order given. An empty or
- * unreadable list falls back to the default rather than showing a report with no columns.
- */
-export function sanitizeColumns(stored: unknown): string[] {
-  if (!Array.isArray(stored)) return [...DEFAULT_JOURNAL_COLUMNS];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const k of stored) {
-    if (typeof k !== "string" || !BY_KEY.has(k) || seen.has(k)) continue;
-    seen.add(k);
-    out.push(k);
-  }
-  return out.length ? out : [...DEFAULT_JOURNAL_COLUMNS];
-}
+const VALID = new Set(JOURNAL_COLUMNS.map((c) => c.key));
 
-export function addColumn(cols: readonly string[], key: string): string[] {
-  return BY_KEY.has(key) && !cols.includes(key) ? [...cols, key] : [...cols];
-}
-
-/** The last column cannot be removed: a report with no columns says nothing. */
-export function removeColumn(cols: readonly string[], key: string): string[] {
-  return cols.length <= 1 ? [...cols] : cols.filter((k) => k !== key);
-}
-
-export function moveColumn(cols: readonly string[], key: string, by: -1 | 1): string[] {
-  const i = cols.indexOf(key);
-  const j = i + by;
-  if (i < 0 || j < 0 || j >= cols.length) return [...cols];
-  const next = [...cols];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
-}
+/** A stored or typed column list is untrusted: see sanitizeColumnKeys. */
+export const sanitizeColumns = (stored: unknown): string[] => sanitizeColumnKeys(stored, VALID, DEFAULT_JOURNAL_COLUMNS);
+export const addColumn = (cols: readonly string[], key: string): string[] => addColumnKey(cols, key, VALID);
+export const removeColumn = removeColumnKey;
+export const moveColumn = moveColumnKey;
 
 /** What one cell shows. Money is null when zero (the screen leaves it blank), never a formatted string. */
 export function cellValue(l: JournalLine, key: string): string | number | null {

@@ -2,9 +2,9 @@
 
 # Screens (pages)
 
-224 screens, grouped by the module that owns them.
+225 screens, grouped by the module that owns them.
 
-## accounting (18)
+## accounting (19)
 
 - `/accounting`
 - `/accounting/budgets`
@@ -23,6 +23,7 @@
 - `/accounting/reports/general-ledger`
 - `/accounting/reports/journal`
 - `/accounting/reports/tax-liability`
+- `/accounting/reports/trial-balance`
 - `/accounting/tax-codes`
 
 ## edi (1)

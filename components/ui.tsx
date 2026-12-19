@@ -38,7 +38,7 @@ export function ReportShell({ title, sub, children, onRefresh, loading, exportMo
           <button onClick={onRefresh} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500 shrink-0" title="Refresh"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-6 py-4">{children}</div>
+      <div className="flex-1 overflow-y-auto px-6 py-4"><div className="mx-auto w-full max-w-[1400px]">{children}</div></div>
     </div>
   );
 }

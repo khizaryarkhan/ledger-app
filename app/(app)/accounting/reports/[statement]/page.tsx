@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { FileText, Loader2, ScrollText, Scale, TrendingUp, Landmark } from "lucide-react";
+import { FileText, Loader2, Scale, TrendingUp, Landmark } from "lucide-react";
 import { ReportShell } from "@/components/ui";
-import { fmt, localToday } from "@/lib/format";
-import { controlCompact, SelectField } from "@/components/form-kit";
+import { fmt, formatDateLong } from "@/lib/format";
+import { SelectField } from "@/components/form-kit";
+import { useAsAtPeriod, useRangePeriod } from "@/components/use-report-period";
+import { AsAtControls, RangeControls, ReportSheet, ReportTitleBlock, ReportToolbar, reportLabel } from "@/components/report-frame";
 import {
   RANGE_PRESETS, AS_OF_PRESETS, COLUMN_BUCKETS, COMPARE_MODES,
-  rangeForPreset, asOfForPreset, type RangePresetKey, type AsOfPresetKey, type BucketSize, type CompareMode,
+  type BucketSize, type CompareMode,
 } from "@/lib/accounting/report-periods";
 import { buildStatementModel } from "@/lib/reports/builders/statements";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
@@ -18,7 +20,6 @@ import { pickOption, pickDate, type ViewParams } from "@/lib/reports/saved-views
 type ColumnMode = BucketSize | "class" | "location";
 
 const TITLES: Record<string, { title: string; formal: string; sub: string; icon: any }> = {
-  "trial-balance":  { title: "Trial Balance",   formal: "Trial Balance",                    sub: "Every account's balance — total debits must equal total credits.", icon: ScrollText },
   "profit-loss":    { title: "Profit & Loss",   formal: "Statement of Profit or Loss",      sub: "Income and expenses for a chosen period.", icon: FileText },
   "comprehensive-income": { title: "Comprehensive Income", formal: "Statement of Comprehensive Income", sub: "Net profit plus Other Comprehensive Income for a chosen period.", icon: TrendingUp },
   "changes-in-equity":    { title: "Changes in Equity",    formal: "Statement of Changes in Equity",    sub: "How each equity category moved over a chosen period.", icon: Landmark },
@@ -36,34 +37,20 @@ const fmtMoney = (n: number) => {
   return n < 0 ? `(${v})` : v;
 };
 
-// "20 August 2026"
-const fmtDate = (s?: string | null) => {
-  if (!s) return "";
-  const d = new Date(s + "T00:00:00");
-  return isNaN(d.getTime()) ? s : d.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
-};
-const fmtDateShort = (s?: string | null) => {
-  if (!s) return "";
-  const d = new Date(s + "T00:00:00");
-  return isNaN(d.getTime()) ? s : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-};
-const today = () => localToday();
-
 export default function FinancialStatementPage() {
-  const statement = String(useParams().statement || "trial-balance");
-  const meta = TITLES[statement] ?? TITLES["trial-balance"];
+  const statement = String(useParams().statement || "profit-loss");
+  const meta = TITLES[statement] ?? TITLES["profit-loss"];
   const isPL = statement === "profit-loss";
   const isPeriod = PERIOD_STATEMENTS.has(statement);
   const hasColumnEngine = COLUMN_ENGINE_STATEMENTS.has(statement);
 
-  const [fym, setFym] = useState(1); // org's fiscal-year-start month; refined once meta loads
-  const [rangePreset, setRangePreset] = useState<RangePresetKey>("this_fy_to_date");
-  const [asOfPreset, setAsOfPreset] = useState<AsOfPresetKey>("today");
+  // Period state comes from the shared hooks, so every report opens on the same period and moves the same way.
+  const rangeP = useRangePeriod();
+  const asAtP = useAsAtPeriod();
+  const { from, to } = rangeP;
+  const { asOf } = asAtP;
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
-  const [asOf, setAsOf] = useState<string>(today);
-  const [from, setFrom] = useState<string>(() => rangeForPreset("this_fy_to_date", today(), 1)!.from);
-  const [to, setTo] = useState<string>(today);
   const [columns, setColumns] = useState<ColumnMode>("total");
   const [compareTo, setCompareTo] = useState<CompareMode>("none");
   const [hasClasses, setHasClasses] = useState(false);
@@ -80,42 +67,22 @@ export default function FinancialStatementPage() {
     }).catch(() => {});
   }, []);
 
-  // Re-derive a non-custom preset's dates once the org's real fiscal year
-  // start month is known (defaults to 1 until then) — a "This fiscal year to
-  // date" picked before that arrives must not silently stay calendar-year.
-  useEffect(() => {
-    if (isPeriod && rangePreset !== "custom") { const r = rangeForPreset(rangePreset, today(), fym); if (r) { setFrom(r.from); setTo(r.to); } }
-    if (!isPeriod && asOfPreset !== "custom") { const a = asOfForPreset(asOfPreset, today(), fym); if (a) setAsOf(a.asOf); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fym]);
-
-  function onRangePreset(p: RangePresetKey) {
-    setRangePreset(p);
-    const r = rangeForPreset(p, today(), fym);
-    if (r) { setFrom(r.from); setTo(r.to); }
-  }
-  function onAsOfPreset(p: AsOfPresetKey) {
-    setAsOfPreset(p);
-    const a = asOfForPreset(p, today(), fym);
-    if (a) setAsOf(a.asOf);
-  }
-
   // Saved views: what is remembered is the SETTINGS (a custom period's dates only when the preset is "custom"),
   // and a stored value is applied only if this report still offers it — a view is untrusted input.
   const viewKey = `statement:${statement}`;
   const currentView: ViewParams = isPeriod
-    ? { rangePreset, ...(rangePreset === "custom" ? { from, to } : {}), ...(hasColumnEngine ? { columns, compareTo } : {}) }
-    : { asOfPreset, ...(asOfPreset === "custom" ? { asOf } : {}), ...(hasColumnEngine ? { columns, compareTo } : {}) };
+    ? { rangePreset: rangeP.preset, ...(rangeP.preset === "custom" ? { from, to } : {}), ...(hasColumnEngine ? { columns, compareTo } : {}) }
+    : { asOfPreset: asAtP.preset, ...(asAtP.preset === "custom" ? { asOf } : {}), ...(hasColumnEngine ? { columns, compareTo } : {}) };
 
   function applyView(v: ViewParams) {
     if (isPeriod) {
       const p = pickOption(v.rangePreset, RANGE_PRESETS.map((x) => x.value), "this_fy_to_date");
-      if (p === "custom") { setRangePreset("custom"); setFrom(pickDate(v.from, from)); setTo(pickDate(v.to, to)); }
-      else onRangePreset(p);
+      if (p === "custom") rangeP.setRange(pickDate(v.from, from), pickDate(v.to, to));
+      else rangeP.setPreset(p);
     } else {
       const p = pickOption(v.asOfPreset, AS_OF_PRESETS.map((x) => x.value), "today");
-      if (p === "custom") { setAsOfPreset("custom"); setAsOf(pickDate(v.asOf, asOf)); }
-      else onAsOfPreset(p);
+      if (p === "custom") asAtP.setAsOf(pickDate(v.asOf, asOf));
+      else asAtP.setPreset(p);
     }
     if (hasColumnEngine) {
       const cols = ["total", ...COLUMN_BUCKETS.map((b) => b.value), ...(hasClasses ? ["class"] : []), ...(hasLocations ? ["location"] : [])] as ColumnMode[];
@@ -131,13 +98,13 @@ export default function FinancialStatementPage() {
       : `statement=${statement}&asOf=${asOf}&columns=${columns}&compareTo=${compareTo}`;
     fetch(`/api/financials?${qs}`)
       .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); return d; })
-      .then((d) => { setData(d); if (typeof d?.meta?.fiscalYearStartMonth === "number") setFym(d.meta.fiscalYearStartMonth); })
+      .then((d) => setData(d))
       .catch((e) => setError(e.message));
   }
   useEffect(load, [statement, asOf, from, to, isPeriod, columns, compareTo]);
 
   const Icon = meta.icon;
-  const periodLine = isPeriod ? `For the period ${fmtDate(from)} to ${fmtDate(to)}` : `As at ${fmtDate(asOf)}`;
+  const periodLine = isPeriod ? `For the period ${formatDateLong(from)} to ${formatDateLong(to)}` : `As at ${formatDateLong(asOf)}`;
   const isMulti = hasColumnEngine && data?.table && data.table.columns.length > 1;
 
   // What Export / Print / PDF produce: the SAME response the screen renders, so the two cannot disagree.
@@ -181,43 +148,11 @@ export default function FinancialStatementPage() {
 
   return (
     <ReportShell title={meta.title} sub={meta.sub} icon={Icon} onRefresh={load} loading={!data && !error} exportModel={exportModel}>
-      <div className="flex items-end gap-3 mb-5 flex-wrap">
-        {isPeriod ? (
-          <>
-            <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Report period</label>
-              <SelectField value={rangePreset} onChange={(e) => onRangePreset(e.target.value as RangePresetKey)} className="h-8 min-w-[190px] text-[12px]">
-                {RANGE_PRESETS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-              </SelectField>
-            </div>
-            {rangePreset === "custom" && (
-              <>
-                <label className="flex items-center gap-2 text-[12px] text-stone-400">From
-                  <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={controlCompact} />
-                </label>
-                <label className="flex items-center gap-2 text-[12px] text-stone-400">To
-                  <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className={controlCompact} />
-                </label>
-              </>
-            )}
-            {rangePreset !== "custom" && <div className="text-[12px] text-stone-400 pb-1.5">{fmtDateShort(from)} – {fmtDateShort(to)}</div>}
-          </>
-        ) : (
-          <>
-            <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">As at</label>
-              <SelectField value={asOfPreset} onChange={(e) => onAsOfPreset(e.target.value as AsOfPresetKey)} className="h-8 min-w-[190px] text-[12px]">
-                {AS_OF_PRESETS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-              </SelectField>
-            </div>
-            {asOfPreset === "custom" ? (
-              <label className="flex items-center gap-2 text-[12px] text-stone-400">Date
-                <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className={controlCompact} />
-              </label>
-            ) : <div className="text-[12px] text-stone-400 pb-1.5">{fmtDateShort(asOf)}</div>}
-          </>
-        )}
+      <ReportToolbar actions={<SavedViewsMenu reportKey={viewKey} current={currentView} onApply={applyView} />}>
+        {isPeriod ? <RangeControls period={rangeP} /> : <AsAtControls period={asAtP} />}
         {hasColumnEngine && (
           <>
-            <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Display columns by</label>
+            <div><label className={reportLabel}>Display columns by</label>
               <SelectField value={columns} onChange={(e) => setColumns(e.target.value as ColumnMode)} className="h-8 min-w-[130px] text-[12px]">
                 {COLUMN_BUCKETS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
                 {hasClasses && <option value="class">Class</option>}
@@ -229,7 +164,7 @@ export default function FinancialStatementPage() {
                 one table) isn't built in this pass, so the control is hidden
                 rather than offered and silently ignored. */}
             {columns !== "class" && columns !== "location" && (
-              <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Compare to</label>
+              <div><label className={reportLabel}>Compare to</label>
                 <SelectField value={compareTo} onChange={(e) => setCompareTo(e.target.value as CompareMode)} className="h-8 min-w-[150px] text-[12px]">
                   {COMPARE_MODES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </SelectField>
@@ -237,30 +172,26 @@ export default function FinancialStatementPage() {
             )}
           </>
         )}
-        <SavedViewsMenu reportKey={viewKey} current={currentView} onApply={applyView} />
-      </div>
+      </ReportToolbar>
 
-      {error &&<div className="mb-4 px-4 py-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm">{error}</div>}
+      {error && <div className="mb-4 px-4 py-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm">{error}</div>}
       {!data && !error && <div className="text-sm text-stone-500 flex items-center gap-2"><Loader2 size={15} className="animate-spin" /> Building statement…</div>}
 
-      {data && isMulti && isPL && <MultiProfitLoss table={{ ...data.table, meta: data.meta }} drill={drill} />}
-      {data && isMulti && statement === "balance-sheet" && <MultiBalanceSheet table={{ ...data.table, meta: data.meta }} drill={drill} />}
+      {data && isMulti && isPL && <MultiProfitLoss table={{ ...data.table, meta: data.meta }} drill={drill} periodLine={periodLine} />}
+      {data && isMulti && statement === "balance-sheet" && <MultiBalanceSheet table={{ ...data.table, meta: data.meta }} drill={drill} periodLine={periodLine} />}
 
       {data && !isMulti && (
-        <div className="rounded-xl bg-stone-900 border border-stone-800 overflow-hidden max-w-3xl">
+        <ReportSheet narrow>
           {/* Statement header — the way a CA presents it */}
-          <div className="text-center px-4 py-4 border-b border-stone-800">
-            <div className="text-[15px] font-bold text-stone-100">{data.meta?.entity ?? ""}</div>
-            <div className="text-[13px] font-semibold text-stone-300 mt-0.5">{meta.formal}</div>
-            <div className="text-[12px] text-stone-400 mt-0.5">{periodLine}</div>
-            <div className="text-[11px] text-stone-500 mt-0.5">All amounts in {data.meta?.currency ?? ""}{data.meta?.consolidated ? " · consolidated across all branches" : ""}</div>
+          <ReportTitleBlock entity={data.meta?.entity} title={meta.formal} periodLine={periodLine}
+            note={`All amounts in ${data.meta?.currency ?? ""}${data.meta?.consolidated ? " · consolidated across all branches" : ""}`} />
+          <div className="border-t border-stone-800">
+            {isPL && <ProfitLoss data={data} drill={drill} />}
+            {statement === "comprehensive-income" && <ComprehensiveIncome data={data} drill={drill} />}
+            {statement === "changes-in-equity" && <ChangesInEquity data={data} />}
+            {statement === "balance-sheet" && <BalanceSheet data={data} drill={drill} />}
           </div>
-          {statement === "trial-balance" && <TrialBalance data={data} drill={drill} />}
-          {isPL && <ProfitLoss data={data} drill={drill} />}
-          {statement === "comprehensive-income" && <ComprehensiveIncome data={data} drill={drill} />}
-          {statement === "changes-in-equity" && <ChangesInEquity data={data} />}
-          {statement === "balance-sheet" && <BalanceSheet data={data} drill={drill} />}
-        </div>
+        </ReportSheet>
       )}
     </ReportShell>
   );
@@ -271,33 +202,6 @@ function empty() { return <div className="text-sm text-stone-500 py-10 text-cent
 const rowCls = "flex items-center justify-between py-1.5 text-[13px]";
 const money = "tabular-nums text-stone-200";
 type Drill = (accountId: string | null, col?: { from?: string; to?: string; asOf?: string }) => string | null;
-
-function TrialBalance({ data, drill }: { data: any; drill: Drill }) {
-  if (!data.rows.length) return empty();
-  return (
-    <div>
-      <div className="flex items-center justify-between px-4 py-2 border-b border-stone-800 text-[11px] uppercase tracking-wider text-stone-500">
-        <span>Account</span><span className="flex gap-8"><span className="w-24 text-right">Debit</span><span className="w-24 text-right">Credit</span></span>
-      </div>
-      {data.rows.map((r: any, i: number) => {
-        const href = drill(r.accountId);
-        const inner = (
-          <>
-            <span className="text-stone-200 group-hover:text-white">{r.code ? <span className="text-stone-600 font-mono mr-2">{r.code}</span> : null}{r.name}</span>
-            <span className="flex gap-8"><span className={`w-24 text-right ${money} ${href ? "text-teal-400 group-hover:underline" : ""}`}>{r.debit ? fmtMoney(r.debit) : ""}</span><span className={`w-24 text-right ${money} ${href ? "text-teal-400 group-hover:underline" : ""}`}>{r.credit ? fmtMoney(r.credit) : ""}</span></span>
-          </>
-        );
-        return href
-          ? <Link key={i} href={href} className="group flex items-center justify-between px-4 py-1.5 text-[13px] border-b border-stone-800/50 hover:bg-stone-800/40">{inner}</Link>
-          : <div key={i} className="flex items-center justify-between px-4 py-1.5 text-[13px] border-b border-stone-800/50">{inner}</div>;
-      })}
-      <div className="flex items-center justify-between px-4 py-2.5 font-semibold text-stone-100 border-t border-stone-700">
-        <span>Total</span><span className="flex gap-8"><span className="w-24 text-right tabular-nums">{fmtMoney(data.totalDebit)}</span><span className="w-24 text-right tabular-nums">{fmtMoney(data.totalCredit)}</span></span>
-      </div>
-      {!data.balanced && <div className="px-4 py-2 text-[12px] text-rose-400 border-t border-stone-800">⚠ Out of balance by {fmtMoney(data.totalDebit - data.totalCredit)} — a ledger integrity issue.</div>}
-    </div>
-  );
-}
 
 function Section({ title, lines: allLines, total, strong, drill }: { title: string; lines: any[]; total: number; strong?: boolean; drill?: Drill }) {
   // A line that nets to zero (a fully cleared account) is noise on a statement.
@@ -478,7 +382,7 @@ function MSubtotal({ label, values, strong }: { label: string; values: number[];
 
 function colDrillArg(c: MCol) { return { from: c.from, to: c.to, asOf: c.asOf }; }
 
-function MultiProfitLoss({ table, drill }: { table: any; drill: Drill }) {
+function MultiProfitLoss({ table, drill, periodLine }: { table: any; drill: Drill; periodLine: string }) {
   const columns: MCol[] = table.columns;
   // A row's link always drills into the PRIMARY (first) column's window —
   // the header line is one click, not one per cell; a cell showing a
@@ -486,12 +390,9 @@ function MultiProfitLoss({ table, drill }: { table: any; drill: Drill }) {
   // label right above it.
   const wrap = (accountId: string | null): string | null => drill(accountId, colDrillArg(columns[0]));
   return (
-    <div className="rounded-xl bg-stone-900 border border-stone-800 overflow-hidden overflow-x-auto">
-      <div className="text-center px-4 py-4 border-b border-stone-800 min-w-max">
-        <div className="text-[15px] font-bold text-stone-100">{table.meta?.entity}</div>
-        <div className="text-[13px] font-semibold text-stone-300 mt-0.5">Statement of Profit or Loss</div>
-      </div>
-      <div className="min-w-max">
+    <ReportSheet>
+      <ReportTitleBlock entity={table.meta?.entity} title="Statement of Profit or Loss" periodLine={periodLine} note={`All amounts in ${table.meta?.currency ?? ""}`} />
+      <div className="min-w-max overflow-x-auto border-t border-stone-800">
         <ColumnHeader columns={columns} />
         <MSection title="Revenue" rows={table.revenue.rows} totals={table.revenue.totals} drill={wrap} />
         <MSection title="Cost of Sales" rows={table.costOfSales.rows} totals={table.costOfSales.totals} drill={wrap} />
@@ -503,20 +404,17 @@ function MultiProfitLoss({ table, drill }: { table: any; drill: Drill }) {
         <MSection title="Taxation" rows={table.taxation.rows} totals={table.taxation.totals} drill={wrap} />
         <MSubtotal label="Net Profit for the Period" values={table.netProfit} strong />
       </div>
-    </div>
+    </ReportSheet>
   );
 }
 
-function MultiBalanceSheet({ table, drill }: { table: any; drill: Drill }) {
+function MultiBalanceSheet({ table, drill, periodLine }: { table: any; drill: Drill; periodLine: string }) {
   const columns: MCol[] = table.columns;
   const wrap = (accountId: string | null): string | null => drill(accountId, colDrillArg(columns[0]));
   return (
-    <div className="rounded-xl bg-stone-900 border border-stone-800 overflow-hidden overflow-x-auto">
-      <div className="text-center px-4 py-4 border-b border-stone-800 min-w-max">
-        <div className="text-[15px] font-bold text-stone-100">{table.meta?.entity}</div>
-        <div className="text-[13px] font-semibold text-stone-300 mt-0.5">Statement of Financial Position</div>
-      </div>
-      <div className="min-w-max">
+    <ReportSheet>
+      <ReportTitleBlock entity={table.meta?.entity} title="Statement of Financial Position" periodLine={periodLine} note={`All amounts in ${table.meta?.currency ?? ""}`} />
+      <div className="min-w-max overflow-x-auto border-t border-stone-800">
         <ColumnHeader columns={columns} />
         <div className="px-4 pt-3 pb-1 text-[12px] font-semibold text-teal-300 uppercase tracking-wider">Assets</div>
         <MSection title="Non-current Assets" rows={table.assets.nonCurrent.rows} totals={table.assets.nonCurrent.totals} drill={wrap} />
@@ -528,6 +426,6 @@ function MultiBalanceSheet({ table, drill }: { table: any; drill: Drill }) {
         <MSection title="Current Liabilities" rows={table.liabilities.current.rows} totals={table.liabilities.current.totals} drill={wrap} />
         <MSubtotal label="Total Equity & Liabilities" values={table.totalEquityAndLiabilities} strong />
       </div>
-    </div>
+    </ReportSheet>
   );
 }

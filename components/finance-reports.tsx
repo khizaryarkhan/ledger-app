@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { RefreshCw, Users, Building2, Receipt, ArrowLeft } from "lucide-react";
 import { fmt, localToday } from "@/lib/format";
-import { useFiscalFrom } from "@/components/use-report-from";
+import { useAsAtPeriod, useRangePeriod } from "@/components/use-report-period";
+import { AsAtControls, RangeControls, ReportSheet, ReportTitleBlock, ReportToolbar } from "@/components/report-frame";
 import { ReportShell } from "@/components/ui";
 import { controlCompact } from "@/components/form-kit";
 import { useData } from "@/components/data-provider";
@@ -26,7 +27,8 @@ const BUCKET_LABEL = AGING_BUCKET_LABEL;
 
 export function AgingReport({ side }: { side: "receivable" | "payable" }) {
   const [data, setData] = useState<any>(null);
-  const [asOf, setAsOf] = useState(localToday());
+  const asAtPeriod = useAsAtPeriod();
+  const { asOf } = asAtPeriod;
   const isAR = side === "receivable";
   // Clear first so a new "As of" date is never exported over the previous date's figures; a failed request is flagged so it is never exported as "nothing outstanding".
   async function load() { setData(null); setData(await fetch(`/api/accounting/aging?side=${side}&asOf=${asOf}`).then(r => r.json()).catch(() => ({ rows: [], buckets: {}, total: 0, failed: true }))); }
@@ -64,7 +66,7 @@ export function AgingReport({ side }: { side: "receivable" | "payable" }) {
 
   return (
     <ReportShell title={isAR ? "Aged Receivables" : "Aged Payables"} sub={isAR ? "Open customer invoices bucketed by how overdue they are." : "Open supplier bills bucketed by how overdue they are."} icon={isAR ? Users : Building2} onRefresh={load} loading={data === null} exportModel={exportModel}>
-      <div className="flex items-center gap-2 mb-3 text-[12px] text-stone-400">As of <input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} className={controlCompact} /></div>
+      <ReportToolbar><AsAtControls period={asAtPeriod} /></ReportToolbar>
       <div className="grid grid-cols-5 gap-2 mb-4">
         {BUCKETS.map(b => (
           <div key={b} className={`rounded-lg border p-3 ${b === "90+" ? "border-rose-800/50 bg-rose-500/5" : "border-stone-800 bg-stone-900"}`}>
@@ -99,8 +101,8 @@ export function AgingReport({ side }: { side: "receivable" | "payable" }) {
 
 export function TaxLiabilityReport() {
   const [data, setData] = useState<any>(null);
-  const [from, setFrom] = useFiscalFrom();
-  const [to, setTo] = useState(localToday());
+  const period = useRangePeriod();
+  const { from, to } = period;
   // The period the figures on screen were fetched for: the export is held back unless it matches the dates selected now.
   const [loadedKey, setLoadedKey] = useState("");
   async function load() {
@@ -135,20 +137,18 @@ export function TaxLiabilityReport() {
   );
   return (
     <ReportShell title="Sales Tax Liability" sub="Output tax collected on sales, less input tax reclaimed on purchases, for the period." icon={Receipt} onRefresh={load} loading={data === null} exportModel={exportModel}>
-      <div className="flex items-center gap-2 mb-4 text-[12px] text-stone-400">
-        From <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={controlCompact} />
-        to <input type="date" value={to} onChange={e => setTo(e.target.value)} className={controlCompact} />
-      </div>
-      <div className="rounded-lg bg-stone-900 border border-stone-800 overflow-hidden max-w-xl">
-        {data === null ? <div className="px-4 py-8 text-center text-stone-500">Loading…</div> : (<>
+      <ReportToolbar><RangeControls period={period} /></ReportToolbar>
+      <ReportSheet narrow>
+        <ReportTitleBlock entity={taxOrg ? (taxOrg.displayName || taxOrg.name) : ""} title="Sales Tax Liability" periodLine={`For the period ${fmt.shortDate(from)} to ${fmt.shortDate(to)}`} note={taxOrg ? `All amounts in ${taxOrg.currency}` : undefined} />
+        {data === null ? <div className="px-4 py-8 text-center text-stone-500 border-t border-stone-800">Loading…</div> : (<div className="border-t border-stone-800">
           <Row label="Opening balance" value={data.openingBalance} hint="owed at period start" />
           <Row label="Output tax (on sales)" value={data.outputTax} />
           <Row label="Input tax (on purchases)" value={data.inputTax ? -data.inputTax : 0} />
           {data.adjustments !== 0 && <Row label="Adjustments / payments" value={data.adjustments} />}
           <Row label="Net for period" value={data.netLiability} strong />
           <Row label="Closing balance (payable)" value={data.closingBalance} strong hint="owed to tax authority" />
-        </>)}
-      </div>
+        </div>)}
+      </ReportSheet>
     </ReportShell>
   );
 }

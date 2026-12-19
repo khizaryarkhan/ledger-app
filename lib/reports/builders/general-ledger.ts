@@ -1,64 +1,68 @@
 /**
- * General Ledger → export model. One section per account: opening balance,
- * every posting with its running balance, closing balance — exactly the rows
- * the screen draws, in the same order. PURE.
+ * General Ledger → export model. One section per account: its opening balance, every posting in the columns the
+ * person chose (in their order), and a "Total for …" row carrying the account's debit and credit totals and its
+ * closing balance — exactly the rows the screen draws. PURE.
  */
-import { txnTypeLabel } from "@/lib/accounting/doc-format";
-import { num, type Cell, type ExportColumn, type ExportRow, type ExportSection, type ReportExportModel } from "../export-model";
+import { accountHeading, accountTotals, glCell, glColumn, glGrandTotals, sanitizeGlColumns, type GlAccount } from "@/lib/accounting/gl-report";
+import { labelColumnIndex } from "@/lib/reports/columns";
+import { num, type Cell, type ColumnKind, type ExportColumn, type ExportRow, type ExportSection, type ReportExportModel } from "../export-model";
 
 export interface GeneralLedgerInfo {
   title: string;
   periodLine: string;
   params: { label: string; value: string }[];
-  /** The screen's "Show foreign currency" toggle (only meaningful if some row has one). */
-  showFx: boolean;
+  /** Column keys in display order; unknown keys are dropped, none left means the default set. */
+  columns: readonly string[];
+  entity: string;
+  currency: string | null;
 }
 
-export function buildGeneralLedgerModel(data: any, info: GeneralLedgerInfo): ReportExportModel {
-  const accounts: any[] = data?.accounts ?? [];
-  const anyFx = accounts.some((a) => a.rows.some((r: any) => r.currency));
-  const fx = info.showFx && anyFx;
+const KIND: Record<string, ColumnKind> = { text: "text", date: "date", money: "money", qty: "qty" };
 
-  const columns: ExportColumn[] = [
-    { key: "date", label: "Date", kind: "date" },
-    { key: "type", label: "Type", kind: "text" },
-    { key: "no", label: "No.", kind: "text" },
-    { key: "memo", label: "Name / Memo", kind: "text" },
-    { key: "debit", label: "Debit", kind: "money" },
-    { key: "credit", label: "Credit", kind: "money" },
-    { key: "balance", label: "Balance", kind: "money" },
-    ...(fx ? [
-      { key: "fx", label: "Foreign amount", kind: "money" } as ExportColumn,
-      { key: "ccy", label: "Ccy", kind: "text" } as ExportColumn,
-      { key: "rate", label: "Rate", kind: "qty" } as ExportColumn,
-    ] : []),
-  ];
-  const pad = (cells: Cell[]): Cell[] => (fx ? [...cells, null, null, null] : cells);
+export function buildGeneralLedgerModel(accounts: readonly GlAccount[], info: GeneralLedgerInfo): ReportExportModel {
+  const keys = sanitizeGlColumns(info.columns);
+  const columns: ExportColumn[] = keys.map((k) => {
+    const d = glColumn(k)!;
+    return { key: k, label: d.label, kind: KIND[d.kind] ?? "text" };
+  });
+  const width = columns.length;
+  const at = (k: string) => keys.indexOf(k);
+  const labelAt = labelColumnIndex(columns);
+
+  const blank = (): Cell[] => new Array<Cell>(width).fill(null);
+  const summary = (label: string, vals: { debit?: number; credit?: number; balance?: number }): Cell[] => {
+    const cells = blank();
+    cells[labelAt] = label;
+    if (vals.debit != null && at("debit") >= 0) cells[at("debit")] = num(vals.debit);
+    if (vals.credit != null && at("credit") >= 0) cells[at("credit")] = num(vals.credit);
+    if (vals.balance != null && at("balance") >= 0) cells[at("balance")] = num(vals.balance);
+    return cells;
+  };
 
   const sections: ExportSection[] = accounts.map((a) => {
+    const t = accountTotals(a);
+    const heading = accountHeading(a);
     const rows: ExportRow[] = [
-      { kind: "line", cells: pad([null, null, null, "Opening balance", null, null, num(a.opening)]) },
-      ...a.rows.map((r: any): ExportRow => {
-        const memo = [r.name, r.memo].filter(Boolean).join(" · ");
-        const base: Cell[] = [
-          r.date ?? null, txnTypeLabel(r.sourceType), r.docNumber ?? null, memo || null,
-          r.debit ? num(r.debit) : null, r.credit ? num(r.credit) : null, num(r.balance),
-        ];
-        return {
-          kind: "line",
-          cells: fx ? [...base, r.currency ? num(r.fxDebit || r.fxCredit || 0) : null, r.currency ?? null, r.currency ? num(r.exchangeRate) : null] : base,
-        };
-      }),
-      { kind: "subtotal", cells: pad([null, null, null, "Closing balance", null, null, num(a.closing)]) },
+      { kind: "line", cells: summary("Opening balance", { balance: a.opening }) },
+      ...a.rows.map((r): ExportRow => ({
+        kind: "line",
+        cells: keys.map((k) => { const v = glCell(r, k); return typeof v === "number" ? num(v) : v; }),
+      })),
+      { kind: "subtotal", cells: summary(`Total for ${heading}`, { debit: t.debit, credit: t.credit, balance: a.closing }) },
     ];
-    return { heading: `${a.account.code ? `${a.account.code} · ` : ""}${a.account.name}`, columns, rows };
+    return { heading, columns, rows };
   });
+
+  if (sections.length) {
+    const g = glGrandTotals(accounts);
+    sections[sections.length - 1].rows.push({ kind: "total", cells: summary("TOTAL", { debit: g.debit, credit: g.credit }) });
+  }
 
   return {
     title: info.title,
     formalTitle: "General Ledger",
-    entity: data?.meta?.entity ?? "",
-    currency: data?.meta?.currency ?? null,
+    entity: info.entity,
+    currency: info.currency,
     periodLine: info.periodLine,
     params: info.params,
     // A report with no postings still exports a (header-only) section, never an empty workbook.

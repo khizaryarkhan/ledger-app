@@ -110,19 +110,6 @@ export function buildBalanceSheetModel(d: any, info: StatementInfo): ReportExpor
   return model(info, AMOUNT_COLS, rows, d.balanced ? [] : ["Does not balance — assets ≠ equity + liabilities."]);
 }
 
-export function buildTrialBalanceModel(d: any, info: StatementInfo): ReportExportModel {
-  const cols: ExportColumn[] = [TEXT("code", "Code"), TEXT("account", "Account"), MONEY("debit", "Debit"), MONEY("credit", "Credit")];
-  if (!d.rows.length) return model(info, cols, [], [EMPTY_NOTE]);
-  const rows: ExportRow[] = d.rows.map((r: any): ExportRow => ({
-    kind: "line",
-    cells: [r.code ?? null, r.name, r.debit ? num(r.debit) : null, r.credit ? num(r.credit) : null],
-  }));
-  rows.push({ kind: "total", cells: [null, "Total", num(d.totalDebit), num(d.totalCredit)] });
-  const gap = d.totalDebit - d.totalCredit;
-  const notes = d.balanced ? [] : [`Out of balance by ${gap < 0 ? `(${fmt.num2(Math.abs(gap))})` : fmt.num2(gap)} — a ledger integrity issue.`];
-  return model(info, cols, rows, notes);
-}
-
 export function buildChangesInEquityModel(d: any, info: StatementInfo): ReportExportModel {
   const cols: ExportColumn[] = [TEXT("category", "Category"), MONEY("opening", "Opening"), MONEY("movement", "Movement"), MONEY("closing", "Closing")];
   if (!d.rows?.length) return model(info, cols, [], [EMPTY_NOTE]);
@@ -196,6 +183,6 @@ export function buildStatementModel(statement: string, data: any, info: Statemen
     case "comprehensive-income": return buildComprehensiveIncomeModel(data, info);
     case "changes-in-equity": return buildChangesInEquityModel(data, info);
     case "balance-sheet": return buildBalanceSheetModel(data, info);
-    default: return buildTrialBalanceModel(data, info);
+    default: throw new Error(`No export model for statement "${statement}".`);
   }
 }

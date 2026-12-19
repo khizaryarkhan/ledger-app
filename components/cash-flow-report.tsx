@@ -5,18 +5,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { TrendingUp } from "lucide-react";
 import { buildCashFlowModel } from "@/lib/reports/builders/cash-flow";
-import { controlCompact } from "@/components/form-kit";
+import { useRangePeriod } from "@/components/use-report-period";
+import { RangeControls, ReportSheet, ReportTitleBlock, ReportToolbar } from "@/components/report-frame";
 import { ReportShell } from "@/components/ui";
 import { localToday, formatDateLong } from "@/lib/format";
 import { useData } from "@/components/data-provider";
-import { useFiscalFrom } from "@/components/use-report-from";
 
 const money = (n: number) => { const v = Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? `(${v})` : v; };
 
 export function CashFlowReport() {
   const { orgSettings } = useData();
-  const [from, setFrom] = useFiscalFrom();
-  const [to, setTo] = useState(localToday());
+  const period = useRangePeriod();
+  const { from, to } = period;
   const [d, setD] = useState<any>(null);
   // Clear first: while a refresh is in flight the screen says "Loading…" and the Export menu is disabled, so a new period
   // label can never be exported over the previous period's figures.
@@ -49,17 +49,12 @@ export function CashFlowReport() {
 
   return (
     <ReportShell title="Cash Flow Statement" sub="Indirect method — net income adjusted for the period's changes in working capital, investing and financing." icon={TrendingUp} onRefresh={load} loading={d === null} exportModel={exportModel}>
-      <div className="flex items-center gap-2 mb-4 text-[12px] text-stone-400">From <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={controlCompact} /> to <input type="date" value={to} onChange={e => setTo(e.target.value)} className={controlCompact} /></div>
+      <ReportToolbar><RangeControls period={period} /></ReportToolbar>
 
       {d === null ? <p className="text-[13px] text-stone-500">Loading…</p> : (
-        <div className="rounded-lg bg-stone-900 border border-stone-800 overflow-hidden max-w-3xl">
-          <div className="px-4 py-4 text-center border-b border-stone-800">
-            <div className="text-[15px] font-semibold text-stone-100">{orgSettings.displayName || orgSettings.name}</div>
-            <div className="text-[13px] font-semibold text-stone-300 mt-0.5">Statement of Cash Flows</div>
-            <div className="text-[12px] text-stone-400 mt-0.5">For the period {formatDateLong(from)} to {formatDateLong(to)}</div>
-            <div className="text-[11px] text-stone-500 mt-0.5">All amounts in {orgSettings.currency}</div>
-          </div>
-          <table className="w-full text-[13px]">
+        <ReportSheet narrow>
+          <ReportTitleBlock entity={orgSettings.displayName || orgSettings.name} title="Statement of Cash Flows" periodLine={`For the period ${formatDateLong(from)} to ${formatDateLong(to)}`} note={`All amounts in ${orgSettings.currency}`} />
+          <table className="w-full text-[13px] border-t border-stone-800">
             <tbody>
               <tr className="border-b border-stone-800"><td className="px-4 py-2 font-medium text-stone-200">Net income</td><td className="px-4 py-2 text-right tabular-nums text-stone-100">{money(d.netIncome)}</td></tr>
               <Section title="Operating activities" lines={d.operating} total={d.operatingTotal} />
@@ -71,7 +66,7 @@ export function CashFlowReport() {
             </tbody>
           </table>
           {!d.reconciles && <p className="text-[11px] text-amber-400 px-4 py-2 border-t border-stone-800">Note: computed change doesn't tie exactly to the bank movement — there may be inter-account cash transfers or an opening imbalance to review.</p>}
-        </div>
+        </ReportSheet>
       )}
     </ReportShell>
   );

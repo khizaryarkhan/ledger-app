@@ -3,25 +3,27 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BookOpen, Loader } from "lucide-react";
-import { txnTypeLabel } from "@/lib/accounting/doc-format";
-import { formatDateShort, localToday } from "@/lib/format";
-import { useFiscalFrom } from "@/components/use-report-from";
+import { ArrowDown, ArrowUp, BookOpen, ChevronDown, ChevronRight } from "lucide-react";
+import { fmt, formatDateLong, formatDateShort } from "@/lib/format";
 import { useData } from "@/components/data-provider";
-import { listTable, listRow, listCell, listNumCell } from "@/components/list-view";
+import { listTable, listCell, listNumCell } from "@/components/list-view";
 import { ReportShell } from "@/components/ui";
-import { controlCompact, SelectField } from "@/components/form-kit";
+import { SelectField } from "@/components/form-kit";
+import { useRangePeriod } from "@/components/use-report-period";
+import {
+  ColumnsDrawer, CollapseButtons, CustomiseButton, RangeControls, ReportSheet, ReportTitleBlock, ReportToolbar, Spinner,
+  fmtSigned, reportLabel, useStoredColumns,
+} from "@/components/report-frame";
+import { labelColumnIndex } from "@/lib/reports/columns";
 import { buildGeneralLedgerModel } from "@/lib/reports/builders/general-ledger";
+import {
+  DEFAULT_GL_COLUMNS, GL_COLUMNS, GL_COLUMN_GROUPS, accountHeading, accountTotals, glCell, glColumn, glGrandTotals, sortGlRows,
+  type GlAccount, type GlRow, type SortDir,
+} from "@/lib/accounting/gl-report";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { pickOption, type ViewParams } from "@/lib/reports/saved-views";
 
-const today = () => localToday();
-// NOT fmt.num2 — this report's negative figures are parenthesized
-// ("(100.00)"), a display convention distinct from fmt's leading-minus
-// rule. Kept exactly as it was (this is a visual-consistency pass on the
-// table shell, not a change to the money-display rule); flagged in the
-// handback report as a candidate for its own follow-up.
-const money = (n: number) => (n < 0 ? `(${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const VALID_COLUMNS = new Set(GL_COLUMNS.map((c) => c.key));
 
 export default function GeneralLedgerPage() {
   return <Suspense fallback={<div className="p-6 text-sm text-stone-500">Loading…</div>}><GeneralLedgerInner /></Suspense>;
@@ -31,17 +33,31 @@ function GeneralLedgerInner() {
   // Drilled into from a report number: ?accountId=&from=&to=
   const sp = useSearchParams();
   const { customers, projects } = useData() as { customers: any[]; projects: any[] };
+  const period = useRangePeriod();
+  const { from, to } = period;
   const [accounts, setAccounts] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [accountId, setAccountId] = useState(sp.get("accountId") || "");
   const [customerId, setCustomerId] = useState(sp.get("customerId") || "");
   const [projectId, setProjectId] = useState(sp.get("projectId") || "");
   const [nameId, setNameId] = useState(sp.get("nameId") || "");
-  const [from, setFrom] = useFiscalFrom(sp.get("from"));
-  const [to, setTo] = useState(sp.get("to") || today());
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<{ accounts: GlAccount[]; meta: { entity: string; currency: string } } | null>(null);
+  const [dataKey, setDataKey] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showFx, setShowFx] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const [columns, setColumns] = useStoredColumns("general-ledger-columns", VALID_COLUMNS, DEFAULT_GL_COLUMNS);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<{ key: string; dir: SortDir } | null>(null);
+  const [customise, setCustomise] = useState(false);
+
+  // A link from a statement carries its own window; apply it once, before the first load.
+  useEffect(() => {
+    const f = sp.get("from"), t = sp.get("to");
+    if (f && t) period.setRange(f, t);
+    else if (t) period.setTo(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => { fetch("/api/accounting/accounts").then(r => r.json()).then(a => setAccounts(Array.isArray(a) ? a : [])).catch(() => {}); }, []);
   useEffect(() => { fetch("/api/payables/suppliers").then(r => r.json()).then(d => setSuppliers(Array.isArray(d) ? d : (d?.suppliers ?? []))).catch(() => {}); }, []);
@@ -56,27 +72,31 @@ function GeneralLedgerInner() {
     if (nameId) qs.set("nameId", nameId);
     return qs.toString();
   };
-  const [dataKey, setDataKey] = useState("");
 
   async function run() {
-    setLoading(true);
+    setLoading(true); setErr(null);
+    const key = queryString();
     try {
-      const key = queryString();
-      const d = await fetch(`/api/financials?${key}`).then(r => r.json());
-      setData(d);
-      setDataKey(key);
+      const res = await fetch(`/api/financials?${key}`);
+      const d = await res.json();
+      if (!res.ok || d?.error) throw new Error(d?.error || "Could not load the General Ledger.");
+      setData(d); setDataKey(key); setCollapsed(new Set());
+    } catch (e: any) {
+      setErr(e?.message || "Could not load the General Ledger.");
     } finally { setLoading(false); }
   }
-  useEffect(() => { run(); /* eslint-disable-next-line */ }, [accountId, customerId, projectId, nameId, from, to]);
+  useEffect(() => { if (from <= to) run(); /* eslint-disable-next-line */ }, [accountId, customerId, projectId, nameId, from, to]);
 
-  const curr = data?.meta?.currency || "";
-  const anyFx = useMemo(() => (data?.accounts ?? []).some((a: any) => a.rows.some((r: any) => r.currency)), [data]);
+  // What is shown: each account's postings, ordered by the clicked column when one is chosen.
+  const shown = useMemo<GlAccount[]>(
+    () => (data?.accounts ?? []).map((a) => (sort ? { ...a, rows: sortGlRows(a.rows, sort.key, sort.dir) } : a)),
+    [data, sort],
+  );
+  const totals = useMemo(() => glGrandTotals(shown), [shown]);
 
-  // Export / Print / PDF: the response on screen, with the filters that produced it. Held back while a
-  // refresh is running so a stale view is never exported under new filters.
   const exportModel = useMemo(() => {
     // Not while refreshing, not for a failed response, and not when the data on screen was fetched with other filters.
-    if (!data || data.error || loading || dataKey !== queryString()) return null;
+    if (!data || err || loading || dataKey !== queryString()) return null;
     const params: { label: string; value: string }[] = [];
     // A filter is always stated, even when its name is not in the lookup list (e.g. a drill-in for an inactive account).
     const named = (id: string, label: string, name: string | undefined) => { if (id) params.push({ label, value: name ?? "(filtered — name unavailable)" }); };
@@ -87,136 +107,164 @@ function GeneralLedgerInner() {
     named(nameId, "Supplier", sup ? (sup.displayName || sup.name) : undefined);
     named(projectId, "Project", projects.find((p: any) => p.id === projectId)?.name);
     try {
-      return buildGeneralLedgerModel(data, {
+      return buildGeneralLedgerModel(shown, {
         title: "General Ledger",
-        periodLine: `For the period ${formatDateShort(from)} to ${formatDateShort(to)}`,
-        params,
-        showFx,
+        periodLine: `For the period ${formatDateLong(from)} to ${formatDateLong(to)}`,
+        params, columns, entity: data.meta?.entity ?? "", currency: data.meta?.currency ?? null,
       });
     } catch (e) {
       console.error("Could not build the export model", e);
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, dataKey, loading, accounts, accountId, customers, customerId, suppliers, nameId, projects, projectId, from, to, showFx]);
+  }, [data, err, loading, dataKey, shown, columns, accounts, accountId, customers, customerId, suppliers, nameId, projects, projectId, from, to]);
 
   // Saved views remember the FILTERS (not the dates: an absolute date goes stale). A stored id is applied only if it
   // is still in the list the screen loaded, so a deleted account or project falls back to "All".
-  const currentView: ViewParams = { accountId, customerId, nameId, projectId, showFx };
+  const currentView: ViewParams = { accountId, customerId, nameId, projectId };
   function applyView(v: ViewParams) {
     const ids = (list: any[]) => ["", ...list.map((x) => String(x.id))];
     setAccountId(pickOption(v.accountId, ids(accounts), ""));
     setCustomerId(pickOption(v.customerId, ids(customers), ""));
     setNameId(pickOption(v.nameId, ids(suppliers), ""));
     setProjectId(pickOption(v.projectId, ids(projects), ""));
-    setShowFx(v.showFx === true);
   }
 
+  const defs = columns.map((k) => glColumn(k)!).filter(Boolean);
+  const labelAt = labelColumnIndex(defs);
+  const at = (k: string) => columns.indexOf(k);
+  const toggleGroup = (id: string) => setCollapsed((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const sortBy = (key: string) => setSort((s) => (s?.key === key ? (s.dir === "asc" ? { key, dir: "desc" } : null) : { key, dir: "asc" }));
+
+  function cell(r: GlRow, key: string) {
+    const d = glColumn(key)!;
+    const v = glCell(r, key);
+    if (v == null) return null;
+    if (key === "balance") return fmtSigned(v as number);
+    if (d.kind === "money") return fmt.num2(v as number);
+    if (d.kind === "date") return formatDateShort(String(v));
+    if (key === "no") return <Link href={`/accounting/transactions/${r.entryId}`} className="text-teal-400 hover:underline">{String(v)}</Link>;
+    return String(v);
+  }
+  // A row of figures under the same columns: the label sits in the first text column, never over a figure.
+  const summaryCells = (label: string, vals: { debit?: number; credit?: number; balance?: number }, bold = true) => (
+    <tr className={`border-b border-stone-800 ${bold ? "font-semibold text-stone-100" : "text-stone-400"}`}>
+      {defs.map((d, i) => (
+        <td key={d.key} className={d.kind === "money" ? listNumCell : listCell}>
+          {i === labelAt ? label
+            : i === at("debit") && vals.debit != null ? fmt.num2(vals.debit)
+            : i === at("credit") && vals.credit != null ? fmt.num2(vals.credit)
+            : i === at("balance") && vals.balance != null ? fmtSigned(vals.balance) : null}
+        </td>
+      ))}
+    </tr>
+  );
+
   return (
-    <ReportShell title="General Ledger" sub={`${data?.meta?.entity ?? ""} — every posting with its type, document and running balance.`} icon={BookOpen} onRefresh={run} loading={loading} exportModel={exportModel}>
-      <div className="flex flex-wrap items-end gap-3 mb-5">
-        <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Account</label>
+    <ReportShell title="General Ledger" sub={`${data?.meta?.entity ?? ""} — every posting to every account, with its running balance.`} icon={BookOpen} onRefresh={run} loading={loading} exportModel={exportModel}>
+      <ReportToolbar actions={<>
+        <SavedViewsMenu reportKey="general-ledger" current={currentView} onApply={applyView} />
+        <CollapseButtons onCollapse={() => setCollapsed(new Set(shown.map((a) => a.account.id)))} onExpand={() => setCollapsed(new Set())} />
+        <CustomiseButton onClick={() => setCustomise(true)} />
+        <Spinner show={loading} />
+      </>}>
+        <RangeControls period={period} />
+        <div><label className={reportLabel}>Account</label>
           <SelectField value={accountId} onChange={e => setAccountId(e.target.value)} className="h-8 min-w-[220px] text-[12px]">
             <option value="">All accounts</option>
             {accounts.map(a => <option key={a.id} value={a.id}>{a.code ? `${a.code} · ` : ""}{a.name}</option>)}
           </SelectField>
         </div>
-        <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Customer</label>
+        <div><label className={reportLabel}>Customer</label>
           <SelectField value={customerId} onChange={e => setCustomerId(e.target.value)} className="h-8 min-w-[180px] text-[12px]">
             <option value="">All customers</option>
             {customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </SelectField>
         </div>
-        <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Supplier</label>
+        <div><label className={reportLabel}>Supplier</label>
           <SelectField value={nameId} onChange={e => setNameId(e.target.value)} className="h-8 min-w-[180px] text-[12px]">
             <option value="">All suppliers</option>
             {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.displayName || s.name}</option>)}
           </SelectField>
         </div>
-        <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">Project</label>
+        <div><label className={reportLabel}>Project</label>
           <SelectField value={projectId} onChange={e => setProjectId(e.target.value)} className="h-8 min-w-[180px] text-[12px]">
             <option value="">All projects</option>
             {projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </SelectField>
         </div>
-        <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">From</label><input type="date" value={from} onChange={e => setFrom(e.target.value)} className={controlCompact} /></div>
-        <div><label className="block text-[11px] uppercase tracking-wider text-stone-500 mb-1">To</label><input type="date" value={to} onChange={e => setTo(e.target.value)} className={controlCompact} /></div>
-        {anyFx && (
-          <label className="flex items-center gap-1.5 text-[12px] text-stone-400 mb-2 cursor-pointer">
-            <input type="checkbox" checked={showFx} onChange={e => setShowFx(e.target.checked)} /> Show foreign currency
-          </label>
-        )}
-        <SavedViewsMenu reportKey="general-ledger" current={currentView} onApply={applyView} />
-        {loading && <Loader size={16} className="animate-spin text-stone-500 mb-2" />}
-      </div>
+      </ReportToolbar>
 
-      {!data ? null : (data.accounts ?? []).length === 0 ? (
-        <div className="rounded-xl bg-stone-900 border border-stone-800 p-8 text-center text-stone-500 text-sm">No postings in this period.</div>
-      ) : (
-        <div className="space-y-6">
-          {data.accounts.map((a: any) => (
-            <div key={a.account.id} className="rounded-xl bg-stone-900 border border-stone-800 overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-stone-800 bg-stone-950/40">
-                <div className="font-semibold text-stone-100 text-[14px]">{a.account.code ? `${a.account.code} · ` : ""}{a.account.name}</div>
-                <div className="text-[12px] text-stone-500">Opening <span className="tabular-nums text-stone-300">{money(a.opening)}</span></div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className={`${listTable} min-w-[720px]`}>
-                  <thead>
-                    <tr className="text-[11px] font-medium text-stone-500 border-b border-stone-800">
-                      <th className="text-left px-2 py-2">Date</th>
-                      <th className="text-left px-2 py-2">Type</th>
-                      <th className="text-left px-2 py-2">No.</th>
-                      <th className="text-left px-2 py-2">Name / Memo</th>
-                      <th className="text-right px-2 py-2">Debit</th>
-                      <th className="text-right px-2 py-2">Credit</th>
-                      <th className="text-right px-2 py-2">Balance</th>
-                      {showFx && anyFx && (
-                        <>
-                          <th className="text-right px-2 py-2">Foreign amount</th>
-                          <th className="text-left px-2 py-2">Ccy</th>
-                          <th className="text-right px-2 py-2">Rate</th>
-                        </>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {a.rows.map((r: any, i: number) => (
-                      <tr key={i} className={listRow()}>
-                        <td className={`${listCell} text-stone-400 whitespace-nowrap`}>{formatDateShort(r.date)}</td>
-                        <td className={listCell}>
-                          <span className="text-[11px] font-medium text-teal-300 bg-teal-500/10 border border-teal-800/40 rounded px-1.5 py-0.5">{txnTypeLabel(r.sourceType)}</span>
+      {from > to && <div className="rounded-lg bg-amber-950/30 border border-amber-800/40 text-amber-300 text-[12px] px-3 py-2 mb-3">The start date is after the end date.</div>}
+      {err && <div className="rounded-lg bg-rose-950/30 border border-rose-800/40 text-rose-300 text-[12px] px-3 py-2 mb-3">{err}</div>}
+
+      <ReportSheet>
+        <ReportTitleBlock entity={data?.meta?.entity} title="General Ledger" periodLine={`${formatDateLong(from)} – ${formatDateLong(to)}`} note={data ? `All amounts in ${data.meta.currency}` : undefined} />
+        {!data ? null : shown.length === 0 ? (
+          <div className="border-t border-stone-800 p-8 text-center text-stone-500 text-sm">No postings in this period.</div>
+        ) : (
+          <div className="overflow-x-auto border-t border-stone-800">
+            <table className={`${listTable} min-w-[760px]`}>
+              <thead>
+                <tr className="text-[11px] font-medium text-stone-500 border-b border-stone-800">
+                  {defs.map((d) => (
+                    <th key={d.key} className={`px-2 py-2 ${d.kind === "money" ? "text-right" : "text-left"}`}>
+                      <button onClick={() => sortBy(d.key)} className="inline-flex items-center gap-1 hover:text-stone-300">
+                        {d.label}
+                        {sort?.key === d.key && (sort.dir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((a) => {
+                  const id = a.account.id;
+                  const shut = collapsed.has(id);
+                  const t = accountTotals(a);
+                  const heading = accountHeading(a);
+                  return (
+                    <GroupRows key={id}>
+                      <tr className="bg-stone-950/60 border-b border-stone-800 cursor-pointer hover:bg-stone-950" onClick={() => toggleGroup(id)}>
+                        <td colSpan={defs.length} className="px-2 py-1.5 font-semibold text-stone-100">
+                          <span className="inline-flex items-center gap-1.5">
+                            {shut ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                            {heading} <span className="font-normal text-stone-500">({a.rows.length})</span>
+                            {shut && <span className="ml-3 font-normal text-stone-400 tabular-nums">Balance {fmtSigned(a.closing)}</span>}
+                          </span>
                         </td>
-                        <td className={`${listCell} font-mono text-[12px]`}>
-                          {r.entryId ? <Link href={`/accounting/transactions/${r.entryId}`} className="text-teal-400 hover:underline">{r.docNumber}</Link> : <span className="text-stone-400">{r.docNumber}</span>}
-                        </td>
-                        <td className={`${listCell} text-stone-300 max-w-[280px] truncate`}>{r.name ? <span className="text-stone-200">{r.name}</span> : null}{r.name && r.memo ? " · " : ""}{r.memo ? <span className="text-stone-500">{r.memo}</span> : (!r.name ? <span className="text-stone-600">—</span> : null)}</td>
-                        <td className={`${listNumCell} text-stone-300`}>{r.debit ? money(r.debit) : ""}</td>
-                        <td className={`${listNumCell} text-stone-300`}>{r.credit ? money(r.credit) : ""}</td>
-                        <td className={`${listNumCell} text-stone-200`}>{money(r.balance)}</td>
-                        {showFx && anyFx && (
-                          <>
-                            <td className={`${listNumCell} text-stone-400`}>{r.currency ? money(r.fxDebit || r.fxCredit || 0) : ""}</td>
-                            <td className={`${listCell} text-stone-500`}>{r.currency ?? ""}</td>
-                            <td className={`${listNumCell} text-stone-500`}>{r.currency ? r.exchangeRate : ""}</td>
-                          </>
-                        )}
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-stone-800 font-semibold text-white">
-                      <td className="px-4 py-2" colSpan={6}>Closing balance</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{money(a.closing)} {curr}</td>
-                      {showFx && anyFx && <td colSpan={3} />}
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                      {!shut && summaryCells("Opening balance", { balance: a.opening }, false)}
+                      {!shut && a.rows.map((r, i) => (
+                        <tr key={i} className="border-b border-stone-800/50 hover:bg-stone-800/30">
+                          {defs.map((d) => (
+                            <td key={d.key} className={`${d.kind === "money" ? listNumCell : listCell} text-stone-300 ${d.key === "description" ? "max-w-[280px] truncate" : "whitespace-nowrap"}`}>{cell(r, d.key)}</td>
+                          ))}
+                        </tr>
+                      ))}
+                      {!shut && summaryCells(`Total for ${heading}`, { debit: t.debit, credit: t.credit, balance: a.closing })}
+                    </GroupRows>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="font-semibold text-white border-t border-stone-700">
+                  {defs.map((d, i) => (
+                    <td key={d.key} className={d.kind === "money" ? listNumCell : listCell}>
+                      {i === labelAt ? "TOTAL" : i === at("debit") ? fmt.num2(totals.debit) : i === at("credit") ? fmt.num2(totals.credit) : null}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </ReportSheet>
+
+      {customise && <ColumnsDrawer registry={GL_COLUMNS} groups={GL_COLUMN_GROUPS} columns={columns} defaults={DEFAULT_GL_COLUMNS} onChange={setColumns} onClose={() => setCustomise(false)} />}
     </ReportShell>
   );
 }
+
+/** Fragment wrapper so an account's rows can share one key inside <tbody>. */
+function GroupRows({ children }: { children: React.ReactNode }) { return <>{children}</>; }
