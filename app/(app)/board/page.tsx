@@ -4,10 +4,9 @@ import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useData } from "@/components/data-provider";
 import { fmt, daysOverdue, matchesDueFilter, DUE_FILTERS_OPEN, localToday, isWithinAsAt } from "@/lib/format";
-import { Users, Briefcase, ChevronRight, LayoutGrid, List as ListIcon, Search, Inbox } from "lucide-react";
+import { Users, Briefcase, ChevronRight, LayoutGrid, List as ListIcon, Search } from "lucide-react";
 import { DEFAULT_STAGES, resolveStageLabel, Stage, isExceptionStage, stageChipClass, stageDotClass } from "@/lib/stages";
 import { BoardList, type BoardRow } from "@/components/board-list";
-import { BoardWorkspace } from "@/components/board-workspace";
 import { SelectField, control } from "@/components/form-kit";
 
 // Renders a compact "PKR 1,499,999 · USD 25,000" breakdown — one pill per currency.
@@ -213,7 +212,7 @@ export default function BoardPage() {
   const closedLabel = stages.find(s => s.isClosed)?.label ?? "Closed";
 
   const [groupBy, setGroupBy] = useState<"customer" | "project">("customer");
-  const [viewMode, setViewMode] = useState<"cards" | "list" | "workspace">("cards");
+  const [viewMode, setViewMode] = useState<"cards" | "list">("list");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draggingOverStage, setDraggingOverStage] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<string | null>(null);
@@ -506,10 +505,6 @@ export default function BoardPage() {
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${viewMode === "list" ? "bg-primary text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
               <ListIcon size={12} /> List
             </button>
-            <button onClick={() => setViewMode("workspace")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${viewMode === "workspace" ? "bg-primary text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
-              <Inbox size={12} /> Workspace
-            </button>
           </div>
         </div>
       </div>
@@ -592,18 +587,6 @@ export default function BoardPage() {
           orgNames={orgScope.orgNames}
         />
         </div>
-      )}
-
-      {/* Workspace — a work queue by customer, over the same filtered rows */}
-      {viewMode === "workspace" && (
-        <BoardWorkspace
-          rows={openInvoiceRows}
-          comments={communications ?? []}
-          orgName={orgSettings?.displayName ?? orgSettings?.name}
-          orgLogoUrl={orgSettings?.logoUrl}
-          refresh={refresh}
-          toast={toast}
-        />
       )}
 
       {/* Legend */}
