@@ -144,17 +144,6 @@ export default function SettingsPage() {
               : { state: "loading", label: "" },
         },
         {
-          // Grouped with Integrations because that's what it depends on — it's
-          // switched on here but powered by the connected QBO/Xero ledger.
-          href: "/settings/reporting",
-          icon: BarChart3,
-          title: "Reporting",
-          description: "Live P&L, Balance Sheet and Cash Flow pulled from the connected QuickBooks or Xero ledger.",
-          badge: orgSettings?.reportingEnabled
-            ? { state: "ok",  label: "Enabled" }
-            : { state: "off", label: "Disabled" },
-        },
-        {
           href: "/settings/email",
           icon: Mail,
           title: "Email",

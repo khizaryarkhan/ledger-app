@@ -67,6 +67,11 @@ const nextConfig = {
   async redirects() {
     return [
       { source: "/responses", destination: "/conversations", permanent: true },
+      // The Reporting workspace was removed (2026-12-19): no organisation used
+      // it and it duplicated Accounting Reports. Temporary (307) on purpose, so
+      // browsers do not cache the move if it ever comes back in another shape.
+      { source: "/reporting/:path*", destination: "/accounting/reports", permanent: false },
+      { source: "/settings/reporting", destination: "/settings", permanent: false },
       { source: "/production", destination: "/supply-chain", permanent: true },
       { source: "/production/build", destination: "/supply-chain/build", permanent: true },
       { source: "/accounting/receiving", destination: "/supply-chain/receiving", permanent: true },

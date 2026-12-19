@@ -7,6 +7,7 @@ import AuthProvider from "@/components/auth-provider";
 import { DataProvider, useData } from "@/components/data-provider";
 import { ThemeProvider, useTheme } from "@/components/theme-provider";
 import { Sidebar } from "@/components/sidebar";
+import { ModuleTabs } from "@/components/module-tabs";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { CreateMenu } from "@/components/create-menu";
 import { ConfigMenu } from "@/components/config-menu";
@@ -103,6 +104,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <div className="ml-1"><CreateMenu /></div>
           <div className="ml-2 hidden sm:block"><GlobalSearch /></div>
+          <ModuleTabs />
           <div className="flex-1" />
           <div className="flex items-center gap-1.5">
             <AlertBell />

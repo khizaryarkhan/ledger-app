@@ -68,10 +68,10 @@ export function GlobalSearch() {
     <>
       {/* Header trigger */}
       <button onClick={() => setOpen(true)}
-        className="flex items-center gap-2 h-8 pl-3 pr-2 rounded-md bg-stone-900 border border-stone-700 text-stone-400 hover:border-primary-ink/40 hover:text-stone-200 transition-colors min-w-[180px] md:min-w-[280px]">
+        className="flex items-center gap-2 h-8 pl-3 pr-2 rounded-md bg-stone-900 border border-stone-700 text-stone-400 hover:border-primary-ink/40 hover:text-stone-200 transition-colors min-w-[180px] md:min-w-[280px] xl:min-w-0 xl:w-9 xl:px-0 xl:justify-center 2xl:w-auto 2xl:min-w-[280px] 2xl:pl-3 2xl:pr-2 2xl:justify-start">
         <Search size={13} />
-        <span className="text-[13px] flex-1 text-left">Search everything…</span>
-        <kbd className="hidden md:inline text-[10px] font-sans bg-stone-800 border border-stone-700 rounded px-1.5 py-0.5 text-stone-500">⌘K</kbd>
+        <span className="text-[13px] flex-1 text-left xl:hidden 2xl:inline">Search everything…</span>
+        <kbd className="hidden md:inline xl:hidden 2xl:inline text-[10px] font-sans bg-stone-800 border border-stone-700 rounded px-1.5 py-0.5 text-stone-500">⌘K</kbd>
       </button>
 
       {open && (

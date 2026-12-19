@@ -7,13 +7,15 @@ import { join } from "path";
 // such a URL must NOT snap the sidebar into the module that owns it — that bug
 // has now bitten Customers, Stock Status and Products & Services. Every
 // Accounting nav link outside /accounting therefore has to be named in
-// sidebar.tsx's `isSharedEntity` carve-out.
+// `isSharedEntity` carve-out (components/use-workspaces.ts, shared by the
+// sidebar and the top-bar module tabs).
 
 const src = readFileSync(join(process.cwd(), "components/sidebar.tsx"), "utf8");
-const between = (from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to));
+const hookSrc = readFileSync(join(process.cwd(), "components/use-workspaces.ts"), "utf8");
+const between = (text: string, from: string, to: string) => text.slice(text.indexOf(from), text.indexOf(to));
 
-const navBlock = between("const accountingSections", "const batchSections");
-const sharedBlock = between("const isSharedEntity", "const pathDepartment");
+const navBlock = between(src, "const accountingSections", "const batchSections");
+const sharedBlock = between(hookSrc, "const isSharedEntity", "const pathDepartment");
 const hrefs = [...navBlock.matchAll(/href:\s*"([^"]+)"/g)].map((m) => m[1]);
 
 describe("Accounting sidebar", () => {

@@ -1651,6 +1651,28 @@ failure was swallowed, and the entry kept the full debit. Lost: chicken 464 oz (
   header stays `Open` after every line is closed or received; no unit-price sanity check (salt entered at 2.00 per
   gram); the bill-from-receipt path had no bill to test.
 
+## Modules are tabs in the top bar; Reporting is gone (2026-12-19)
+
+Decided with the product owner from a clickable mockup: the modules (Receivables, Payables, Supply Chain, Accounting,
+Resources, PAX Console, Studio) sit **in the top bar** as icon tabs, not only in a sidebar dropdown.
+
+- **One source of truth: `components/use-workspaces.ts`** (`useWorkspaces()`: which modules the org owns, which one the URL
+  belongs to, plus the `isSharedEntity` carve-out that used to live in `sidebar.tsx`). `components/module-tabs.tsx` (header,
+  `xl` and up) and the sidebar's dropdown (below `xl`) both read it, so they cannot disagree. A new module is added in the
+  hook only. `tests/accounting-nav.test.ts` now reads the carve-out from the hook file.
+- **Width budget**: inactive tabs are an icon tile (name on hover/`title`), the active tab keeps its label, and from `2xl`
+  every tab shows its name. The global search shrinks to an icon from `xl` (full box again at `2xl`). One module or none =
+  no tabs. Below `xl` nothing changed: the sidebar dropdown.
+- **Reporting was removed as a module.** It duplicated Accounting Reports (same statements, provider's numbers instead of
+  ours) and no organisation used it. The switcher entry, the Settings card and the `reporting` department are gone;
+  `/reporting/*` and `/settings/reporting` redirect (307) to `/accounting/reports` and `/settings`. **Left in place on
+  purpose, to delete later once nobody misses it**: the `app/(app)/reporting/**` pages, `/api/reporting/**`, the
+  `organisations.reporting_enabled` column and the `reportingEnabled` setting (nothing reads it for navigation now).
+  The provider-passthrough statements and Management P&L (P&L Structure, Profit Centers) have no menu entry any more; if an
+  org on QuickBooks/Xero without native accounting needs them, fold them into Accounting → Reports rather than reviving the module.
+- **Not verified in a browser** (the dev server cannot reach Neon here): tsc clean and all tests pass, but the tabs'
+  spacing at 1280–1440px has not been seen live.
+
 ## Module information architecture (Phase 1a, 2026-09-06)
 
 Six top-level modules in the workspace switcher, in this order: **Receivables,
