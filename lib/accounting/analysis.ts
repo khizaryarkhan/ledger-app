@@ -5,7 +5,7 @@
  */
 
 import { db } from "@/db";
-import { accounts, journalEntries, journalLines, transactionLinks } from "@/db/schema";
+import { accounts, apDimensions, invoices, journalEntries, journalLines, parties, projects, regions, transactionLinks } from "@/db/schema";
 import { and, eq, inArray, lte, gte, lt, sql } from "drizzle-orm";
 import { classificationForType } from "@/lib/accounting/account-types";
 
@@ -17,19 +17,26 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(a) - Date.p
 export type AgingRow = {
   id: string; docNumber: string; party: string; date: string; dueDate: string | null;
   total: number; open: number; bucket: "current" | "1-30" | "31-60" | "61-90" | "90+";
+  partyId: string | null; class: string; location: string; costCentre: string; project: string; region: string;
+};
+/** Narrowing for the aged report (the QuickBooks "Customise > Filters"). Each is one id; blank = no filter. */
+export type AgingFilters = {
+  partyId?: string; classId?: string; locationId?: string; costCentreId?: string; projectId?: string; regionId?: string;
 };
 export type Aging = { rows: AgingRow[]; buckets: Record<string, number>; total: number; asOf: string };
 
 /** Aged open receivables (side=receivable) or payables (side=payable). */
-export async function aging(orgId: string, side: "receivable" | "payable", asOf = today()): Promise<Aging> {
+export async function aging(orgId: string, side: "receivable" | "payable", asOf = today(), filters: AgingFilters = {}): Promise<Aging> {
   const isAR = side === "receivable";
   const srcType = isAR ? "Invoice" : "Bill";
   const acctType = isAR ? "Accounts Receivable" : "Accounts Payable";
   const amtCol = isAR ? journalLines.debit : journalLines.credit;
 
-  const rows = await db.select({
+  const rawRows = await db.select({
     id: journalEntries.id, docNumber: journalEntries.docNumber, entryNumber: journalEntries.entryNumber,
     date: journalEntries.entryDate, dueDate: journalEntries.dueDate, total: amtCol, party: journalLines.nameLabel,
+    nameId: journalLines.nameId, lineCustomerId: journalLines.customerId, projectId: journalLines.projectId,
+    classId: journalLines.classId, locationId: journalLines.locationId, costCentreId: journalLines.costCentreId,
   }).from(journalLines)
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
@@ -38,6 +45,40 @@ export async function aging(orgId: string, side: "receivable" | "payable", asOf 
       inArray(journalEntries.status, ["Posted", "Reversed"]), eq(accounts.type, acctType),
       lte(journalEntries.entryDate, asOf),
     ));
+
+  // Who is it for? The A/R line's own name is blank on entries that arrive without one (bridged or imported
+  // invoices), so fall back to the party id on the line, then the customer on the invoice register row that
+  // mirrors this entry. Otherwise those rows read "—" and cannot be filtered or grouped by customer.
+  const entryIds = rawRows.map(r => r.id);
+  const regRows = isAR && entryIds.length
+    ? await db.select({ entryId: invoices.journalEntryId, customerId: invoices.customerId, projectId: invoices.projectId }).from(invoices)
+        .where(and(eq(invoices.orgId, orgId), inArray(invoices.journalEntryId, entryIds)))
+    : [];
+  const regByEntry = new Map(regRows.map(x => [x.entryId as string, x]));
+  const partyIdOf = (r: (typeof rawRows)[number]) => r.nameId ?? r.lineCustomerId ?? regByEntry.get(r.id)?.customerId ?? null;
+  const projectIdOf = (r: (typeof rawRows)[number]) => r.projectId ?? regByEntry.get(r.id)?.projectId ?? null;
+
+  const partyRows = await db.select({ id: parties.id, name: parties.name, regionId: parties.regionId }).from(parties).where(eq(parties.orgId, orgId));
+  const partyById = new Map(partyRows.map(x => [x.id, x]));
+  const dimRows = await db.select({ id: apDimensions.id, name: apDimensions.name }).from(apDimensions).where(eq(apDimensions.orgId, orgId));
+  const dimName = new Map(dimRows.map(x => [x.id, x.name]));
+  const projRows = await db.select({ id: projects.id, name: projects.name, regionId: projects.regionId }).from(projects).where(eq(projects.orgId, orgId));
+  const projById = new Map(projRows.map(x => [x.id, x]));
+  const regionRows = await db.select({ id: regions.id, name: regions.name }).from(regions).where(eq(regions.orgId, orgId));
+  const regionName = new Map(regionRows.map(x => [x.id, x.name]));
+  // A project's own region wins over its customer's (the same rule the Board groups by).
+  const regionIdOf = (r: (typeof rawRows)[number]) => {
+    const pj = projectIdOf(r);
+    const pid = partyIdOf(r);
+    return (pj ? projById.get(pj)?.regionId : null) ?? (pid ? partyById.get(pid)?.regionId : null) ?? null;
+  };
+  const rows = rawRows.filter(r =>
+    (!filters.partyId || partyIdOf(r) === filters.partyId) &&
+    (!filters.classId || r.classId === filters.classId) &&
+    (!filters.locationId || r.locationId === filters.locationId) &&
+    (!filters.costCentreId || r.costCentreId === filters.costCentreId) &&
+    (!filters.projectId || projectIdOf(r) === filters.projectId) &&
+    (!filters.regionId || regionIdOf(r) === filters.regionId));
 
   const ids = rows.map(r => r.id);
   const applied = ids.length
@@ -58,7 +99,15 @@ export async function aging(orgId: string, side: "receivable" | "payable", asOf 
     const overdue = daysBetween(asOf, r.dueDate ?? r.date);
     const bucket: AgingRow["bucket"] = overdue <= 0 ? "current" : overdue <= 30 ? "1-30" : overdue <= 60 ? "31-60" : overdue <= 90 ? "61-90" : "90+";
     buckets[bucket] = r2(buckets[bucket] + open);
-    out.push({ id: r.id, docNumber: r.docNumber ?? `JE-${r.entryNumber}`, party: r.party || "—", date: r.date, dueDate: r.dueDate ?? r.date, total, open, bucket });
+    const pid = partyIdOf(r);
+    const pj = projectIdOf(r);
+    out.push({
+      id: r.id, docNumber: r.docNumber ?? `JE-${r.entryNumber}`, party: r.party || (pid ? partyById.get(pid)?.name : "") || "—",
+      date: r.date, dueDate: r.dueDate ?? r.date, total, open, bucket, partyId: pid,
+      class: (r.classId && dimName.get(r.classId)) || "", location: (r.locationId && dimName.get(r.locationId)) || "",
+      costCentre: (r.costCentreId && dimName.get(r.costCentreId)) || "", project: (pj && projById.get(pj)?.name) || "",
+      region: regionName.get(regionIdOf(r) ?? "") || "",
+    });
   }
   out.sort((a, b) => (a.dueDate || a.date || "").localeCompare(b.dueDate || b.date || ""));
   return { rows: out, buckets, total: r2(out.reduce((s, r) => s + r.open, 0)), asOf };

@@ -9,5 +9,9 @@ export async function GET(req: Request) {
   const p = new URL(req.url).searchParams;
   const side = p.get("side") === "payable" ? "payable" : "receivable";
   const asOf = p.get("asOf") || undefined;
-  return ok(await aging(orgId!, side, asOf));
+  const f = (k: string) => p.get(k) || undefined;
+  return ok(await aging(orgId!, side, asOf, {
+    partyId: f("partyId"), classId: f("classId"), locationId: f("locationId"),
+    costCentreId: f("costCentreId"), projectId: f("projectId"), regionId: f("regionId"),
+  }));
 }

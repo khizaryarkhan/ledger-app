@@ -7,9 +7,9 @@ import Link from "next/link";
 import { RefreshCw, Users, Building2, Receipt, ArrowLeft } from "lucide-react";
 import { fmt, localToday } from "@/lib/format";
 import { useAsAtPeriod, useRangePeriod } from "@/components/use-report-period";
-import { AsAtControls, RangeControls, ReportSheet, ReportTitleBlock, ReportToolbar } from "@/components/report-frame";
+import { AsAtControls, CustomiseButton, RangeControls, ReportSheet, ReportTitleBlock, ReportToolbar } from "@/components/report-frame";
+import { Drawer, SelectField } from "@/components/form-kit";
 import { ReportShell } from "@/components/ui";
-import { controlCompact } from "@/components/form-kit";
 import { useData } from "@/components/data-provider";
 import { buildAgingModel, AGING_BUCKETS, AGING_BUCKET_LABEL } from "@/lib/reports/builders/aging";
 import { buildTaxLiabilityModel } from "@/lib/reports/builders/tax-liability";
@@ -25,14 +25,52 @@ const footCls = "border-t-2 border-stone-800 bg-stone-900/60 font-semibold";
 const BUCKETS = AGING_BUCKETS;
 const BUCKET_LABEL = AGING_BUCKET_LABEL;
 
+// What the Customise > Filters panel can narrow the aged report by (QuickBooks offers the same list).
+const FILTER_FIELDS = [
+  { key: "partyId", label: "Customer", labelAp: "Supplier" },
+  { key: "classId", label: "Class" },
+  { key: "locationId", label: "Location" },
+  { key: "regionId", label: "Region" },
+  { key: "projectId", label: "Project" },
+  { key: "costCentreId", label: "Cost centre" },
+] as const;
+type FilterKey = (typeof FILTER_FIELDS)[number]["key"];
+type FilterOptions = Record<FilterKey, { id: string; name: string }[]>;
+const NO_OPTIONS: FilterOptions = { partyId: [], classId: [], locationId: [], regionId: [], projectId: [], costCentreId: [] };
+
+/** The choices for each filter, fetched once when the panel is first opened. A list that fails is just empty. */
+function useFilterOptions(side: "receivable" | "payable", open: boolean): FilterOptions {
+  const [opts, setOpts] = useState<FilterOptions>(NO_OPTIONS);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!open || loaded) return;
+    setLoaded(true);
+    const list = (u: string) => fetch(u).then(r => r.json()).then(x => (Array.isArray(x) ? x : [])).catch(() => []);
+    Promise.all([
+      list(side === "receivable" ? "/api/parties/customers?native=1" : "/api/parties/suppliers?native=1"),
+      list("/api/accounting/dimensions"), list("/api/regions"), list("/api/projects"),
+    ]).then(([party, dims, regions, projs]) => {
+      const pick = (rows: any[]) => rows.map(r => ({ id: String(r.id), name: String(r.name ?? r.code ?? "") })).filter(r => r.name).sort((a, b) => a.name.localeCompare(b.name));
+      const dim = (t: string) => pick(dims.filter((d: any) => d.dimensionType === t && d.active !== false));
+      setOpts({ partyId: pick(party), classId: dim("Class"), locationId: dim("Location"), regionId: pick(regions), projectId: pick(projs), costCentreId: dim("CostCentre") });
+    });
+  }, [open, loaded, side]);
+  return opts;
+}
+
 export function AgingReport({ side }: { side: "receivable" | "payable" }) {
   const [data, setData] = useState<any>(null);
+  const [filters, setFilters] = useState<Partial<Record<FilterKey, string>>>({});
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterOptions = useFilterOptions(side, filterOpen);
+  const activeFilters = FILTER_FIELDS.filter(f => filters[f.key]);
+  const filterQuery = activeFilters.map(f => `&${f.key}=${encodeURIComponent(filters[f.key]!)}`).join("");
   const asAtPeriod = useAsAtPeriod();
   const { asOf } = asAtPeriod;
   const isAR = side === "receivable";
   // Clear first so a new "As of" date is never exported over the previous date's figures; a failed request is flagged so it is never exported as "nothing outstanding".
-  async function load() { setData(null); setData(await fetch(`/api/accounting/aging?side=${side}&asOf=${asOf}`).then(r => r.json()).catch(() => ({ rows: [], buckets: {}, total: 0, failed: true }))); }
-  useEffect(() => { load(); }, [asOf]);
+  async function load() { setData(null); setData(await fetch(`/api/accounting/aging?side=${side}&asOf=${asOf}${filterQuery}`).then(r => r.json()).catch(() => ({ rows: [], buckets: {}, total: 0, failed: true }))); }
+  useEffect(() => { load(); }, [asOf, filterQuery]);
   const rows = data?.rows ?? [];
 
   const COLS = useMemo<ListColumn<any>[]>(() => [
@@ -66,7 +104,35 @@ export function AgingReport({ side }: { side: "receivable" | "payable" }) {
 
   return (
     <ReportShell title={isAR ? "Aged Receivables" : "Aged Payables"} sub={isAR ? "Open customer invoices bucketed by how overdue they are." : "Open supplier bills bucketed by how overdue they are."} icon={isAR ? Users : Building2} onRefresh={load} loading={data === null} exportModel={exportModel}>
-      <ReportToolbar><AsAtControls period={asAtPeriod} /></ReportToolbar>
+      <ReportToolbar actions={<CustomiseButton onClick={() => setFilterOpen(true)} />}><AsAtControls period={asAtPeriod} /></ReportToolbar>
+      {activeFilters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 mb-3 text-[12px]">
+          <span className="text-stone-500">Filtered by</span>
+          {activeFilters.map(f => (
+            <button key={f.key} onClick={() => setFilters(x => ({ ...x, [f.key]: "" }))} className="h-6 inline-flex items-center gap-1 rounded-md bg-stone-800 ring-1 ring-stone-700 px-2 text-stone-200 hover:text-white" title="Remove this filter">
+              {(!isAR && "labelAp" in f ? f.labelAp : f.label)}: {filterOptions[f.key].find(o => o.id === filters[f.key])?.name ?? "selected"} ✕
+            </button>
+          ))}
+          <button onClick={() => setFilters({})} className="text-teal-400 hover:underline ml-1">Clear all</button>
+        </div>
+      )}
+      {filterOpen && (
+        <Drawer title="Customise" subtitle="Filters" size="md" onClose={() => setFilterOpen(false)}
+          footer={<div className="flex justify-between gap-2"><button onClick={() => setFilters({})} className="h-8 px-3 text-[12px] text-stone-300 hover:text-white">Clear all</button><button onClick={() => setFilterOpen(false)} className="h-8 rounded-lg bg-brand-600 px-4 text-[12px] font-medium text-white">Done</button></div>}>
+          <p className="text-[12px] text-stone-400 mb-3">Show only {isAR ? "receivables" : "payables"} that match every filter you set. Filters apply to the screen and to the Excel, PDF and Print export.</p>
+          <div className="space-y-3">
+            {FILTER_FIELDS.map(f => (
+              <div key={f.key}>
+                <label className="block text-[11px] font-medium text-stone-400 mb-1">{!isAR && "labelAp" in f ? f.labelAp : f.label}</label>
+                <SelectField value={filters[f.key] ?? ""} onChange={e => setFilters(x => ({ ...x, [f.key]: e.target.value }))} className="h-8 w-full text-[12px]">
+                  <option value="">All</option>
+                  {filterOptions[f.key].map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </SelectField>
+              </div>
+            ))}
+          </div>
+        </Drawer>
+      )}
       <div className="grid grid-cols-5 gap-2 mb-4">
         {BUCKETS.map(b => (
           <div key={b} className={`rounded-lg border p-3 ${b === "90+" ? "border-rose-800/50 bg-rose-500/5" : "border-stone-800 bg-stone-900"}`}>
