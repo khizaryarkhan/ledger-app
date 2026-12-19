@@ -52,7 +52,7 @@ A module is a unit an organisation buys or has switched on. An organisation's `e
 - Pages owned: `/resources`, `/my-time`
 - API routes owned: `/api/resources`
 
-## pax_console — PAX Console
+## pax_console — PAX Intelligence
 
 - Opt-in module (an admin switches it on per organisation)
 - Chat with your books using your own AI model, within your own permissions

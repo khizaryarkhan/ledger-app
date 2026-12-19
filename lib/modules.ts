@@ -21,7 +21,7 @@ export const MODULES: Record<ModuleKey, { label: string; core: boolean; descript
   accounting:    { label: "Native Accounting",       core: true,  description: "General ledger, journal, native financial statements" },
   manufacturing: { label: "Manufacturing & Production", core: false, description: "Bill of materials, production builds, job work, receiving, shipping, lot traceability" },
   resources:     { label: "Resource Management",    core: false, description: "Schedule people and equipment against projects and production orders" },
-  pax_console:   { label: "PAX Console",            core: false, description: "Chat with your books using your own AI model, within your own permissions" },
+  pax_console:   { label: "PAX Intelligence",       core: false, description: "Chat with your books using your own AI model, within your own permissions" },
   edi:           { label: "EDI",                    core: false, description: "Exchange purchase orders and other trade documents with trading partners as X12 files" },
 };
 

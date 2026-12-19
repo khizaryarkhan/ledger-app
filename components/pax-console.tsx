@@ -319,7 +319,7 @@ export function PaxConsole() {
     <div className="flex flex-col h-[calc(100vh-44px)]">
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0 flex flex-wrap items-center gap-4">
         <div>
-          <h1 className="text-[20px] font-semibold text-white tracking-tight">PAX Console</h1>
+          <h1 className="text-[20px] font-semibold text-white tracking-tight">PAX Intelligence</h1>
           <p className="text-[13px] text-stone-400 mt-0.5">Ask about your books in plain words. You see only what your role allows.</p>
         </div>
         <div className="flex items-center gap-1 ml-2">

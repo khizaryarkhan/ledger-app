@@ -132,7 +132,7 @@ export function useWorkspaces() {
     ...(manufacturingEnabled ? [{ key: "supplychain", label: "Supply Chain", Icon: Workflow, href: "/supply-chain/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("accounting") ? [{ key: "accounting", label: "Accounting", Icon: BookOpen, href: "/accounting/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(resourcesEnabled ? [{ key: "resources", label: "Resources", Icon: CalendarClock, href: "/resources/my-dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
-    ...(on("pax_console") ? [{ key: "pax", label: "PAX Console", Icon: Sparkles, href: "/pax-console", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
+    ...(on("pax_console") ? [{ key: "pax", label: "PAX Intelligence", Icon: Sparkles, href: "/pax-console", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("studio") ? [{ key: "batch", label: "Studio", Icon: Layers, href: "/batch", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
   ];
   const current: Workspace = workspaces.find(w => w.key === department) ?? workspaces[0]

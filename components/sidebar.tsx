@@ -392,7 +392,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   // Setup (People, Equipment, Timesheet Types, Holiday Calendars, Payroll
   // Settings) stays collapsible, matching the accounting Setup pattern.
   const paxSections: { label?: string; items: NavItem[]; collapsible?: boolean; icon?: any }[] = [
-    { items: [{ href: "/pax-console", label: "PAX Console", icon: Sparkles }] },
+    { items: [{ href: "/pax-console", label: "PAX Intelligence", icon: Sparkles }] },
   ];
   // The Resources menu is DATA (lib/resources/nav.ts): each link names the
   // capability its page enforces — approves time, sees a team, org admin, a
