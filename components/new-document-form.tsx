@@ -1195,7 +1195,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           </p>
           <div className="flex items-center justify-center gap-3 mt-6">
             <button onClick={reset} className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-[13px] font-medium">New {cfg.title.toLowerCase()}</button>
-            <Link href={cfg.trade ? `/accounting/trade/${cfg.trade}` : "/accounting/journal"} className="px-4 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[13px]">{cfg.trade ? `View ${cfg.title.toLowerCase()}s` : "View in ledger"}</Link>
+            <Link href={cfg.trade ? `/accounting/trade/${cfg.trade}` : "/accounting/reports/general-ledger"} className="px-4 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[13px]">{cfg.trade ? `View ${cfg.title.toLowerCase()}s` : "View in ledger"}</Link>
           </div>
         </div>
       </div>

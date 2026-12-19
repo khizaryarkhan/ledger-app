@@ -468,7 +468,6 @@ export function TradeDocList({ kind }: { kind: Kind }) {
                                   <span className="text-stone-500">{lk.type}</span>
                                   <span className="text-stone-400">{lk.date}</span>
                                   <span className="tabular-nums text-stone-300 ml-auto">{money(lk.linkedAmount)}</span>
-                                  <Link href="/accounting/journal" className="text-teal-400 hover:text-teal-300">view</Link>
                                 </div>
                               ))}
                             </div>

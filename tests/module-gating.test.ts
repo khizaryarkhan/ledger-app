@@ -34,7 +34,6 @@ describe("moduleForPage", () => {
     expect(moduleForPage("/batch/upload")).toBe("studio");
     expect(moduleForPage("/accounting")).toBe("accounting");
     expect(moduleForPage("/accounting/dashboard")).toBe("accounting");
-    expect(moduleForPage("/accounting/journal")).toBe("accounting");
     expect(moduleForPage("/accounting/new/Invoice")).toBe("accounting");
     expect(moduleForPage("/accounting/reports/trial-balance")).toBe("accounting");
   });
@@ -49,7 +48,7 @@ describe("moduleForPage", () => {
       "/accounting/new/PurchaseOrder", "/accounting/new/SalesOrder",
       "/accounting/reports", "/accounting/reports/stock-status", "/accounting/reports/lot-traceability",
       "/accounting/transactions/abc",                  // document detail, linked from Supply Chain reports
-      "/accounting/jobwork", "/settings", "/settings/accounting/journal", "/guide",
+      "/accounting/jobwork", "/settings", "/guide",
     ]) expect(moduleForPage(p), p).toBeNull();
   });
 

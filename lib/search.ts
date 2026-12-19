@@ -90,7 +90,7 @@ export async function globalSearch(orgIds: string[], qRaw: string): Promise<{ gr
   add("Employees", val<any>(2).map(r => ({ group: "Employees", type: "employee", id: r.id, title: r.name, subtitle: r.email, href: "/accounting/parties/employees" })));
   add("Chart of Accounts", val<any>(3).map(r => ({ group: "Chart of Accounts", type: "account", id: r.id, title: r.code ? `${r.code} · ${r.name}` : r.name, subtitle: r.type, href: "/accounting/accounts" })));
   add("Products & Services", val<any>(4).map(r => ({ group: "Products & Services", type: "item", id: r.id, title: r.name, subtitle: r.code, href: "/accounting/items" })));
-  add("Transactions", val<any>(5).map(r => ({ group: "Transactions", type: "transaction", id: r.id, title: r.docNumber || `JE-${r.entryNumber}`, subtitle: [r.sourceType, fmtTxn(r.txnNo), r.date, r.ref].filter(Boolean).join(" · "), href: "/accounting/journal" })));
+  add("Transactions", val<any>(5).map(r => ({ group: "Transactions", type: "transaction", id: r.id, title: r.docNumber || `JE-${r.entryNumber}`, subtitle: [r.sourceType, fmtTxn(r.txnNo), r.date, r.ref].filter(Boolean).join(" · "), href: `/accounting/transactions/${r.id}` })));
   add("Estimates & POs", val<any>(6).map(r => ({ group: "Estimates & POs", type: "trade", id: r.id, title: r.docNumber || (r.kind === "Estimate" ? "Estimate" : "Purchase Order"), subtitle: r.party, href: r.kind === "Estimate" ? "/accounting/trade/estimates" : "/accounting/trade/purchase-orders" })));
   add("Invoices (AR)", val<any>(7).map(r => ({ group: "Invoices (AR)", type: "invoice", id: r.id, title: r.number, subtitle: [r.po, r.date].filter(Boolean).join(" · "), href: "/board" })));
 

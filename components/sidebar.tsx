@@ -306,7 +306,6 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
     {
       label: "Operations",
       items: [
-        { href: "/accounting/journal",   label: "Journal", icon: FileText },
         { href: "/accounting/reconcile", label: "Reconcile", icon: Landmark },
         { href: "/accounting/approvals", label: "Approvals", icon: ShieldCheck },
         { href: "/accounting/budgets",   label: "Budgets", icon: Scale },

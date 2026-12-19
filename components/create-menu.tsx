@@ -42,7 +42,6 @@ const ACCOUNTING_GROUPS: Groups = [
     { label: "Add supplier", href: "/payables/suppliers?new=1" },
   ] },
   { title: "Ledger", items: [
-    { label: "Journal entry", href: "/accounting/journal?new=1" },
     { label: "Bank deposit", href: "/accounting/new/Deposit" },
     { label: "Transfer", href: "/accounting/new/Transfer" },
     { label: "Add account", href: "/accounting/accounts?new=1" },

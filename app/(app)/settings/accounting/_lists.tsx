@@ -363,10 +363,6 @@ export function AccountingLists({ initialTab = "accounts", hideTabs = false }: {
           <p className="text-sm text-stone-400 mt-0.5">{pageSub}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/accounting/journal"
-            className="flex items-center gap-1.5 h-8 text-xs font-medium text-stone-300 border border-stone-700 rounded-lg px-3 hover:bg-stone-800 transition-colors">
-            <BookOpen size={13} /> General Ledger
-          </Link>
           <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
           {tab === "accounts" && (
             <button onClick={exportAccounts} disabled={loading}

@@ -22,6 +22,7 @@ const CORE_GROUPS: Group[] = [
     label: "Financial statements",
     reports: [
       { href: "/accounting/reports/general-ledger", title: "General Ledger", sub: "Every posting to every account, in date order.", icon: BookOpen },
+      { href: "/accounting/reports/journal", title: "Journal", sub: "Every line of every posted transaction, grouped by transaction, with the columns you choose.", icon: BookOpen },
       { href: "/accounting/reports/trial-balance",  title: "Trial Balance",  sub: "Each account's balance — debits must equal credits.", icon: ScrollText },
       { href: "/accounting/reports/profit-loss",    title: "Profit & Loss",  sub: "Income and expenses for a chosen period.", icon: TrendingUp },
       { href: "/accounting/reports/comprehensive-income", title: "Comprehensive Income", sub: "Net profit plus Other Comprehensive Income for a chosen period.", icon: TrendingUp },

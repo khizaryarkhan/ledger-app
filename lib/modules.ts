@@ -81,7 +81,7 @@ function ownerOf(rules: readonly PathRule[], pathname: string): ModuleKey | null
 }
 
 const ACCOUNTING_REPORTS = [
-  "trial-balance", "profit-loss", "comprehensive-income", "balance-sheet", "changes-in-equity", "general-ledger", "cash-flow",
+  "trial-balance", "profit-loss", "comprehensive-income", "balance-sheet", "changes-in-equity", "general-ledger", "journal", "cash-flow",
   "tax-liability", "fx-exposure", "aged-receivables", "aged-payables", "credits-adjustments", "budget-vs-actual",
 ];
 
@@ -104,7 +104,6 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/accounting", owner: "accounting", exact: true },
   { path: "/accounting/dashboard", owner: "accounting" },
   { path: "/accounting/accounts", owner: "accounting" },
-  { path: "/accounting/journal", owner: "accounting" },
   { path: "/accounting/opening-balances", owner: "accounting" },
   { path: "/accounting/reconcile", owner: "accounting" },
   { path: "/accounting/new", owner: "accounting" },       // native GL documents (PO/SO carved out above)
@@ -170,6 +169,7 @@ export const API_OWNERS: readonly PathRule[] = [
   { path: "/api/accounting/fx-exposure", owner: "accounting" },
   { path: "/api/accounting/tax-liability", owner: "accounting" },
   { path: "/api/accounting/adjustments", owner: "accounting" },
+  { path: "/api/accounting/journal-report", owner: "accounting" },
   // Native tax engine admin (sales-document refactor, Phase 3c) — Accounting-
   // only, unlike posting-groups (no Supply Chain overlap: tax codes aren't
   // an inventory-accounting concept).

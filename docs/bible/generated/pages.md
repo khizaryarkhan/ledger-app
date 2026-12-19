@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-225 screens, grouped by the module that owns them.
+224 screens, grouped by the module that owns them.
 
 ## accounting (18)
 
@@ -10,7 +10,6 @@
 - `/accounting/budgets`
 - `/accounting/dashboard`
 - `/accounting/fixed-assets`
-- `/accounting/journal`
 - `/accounting/new/[type]`
 - `/accounting/opening-balances`
 - `/accounting/reconcile`
@@ -22,6 +21,7 @@
 - `/accounting/reports/credits-adjustments`
 - `/accounting/reports/fx-exposure`
 - `/accounting/reports/general-ledger`
+- `/accounting/reports/journal`
 - `/accounting/reports/tax-liability`
 - `/accounting/tax-codes`
 
@@ -115,7 +115,7 @@
 - `/resources/timesheets`
 - `/resources/utilization`
 
-## shared / unowned (127)
+## shared / unowned (126)
 
 - `/`
 - `/accounting/[list]`
@@ -224,7 +224,6 @@
 - `/satago-alternative`
 - `/settings`
 - `/settings/accounting`
-- `/settings/accounting/journal`
 - `/settings/ai-connections`
 - `/settings/appearance`
 - `/settings/billing`

@@ -36,6 +36,7 @@ All need the Accounting module. Full detail in chapter 13.
 | Report | Answers | Screen | Agent route |
 |---|---|---|---|
 | General Ledger | "Show me every posting to account X / for customer Y." | `/accounting/reports/general-ledger` | `GET /api/financials?statement=general-ledger` with `from`, `to`, account/name/project filters |
+| Journal | "Show me every line of every transaction in the period, grouped by transaction." Columns are chosen in Customise (Reorder / More columns), the way QuickBooks does. | `/accounting/reports/journal` | `GET /api/accounting/journal-report` with `from`, `to` (max 5,000 lines; says so when cut) |
 | Trial Balance | "Do the books balance? What is each account's balance at date X?" | `/accounting/reports/trial-balance` | `GET /api/financials?statement=trial-balance&asOf=` |
 | Profit & Loss | "What did we make this month / year? By month, by class?" | `/accounting/reports/profit-loss` | `GET /api/financials?statement=profit-loss&from&to[&columns][&compareTo]` |
 | Comprehensive Income | "Profit plus other comprehensive income." | `/accounting/reports/comprehensive-income` | `statement=comprehensive-income&from&to` |

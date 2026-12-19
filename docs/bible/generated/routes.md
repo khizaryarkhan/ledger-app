@@ -4,9 +4,9 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-581 routes.
+583 routes.
 
-## accounting (28)
+## accounting (29)
 
 - `GET /api/accounting/adjustments` — query: from, to
 - `GET /api/accounting/aging`
@@ -21,6 +21,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,PATCH /api/accounting/fixed-assets/[id]` — body: dispose, name, notes
 - `POST /api/accounting/fixed-assets/depreciate` — query: preview — body: through
 - `GET /api/accounting/fx-exposure` — query: asOf
+- `GET /api/accounting/journal-report` — query: from, to
 - `GET,POST /api/accounting/opening-balances`
 - `DELETE,GET,POST /api/accounting/reconcile` — query: accountId, id
 - `DELETE,GET,POST /api/accounting/report-views` — query: id, reportKey
@@ -227,7 +228,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/resources/timesheets/suggested-period`
 - `GET /api/resources/utilization` — query: from, resourceId, to
 
-## shared / unowned (354)
+## shared / unowned (355)
 
 - `GET,POST /api/accounting/[entity]` — body: code, currency, description, dimensionType, expenseAccountId, incomeAccountId, itemType, name, parentId, rate, subtype, taxRateId, taxType, type, unitCost, unitPrice
 - `PATCH /api/accounting/[entity]/[id]` — body: code, currency, description, dimensionType, expenseAccountId, incomeAccountId, itemType, name, parentId, rate, subtype, taxRateId, taxType, type, unitCost, unitPrice
@@ -514,6 +515,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/public/edi-gateway/outbound` — query: limit
 - `POST /api/public/edi-gateway/outbound/[id]`
 - `POST /api/public/edi-gateway/status`
+- `POST /api/public/ms-mail-webhook` — query: validationToken — body: value
 - `GET /api/public/qbo-file` — query: t
 - `GET /api/qbo`
 - `POST /api/qbo/api` — body: Id, base64, idempotencyKey, preview, withCount
