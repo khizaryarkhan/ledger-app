@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { emailTemplates } from "@/db/schema";
 import { eq, and, isNull } from "drizzle-orm";
-import { requireOrg } from "@/lib/api";
+import { requireOrg, requireOrgAdmin } from "@/lib/api";
 import { z } from "zod";
 
 const Schema = z.object({
@@ -33,7 +33,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId } = await requireOrgAdmin();
   if (error) return error;
 
   const raw = await req.json().catch(() => null);

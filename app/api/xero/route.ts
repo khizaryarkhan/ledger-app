@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireOrg } from "@/lib/api";
+import { requireOrg, requireOrgAdmin } from "@/lib/api";
 import { signOAuthState } from "@/lib/oauth-state";
 
 // Never cache this route — it must always build a fresh authorize URL.
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * After the user grants access, Xero redirects to /api/xero/callback.
  */
 export async function GET() {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
 
   // .trim() guards against a stray newline/space pasted into the Vercel env var.

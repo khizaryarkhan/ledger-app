@@ -1,12 +1,12 @@
 import { db } from "@/db";
 import { qboTokens } from "@/db/schema";
-import { requireOrg, ok } from "@/lib/api";
+import { requireOrg, ok, requireOrgAdmin } from "@/lib/api";
 import { eq } from "drizzle-orm";
 import { decryptSecret } from "@/lib/crypto";
 import { logEvent } from "@/lib/audit";
 
 export async function POST() {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
 
   // Revoke at Intuit BEFORE deleting locally, so a leaked token can't outlive

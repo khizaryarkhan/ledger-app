@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { users, userOrganisations, reps, orgRoles, resources } from "@/db/schema";
 import { wouldRemoveLastAdmin } from "@/lib/roles";
 import { activeAdminIds, ensurePersonRecord, loadOrgRole } from "@/lib/roles-server";
-import { isSuperAdmin, requireOrg, ok, bad } from "@/lib/api";
+import { isSuperAdmin, isOrgAdminRole, requireOrg, ok, bad } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 import { z } from "zod";
 import { eq, and, or, sql } from "drizzle-orm";
@@ -296,11 +296,13 @@ export async function PATCH(req: Request) {
 
 // ── DELETE — remove user from org ────────────────────────────────────────────
 export async function DELETE(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
-  const adminError = requireAdmin(session, orgId);
-  if (adminError) return adminError;
+  // The org-validated role, not the one in the JWT (which can be stale).
+  if (!isOrgAdminRole(role) && role !== "platform_admin") {
+    return bad("Only Company Admins can manage team members", 403);
+  }
 
   const isSuper = isSuperAdmin(session);
   const { searchParams } = new URL(req.url);
@@ -309,25 +311,50 @@ export async function DELETE(req: Request) {
 
   const [target] = await db.select(userCols).from(users).where(eq(users.id, userId)).limit(1);
   if (!target) return bad("User not found", 404);
-  if (!isSuper && target.orgId !== orgId) return bad("Forbidden", 403);
+
+  // Removal is scoped to THIS organisation: the person must belong to it, by
+  // membership or as their home org.
+  const memberships = await db.select({ orgId: userOrganisations.orgId }).from(userOrganisations)
+    .where(eq(userOrganisations.userId, userId));
+  const inThisOrg = target.orgId === orgId || memberships.some(m => m.orgId === orgId);
+  if (!inThisOrg && !isSuper) return bad("Forbidden", 403);
   if (target.role === "super_admin") return bad("Cannot delete super admins", 403);
   if ((session!.user as any).id === userId) return bad("Cannot delete your own account", 403);
   if (wouldRemoveLastAdmin(await activeAdminIds(orgId!), userId, null)) {
     return bad("This is the organisation's only admin. Make someone else an admin first.", 409);
   }
 
+  // The collector record belongs to one organisation; only drop it if it is this one.
   if (target.repId) {
-    await db.update(users).set({ repId: null }).where(eq(users.id, userId));
-    await db.delete(reps).where(eq(reps.id, target.repId));
+    const [rep] = await db.select({ orgId: reps.orgId }).from(reps).where(eq(reps.id, target.repId)).limit(1);
+    if (!rep || rep.orgId === orgId) {
+      await db.update(users).set({ repId: null }).where(eq(users.id, userId));
+      if (rep) await db.delete(reps).where(eq(reps.id, target.repId));
+    }
   }
 
-  await db.delete(userOrganisations).where(eq(userOrganisations.userId, userId));
-  await db.delete(users).where(eq(users.id, userId));
+  // Detach this organisation's person record from the login (it keeps its history).
+  await db.update(resources).set({ userId: null })
+    .where(and(eq(resources.userId, userId), eq(resources.orgId, orgId!)));
+
+  await db.delete(userOrganisations)
+    .where(and(eq(userOrganisations.userId, userId), eq(userOrganisations.orgId, orgId!)));
+
+  const otherOrgIds = memberships.map(m => m.orgId).filter(id => id !== orgId);
+  let accountDeleted = false;
+  if (otherOrgIds.length === 0) {
+    // Their only organisation: the account goes with it, as before.
+    await db.delete(users).where(eq(users.id, userId));
+    accountDeleted = true;
+  } else if (target.orgId === orgId) {
+    // Still belongs elsewhere: point the account's home at one of those.
+    await db.update(users).set({ orgId: otherOrgIds[0] }).where(eq(users.id, userId));
+  }
 
   await logEvent({
     orgId: orgId!, eventType: "user_deactivated",
     actorId: (session!.user as any).id, actorName: (session!.user as any).name ?? null,
-    meta: { targetUserId: userId, targetEmail: target.email, deleted: true },
+    meta: { targetUserId: userId, targetEmail: target.email, deleted: accountDeleted, removedFromThisOrgOnly: !accountDeleted },
   });
-  return ok({ deleted: true });
+  return ok({ deleted: true, accountDeleted });
 }

@@ -8,11 +8,11 @@
 import { db } from "@/db";
 import { sageIntacctCredentials } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { requireOrg, ok } from "@/lib/api";
+import { requireOrg, ok, requireOrgAdmin } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 
 export async function POST() {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
   const userId = (session!.user as any).id;
 

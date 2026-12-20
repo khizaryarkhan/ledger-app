@@ -8,6 +8,7 @@ import { bearerTokenFrom, verifyMobileToken, type MobileAccessClaims } from "@/l
 import { APP_METHOD_HEADER, APP_PATH_HEADER, MODULES, hasModule, moduleForApi } from "@/lib/modules";
 import { canWriteShared, isWriteMethod, roleAllows } from "@/lib/roles";
 import { loadOrgRole } from "@/lib/roles-server";
+import { isBlockExemptPath, isOrgBlocked } from "@/lib/subscription-block";
 
 // Resolves the caller's session: the web app's NextAuth cookie session, or —
 // when there is none — a mobile bearer token from the Authorization header.
@@ -206,6 +207,19 @@ export async function requireOrg(opts: {
     }
   }
 
+  // STEP 4b-ter: a cancelled / never-paid / expired organisation may not CHANGE
+  // anything through the API. The browser gate only hides screens; this is the
+  // control. Reads stay open so that gate can load and explain, billing and
+  // sign-out stay open so the org can pay, and platform admins are exempt (as on
+  // screen). past_due is not blocked (dunning grace) and a temp-access grant lifts it.
+  if (userRow.role !== "super_admin" && userRow.role !== "platform_admin") {
+    let blockMethod: string | null = null;
+    try { blockMethod = headers().get(APP_METHOD_HEADER); } catch { /* not in a request context */ }
+    if (isWriteMethod(blockMethod) && !isBlockExemptPath(appPath) && await isOrgBlocked(orgId)) {
+      return { error: NextResponse.json({ error: "This organisation's subscription is not active. Renew it in Settings → Billing to make changes." }, { status: 402 }), session: null, orgId: null, role: null, repId: null };
+    }
+  }
+
   // STEP 4c: a custom role (Settings → Roles) narrows what the org has bought.
   // No custom role = the built-in role, exactly as before. Runs for EVERY route,
   // not only module-owned ones: a shared route (Customers, documents, ledger…)
@@ -253,6 +267,27 @@ export async function requireOrg(opts: {
   }
 
   return { error: null, session, orgId, role, repId };
+}
+
+/** Roles that may change an organisation's integrations, mailbox and templates. */
+export const ORG_ADMIN_ROLES = ["company_admin", "super_admin"] as const;
+export function isOrgAdminRole(role: string | null | undefined): boolean {
+  return !!role && (ORG_ADMIN_ROLES as readonly string[]).includes(role);
+}
+
+/**
+ * requireOrg() plus an admin check, for routes that change who the organisation
+ * is connected to (QuickBooks/Xero/Sage, the shared mailbox) or what it sends
+ * (email templates). Hiding the button on the screen is not a control: the
+ * server has to refuse a collector who calls the route directly.
+ */
+export async function requireOrgAdmin(opts: Parameters<typeof requireOrg>[0] = {}) {
+  const res = await requireOrg(opts);
+  if (res.error) return res;
+  if (!isOrgAdminRole(res.role)) {
+    return { error: NextResponse.json({ error: "Admins only" }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
+  }
+  return res;
 }
 
 /**

@@ -21,6 +21,7 @@
 import { db } from "@/db";
 import { invoices, customers, projects, communications } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
+import { invoiceIdsInScope } from "@/lib/receivables/rep-scope";
 import { and, eq, inArray, desc } from "drizzle-orm";
 import { z } from "zod";
 import { sendEmail } from "@/lib/mailer";
@@ -65,6 +66,10 @@ export async function POST(req: Request) {
   const actorId   = (session?.user as any)?.id   ?? null;
   const actorName = (session?.user as any)?.name ?? "Accounts";
 
+  // Ids are client-supplied: a collector may only notify about invoices in their own book.
+  const allowedIds = await invoiceIdsInScope(orgId!, actorId, body.invoiceIds);
+  if (allowedIds.length === 0) return bad("No matching invoices found", 404);
+
   // ── Load escalated invoices with an owner email, org-scoped ──────────────
   const rows = await db
     .select({
@@ -75,7 +80,7 @@ export async function POST(req: Request) {
     .from(invoices)
     .leftJoin(customers, eq(customers.id, invoices.customerId))
     .leftJoin(projects, eq(projects.id, invoices.projectId))
-    .where(and(eq(invoices.orgId, orgId!), inArray(invoices.id, body.invoiceIds)));
+    .where(and(eq(invoices.orgId, orgId!), inArray(invoices.id, allowedIds)));
 
   const escalated = rows.filter(r =>
     r.inv.collectionStage === "Escalated" && r.inv.escalatedToEmail

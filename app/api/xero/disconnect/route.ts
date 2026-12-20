@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { xeroTokens } from "@/db/schema";
-import { requireOrg, ok } from "@/lib/api";
+import { requireOrg, ok, requireOrgAdmin } from "@/lib/api";
 import { eq } from "drizzle-orm";
 import { decryptSecret } from "@/lib/crypto";
 import { logEvent } from "@/lib/audit";
@@ -11,7 +11,7 @@ import { logEvent } from "@/lib/audit";
  * the active org so a leaked token can't outlive the disconnect.
  */
 export async function POST() {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
 
   const [tok] = await db.select().from(xeroTokens).where(eq(xeroTokens.orgId, orgId!)).limit(1);

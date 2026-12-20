@@ -2,10 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { RefreshCw } from "lucide-react";
+import { useSession } from "next-auth/react";
 
 type Source = "qbo" | "xero";
 
 export function SyncButton() {
+  const { data: session } = useSession();
   const [source, setSource]   = useState<Source | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice]   = useState<{ ok: boolean; msg: string } | null>(null);
@@ -43,7 +45,11 @@ export function SyncButton() {
     }
   }, [source, syncing, label]);
 
-  if (!source) return null;
+  // Starting a sync is an admin action on the server (requireOrgAdmin), so don't
+  // offer a button that would only answer "Admins only".
+  const role = (session?.user as any)?.role;
+  const isAdmin = role === "company_admin" || role === "super_admin";
+  if (!source || !isAdmin) return null;
 
   return (
     <div className="flex items-center gap-2">

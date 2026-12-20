@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { sageIntacctCredentials } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { requireOrg, ok, bad } from "@/lib/api";
+import { requireOrg, ok, bad, requireOrgAdmin } from "@/lib/api";
 import { encryptSecret } from "@/lib/crypto";
 import { logEvent } from "@/lib/audit";
 import { testSageCredentials } from "@/lib/sage-sync";
@@ -20,7 +20,7 @@ import { testSageCredentials } from "@/lib/sage-sync";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
   const userId = (session!.user as any).id;
 

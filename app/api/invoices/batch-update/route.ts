@@ -23,6 +23,7 @@
 import { db } from "@/db";
 import { invoices, communications, invoicePromises } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
+import { invoiceIdsInScope } from "@/lib/receivables/rep-scope";
 import { eq, and, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { logEvent } from "@/lib/audit";
@@ -51,8 +52,11 @@ export async function POST(req: Request) {
     return bad(e?.issues?.[0]?.message ?? "Invalid request");
   }
 
-  const { ids, patch } = body;
+  const { patch } = body;
   const actorId   = (session?.user as any)?.id   ?? null;
+  // Ids are client-supplied: a collector may only change invoices in their own book.
+  const ids = await invoiceIdsInScope(orgId!, actorId, body.ids);
+  if (ids.length === 0) return bad("No matching invoices found", 404);
   const actorName = (session?.user as any)?.name ?? "Staff";
   const actorRole = (session?.user as any)?.role;
   const staffSource = actorRole === "rep" ? "Rep" : "Accountant";

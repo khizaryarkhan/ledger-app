@@ -7,7 +7,7 @@
 
 import { db } from "@/db";
 import { invoices, qboTokens } from "@/db/schema";
-import { requireOrg, ok, bad } from "@/lib/api";
+import { requireOrg, ok, bad, requireOrgAdmin } from "@/lib/api";
 import { eq, isNull, and } from "drizzle-orm";
 import { decryptSecret } from "@/lib/crypto";
 
@@ -56,7 +56,7 @@ async function refreshQboToken(token: any): Promise<string> {
 }
 
 export async function POST() {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId } = await requireOrgAdmin();
   if (error) return error;
 
   // Find the QBO token for this org

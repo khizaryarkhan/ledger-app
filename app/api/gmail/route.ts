@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { oauthConnections } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { requireOrg } from "@/lib/api";
+import { requireOrg, isOrgAdminRole } from "@/lib/api";
 import { signOAuthState } from "@/lib/oauth-state";
 import { gmailScopeParam } from "@/lib/email-scopes";
 
@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   // requireOrg validates membership against the active org and gives us the
   // orgId every user in the org should see, regardless of who authorised
   // the Gmail connection.
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
   const { searchParams } = new URL(req.url);
@@ -28,6 +28,9 @@ export async function GET(req: Request) {
       connectedBy:  token.userId, // for audit only
     });
   }
+
+  // Connecting replaces the organisation's one shared mailbox, so admins only.
+  if (!isOrgAdminRole(role)) return NextResponse.json({ error: "Only company admins can connect Gmail" }, { status: 403 });
 
   // OAuth redirect — passes orgId and userId so the callback can store both.
   const clientId    = process.env.GMAIL_CLIENT_ID;

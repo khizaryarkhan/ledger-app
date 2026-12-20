@@ -102,6 +102,23 @@ export async function isInvoiceInScope(orgId: string, userId: string | null, inv
   return !!hit;
 }
 
+/**
+ * Of these client-supplied invoice ids, which are inside the caller's book?
+ * One query for any number of ids (bulk routes carry up to 5,000). Unrestricted
+ * callers get every id that belongs to the organisation; a rep gets only their
+ * own book. Ids that are not the organisation's are always dropped.
+ */
+export async function invoiceIdsInScope(orgId: string, userId: string | null, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const scope = await resolveRepScope(orgId, userId);
+  const filter = await invoiceScopeFilter(orgId, scope);
+  const where = filter
+    ? and(eq(invoices.orgId, orgId), inArray(invoices.id, ids), filter)
+    : and(eq(invoices.orgId, orgId), inArray(invoices.id, ids));
+  const rows = await db.select({ id: invoices.id }).from(invoices).where(where);
+  return rows.map(r => r.id);
+}
+
 // ── Shared AR maths, lifted from the portal so server and client agree ───────
 
 /** Authoritative open balance — the synced ledger balance wins over total−paid. */

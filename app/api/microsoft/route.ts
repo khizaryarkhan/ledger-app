@@ -19,12 +19,12 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { oauthConnections } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { requireOrg } from "@/lib/api";
+import { requireOrg, isOrgAdminRole } from "@/lib/api";
 import { signOAuthState } from "@/lib/oauth-state";
 import { microsoftScopeParam } from "@/lib/email-scopes";
 
 export async function GET(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
   const { searchParams } = new URL(req.url);
@@ -43,6 +43,9 @@ export async function GET(req: Request) {
       connectedBy: token.userId,
     });
   }
+
+  // Connecting replaces the organisation's one shared mailbox, so admins only.
+  if (!isOrgAdminRole(role)) return NextResponse.json({ error: "Only company admins can connect Microsoft" }, { status: 403 });
 
   // OAuth redirect
   const clientId    = process.env.MICROSOFT_CLIENT_ID;

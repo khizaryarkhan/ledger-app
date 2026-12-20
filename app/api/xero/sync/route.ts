@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { xeroTokens, xeroSyncLog } from "@/db/schema";
-import { requireOrg, ok, bad } from "@/lib/api";
+import { requireOrg, ok, bad, requireOrgAdmin } from "@/lib/api";
 import { eq, desc } from "drizzle-orm";
 import { runXeroSync } from "@/lib/xero-sync";
 
@@ -11,7 +11,7 @@ export const maxDuration = 300;
  * POST /api/xero/sync — manual full sync triggered from Settings.
  */
 export async function POST() {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
   const userId = (session!.user as any).id;
 

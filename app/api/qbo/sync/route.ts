@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { qboTokens, qboSyncLog } from "@/db/schema";
-import { requireOrg, ok, bad } from "@/lib/api";
+import { requireOrg, ok, bad, requireOrgAdmin } from "@/lib/api";
 import { eq, desc } from "drizzle-orm";
 import { runQboSync } from "@/lib/qbo-sync";
 
@@ -10,7 +10,7 @@ import { runQboSync } from "@/lib/qbo-sync";
 export const maxDuration = 300;
 
 export async function POST() {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
   const userId = (session!.user as any).id;
 

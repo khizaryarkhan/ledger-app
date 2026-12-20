@@ -17,6 +17,7 @@ import { batchJobs, organisations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { inngest } from "@/lib/inngest";
 import { buildSendGroups } from "@/lib/bulk-send";
+import { invoiceIdsInScope } from "@/lib/receivables/rep-scope";
 
 const noCRLF = (min: number, max: number) =>
   z.string().min(min).max(max).refine(v => !/[\r\n]/.test(v), "Line breaks are not allowed here");
@@ -48,8 +49,12 @@ export async function POST(req: Request) {
   try { data = Schema.parse(await req.json()); }
   catch (e: any) { return bad(e?.issues?.[0]?.message ?? "Invalid request"); }
 
+  // Ids are client-supplied: a collector may only send for invoices in their own book.
+  const allowedIds = await invoiceIdsInScope(orgId!, sender?.id ?? null, data.invoiceIds);
+  if (!allowedIds.length) return bad("No matching invoices found", 404);
+
   const { groups, skippedNoEmail, notFound, repsWithoutEmail } =
-    await buildSendGroups(orgId!, data.invoiceIds, data.mergeDomains, data.toOverrides, data.ccRep);
+    await buildSendGroups(orgId!, allowedIds, data.mergeDomains, data.toOverrides, data.ccRep);
 
   const sendable = groups.filter(g => g.to);
   if (!sendable.length) return bad("None of these invoices have an email address on file");

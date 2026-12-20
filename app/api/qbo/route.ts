@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireOrg } from "@/lib/api";
+import { requireOrg, requireOrgAdmin } from "@/lib/api";
 import { signOAuthState } from "@/lib/oauth-state";
 
 export async function GET() {
   // Use requireOrg so the active_org_id cookie is honoured for multi-org users
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId } = await requireOrgAdmin();
   if (error) return error;
 
   const clientId = process.env.QBO_CLIENT_ID;
