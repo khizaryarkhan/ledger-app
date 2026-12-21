@@ -88,7 +88,10 @@ Each phase is shippable on its own and ends with a verified checkpoint.
 > `work_centres` as `max_load`/`min_load`/`load_uom`/`cycle_hours`/`parallel_units`/`kind`; a load is
 > `process_batches` + `process_batch_lots` (run-lot number series `PB-`). Rules in `lib/dyeing/split.ts`, screens
 > Work Centres and Machine Loads (`/supply-chain/loads`), planned from Customer-owned stock. A load only plans: it
-> holds the quantity (a Done load keeps holding) and moves no stock. **Still to build in this phase:** the date-axis
+> holds the quantity (a Done load keeps holding) and moves no stock. **Lots are merged as well as split (2026-12-21):**
+> the planner combines lots three ways (even, full loads first, keep apart), and several lots can be merged into ONE
+> lot at the weighted-average cost and the earliest expiry (`lib/dyeing/merge*.ts`, `/api/inventory/merge-lots`).
+> **Still to build in this phase:** the date-axis
 > load board with clash detection, loads linked to a Production Order in its drawer, kg throughput and load factor in
 > the utilisation report, and multi-stage routing (gap #6). `recipe_snapshot` and actual in/out kg wait for Phases 3-4.
 

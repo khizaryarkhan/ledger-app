@@ -117,6 +117,25 @@ async function main() {
     check("the first load takes pieces of both lots", first500.sources.length === 2 && Math.abs(first500.sources.reduce((s, x) => s + x.qty, 0) - 500) < 1e-6);
     check("and is stamped with the customer as owner", first500.ownerPartyId === customerId);
 
+    // ── planner modes: combine, full loads first, keep lots apart ──
+    const rc3 = await O.postClientReceipt(orgId, { partyId: customerId, receivedDate: "2026-12-21", lines: [
+      { itemId: item.id, qty: 700, sourceLotNo: `AP1-${stamp}` }, { itemId: item.id, qty: 300, sourceLotNo: `AP2-${stamp}` }] }, null);
+    receiptIds.push(rc3.id); lotIds.push(...rc3.lots.map(l => l.id));
+    const ids3 = rc3.lots.map(l => l.id);
+    const even = await B.suggestLoads(orgId, { lotIds: ids3, workCentreId: big.id, mode: "even" });
+    check("even mode combines both lots: 1,000 on a 500 machine is two loads of 500", even.loads.length === 2 && even.loads.every(q => q === 500), JSON.stringify(even.loads));
+    const full = await B.suggestLoads(orgId, { lotIds: ids3, workCentreId: small.id, mode: "fill" });
+    check("full-loads-first on a 200 machine is five full loads", full.loads.length === 5 && full.loads.every(q => q === 200), JSON.stringify(full.loads));
+    const apart = await B.suggestLoads(orgId, { lotIds: ids3, workCentreId: big.id, mode: "apart" });
+    check("keep-apart plans each lot on its own: 700 -> 350+350, 300 -> 300", JSON.stringify([...apart.loads].sort((x, y) => x - y)) === "[300,350,350]", JSON.stringify(apart.loads));
+    check("and no suggested load mixes lots", apart.sources.every((s, i) => s.length === 1 && s[0].lotId === apart.loadLots[i]));
+    const wrongLot = await refused(B.createLoads(orgId, { lotIds: [ids3[0]], loads: [{ workCentreId: big.id, qty: 5, lotId: ids3[1] }] }, null));
+    check("a load keyed to a lot that is not being planned is refused", !!wrongLot && /not one of the lots/.test(wrongLot), wrongLot ?? "");
+    const made3 = await B.createLoads(orgId, { lotIds: ids3, loads: apart.loads.map((q, i) => ({ workCentreId: big.id, qty: q, lotId: apart.loadLots[i] })) }, null);
+    check("loads keyed to a lot draw only from that lot", made3.loads.every((l, i) => l.sources.length === 1 && l.sources[0].lotId === apart.loadLots[i]));
+    const overKeyed = await refused(B.createLoads(orgId, { lotIds: ids3, loads: [{ workCentreId: big.id, qty: 400, lotId: ids3[1] }] }, null));
+    check("a keyed load cannot take more than its lot has free", !!overKeyed, overKeyed ?? "");
+
     // ── two plans at once for the same free quantity ──
     const rc2 = await O.postClientReceipt(orgId, { partyId: customerId, receivedDate: "2026-12-21", lines: [{ itemId: item.id, qty: 400, sourceLotNo: `RACE-${stamp}` }] }, null);
     receiptIds.push(rc2.id); lotIds.push(...rc2.lots.map(l => l.id));

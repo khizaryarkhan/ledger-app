@@ -15,7 +15,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
-import { checkLoads, fillLoadsFromLots, loadFactor, suggestSplit, type LoadLimits } from "@/lib/dyeing/split";
+import { assignSources, checkLoads, loadFactor, planByMode, type LoadLimits, type PlanMode } from "@/lib/dyeing/split";
 
 const num = (v: unknown) => Number(v ?? 0);
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -68,7 +68,8 @@ const byAge = <T extends { receivedDate: unknown; createdAt: unknown }>(a: T, b:
   String(a.receivedDate ?? "").localeCompare(String(b.receivedDate ?? "")) || String(a.createdAt).localeCompare(String(b.createdAt));
 
 /** What would a split look like? Read-only: the suggestion for these lots on one machine. */
-export async function suggestLoads(orgId: string, input: { lotIds?: string[]; workCentreId?: string | null }) {
+export async function suggestLoads(orgId: string, input: { lotIds?: string[]; workCentreId?: string | null; mode?: string | null }) {
+  const mode: PlanMode = input.mode === "fill" || input.mode === "apart" ? input.mode : "even";
   const ids = idList(input.lotIds);
   if (!ids.length) fail("Choose at least one lot.");
   if (input.workCentreId && !isUuid(input.workCentreId)) fail("That machine is not valid.");
@@ -81,10 +82,11 @@ export async function suggestLoads(orgId: string, input: { lotIds?: string[]; wo
     if (!wc) fail("That machine was not found.");
     machine = { id: wc!.id, name: wc!.name, limits: limitsOf(wc!), uom: wc!.loadUom };
   }
-  const split = suggestSplit(total, machine?.limits ?? { max: null, min: null });
-  const filled = fillLoadsFromLots(split.loads, lots.map(l => ({ lotId: l.id, free: l.free })));
+  const slices = lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) }));
+  const plan = planByMode(mode, slices, machine?.limits ?? { max: null, min: null });
+  const filled = assignSources(plan.loads, slices);
   return {
-    total, machine, loads: split.loads, warnings: split.warnings,
+    total, machine, mode, loads: plan.loads.map(l => l.qty), loadLots: plan.loads.map(l => l.lotId), warnings: plan.warnings,
     sources: filled ?? [],
     lots: lots.map(l => ({ id: l.id, lotNo: l.lotNo, sourceLotNo: l.sourceLotNo, free: l.free, remaining: num(l.remainingQty) })),
   };
@@ -93,7 +95,8 @@ export async function suggestLoads(orgId: string, input: { lotIds?: string[]; wo
 export interface CreateLoadsInput {
   lotIds?: string[];
   moId?: string | null;
-  loads?: { workCentreId?: string; qty?: number; plannedStart?: string | null; note?: string | null }[];
+  /** `lotId` (optional) makes a load draw only from that lot; otherwise lots are used oldest first. */
+  loads?: { workCentreId?: string; qty?: number; plannedStart?: string | null; note?: string | null; lotId?: string | null }[];
 }
 
 /**
@@ -110,6 +113,7 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
     if (!r || typeof r !== "object") fail(`Load ${i + 1} is not valid.`);
     if (!isUuid(r.workCentreId)) fail(`Load ${i + 1}: choose a machine.`);
     if (!Number.isFinite(Number(r.qty)) || Number(r.qty) > 1e12) fail(`Load ${i + 1}: enter a quantity.`);
+    if (r.lotId != null && r.lotId !== "" && (!isUuid(r.lotId) || !ids.includes(r.lotId))) fail(`Load ${i + 1}: that lot is not one of the lots being planned.`);
   });
   if (input.moId && !isUuid(input.moId)) fail("That production order is not valid.");
 
@@ -141,7 +145,7 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
     reqs.map((r, i) => ({ qty: qtys[i], limits: limitsOf(wcById.get(String(r.workCentreId))!), label: `Load ${i + 1} (${wcById.get(String(r.workCentreId))!.name})` })));
   if (chk.errors.length) fail(chk.errors[0]);
 
-  const filled = fillLoadsFromLots(qtys, lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) })));
+  const filled = assignSources(reqs.map((r, i) => ({ qty: qtys[i], lotId: r.lotId ? String(r.lotId) : null })), lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) })));
   if (!filled) {
     const avail = roundQty(lots.reduce((s, l) => s + Math.max(l.free, 0), 0));
     fail(`The loads need ${roundQty(qtys.reduce((s, q) => s + q, 0))} but only ${avail} of these lots is free. The rest is allocated to orders or already planned in other loads.`);

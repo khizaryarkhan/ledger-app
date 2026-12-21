@@ -1633,6 +1633,39 @@ fields) and `/supply-chain/loads`; planned from Customer-owned stock (tick lots 
   load board with clash detection, kg throughput and load factor in the machine utilisation report, multi-stage
   routing per order, and planning from Stock Valuation by lot (own stock).
 
+## Merging lots and planner modes (2026-12-21, dev branch; no migration)
+
+The owner's correction to "lot splitting": depending on the scenario lots are **merged** as well as split. Two
+things, both industry-neutral (a co-packer blending supplier lots, a processor combining small customer lots).
+
+- **Planner modes** (`planByMode` / `suggestFill` / `assignSources`, `lib/dyeing/split.ts`; picked in the loads
+  drawer when 2+ lots are selected): **even** (lots are COMBINED, then split into the fewest even loads: 120 + 200 +
+  180 fit one 500 load), **fill** (full loads first, then a remainder; a sliver under the smallest load is shared with
+  the last full load) and **apart** (each lot on its own loads, never sharing one: keeps a shade or batch distinct).
+  Apart works by an optional per-load `lotId` on `POST /api/production/batches`: that load draws only from that lot;
+  the rest draw oldest first. `suggest` takes an optional `mode` and returns `loadLots` beside `loads`.
+- **Many lots into ONE lot** (`mergeLots`, `lib/dyeing/merge-server.ts`, rules pure in `lib/dyeing/merge.ts`,
+  `POST /api/inventory/merge-lots`): the mirror of re-lot, over the same `lot_relots` table (several rows share one
+  `relot_id`, one per source), `relot_out` movements and the `RLT-` series. Reachable from Customer-owned stock
+  (tick lots, "Merge into one lot") and from Stock Valuation → Detail (by lot) for our own stock.
+  **Decided rules**: cost is the **weighted average of the quantity TAKEN**; expiry, best-before and production date
+  are the **earliest** of the sources; the received date is the **earliest** source, so a merged lot never looks
+  fresher for FIFO; **one item and one owner only** (own and customer stock never mix, nor two customers); a
+  supplier, batch, descriptor or customer lot number is kept only when every source agrees, else left blank (the
+  lineage still names every part). Value is conserved and **nothing posts**. Partial takes are allowed.
+- Each source is **claimed first in one atomic statement** that cannot go below what is allocated or planned (the
+  hold in `allocatedByLot` covers MO allocations and machine loads alike), so two merges, or a merge and a re-lot,
+  of the same lot cannot both succeed; a failure gives every claim back and removes the new lot.
+- **Known**: a typed lot number is honoured only for Raw Material and Stock Item (Finished Product and WIP always
+  get a generated one, as for any receipt). A typed lot number ending in a very long run of digits overflows the
+  shared number series (32-bit parse in `reconcileUserNumber`) and fails with a 500: it affects every receipt path,
+  found here, not fixed. The merged lot's unit cost is rounded to 6dp, so on very large quantities the lot's value
+  can differ from the sources' by a fraction of a cent. **There is still no "undo a merge" or "undo a re-lot".**
+- Proven by `tests/dyeing-merge.test.ts` (26: rules, modes, source guards with a negative control) and
+  `scripts/_e2e_lot_merge.ts` (31 checks on the dev database: cost, expiry, age, value conserved, no journal entry,
+  lineage, owners, held quantity, a simultaneous race, cleanup), plus planner-mode checks in
+  `scripts/_e2e_machine_loads.ts`. **Not clicked through in a browser.**
+
 ## Item Ledger — the stock card (2026-11-17)
 
 Asked after the General Ledger showed one Raw Materials line per document: "if you are not crediting Raw Materials

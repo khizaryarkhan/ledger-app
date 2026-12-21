@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   if (modErr) return modErr;
   const body = await req.json().catch(() => ({}));
   try {
-    return ok(await suggestLoads(orgId!, { lotIds: Array.isArray(body?.lotIds) ? body.lotIds : [], workCentreId: body?.workCentreId ?? null }));
+    return ok(await suggestLoads(orgId!, { lotIds: Array.isArray(body?.lotIds) ? body.lotIds : [], workCentreId: body?.workCentreId ?? null, mode: typeof body?.mode === "string" ? body.mode : null }));
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);
     console.error("[loads] suggest failed:", e);

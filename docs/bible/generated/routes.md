@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-589 routes.
+590 routes.
 
 ## accounting (29)
 
@@ -57,7 +57,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (62)
+## manufacturing (63)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -86,6 +86,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/inventory/lots` — query: itemId, items, q
 - `GET /api/inventory/lots/[id]/genealogy`
 - `GET /api/inventory/lots/[id]/trace-report`
+- `POST /api/inventory/merge-lots`
 - `GET /api/inventory/orders/[soId]/tracker`
 - `DELETE,POST /api/inventory/po-lines/[id]/close` — body: note
 - `GET /api/inventory/po-open` — query: supplierId
@@ -110,7 +111,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/inventory/transfers/[id]`
 - `GET,POST /api/production/batches` — query: lotId, status, workCentreId
 - `PATCH /api/production/batches/[id]`
-- `POST /api/production/batches/suggest` — body: lotIds
+- `POST /api/production/batches/suggest` — body: lotIds, mode
 - `GET,POST /api/production/downtime` — query: from, moId, to
 - `DELETE,PATCH /api/production/downtime/[id]`
 - `GET,POST /api/production/mos`

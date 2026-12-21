@@ -105,6 +105,79 @@ export function fillLoadsFromLots(loadQtys: number[], lots: LotSlice[]): LoadSou
   return out;
 }
 
+export type PlanMode = "even" | "fill" | "apart";
+export interface PlannedLoad { qty: number; /** Draw only from this lot (mode "apart"); null = oldest first across all lots. */ lotId: string | null }
+
+/**
+ * Full loads first: as many full loads as fit, then one remainder. If the remainder would be a sliver under the
+ * smallest load, the last full load and the remainder are shared evenly instead, so no load is a sliver.
+ */
+export function suggestFill(total: number, limits: LoadLimits): SuggestedSplit {
+  const t = roundQty(total);
+  if (!(t > QTY_EPSILON)) return { loads: [], warnings: ["Nothing to split."] };
+  const max = lim(limits.max), min = lim(limits.min);
+  if (max == null) return suggestSplit(t, limits);
+  if (min != null && min > max) return suggestSplit(t, limits);
+  const n = Math.max(1, Math.ceil(roundQty(t / max) - QTY_EPSILON));
+  const loads: number[] = Array.from({ length: n - 1 }, () => max);
+  loads.push(roundQty(t - max * (n - 1)));
+  const warnings: string[] = [];
+  const last = loads[loads.length - 1];
+  if (n > 1 && min != null && last + QTY_EPSILON < min) {
+    const pair = roundQty(max + last), half = roundQty(pair / 2);
+    loads.splice(n - 2, 2, half, roundQty(pair - half));
+  }
+  if (min != null) {
+    const short = loads.filter(q => q + QTY_EPSILON < min).length;
+    if (short) warnings.push(`${short} load${short === 1 ? " falls" : "s fall"} below the smallest load of ${min}. Combine with another lot of the same kind, or accept a short load.`);
+  }
+  return { loads, warnings };
+}
+
+/**
+ * Work out loads for lots in one of three ways. "even": the fewest loads, as even as possible, across all the lots
+ * together (lots are COMBINED to fill loads). "fill": full loads first, then a remainder. "apart": each lot is
+ * planned on its own and never shares a load with another (keeps identity, for example one shade or one batch).
+ */
+export function planByMode(mode: PlanMode, lots: LotSlice[], limits: LoadLimits): { loads: PlannedLoad[]; warnings: string[] } {
+  const usable = lots.filter(l => roundQty(l.free) > QTY_EPSILON);
+  if (mode === "apart") {
+    const loads: PlannedLoad[] = [], warnings: string[] = [];
+    for (const l of usable) {
+      const s = suggestSplit(l.free, limits);
+      s.loads.forEach(q => loads.push({ qty: q, lotId: l.lotId }));
+      warnings.push(...s.warnings);
+    }
+    return { loads, warnings: [...new Set(warnings)] };
+  }
+  const total = roundQty(usable.reduce((s, l) => s + l.free, 0));
+  const s = mode === "fill" ? suggestFill(total, limits) : suggestSplit(total, limits);
+  return { loads: s.loads.map(q => ({ qty: q, lotId: null })), warnings: s.warnings };
+}
+
+/**
+ * Decide which lots feed each load. A load with a lot named draws only from that lot; the rest draw oldest first
+ * from whatever is still free (lots in the order given). Returns null when the lots cannot cover the loads.
+ */
+export function assignSources(loads: PlannedLoad[], lots: LotSlice[]): LoadSource[][] | null {
+  const left = new Map(lots.map(l => [l.lotId, roundQty(l.free)]));
+  if (loads.some(x => x.lotId && !left.has(x.lotId))) return null;
+  const out: (LoadSource[] | null)[] = loads.map(() => null);
+  for (const l of lots) {
+    const idx = loads.flatMap((x, i) => (x.lotId === l.lotId ? [i] : []));
+    if (!idx.length) continue;
+    const r = fillLoadsFromLots(idx.map(i => loads[i].qty), [{ lotId: l.lotId, free: left.get(l.lotId)! }]);
+    if (!r) return null;
+    idx.forEach((i, k) => { out[i] = r[k]; });
+    left.set(l.lotId, roundQty(left.get(l.lotId)! - idx.reduce((s, i) => s + loads[i].qty, 0)));
+  }
+  const rest = loads.flatMap((x, i) => (out[i] ? [] : [i]));
+  const r2 = fillLoadsFromLots(rest.map(i => loads[i].qty), lots.map(l => ({ lotId: l.lotId, free: left.get(l.lotId)! })));
+  if (!r2) return null;
+  rest.forEach((i, k) => { out[i] = r2[k]; });
+  return out as LoadSource[][];
+}
+
 /** Load factor as a fraction of the machine's largest load, or null when it has no limit. */
 export function loadFactor(qty: number, max: number | null): number | null {
   const m = lim(max);

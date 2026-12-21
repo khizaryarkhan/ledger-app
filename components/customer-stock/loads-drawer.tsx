@@ -14,11 +14,18 @@ import { checkLoads } from "@/lib/dyeing/split";
 
 export type PlanLot = { id: string; lotNo: string | null; itemName: string; baseUom: string | null; remaining: number; ownerName?: string | null };
 type Machine = { id: string; name: string; status: string; maxLoad: number | null; minLoad: number | null; loadUom: string | null; parallelUnits: number };
-type Row = { qty: string; workCentreId: string; plannedStart: string };
+type Row = { qty: string; workCentreId: string; plannedStart: string; lotId: string | null };
+type Mode = "even" | "fill" | "apart";
+const MODES: { id: Mode; label: string; hint: string }[] = [
+  { id: "even", label: "Even loads", hint: "Combine the lots and split into the fewest, evenly sized loads." },
+  { id: "fill", label: "Full loads first", hint: "Fill the machine to its largest load, then one remainder." },
+  { id: "apart", label: "Keep each lot apart", hint: "Each lot runs on its own loads and never shares one." },
+];
 
 export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClose: () => void; onDone: (summary: string) => void }) {
   const [machines, setMachines] = useState<Machine[] | null>(null);
   const [machineId, setMachineId] = useState("");
+  const [mode, setMode] = useState<Mode>("even");
   const [rows, setRows] = useState<Row[]>([]);
   const [free, setFree] = useState<number | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -42,16 +49,17 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
 
   // Only the latest request may fill the form: a slower, older answer for another machine is dropped.
   const latest = useRef(0);
-  async function suggest(wc: string) {
+  async function suggest(wc: string, m: Mode = mode) {
     const mine = ++latest.current;
     setBusy(true); setErr(null);
     try {
-      const res = await fetch("/api/production/batches/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lotIds: ids, workCentreId: wc }) });
+      const res = await fetch("/api/production/batches/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lotIds: ids, workCentreId: wc, mode: m }) });
       const d = await res.json();
       if (mine !== latest.current) return;
       if (!res.ok) throw new Error(d?.error || "Could not work out the split");
       setFree(d.total); setWarnings(d.warnings ?? []);
-      setRows((d.loads as number[]).map(q => ({ qty: String(q), workCentreId: wc, plannedStart: "" })));
+      const lotFor: (string | null)[] = d.loadLots ?? [];
+      setRows((d.loads as number[]).map((q, i) => ({ qty: String(q), workCentreId: wc, plannedStart: "", lotId: lotFor[i] ?? null })));
     } catch (e: any) { if (mine === latest.current) { setErr(e.message); setRows([]); } } finally { if (mine === latest.current) setBusy(false); }
   }
 
@@ -71,7 +79,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
     setSaving(true); setErr(null);
     try {
       const res = await fetch("/api/production/batches", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lotIds: ids, loads: rows.map(r => ({ workCentreId: r.workCentreId, qty: Number(r.qty), plannedStart: r.plannedStart || null })) }) });
+        body: JSON.stringify({ lotIds: ids, loads: rows.map(r => ({ workCentreId: r.workCentreId, qty: Number(r.qty), plannedStart: r.plannedStart || null, lotId: r.lotId })) }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d?.error || "Could not plan the loads");
       onDone(`${d.loads.length} load${d.loads.length === 1 ? "" : "s"} planned: ${d.loads.map((l: any) => l.batchNo).join(", ")}.`);
@@ -92,6 +100,18 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
           </SelectField>
         </Field>
 
+        {lots.length > 1 && (
+          <Field label="How to combine the lots" hint={MODES.find(x => x.id === mode)?.hint}>
+            <div className="flex gap-1.5 flex-wrap">
+              {MODES.map(x => (
+                <button key={x.id} type="button" disabled={busy}
+                  onClick={() => { setMode(x.id); if (machineId) void suggest(machineId, x.id); }}
+                  className={`px-2.5 py-1 rounded-lg text-[12px] ${mode === x.id ? "bg-stone-700 text-stone-100" : "bg-stone-800 text-stone-400 hover:text-stone-200"}`}>{x.label}</button>
+              ))}
+            </div>
+          </Field>
+        )}
+
         {warnings.map((w, i) => (
           <p key={i} className="flex gap-2 text-[12px] text-amber-400"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{w}</p>
         ))}
@@ -100,7 +120,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
           {busy && <p className="text-[12px] text-stone-500">Working out the split…</p>}
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_1.4fr_1fr_auto] gap-3 items-end">
-              <Field label={i === 0 ? `Load ${uom ? `(${uom})` : ""}` : undefined}>
+              <Field label={i === 0 ? `Load ${uom ? `(${uom})` : ""}` : undefined} hint={r.lotId ? `Lot ${lots.find(l => l.id === r.lotId)?.lotNo ?? ""} only` : undefined}>
                 <input inputMode="decimal" className={controlInset} value={r.qty} onChange={e => set(i, { qty: e.target.value })} />
               </Field>
               <Field label={i === 0 ? "Machine" : undefined}>
@@ -115,7 +135,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
             </div>
           ))}
           {!busy && machineId && (
-            <button type="button" onClick={() => setRows(rs => [...rs, { qty: unplanned > 0 ? String(unplanned) : "", workCentreId: machineId, plannedStart: "" }])}
+            <button type="button" onClick={() => setRows(rs => [...rs, { qty: unplanned > 0 ? String(unplanned) : "", workCentreId: machineId, plannedStart: "", lotId: null }])}
               className="flex items-center gap-1.5 text-[13px] text-stone-300 hover:text-white"><Plus size={14} /> Add a load</button>
           )}
         </div>

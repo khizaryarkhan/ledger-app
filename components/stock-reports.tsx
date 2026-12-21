@@ -5,12 +5,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { RefreshCw, Search, Boxes, ClipboardList, ArrowLeft, Split } from "lucide-react";
+import { RefreshCw, Search, Boxes, ClipboardList, ArrowLeft, Split, Merge } from "lucide-react";
 import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
+import { MergeDrawer, type MergeCandidate } from "@/components/customer-stock/merge-drawer";
+import { useRowSelection } from "@/components/list-chrome";
 import { fmt } from "@/lib/format";
 import { ReportShell } from "@/components/ui";
 import { controlInset } from "@/components/form-kit";
-import { useListView, ListHead, listTable, listRow, listCell, listNumCell, listMoneyCell, type ListColumn } from "@/components/list-view";
+import { useListView, ListHead, listTable, listRow, listCell, listNumCell, listMoneyCell, listCheckCell, listCheckbox, type ListColumn } from "@/components/list-view";
 import { useData } from "@/components/data-provider";
 import { buildStockValuationSummaryModel, buildStockValuationLotsModel, buildStockStatusModel } from "@/lib/reports/builders/stock";
 
@@ -42,6 +44,7 @@ export function StockValuationReport() {
   const [lots, setLots] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [relotting, setRelotting] = useState<RelotSource | null>(null);   // convert a lot into internal lots
+  const [merging, setMerging] = useState<MergeCandidate[] | null>(null);   // merge several lots into one
 
   const [failed, setFailed] = useState(false);
   const org = useExportOrg();
@@ -93,6 +96,10 @@ export function StockValuationReport() {
     { key: "value",    label: "Value",      align: "right", sort: r => Number(r.value) || 0, descFirst: true },
   ], []);
   const lvLots = useListView(filteredLots, LOTS_COLS, { storageKey: "stock-valuation-lots" });
+  const lotSel = useRowSelection(lvLots.rows);
+  const pickedLots = lvLots.rows.filter(r => lotSel.isSelected(r.id));
+  // A merge is one item only; the server re-checks this and the owner (own stock has none here).
+  const canMerge = pickedLots.length >= 2 && new Set(pickedLots.map(r => r.itemId)).size === 1;
 
   // Export / Print / PDF: the rows the list is showing now (search, column filters and sort applied) for the view on screen.
   const exportModel = useMemo(() => {
@@ -122,6 +129,19 @@ export function StockValuationReport() {
         </div>
       </div>
 
+      {view === "lots" && lotSel.count > 0 && (
+        <div className="flex items-center gap-3 mb-3 text-[13px] text-stone-300">
+          <span>{lotSel.count} lot{lotSel.count === 1 ? "" : "s"} selected</span>
+          <button type="button" disabled={!canMerge}
+            title={canMerge ? "Merge into one lot (weighted-average cost, earliest expiry)" : "Choose two or more lots of one item"}
+            onClick={() => setMerging(pickedLots.map(l => ({
+              id: l.id, lotNo: l.lotNo, itemId: l.itemId, itemName: l.itemName, baseUom: l.baseUom, remaining: Number(l.remainingQty) || 0,
+              unitCost: Number(l.unitCost) || 0, expiryDate: l.expiryDate ?? null, receivedDate: l.receivedDate ?? null,
+            })))}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-800 text-stone-200 hover:bg-stone-700 disabled:opacity-40"><Merge size={14} /> Merge into one lot</button>
+          <button type="button" onClick={lotSel.clear} className="text-stone-500 hover:text-stone-300">Clear</button>
+        </div>
+      )}
       <div className="rounded-lg bg-stone-900 border border-stone-800 overflow-hidden">
         <div className="overflow-x-auto">
           {view === "summary" ? (
@@ -150,12 +170,15 @@ export function StockValuationReport() {
             </table>
           ) : (
             <table className={`${listTable} min-w-[720px]`}>
-              <ListHead lv={lvLots} trailing={1} />
+              <ListHead lv={lvLots} selection={lotSel.selection} trailing={1} />
               <tbody>
-                {loading && <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">Loading…</td></tr>}
-                {!loading && lvLots.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">No open cost lots.</td></tr>}
+                {loading && <tr><td colSpan={10} className="px-4 py-8 text-center text-stone-500">Loading…</td></tr>}
+                {!loading && lvLots.rows.length === 0 && <tr><td colSpan={10} className="px-4 py-8 text-center text-stone-500">No open cost lots.</td></tr>}
                 {lvLots.rows.map(l => (
-                  <tr key={l.id} className={listRow()}>
+                  <tr key={l.id} className={listRow(lotSel.isSelected(l.id))}>
+                    <td className={listCheckCell}>
+                      <input type="checkbox" checked={lotSel.isSelected(l.id)} onChange={() => lotSel.toggleOne(l.id)} className={listCheckbox} aria-label={`Select lot ${l.lotNo ?? ""}`} />
+                    </td>
                     <td className={`${listCell} text-stone-100`}>{l.itemName}</td>
                     <td className={`${listCell} text-stone-300`}>{l.skuName || <span className="text-stone-600">base</span>}</td>
                     <td className={`${listCell} text-stone-300 font-mono`}>
@@ -182,7 +205,7 @@ export function StockValuationReport() {
               </tbody>
               {!loading && lvLots.rows.length > 0 && (
                 <tfoot><tr className={footCls}>
-                  <td className="px-2 py-2.5 text-stone-200" colSpan={7}>Total</td>
+                  <td className="px-2 py-2.5 text-stone-200" colSpan={8}>Total</td>
                   <td className={listMoneyCell}><span className="text-white">{money(lotsTotal)}</span></td>
                   <td />
                 </tr></tfoot>
@@ -192,6 +215,7 @@ export function StockValuationReport() {
         </div>
       </div>
       {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={() => { setRelotting(null); load(); }} />}
+      {merging && <MergeDrawer lots={merging} onClose={() => setMerging(null)} onDone={() => { setMerging(null); lotSel.clear(); load(); }} />}
     </ReportShell>
   );
 }

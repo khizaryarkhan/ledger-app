@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog } from "lucide-react";
+import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge } from "lucide-react";
 import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
 import { Button, EmptyState, Toast } from "@/components/ui";
@@ -18,8 +18,10 @@ import { askConfirm } from "@/lib/dialogs";
 import { fmt } from "@/lib/format";
 import { ReceiveDrawer } from "@/components/customer-stock/receive-drawer";
 import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
+import { MergeDrawer, type MergeCandidate } from "@/components/customer-stock/merge-drawer";
 
 type Lot = {
+  expiryDate?: string | null; unitCost?: number;
   id: string; lotNo: string | null; sourceLotNo: string | null; status: string; itemId: string; itemName: string; baseUom: string | null;
   ownerPartyId: string; ownerName: string; received: number; remaining: number; receivedDate: string | null;
   packageCount: number | null; grossQty: number | null; altQty: number | null; altUom: string | null; descriptor: string | null;
@@ -33,6 +35,7 @@ export function CustomerStockRegister() {
   const [receiving, setReceiving] = useState(false);
   const [relotting, setRelotting] = useState<RelotSource | null>(null);
   const [planning, setPlanning] = useState<PlanLot[] | null>(null);   // lots being planned into machine loads
+  const [merging, setMerging] = useState<MergeCandidate[] | null>(null);   // lots being merged into one
   const [toast, setToast] = useState<any>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -70,6 +73,11 @@ export function CustomerStockRegister() {
   const picked = lv.rows.filter(r => sel.isSelected(r.id) && r.status === "Open");
   // A load never mixes owners or items, so the action is offered only for a selection of one customer and one item.
   const pickedOk = picked.length > 0 && new Set(picked.map(p => p.ownerPartyId)).size === 1 && new Set(picked.map(p => p.itemId)).size === 1;
+  const mergeOk = pickedOk && picked.length >= 2;
+  const toMerge = (rs: Lot[]): MergeCandidate[] => rs.map(r => ({
+    id: r.id, lotNo: r.lotNo, itemId: r.itemId, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining,
+    unitCost: r.unitCost ?? 0, expiryDate: r.expiryDate ?? null, receivedDate: r.receivedDate, ownerName: r.ownerName, ownerKey: r.ownerPartyId,
+  }));
   const toPlan = (rs: Lot[]): PlanLot[] => rs.map(r => ({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName }));
 
   return (
@@ -94,6 +102,8 @@ export function CustomerStockRegister() {
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
               <Button icon={Cog} disabled={!pickedOk} onClick={() => setPlanning(toPlan(picked))}
                 title={pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan machine loads</Button>
+              <Button icon={Merge} disabled={!mergeOk} onClick={() => setMerging(toMerge(picked))}
+                title={mergeOk ? undefined : "Choose two or more open lots of one item for one customer"}>Merge into one lot</Button>
             </ListSelectionBar>
           )}
           <ListScroll lv={lv} empty="No lots match the current filters.">
@@ -156,6 +166,7 @@ export function CustomerStockRegister() {
 
       {receiving && <ReceiveDrawer onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
       {planning && <LoadsDrawer lots={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); sel.clear(); say(m); load(); }} />}
+      {merging && <MergeDrawer lots={merging} onClose={() => setMerging(null)} onDone={m => { setMerging(null); sel.clear(); say(m); load(); }} />}
       {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={m => { setRelotting(null); say(m); load(); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </ListPage>

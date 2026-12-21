@@ -126,6 +126,7 @@ export async function listOwnedStock(orgId: string, opts: { partyId?: string | n
     received: inventoryLots.origQty, remaining: inventoryLots.remainingQty, receivedDate: inventoryLots.receivedDate,
     packageCount: inventoryLots.packageCount, grossQty: inventoryLots.grossQty, altQty: inventoryLots.altQty, altUom: inventoryLots.altUom,
     descriptor: inventoryLots.descriptor, sourceType: inventoryLots.sourceType,
+    expiryDate: inventoryLots.expiryDate, unitCost: inventoryLots.unitCost,
   }).from(inventoryLots)
     .innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
     .innerJoin(parties, eq(parties.id, inventoryLots.ownerPartyId))
@@ -133,7 +134,7 @@ export async function listOwnedStock(orgId: string, opts: { partyId?: string | n
       opts.partyId ? eq(inventoryLots.ownerPartyId, opts.partyId) : sql`true`,
       opts.includeEmpty ? sql`true` : eq(inventoryLots.status, "Open")))
     .orderBy(parties.name, desc(inventoryLots.receivedDate)).limit(2000);
-  return rows.map(r => ({ ...r, received: num(r.received), remaining: num(r.remaining),
+  return rows.map(r => ({ ...r, received: num(r.received), remaining: num(r.remaining), unitCost: num(r.unitCost),
     grossQty: r.grossQty == null ? null : num(r.grossQty), altQty: r.altQty == null ? null : num(r.altQty) }));
 }
 
