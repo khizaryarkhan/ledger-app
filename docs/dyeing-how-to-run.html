@@ -172,6 +172,15 @@
 <p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those loads cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the loads whose cost is known, so a load with no formula does not dilute it. <strong>Cost to run</strong> is machine labour, overhead and utilities. <strong>Total per unit out</strong> adds the two and is measured only over loads whose cost to run is known, with the ingredients those same loads used (here 765.00 + 210.00 over the 283 kg of PB-00006 = 3.4452).</p>
 <div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 25 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
+<h3>Margin by customer</h3>
+<p><strong>Customer Margin</strong> (administrators) puts revenue beside cost for each customer, for loads that finished in the period: what was <strong>invoiced</strong> on their deliveries (before tax), less any <strong>loss credits</strong>, less the <strong>cost of the work billed</strong> (ingredients plus cost to run). The result is the margin and the margin %.</p>
+<figure><img src="dyeing-guide-images/28-customer-margin.jpg"><figcaption>Figure 26. Customer Margin for MSQ: 3,295.00 invoiced, 975.00 cost of work billed, margin 2,320.00 (70.41%). 960.00 of cost is not yet invoiced, and a banner flags 4 early loads with no cost recorded.</figcaption></figure>
+<ul>
+  <li><strong>Cost follows what has been invoiced.</strong> If only part of a load's output has been billed, only that share of its cost is counted. The rest is shown as <em>Cost not yet invoiced</em> and is not in the margin, so work still to be billed does not read as a loss.</li>
+  <li><strong>A re-run is not billed again</strong>, so its cost is charged to the original job: the margin carries the cost of doing it twice.</li>
+  <li><strong>Loads with no cost recorded</strong> (finished before costing was set up, or with no formula and no cost to run) are counted and named in the banner. The margin is overstated by whatever they cost, and the screen says so.</li>
+</ul>
+
 <h2>5. Controls for a large organisation</h2>
 <ul>
   <li><strong>Roles.</strong> Settings, then Roles: each role gets none, view or edit access per module and a people scope. Customer-owned stock and the machine screens follow the Manufacturing module.</li>
@@ -185,7 +194,7 @@
 <table>
   <tr><th style="width:34%">Gap</th><th>What it means today</th></tr>
   <tr><td>Weights are typed, not read from a scale</td><td>What was weighed is entered on the load's screen. There is no connection to a dispensing scale or dye-kitchen controller.</td></tr>
-  <tr><td>Margin per customer is not joined up</td><td>Cost per kg is available (ingredients plus cost to run), and the invoice carries the revenue, but the two are not yet put side by side as a margin per customer.</td></tr>
+  <tr><td>Margin is in the books' currency only</td><td>A customer invoiced in a foreign currency is invoiced from the ordinary New Invoice form, so those deliveries carry no revenue link and do not show a margin yet.</td></tr>
   <tr><td>Utilities are typed in, labour is one rate</td><td>Power, steam and water are entered per load, not metered. Labour and overhead are one hourly rate per machine, with no per-operator wage or shift rates.</td></tr>
   <tr><td>One step per load</td><td>A load is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
   <tr><td>No date-based load board</td><td>Loads are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>

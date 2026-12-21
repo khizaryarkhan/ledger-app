@@ -1812,6 +1812,16 @@ ledger half is **`lib/accounting/load-ingredients.ts`**, outside `lib/dyeing` be
   - Proven by `tests/service-cost.test.ts` and `scripts/_e2e_service_cost.ts` (17 checks on dev).
   - **Not built**: margin per customer (revenue is on the invoice of the delivery, cost on the loads: they are not yet joined); utilities are typed in, not
     metered; one flat labour+overhead rate per machine hour (no per-operator wage, no shift rates); effluent has a rate but no treatment-cost model.
+- **Margin by customer (2026-12-21, no migration)**: `/supply-chain/margin`, `GET /api/production/margin?from&to` (admins only: it shows cost). Pure
+  rules `lib/dyeing/margin.ts`, read-only db half `margin-server.ts`, tests `tests/customer-margin.test.ts`. margin = invoiced revenue (net, from the
+  `delivery_invoice` links on a load's delivery lines) - loss-claim credits in the period - cost of the work that revenue paid for.
+  - **Cost is recognised in proportion to the output invoiced** (`billedFraction`), so a half-billed load does not read as a loss; the rest is shown as
+    "Cost not yet invoiced" and is NOT in the margin. A re-run is never billed again, so it follows its ORIGINAL load's billed share (the margin carries the
+    cost of doing the job twice). Loads with no recorded cost (finished before costing existed, or no formula and no cost to run) are COUNTED and named in a
+    banner: a margin that looks complete when it is not is worse than a gap. Amounts are in the books' currency (foreign-currency customers are not invoiced
+    from deliveries yet). Capped at 5,000 loads (`truncated`).
+  - Proven live on MSQ (production, test org): invoiced 3,295.00 (2,587.50 + 707.50), cost billed 975.00 (765 + 210), 960.00 not yet invoiced, margin 2,320.00
+    (70.41 %), 4 uncosted loads flagged. **No dev e2e script** (the live MSQ run is the check); not covered: credits path live, a re-run live.
 - **Not built**: a formula still offers the customer's fabric as an ingredient (the issue ignores owned lots, so it would be refused as short, not misused);
   weighing is typed in, not read from a scale; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
   the "materials" cost of sales).
