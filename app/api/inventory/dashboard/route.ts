@@ -82,7 +82,7 @@ export async function GET() {
     db.select().from(tradeDocuments).where(and(eq(tradeDocuments.orgId, orgId!), eq(tradeDocuments.kind, "SalesOrder"))),
     db.select().from(goodsReceipts).where(and(eq(goodsReceipts.orgId, orgId!), eq(goodsReceipts.status, "Posted"))),
     db.select().from(salesShipments).where(and(eq(salesShipments.orgId, orgId!), eq(salesShipments.status, "Posted"))),
-    db.select().from(apItems).where(eq(apItems.orgId, orgId!)),
+    db.select().from(apItems).where(and(eq(apItems.orgId, orgId!), eq(apItems.customerMaterial, false))),
     db.select().from(jobWorkOrders).where(and(eq(jobWorkOrders.orgId, orgId!), isNull(jobWorkOrders.closedAt))),
     db.select().from(jobWorkOrders).where(and(eq(jobWorkOrders.orgId, orgId!), eq(jobWorkOrders.status, "Closed"), isNotNull(jobWorkOrders.closedAt))),
     db.select().from(manufacturingOrders).where(eq(manufacturingOrders.orgId, orgId!)),

@@ -463,8 +463,8 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/interest` — body: companyName, companySize, country, email, fullName, interestedService, message, phone, utmCampaign, utmMedium, utmSource, website
 - `DELETE,GET,POST /api/inventory/customer-part-numbers` — query: id, itemId
 - `POST /api/inventory/customer-part-numbers/bulk`
-- `GET,POST /api/inventory/items` — query: type — body: canBePurchased, canBeSold, lotTracked, sourcingPolicy
-- `DELETE,GET,PATCH /api/inventory/items/[id]` — body: baseUom, canBePurchased, canBeSold, category, code, lotTracked, minOhQty, name, postingGroupId, productType, purchaseTaxRateId, sourcingPolicy, taxRateId, unitCost, unitPrice
+- `GET,POST /api/inventory/items` — query: customerMaterial, type — body: canBePurchased, canBeSold, lotTracked, sourcingPolicy
+- `DELETE,GET,PATCH /api/inventory/items/[id]` — body: baseUom, canBePurchased, canBeSold, category, code, customerMaterial, lotTracked, minOhQty, name, postingGroupId, productType, purchaseTaxRateId, sourcingPolicy, taxRateId, unitCost, unitPrice
 - `PATCH /api/inventory/items/[id]/attributes` — body: allergens, weightPerUnitKg
 - `DELETE,GET,PATCH,POST /api/inventory/skus` — query: id
 - `DELETE,GET,PATCH,POST /api/inventory/supplier-skus` — query: id, supplierId — body: isPreferred, leadTimeDays, partNumbers, priceBasis

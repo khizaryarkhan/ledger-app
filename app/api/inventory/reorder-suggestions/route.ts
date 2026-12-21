@@ -64,7 +64,7 @@ export async function GET() {
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
 
-  const items = await db.select().from(apItems).where(inArray(apItems.orgId, orgIds!));
+  const items = await db.select().from(apItems).where(and(inArray(apItems.orgId, orgIds!), eq(apItems.customerMaterial, false)));
   const candidates = items.filter((i) => kindOf(i.productType).tracked && itemCanBePurchased(i));
   if (!candidates.length) return ok({ groups: [], totals: { items: 0, stockedOut: 0 } });
 

@@ -41,7 +41,10 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
     fetch("/api/inventory/items").then(r => r.json()).then(d => {
       const items: any[] = Array.isArray(d) ? d.filter((i: any) => i.status !== "Inactive") : [];
       setServices(items.filter(i => !kindOf(i.productType).tracked && itemCanBeSold(i) && i.incomeAccountId).map(i => ({ id: i.id, name: i.name })));
-      setGoods(items.filter(i => kindOf(i.productType).tracked).map(i => ({ id: i.id, name: i.name })));
+    }).catch(() => {});
+    // The goods a rate can name are the customers' materials, which the ordinary item list leaves out.
+    fetch("/api/inventory/items?customerMaterial=only").then(r => r.json()).then(d => {
+      setGoods((Array.isArray(d) ? d : []).filter((i: any) => i.status !== "Inactive").map((i: any) => ({ id: i.id, name: i.name })));
     }).catch(() => {});
     fetch("/api/customers").then(r => r.json()).then(d => setParties(Array.isArray(d) ? d.map((p: any) => ({ id: p.id, name: p.name })).sort((a: Pick, b: Pick) => a.name.localeCompare(b.name)) : [])).catch(() => {});
   }, []);

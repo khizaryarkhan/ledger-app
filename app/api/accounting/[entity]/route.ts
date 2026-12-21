@@ -88,8 +88,12 @@ export async function GET(_req: Request, { params }: { params: { entity: string 
     await ensureSystemAccounts(orgId!).catch((e) => console.error("[ensureSystemAccounts]", e));
   }
 
+  // A customer's goods are not an item you trade: leave them out of the list every document form picks from.
+  const scope = params.entity === "items"
+    ? and(eq(apItems.orgId, orgId!), eq(apItems.customerMaterial, false))
+    : eq((table as any).orgId, orgId!);
   const rows = await db.select().from(table as any)
-    .where(eq((table as any).orgId, orgId!))
+    .where(scope)
     .orderBy(asc((table as any).name));
   return ok(rows);
 }

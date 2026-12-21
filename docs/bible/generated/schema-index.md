@@ -16,7 +16,7 @@
 | ap_bill_lines | 23 | ap_bills, organisations |  |
 | ap_bills | 35 | ap_suppliers, organisations, purchase_orders, users | ap_approval_tokens, ap_bill_comments, ap_bill_lines, ap_supplier_queries, payment_run_items |
 | ap_dimensions | 13 | organisations |  |
-| ap_items | 35 | organisations | expected_delivery_lines, inventory_lots, inventory_movements, item_identifiers, item_part_numbers, item_skus, item_supplier_skus |
+| ap_items | 36 | organisations | expected_delivery_lines, inventory_lots, inventory_movements, item_identifiers, item_part_numbers, item_skus, item_supplier_skus |
 | ap_supplier_contacts | 12 | ap_suppliers, organisations |  |
 | ap_supplier_queries | 15 | ap_bills, ap_suppliers, organisations, purchase_orders, users |  |
 | ap_suppliers | 31 | organisations | ap_bills, ap_supplier_contacts, ap_supplier_queries, payment_run_items, purchase_orders, purchase_requests |

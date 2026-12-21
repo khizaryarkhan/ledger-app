@@ -12,7 +12,7 @@ import { partNumbersByLevel } from "@/lib/inventory/part-numbers";
 import { itemNameTaken, duplicateNameMessage } from "@/lib/inventory/item-name";
 import { apItems, itemSkus, itemSupplierSkus, apSuppliers, inventoryLots, inventoryMovements } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
-import { and, eq, asc, desc, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, asc, desc, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { kindOf, qboItemType, itemCanBeSold, itemCanBePurchased } from "@/lib/inventory/item-kinds";
 import { sourcingOf } from "@/lib/inventory/sourcing";
 import { prepareItemAccounting, effectiveInventoryAccount } from "@/lib/accounting/account-roles-server";
@@ -108,6 +108,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (b.purchaseTaxRateId !== undefined) set.purchaseTaxRateId = s(b.purchaseTaxRateId, 64);
   if (typeof b.canBeSold === "boolean") set.canBeSold = b.canBeSold;
   if (typeof b.canBePurchased === "boolean") set.canBePurchased = b.canBePurchased;
+  // Turning an item into a customer's material (or back). It is never bought or sold, so those switches go off; it cannot be one while it
+  // holds stock of our own, because that stock is on our books and a customer's goods are not.
+  if (typeof b.customerMaterial === "boolean" && b.customerMaterial !== existing.customerMaterial) {
+    if (b.customerMaterial) {
+      const [own] = await db.select({ id: inventoryLots.id }).from(inventoryLots)
+        .where(and(eq(inventoryLots.orgId, orgId!), eq(inventoryLots.itemId, params.id), isNull(inventoryLots.ownerPartyId))).limit(1);
+      if (own) return bad("This item has stock of your own, so it cannot become a customer's material. Create a separate item for the customer's goods.", 409);
+      set.canBeSold = false; set.canBePurchased = false;
+    }
+    set.customerMaterial = b.customerMaterial;
+  }
   if (b.sourcingPolicy !== undefined) {
     const meta = sourcingOf(b.sourcingPolicy);
     // Switching to "any supplier" would strand pack configurations that can no

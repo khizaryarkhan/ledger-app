@@ -394,6 +394,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
     {
       label: "Customer goods",
       items: [
+        { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
         { href: "/supply-chain/customer-stock", label: "Customer-Owned Stock", icon: Package },
         { href: "/supply-chain/customer-deliveries", label: "Customer Deliveries", icon: Truck },
         { href: "/supply-chain/loss-claims", label: "Loss Claims", icon: Scale },

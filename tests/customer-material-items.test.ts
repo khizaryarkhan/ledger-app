@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// A customer's material is an item, but never one you trade. These guards pin where it is kept out: the ordinary item lists every picker
+// reads, the stock reports, and the Products register, while the Co-Manufacturer screens can still ask for it.
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+
+describe("customer materials stay out of ordinary item lists", () => {
+  const items = read("app/api/inventory/items/route.ts");
+
+  it("the inventory item list leaves them out unless asked for", () => {
+    expect(items).toMatch(/customerMaterial/);
+    expect(items).toMatch(/cm === "only" \? eq\(apItems\.customerMaterial, true\)/);
+    expect(items).toMatch(/eq\(apItems\.customerMaterial, false\)/);
+  });
+
+  it("the accounting item list used by document forms leaves them out", () => {
+    const acc = read("app/api/accounting/[entity]/route.ts");
+    expect(acc).toMatch(/params\.entity === "items"[\s\S]{0,120}customerMaterial, false/);
+  });
+
+  it("stock reports, reorder suggestions and the inventory dashboard leave them out", () => {
+    for (const f of ["app/api/inventory/reports/route.ts", "app/api/inventory/reorder-suggestions/route.ts", "app/api/inventory/dashboard/route.ts"]) {
+      expect(read(f), f).toMatch(/customerMaterial, false/);
+    }
+  });
+
+  it("a created customer material is a stocked, never-traded raw material", () => {
+    expect(items).toMatch(/kindOf\(customerMaterial \? "RawMaterial"/);
+    expect(items).toMatch(/customerMaterial \? false : typeof b\?\.canBeSold/);
+    expect(items).toMatch(/customerMaterial \? false : typeof b\?\.canBePurchased/);
+  });
+
+  it("an item holding your own stock cannot become a customer's material", () => {
+    const one = read("app/api/inventory/items/[id]/route.ts");
+    expect(one).toMatch(/isNull\(inventoryLots\.ownerPartyId\)/);
+    expect(one).toMatch(/stock of your own/);
+  });
+});
+
+describe("the Co-Manufacturer screens ask for them", () => {
+  it("receiving customer goods and service rates read the customer-material list", () => {
+    expect(read("components/customer-stock/receive-drawer.tsx")).toContain("customerMaterial=only");
+    expect(read("components/customer-stock/rates-drawer.tsx")).toContain("customerMaterial=only");
+    expect(read("components/customer-stock/materials.tsx")).toContain("customerMaterial=only");
+  });
+
+  it("the migration is additive: one boolean, false for every existing item", () => {
+    const sql = read("db/migrations/0169_customer_material_items.sql");
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS "customer_material" boolean NOT NULL DEFAULT false/);
+    expect(sql).not.toMatch(/DROP|DELETE|UPDATE/i);
+  });
+});

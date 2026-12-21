@@ -44,7 +44,7 @@ export function useWorkspaces() {
   const isProcessing =
     pathname.startsWith("/supply-chain/customer-stock") || pathname.startsWith("/supply-chain/customer-deliveries") ||
     pathname.startsWith("/supply-chain/loss-claims") || pathname.startsWith("/supply-chain/customer-statement") ||
-    pathname.startsWith("/supply-chain/margin") ||
+    pathname.startsWith("/supply-chain/margin") || pathname.startsWith("/supply-chain/customer-materials") ||
     pathname.startsWith("/supply-chain/loads") || pathname.startsWith("/supply-chain/load-reports") ||
     pathname.startsWith("/supply-chain/formulas");
   // Work Centres alone serves BOTH workspaces (BOM operations and manufacturing orders cost labour from it), so landing on it keeps
@@ -144,7 +144,7 @@ export function useWorkspaces() {
     ...(on("payables") ? [{ key: "ap", label: "Payables", Icon: Package, href: "/payables/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(manufacturingEnabled ? [{ key: "supplychain", label: "Supply Chain", Icon: Workflow, href: "/supply-chain/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     // Owned by the customer-owned-stock module (which a tolling org already has); its screens are listed in the sidebar.
-    ...(on("customer_stock") ? [{ key: "processing", label: "Processing", Icon: Boxes, href: "/supply-chain/customer-stock", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
+    ...(on("customer_stock") ? [{ key: "processing", label: "Co-Manufacturer", Icon: Boxes, href: "/supply-chain/customer-stock", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("accounting") ? [{ key: "accounting", label: "Accounting", Icon: BookOpen, href: "/accounting/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(resourcesEnabled ? [{ key: "resources", label: "Resources", Icon: CalendarClock, href: "/resources/my-dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("pax_console") ? [{ key: "pax", label: "PAX Intelligence", Icon: Sparkles, href: "/pax-console", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),

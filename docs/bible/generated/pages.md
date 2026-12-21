@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-237 screens, grouped by the module that owns them.
+238 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -26,9 +26,10 @@
 - `/accounting/reports/trial-balance`
 - `/accounting/tax-codes`
 
-## customer_stock (5)
+## customer_stock (6)
 
 - `/supply-chain/customer-deliveries`
+- `/supply-chain/customer-materials`
 - `/supply-chain/customer-statement`
 - `/supply-chain/customer-stock`
 - `/supply-chain/loss-claims`

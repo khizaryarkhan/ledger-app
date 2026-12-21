@@ -240,6 +240,7 @@ AP — ITEMS / PRODUCTS / SERVICES (synced from QBO/Xero)
 - sourcing_policy: varchar(16) NN =restricted — Where this item may be bought from: "restricted" (only its linked suppliers) | "open" (any supplier, base UoM only, no pack configuration — there is no named vendor whose packaging it could describe). See lib/inventory/sourcing.ts; SAP puts the same indicator on the material master rather than on t…
 - weight_per_unit_kg: numeric(18, 6) — 0135: kilograms in ONE base unit (a litre, a case, a bar) so a BOM's weight check can add up non-mass items; mass units need none. Allergens are a fixed picklist (bom-rules).
 - allergens: text[]
+- customer_material: boolean NN =false — 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of Products & Services and every item picker; listed under Co-Manufacturer > Customer Materials.
 - base_uom: varchar(16)
 - category: varchar(128)
 - min_oh_qty: numeric(16, 6) NN =0

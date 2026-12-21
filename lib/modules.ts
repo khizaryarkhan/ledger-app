@@ -23,7 +23,7 @@ export const MODULES: Record<ModuleKey, { label: string; core: boolean; descript
   resources:     { label: "Resource Management",    core: false, description: "Schedule people and equipment against projects and production orders" },
   pax_console:   { label: "PAX Intelligence",       core: false, description: "Chat with your books using your own AI model, within your own permissions" },
   edi:           { label: "EDI",                    core: false, description: "Exchange purchase orders and other trade documents with trading partners as X12 files" },
-  customer_stock: { label: "Customer-owned stock",  core: false, description: "Hold goods a customer owns (tolling, contract processing, co-packing, consignment): tracked by lot, never on your books" },
+  customer_stock: { label: "Co-manufacturing",  core: false, description: "Work on goods a customer owns (tolling, contract processing, co-packing, consignment): the Co-Manufacturer workspace, with customer materials and stock tracked by lot, never on your books" },
 };
 
 export function isModuleKey(v: unknown): v is ModuleKey {
@@ -136,6 +136,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/supply-chain/loss-claims", owner: "customer_stock" },           // compensation for process loss above tolerance
   { path: "/supply-chain/customer-statement", owner: "customer_stock" },    // what a customer's goods did while with us, and where they are in the work
   { path: "/supply-chain/margin", owner: "customer_stock" },                // margin on work done for customers' goods; meaningless without them
+  { path: "/supply-chain/customer-materials", owner: "customer_stock" },    // the kinds of goods customers send; kept out of Products & Services
   { path: "/supply-chain", owner: "manufacturing" },
   { path: "/resources", owner: "resources" },
   { path: "/my-time", owner: "resources" },                    // employee self-service timesheet + reports

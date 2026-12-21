@@ -123,7 +123,8 @@ export async function GET(req: Request) {
   if (modErr) return modErr;
   const type = new URL(req.url).searchParams.get("type") || "valuation";
 
-  const items = await db.select().from(apItems).where(inArray(apItems.orgId, orgIds!)).orderBy(asc(apItems.name));
+  // A customer's goods are held for them, not part of your stock position, so the stock reports leave them out.
+  const items = await db.select().from(apItems).where(and(inArray(apItems.orgId, orgIds!), eq(apItems.customerMaterial, false))).orderBy(asc(apItems.name));
   const tracked = items.filter(i => kindOf(i.productType).tracked);
 
   if (type === "status") {

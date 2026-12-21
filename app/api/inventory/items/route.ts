@@ -19,10 +19,16 @@ const numOrNull = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null 
 export async function GET(req: Request) {
   const { error, orgId } = await requireOrg();
   if (error) return error;
-  const type = new URL(req.url).searchParams.get("type");
-  const where = type ? and(eq(apItems.orgId, orgId!), eq(apItems.productType, type)) : eq(apItems.orgId, orgId!);
-  const rows = await db.select().from(apItems).where(where).orderBy(asc(apItems.name));
+  const sp = new URL(req.url).searchParams;
+  const type = sp.get("type");
+  // A customer's goods are never in the ordinary item list: every picker (documents, BOMs, formulas, receiving, products) reads this
+  // route, so leaving them out here keeps them out of all of them. Only the Co-Manufacturer screens ask for them ("only").
+  const cm = sp.get("customerMaterial");
+  const scope = cm === "only" ? eq(apItems.customerMaterial, true) : cm === "include" ? undefined : eq(apItems.customerMaterial, false);
+  const base = type ? and(eq(apItems.orgId, orgId!), eq(apItems.productType, type)) : eq(apItems.orgId, orgId!);
+  const rows = await db.select().from(apItems).where(scope ? and(base, scope) : base).orderBy(asc(apItems.name));
   return ok(rows.map(r => ({
+    customerMaterial: r.customerMaterial,
     id: r.id, name: r.name, code: r.code, category: r.category, baseUom: r.baseUom,
     productType: r.productType, status: r.status, minOhQty: Number(r.minOhQty ?? 0), source: r.source,
     unitPrice: r.unitPrice, unitCost: r.unitCost, incomeAccountId: r.incomeAccountId, expenseAccountId: r.expenseAccountId, taxRateId: r.taxRateId,
@@ -49,7 +55,9 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => ({}));
   const name = s(b?.name); if (!name) return bad("Item name is required");
   if (await itemNameTaken(orgId!, name)) return bad(duplicateNameMessage(name), 409);
-  const meta = kindOf(b?.productType);
+  // A customer's material is stock we hold, not something we trade: a stocked raw-material kind (so lots work), never sold or bought.
+  const customerMaterial = b?.customerMaterial === true;
+  const meta = kindOf(customerMaterial ? "RawMaterial" : b?.productType);
   const productType = meta.kind;
 
   // New items carry the spec's defaults explicitly (null is kept only for
@@ -57,8 +65,8 @@ export async function POST(req: Request) {
   // so an untracked item's income/expense requirement is checked against what
   // this item will actually be able to do, not a stale default.
   const flags = defaultTradeFlags(productType);
-  const canBeSold = typeof b?.canBeSold === "boolean" ? b.canBeSold : flags.canBeSold;
-  const canBePurchased = typeof b?.canBePurchased === "boolean" ? b.canBePurchased : flags.canBePurchased;
+  const canBeSold = customerMaterial ? false : typeof b?.canBeSold === "boolean" ? b.canBeSold : flags.canBeSold;
+  const canBePurchased = customerMaterial ? false : typeof b?.canBePurchased === "boolean" ? b.canBePurchased : flags.canBePurchased;
 
   // A tracked item's accounts come from its POSTING GROUP (blank = the default
   // group of its type); the three account fields are optional overrides, each
@@ -92,7 +100,7 @@ export async function POST(req: Request) {
     unitPrice: numOrNull(b?.unitPrice) as any, unitCost: numOrNull(b?.unitCost) as any,
     incomeAccountId: acc.values.incomeAccountId, expenseAccountId: acc.values.expenseAccountId, taxRateId: s(b?.taxRateId, 64),
     assetAccountId: acc.values.assetAccountId, cogsAccountId: acc.values.cogsAccountId, postingGroupId: acc.values.postingGroupId,
-    lotTracked, sourcingPolicy, canBeSold, canBePurchased, purchaseTaxRateId: s(b?.purchaseTaxRateId, 64),
+    lotTracked, sourcingPolicy, canBeSold, canBePurchased, purchaseTaxRateId: s(b?.purchaseTaxRateId, 64), customerMaterial,
     status: "Active",
   } as any).returning();
   return ok(row);

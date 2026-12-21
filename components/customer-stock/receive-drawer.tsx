@@ -33,7 +33,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
     let live = true;
     (async () => {
       try {
-        const [c, i] = await Promise.all([fetch("/api/customers"), fetch("/api/inventory/items")]);
+        const [c, i] = await Promise.all([fetch("/api/customers"), fetch("/api/inventory/items?customerMaterial=only")]);
         const cj = await c.json(); const ij = await i.json();
         if (!live) return;
         setParties(Array.isArray(cj) ? cj.map((p: any) => ({ id: p.id, name: p.name })).sort((a: Party, b: Party) => a.name.localeCompare(b.name)) : []);

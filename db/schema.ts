@@ -2047,6 +2047,9 @@ export const apItems = pgTable("ap_items", {
   // add up non-mass items; mass units need none. Allergens are a fixed picklist (bom-rules).
   weightPerUnitKg:   numeric("weight_per_unit_kg", { precision: 18, scale: 6 }),
   allergens:         text("allergens").array(),
+  // 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of
+  // Products & Services and every item picker; listed under Co-Manufacturer > Customer Materials.
+  customerMaterial:  boolean("customer_material").notNull().default(false),
   baseUom:           varchar("base_uom", { length: 16 }),
   category:          varchar("category", { length: 128 }),
   minOhQty:          numeric("min_oh_qty", { precision: 16, scale: 6 }).notNull().default("0"),
