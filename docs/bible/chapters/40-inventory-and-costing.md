@@ -119,13 +119,17 @@ Quantities are `numeric(_,6)` (6 decimals). Unit cost and rates are 6 decimals. 
 - SKUs, supplier links and BOM structure are admin-only writes. (app/api/inventory/skus/route.ts, supplier-skus/route.ts, boms/route.ts)
 - Inventory routes except items, SKUs, supplier-SKUs belong to the Manufacturing module; an org without it gets 403. (lib/modules.ts, app/api/inventory)
 - Selling is refused for an item whose "can be sold" is off; credit notes and returns are exempt. (lib/accounting/documents.ts)
+- Goods a customer owns (module "Customer-owned stock") are held as lots with an owner. They cost nothing, post no journal entry, are left out of the item's on-hand quantity and value, and are never drawn by our own sales, shipments, builds, job work, allocations, counts or write-downs. (lib/dyeing/ownership.ts `lotsForIssue`, lib/inventory/valuation.ts `planIssue`)
+- A receipt of customer goods needs the customer, a date, and per lot the item, a quantity and the customer's own lot number; the same customer lot twice for one item is refused, and so is a customer delivery reference already received. (lib/dyeing/ownership.ts `clientReceiptError`, lib/dyeing/owned-stock-server.ts)
+- A receipt of customer goods can be voided only while every lot is untouched: nothing issued, converted or allocated. (lib/dyeing/owned-stock-server.ts `voidClientReceipt`)
+- Re-lotting turns one lot into one or more new internal lots, for our own stock or a customer's. It moves quantity at the same unit cost, so value and the books do not change; the new lots keep the original's age, owner and dates, and the link back is kept. Allocated stock cannot be moved. (lib/dyeing/ownership.ts `relotError`, lib/dyeing/owned-stock-server.ts `relotLot`)
 
 ## What it reads and writes
-Tables (columns in generated/schema.md): `ap_items`, `item_skus`, `item_supplier_skus`, `item_identifiers`, `inventory_lots`, `inventory_lot_locations`, `inventory_movements`, `stock_locations`, `stock_transfers`, `stock_transfer_lines`, `lot_allocations`, `inventory_posting_groups`, `posting_group_accounts`, `journal_entries`, `journal_lines`, `document_sequences`.
+Tables (columns in generated/schema.md): `ap_items`, `item_skus`, `item_supplier_skus`, `item_identifiers`, `inventory_lots`, `inventory_lot_locations`, `inventory_movements`, `client_receipts`, `lot_relots`, `stock_locations`, `stock_transfers`, `stock_transfer_lines`, `lot_allocations`, `inventory_posting_groups`, `posting_group_accounts`, `journal_entries`, `journal_lines`, `document_sequences`.
 
 ## Screens and routes
-Pages: `/accounting/products` (Products & Services), `/supply-chain/adjustments`, `/supply-chain/transfers`, `/supply-chain/locations`, `/supply-chain/reorder`, `/supply-chain/dashboard`, `/accounting/reports/stock-status`, `/accounting/reports/stock-valuation`, `/accounting/reports/item-ledger`, `/accounting/reports/stock-vs-gl`, `/accounting/reports/lot-traceability`.
-Routes: `/api/inventory/items`, `/items/[id]`, `/skus`, `/supplier-skus`, `/lots`, `/lots/[id]/genealogy`, `/locations`, `/transfers`, `/adjustments`, `/item-ledger`, `/reports`, `/reorder-suggestions`, `/api/accounting/stock-vs-gl`.
+Pages: `/accounting/products` (Products & Services), `/supply-chain/adjustments`, `/supply-chain/transfers`, `/supply-chain/locations`, `/supply-chain/customer-stock` (Customer-owned stock: receive goods a customer owns, convert a lot into internal lots), `/supply-chain/reorder`, `/supply-chain/dashboard`, `/accounting/reports/stock-status`, `/accounting/reports/stock-valuation`, `/accounting/reports/item-ledger`, `/accounting/reports/stock-vs-gl`, `/accounting/reports/lot-traceability`.
+Routes: `/api/inventory/items`, `/items/[id]`, `/skus`, `/supplier-skus`, `/lots`, `/lots/[id]/genealogy`, `/locations`, `/transfers`, `/adjustments`, `/item-ledger`, `/reports`, `/reorder-suggestions`, `/relot`, `/api/customer-stock`, `/api/customer-stock/[id]`, `/api/accounting/stock-vs-gl`.
 
 ## Ask the user when…
 - A line names an item that matches several items (names are unique per org, but SKU or supplier names can look alike): confirm which.

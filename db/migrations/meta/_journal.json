@@ -1107,6 +1107,13 @@
       "when": 1796600000000,
       "tag": "0158_pax_saved_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "6",
+      "when": 1796700000000,
+      "tag": "0159_client_owned_stock",
+      "breakpoints": true
     }
   ]
 }

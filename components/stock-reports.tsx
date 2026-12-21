@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { RefreshCw, Search, Boxes, ClipboardList, ArrowLeft } from "lucide-react";
+import { RefreshCw, Search, Boxes, ClipboardList, ArrowLeft, Split } from "lucide-react";
+import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
 import { fmt } from "@/lib/format";
 import { ReportShell } from "@/components/ui";
 import { controlInset } from "@/components/form-kit";
@@ -40,6 +41,7 @@ export function StockValuationReport() {
   const [summary, setSummary] = useState<{ rows: any[]; total: number } | null>(null);
   const [lots, setLots] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
+  const [relotting, setRelotting] = useState<RelotSource | null>(null);   // convert a lot into internal lots
 
   const [failed, setFailed] = useState(false);
   const org = useExportOrg();
@@ -148,7 +150,7 @@ export function StockValuationReport() {
             </table>
           ) : (
             <table className={`${listTable} min-w-[720px]`}>
-              <ListHead lv={lvLots} />
+              <ListHead lv={lvLots} trailing={1} />
               <tbody>
                 {loading && <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">Loading…</td></tr>}
                 {!loading && lvLots.rows.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">No open cost lots.</td></tr>}
@@ -170,6 +172,11 @@ export function StockValuationReport() {
                     <td className={`${listNumCell} text-stone-300`}>{l.packs != null ? `${qty(l.packs)} ${l.packType || "packs"}` : `${qty(l.remainingQty)} ${l.baseUom || ""}`}</td>
                     <td className={`${listNumCell} text-stone-300 font-mono`}>{money(l.unitCost)}</td>
                     <td className={`${listMoneyCell} text-stone-200`}>{money(l.value)}</td>
+                    <td className="px-2 py-2">
+                      <button title="Convert into internal lots (keeps the link to this one)"
+                        onClick={() => setRelotting({ id: l.id, lotNo: l.lotNo, itemName: l.itemName, baseUom: l.baseUom, remaining: Number(l.remainingQty) || 0 })}
+                        className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Split size={14} /></button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -177,12 +184,14 @@ export function StockValuationReport() {
                 <tfoot><tr className={footCls}>
                   <td className="px-2 py-2.5 text-stone-200" colSpan={7}>Total</td>
                   <td className={listMoneyCell}><span className="text-white">{money(lotsTotal)}</span></td>
+                  <td />
                 </tr></tfoot>
               )}
             </table>
           )}
         </div>
       </div>
+      {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={() => { setRelotting(null); load(); }} />}
     </ReportShell>
   );
 }

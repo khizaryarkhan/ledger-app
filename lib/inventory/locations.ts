@@ -458,6 +458,7 @@ export async function stockAtLocation(orgId: string, locationId: string) {
     .where(and(
       eq(inventoryLotLocations.orgId, orgId),
       eq(inventoryLotLocations.locationId, locationId),
+      sql`${inventoryLots.ownerPartyId} is null`,   // customer-owned goods are not ours to transfer or total
     ))
     // FIFO order, so the list reads in the same order a pick would consume it.
     .orderBy(asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt));
@@ -502,7 +503,7 @@ export async function onHandByLocation(orgId: string, itemId: string) {
     .from(inventoryLotLocations)
     .innerJoin(inventoryLots, eq(inventoryLots.id, inventoryLotLocations.lotId))
     .innerJoin(stockLocations, eq(stockLocations.id, inventoryLotLocations.locationId))
-    .where(and(eq(inventoryLotLocations.orgId, orgId), eq(inventoryLots.itemId, itemId)))
+    .where(and(eq(inventoryLotLocations.orgId, orgId), eq(inventoryLots.itemId, itemId), sql`${inventoryLots.ownerPartyId} is null`))
     .orderBy(asc(stockLocations.code));
 
   const map = new Map<string, { locationId: string; code: string; name: string; type: string; qty: number; value: number }>();

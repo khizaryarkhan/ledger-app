@@ -1,0 +1,141 @@
+"use client";
+
+/**
+ * Customer-owned stock — goods held for a customer: tracked by lot, never on the books.
+ * Industry-neutral: toll processing, contract manufacturing, co-packing and consignment all use it.
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, PackagePlus, Split, Undo2, Boxes } from "lucide-react";
+import { Button, EmptyState, Toast } from "@/components/ui";
+import {
+  useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
+  listTable, listRow, listNumCell, type ListColumn,
+} from "@/components/list-view";
+import { askConfirm } from "@/lib/dialogs";
+import { fmt } from "@/lib/format";
+import { ReceiveDrawer } from "@/components/customer-stock/receive-drawer";
+import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
+
+type Lot = {
+  id: string; lotNo: string | null; sourceLotNo: string | null; status: string; itemId: string; itemName: string; baseUom: string | null;
+  ownerPartyId: string; ownerName: string; received: number; remaining: number; receivedDate: string | null;
+  packageCount: number | null; grossQty: number | null; altQty: number | null; altUom: string | null; descriptor: string | null;
+};
+type Receipt = { id: string; receiptNo: string | null; receivedDate: string; clientRef: string | null; status: string; partyName: string };
+
+export function CustomerStockRegister() {
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [receiving, setReceiving] = useState(false);
+  const [relotting, setRelotting] = useState<RelotSource | null>(null);
+  const [toast, setToast] = useState<any>(null);
+  const say = (message: string, type = "success") => setToast({ message, type });
+
+  async function load() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/customer-stock");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Could not load customer stock");
+      setLots(data.lots ?? []); setReceipts(data.receipts ?? []);
+    } catch (e: any) { say(e.message, "error"); } finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, []);
+
+  async function voidReceipt(r: Receipt) {
+    if (!await askConfirm(`Void receipt ${r.receiptNo ?? ""} from ${r.partyName}? This only works while none of the goods has been used or converted.`)) return;
+    const res = await fetch(`/api/customer-stock/${r.id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) { say(data?.error || "Could not void the receipt", "error"); return; }
+    say("Receipt voided"); load();
+  }
+
+  const COLS = useMemo<ListColumn<Lot>[]>(() => [
+    { key: "owner", label: "Customer", sort: r => r.ownerName, filter: { kind: "multi", value: r => r.ownerName } },
+    { key: "item", label: "Item", sort: r => r.itemName, filter: { kind: "multi", value: r => r.itemName } },
+    { key: "lot", label: "Our lot", sort: r => r.lotNo, filter: { kind: "text", value: r => r.lotNo ?? "" } },
+    { key: "src", label: "Customer's lot", sort: r => r.sourceLotNo, filter: { kind: "text", value: r => r.sourceLotNo ?? "" } },
+    { key: "rec", label: "Received", sort: r => r.receivedDate, descFirst: true },
+    { key: "recv", label: "Received qty", align: "right", sort: r => r.received, descFirst: true },
+    { key: "rem", label: "On hand", align: "right", sort: r => r.remaining, descFirst: true, sum: r => r.remaining },
+    { key: "pk", label: "Packages", align: "right", sort: r => r.packageCount ?? 0 },
+  ], []);
+  const lv = useListView(lots, COLS, { storageKey: "customer-stock", defaultSort: "owner" });
+
+  return (
+    <ListPage>
+      <ListPageHeader title="Customer-owned stock" subtitle="Goods you hold for a customer. They are tracked by lot to the roll or bag, cost nothing and never appear on your books. Convert a lot into internal lots when you split or re-lot it.">
+        <Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>
+      </ListPageHeader>
+
+      {loading ? (
+        <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
+      ) : lots.length === 0 && receipts.length === 0 ? (
+        <div className="p-6">
+          <EmptyState icon={Boxes} title="No customer goods yet"
+            description="When a customer sends you goods to process or store, record them here. Each lot gets your internal lot number and keeps the customer's own number beside it."
+            action={<Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>} />
+        </div>
+      ) : (
+        <>
+          <ListToolbar lv={lv} noun="lot" />
+          <ListChips lv={lv} />
+          <ListScroll lv={lv} empty="No lots match the current filters.">
+            <table className={listTable}>
+              <ListHead lv={lv} trailing={1} />
+              <tbody>
+                {lv.rows.map(r => (
+                  <tr key={r.id} className={listRow()}>
+                    <td className="px-2 py-2 text-stone-200">{r.ownerName}</td>
+                    <td className="px-2 py-2 text-stone-300">
+                      {r.itemName}{r.descriptor ? <span className="text-stone-500"> · {r.descriptor}</span> : null}
+                    </td>
+                    <td className="px-2 py-2 font-mono text-[12px] text-stone-300">{r.lotNo}</td>
+                    <td className="px-2 py-2 font-mono text-[12px] text-stone-400">{r.sourceLotNo ?? "—"}</td>
+                    <td className="px-2 py-2 text-stone-500">{r.receivedDate ?? "—"}</td>
+                    <td className={`${listNumCell} text-stone-400`}>{fmt.qty(r.received)} {r.baseUom}</td>
+                    <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.remaining)} {r.baseUom}</td>
+                    <td className={`${listNumCell} text-stone-500`}>{r.packageCount ?? "—"}</td>
+                    <td className="px-2 py-2">
+                      <div className="flex justify-end">
+                        {r.status === "Open" && (
+                          <button title="Convert into internal lots" onClick={() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })}
+                            className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Split size={14} /></button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="lot" trailing={1} />}
+            </table>
+          </ListScroll>
+
+          {receipts.length > 0 && (
+            <div className="px-6 py-4 border-t border-stone-800">
+              <h3 className="text-[13px] font-semibold text-stone-300 mb-2">Recent receipts</h3>
+              <ul className="divide-y divide-stone-800 text-[13px]">
+                {receipts.slice(0, 8).map(r => (
+                  <li key={r.id} className="flex items-center gap-3 py-1.5">
+                    <span className="font-mono text-[12px] text-stone-300 w-24">{r.receiptNo}</span>
+                    <span className="text-stone-200 flex-1">{r.partyName}{r.clientRef ? <span className="text-stone-500"> · {r.clientRef}</span> : null}</span>
+                    <span className="text-stone-500">{r.receivedDate}</span>
+                    {r.status === "Void" ? <span className="text-stone-500 w-16 text-right">Void</span> : (
+                      <button title="Void this receipt" onClick={() => voidReceipt(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Undo2 size={14} /></button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+
+      {receiving && <ReceiveDrawer onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
+      {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={m => { setRelotting(null); say(m); load(); }} />}
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+    </ListPage>
+  );
+}

@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-583 routes.
+586 routes.
 
 ## accounting (29)
 
@@ -38,6 +38,11 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
+## customer_stock (2)
+
+- `GET,POST /api/customer-stock` — query: includeEmpty, partyId
+- `DELETE /api/customer-stock/[id]`
+
 ## edi (11)
 
 - `GET,POST /api/edi/gateways`
@@ -52,7 +57,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (58)
+## manufacturing (59)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -91,6 +96,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `DELETE,GET,PATCH /api/inventory/receiving/[id]`
 - `DELETE,GET,POST /api/inventory/receiving/[id]/sscc` — query: id
 - `GET,PATCH,POST /api/inventory/receiving/bill` — query: billEntryId, ids
+- `GET,POST /api/inventory/relot` — query: lotId
 - `GET /api/inventory/reorder-suggestions`
 - `GET /api/inventory/reports` — query: type
 - `GET /api/inventory/sales-reports` — query: type

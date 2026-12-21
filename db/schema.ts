@@ -2342,14 +2342,66 @@ export const inventoryLots = pgTable("inventory_lots", {
   unitCost:      numeric("unit_cost", { precision: 18, scale: 6 }).notNull(),        // cost per base UoM
   status:        varchar("status", { length: 16 }).notNull().default("Open"),        // Open | Depleted
   note:          text("note"),
+  // 0159: NULL = our own stock, exactly as before. Set = stock a CUSTOMER owns and we merely hold
+  // (consignment, tolling, contract processing); industry-neutral on purpose. Such a lot has unit cost 0,
+  // posts nothing to the ledger, is never drawn by own-stock FIFO, and is left out of the item's cached
+  // on-hand quantity. The descriptive fields below are all optional and carry no accounting meaning.
+  ownerPartyId:  uuid("owner_party_id"),
+  sourceLotNo:   varchar("source_lot_no", { length: 64 }),          // the number the sender (owner) gave this lot
+  packageCount:  integer("package_count"),                           // rolls, bags, pallets, drums...
+  grossQty:      numeric("gross_qty", { precision: 20, scale: 6 }),  // with packaging, same unit as the quantity
+  altQty:        numeric("alt_qty", { precision: 20, scale: 6 }),    // a second measure of the same stock (e.g. metres)
+  altUom:        varchar("alt_uom", { length: 16 }),
+  descriptor:    varchar("descriptor", { length: 128 }),             // quality / grade / description as the owner names it
   createdAt:     timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
+  inventory_lots_owner_idx: index("inventory_lots_owner_idx").on(t.orgId, t.ownerPartyId),
   inventory_lots_item_idx: index("inventory_lots_item_idx").on(t.orgId, t.itemId, t.status),
   // Org-wide, not per-item: a lot code is a physical tag, so a collision
   // across different items is as confusing as one within an item.
   inventory_lots_org_lotno_unique: uniqueIndex("inventory_lots_org_lotno_unique").on(t.orgId, t.lotNo).where(sql`${t.lotNo} IS NOT NULL`),
 }));
 export type InventoryLot = typeof inventoryLots.$inferSelect;
+
+// Goods a client sent to be processed (0159). A document of its own: it moves quantity and place, never
+// money — nothing here posts a journal entry. Its lots are inventory_lots rows with owner_party_id set and
+// source_id = this row's id. Voiding is allowed only while none of its lots has been touched.
+export const clientReceipts = pgTable("client_receipts", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  receiptNo:    varchar("receipt_no", { length: 32 }),
+  partyId:      uuid("party_id").notNull(),              // the client (a customer in parties)
+  receivedDate: date("received_date").notNull(),
+  clientRef:    varchar("client_ref", { length: 64 }),   // the client's delivery note / gate pass
+  locationId:   uuid("location_id"),
+  note:         text("note"),
+  status:       varchar("status", { length: 12 }).notNull().default("Posted"),   // Posted | Void
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  client_receipts_org_idx: index("client_receipts_org_idx").on(t.orgId, t.partyId),
+}));
+export type ClientReceipt = typeof clientReceipts.$inferSelect;
+
+// Re-lotting (0159): stock moved out of one lot into another, with the link kept. A supplier's lot becomes
+// one or more of our own internal lots (or several lots merge into one) without changing what the stock is
+// or what it cost. from_lot -> to_lot, qty in the item's base unit. One relot document = one relot_id.
+export const lotRelots = pgTable("lot_relots", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  relotId:   uuid("relot_id").notNull(),
+  relotNo:   varchar("relot_no", { length: 32 }),
+  fromLotId: uuid("from_lot_id").notNull(),
+  toLotId:   uuid("to_lot_id").notNull(),
+  qty:       numeric("qty", { precision: 20, scale: 6 }).notNull(),
+  relotDate: date("relot_date").notNull(),
+  reason:    varchar("reason", { length: 64 }),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  lot_relots_from_idx: index("lot_relots_from_idx").on(t.orgId, t.fromLotId),
+  lot_relots_to_idx:   index("lot_relots_to_idx").on(t.orgId, t.toLotId),
+}));
 
 // Where a lot's REMAINING quantity physically sits. The lot stays the cost
 // layer and the identity (FIFO order, unique lot code, genealogy); this is a

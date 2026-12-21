@@ -1574,6 +1574,36 @@ writes `part-numbers-server.ts`, tests `tests/part-numbers.test.ts`.
   and unit-tested, the customer path exercised against the dev database. Part numbers are not yet printed on the PO PDF
   or the new-document form, and nothing reads customer part numbers yet (no inbound EDI).
 
+## Customer-owned stock and re-lotting (2026-12-21, dev branch; Phase 1 of `docs/prd-toll-dyeing.md`)
+
+Built for a prospective toll dyehouse but **industry-neutral on purpose** (product owner: "it fits other users as
+well": co-packers, contract manufacturers, any manufacturer that turns a supplier's lot into internal lots).
+Migration `0159` (additive; applied to the dev branch only). Opt-in module `customer_stock` (also needs Manufacturing).
+
+- **Ownership is a property of the LOT** (`inventory_lots.owner_party_id`, null = ours), not a second item. A
+  customer-owned lot costs 0, posts **no journal entry**, and is held in the same lot/placement/movement tables, so
+  location, traceability and audit work unchanged. `lib/dyeing/ownership.ts` is the one rule (`lotsForIssue`).
+- **Every path that treats stock as ours must exclude owned lots.** Done: `planIssue` (needs `forOwnerId` to see
+  them), `recalcItemCache` and `onHandBySku` (cached qty and value are OURS only, so they tie to the GL),
+  `mo-allocations` `lotsFor`, `adjustments` (count and write-down refuse an owned lot, pickers exclude them), the
+  Item Ledger, the by-lot valuation and Stock Status "Where". **A new reader of `inventory_lots` must make the same
+  decision** — `tests/customer-stock-architecture.test.ts` guards the ones above, not future ones. Not yet reviewed:
+  lot traceability/genealogy screens, EDI 856 lot lookup, `/api/inventory/lots`.
+- **Receiving goods** (`lib/dyeing/owned-stock-server.ts` `postClientReceipt`, `/api/customer-stock`, `CRN-` series):
+  one `client_receipts` row, one owned lot per line through `commitReceipt` (internal lot number system-generated,
+  the customer's own number in `source_lot_no`). Voidable only while every lot is untouched.
+- **Re-lot** (`relotLot`, `/api/inventory/relot`, `RLT-` series, `lot_relots` keeps from→to): moves quantity from one
+  lot into new lots at the SAME unit cost, so value and the books do not change. New lots keep the original's
+  received date (FIFO age), expiry, supplier and owner; they are placed where the stock was. Movement types
+  `relot_out`/`relot_in` are excluded from the Item Ledger (like transfers). Allocated stock cannot be moved.
+  **There is no "undo re-lot" yet.** Reachable from Customer-owned stock and from Stock Valuation → Detail (by lot).
+- neon-http: validate everything first; a failure creating new lots deletes what it created; a failure AFTER the
+  source lot is reduced is logged, not rolled back (known window, see the code).
+- Proven by `tests/client-owned-stock.test.ts` (rules), `tests/customer-stock-architecture.test.ts` (source guards,
+  each with a negative control) and `scripts/_e2e_customer_stock.ts` (25 checks against the dev database, cleans up).
+  **Not clicked through in a browser.** Not yet built from the PRD: roll-by-roll records, labels, customer stock
+  statement, machine capacity and batch splitting (Phase 2), recipes (3), loss tracking (4), delivery and invoice (5).
+
 ## Item Ledger — the stock card (2026-11-17)
 
 Asked after the General Ledger showed one Raw Materials line per document: "if you are not crediting Raw Materials

@@ -76,7 +76,15 @@ describe("item ledger", () => {
 describe("the loader keeps the same inclusion rule as Stock vs GL", () => {
   it("excludes transfers and falls back to the recorded day when a movement has no date", () => {
     const src = readFileSync("lib/inventory/item-ledger-server.ts", "utf8");
-    expect(src).toContain("movement_type <> 'transfer'");
+    expect(src).toContain("movement_type not in ('transfer'");
     expect(src).toContain("coalesce(m.movement_date, m.created_at::date)");
+  });
+
+  it("also leaves out re-lot movements and goods a customer owns, so quantity ties to the books", () => {
+    const src = readFileSync("lib/inventory/item-ledger-server.ts", "utf8");
+    expect(src).toContain("'relot_in','relot_out'");
+    expect(src).toContain("ol.owner_party_id is not null");
+    // every query uses the one shared rule, none keeps its own copy of the old one
+    expect(src).not.toContain("movement_type <> 'transfer'");
   });
 });

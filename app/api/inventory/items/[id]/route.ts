@@ -12,7 +12,7 @@ import { partNumbersByLevel } from "@/lib/inventory/part-numbers";
 import { itemNameTaken, duplicateNameMessage } from "@/lib/inventory/item-name";
 import { apItems, itemSkus, itemSupplierSkus, apSuppliers, inventoryLots, inventoryMovements } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
-import { and, eq, asc, desc, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, asc, desc, inArray, isNotNull, sql } from "drizzle-orm";
 import { kindOf, qboItemType, itemCanBeSold, itemCanBePurchased } from "@/lib/inventory/item-kinds";
 import { sourcingOf } from "@/lib/inventory/sourcing";
 import { prepareItemAccounting, effectiveInventoryAccount } from "@/lib/accounting/account-roles-server";
@@ -36,7 +36,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const supName = new Map(sups.map(x => [x.id, x.name || x.name2]));
   // Open FIFO cost lots + recent stock movements for inventory-tracked items.
   const lots = await db.select().from(inventoryLots)
-    .where(and(eq(inventoryLots.orgId, orgId!), eq(inventoryLots.itemId, params.id), eq(inventoryLots.status, "Open")))
+    .where(and(eq(inventoryLots.orgId, orgId!), eq(inventoryLots.itemId, params.id), eq(inventoryLots.status, "Open"), sql`${inventoryLots.ownerPartyId} is null`))
     .orderBy(asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt));
   const movements = await db.select().from(inventoryMovements)
     .where(and(eq(inventoryMovements.orgId, orgId!), eq(inventoryMovements.itemId, params.id)))

@@ -44,8 +44,10 @@ type MoLot = AllocatableLot & { mine: number; expiryReason: string | null; quara
 
 /** Open lots of an item, with what THIS order may take from each. */
 async function lotsFor(orgId: string, itemId: string, moId: string): Promise<MoLot[]> {
-  const lots = await db.select().from(inventoryLots)
-    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open")));
+  // OWN stock only: a manufacturing order may never be allocated goods a customer owns.
+  const lots = (await db.select().from(inventoryLots)
+    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open"))))
+    .filter(l => !l.ownerPartyId);
   if (!lots.length) return [];
   const ids = lots.map(l => l.id);
   const [elsewhere, all, placements] = await Promise.all([

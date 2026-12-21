@@ -68,6 +68,14 @@ A module is a unit an organisation buys or has switched on. An organisation's `e
 - Pages owned: `/supply-chain/edi`
 - API routes owned: `/api/edi`
 
+## customer_stock — Customer-owned stock
+
+- Opt-in module (an admin switches it on per organisation)
+- Hold goods a customer owns (tolling, contract processing, co-packing, consignment): tracked by lot, never on your books
+- Home screen: `/supply-chain/customer-stock`
+- Pages owned: `/supply-chain/customer-stock`
+- API routes owned: `/api/customer-stock`
+
 ## shared — never gated
 
 Used from several modules, so gating by URL would break the module that borrows it.

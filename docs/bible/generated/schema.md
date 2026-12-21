@@ -608,6 +608,21 @@ CATALOG ITEMS (reusable products/services for invoices — admin portal)
 - updated_at: timestamp NN
 - fk created_by → users.id
 
+### client_receipts
+Goods a client sent to be processed (0159). A document of its own: it moves quantity and place, never money — nothing here posts a journal entry. Its lots are inventory_lots rows with owner_party_id set and source_id = this row's id. Voiding is allowed only while none of its lots has been touched.
+- id: uuid pk NN
+- org_id: uuid NN
+- receipt_no: varchar(32)
+- party_id: uuid NN — the client (a customer in parties)
+- received_date: date NN
+- client_ref: varchar(64) — the client's delivery note / gate pass
+- location_id: uuid
+- note: text
+- status: varchar(12) NN =Posted — Posted | Void
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+
 ### communications
 COMMUNICATIONS (emails + notes)
 - id: uuid pk NN
@@ -1353,6 +1368,13 @@ Where a lot's REMAINING quantity physically sits. The lot stays the cost layer a
 - unit_cost: numeric(18, 6) NN — cost per base UoM
 - status: varchar(16) NN =Open — Open | Depleted
 - note: text
+- owner_party_id: uuid — 0159: NULL = our own stock, exactly as before. Set = stock a CUSTOMER owns and we merely hold (consignment, tolling, contract processing); industry-neutral on purpose. Such a lot has unit cost 0, posts nothing to the ledger, is never drawn by own-stock FIFO, and is left out of the item's cached on-…
+- source_lot_no: varchar(64) — the number the sender (owner) gave this lot
+- package_count: integer — rolls, bags, pallets, drums...
+- gross_qty: numeric(20, 6) — with packaging, same unit as the quantity
+- alt_qty: numeric(20, 6) — a second measure of the same stock (e.g. metres)
+- alt_uom: varchar(16)
+- descriptor: varchar(128) — quality / grade / description as the owner names it
 - created_at: timestamp NN
 - fk org_id → organisations.id
 - fk item_id → ap_items.id
@@ -1906,6 +1928,21 @@ A lot quantity RESERVED for an MO in progress (0098). No accounting entry: the s
 - fk mo_id → manufacturing_orders.id
 - fk lot_id → inventory_lots.id
 - unique indexes: lot_allocations_mo_lot_unique
+
+### lot_relots
+Re-lotting (0159): stock moved out of one lot into another, with the link kept. A supplier's lot becomes one or more of our own internal lots (or several lots merge into one) without changing what the stock is or what it cost. from_lot -> to_lot, qty in the item's base unit. One relot document = on…
+- id: uuid pk NN
+- org_id: uuid NN
+- relot_id: uuid NN
+- relot_no: varchar(32)
+- from_lot_id: uuid NN
+- to_lot_id: uuid NN
+- qty: numeric(20, 6) NN
+- relot_date: date NN
+- reason: varchar(64)
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
 
 ### manufacturing_orders
 MANUFACTURING ORDERS — planned/scheduled production jobs (the Production module). An MO is planned & monitored through its lifecycle; completing it runs a production build (production_runs) that posts the GL & moves stock.

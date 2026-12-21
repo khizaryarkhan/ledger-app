@@ -12,6 +12,7 @@
  */
 
 import { roundQty, QTY_EPSILON } from "@/lib/inventory/round";
+import { lotsForIssue } from "@/lib/dyeing/ownership";
 import { LedgerValidationError } from "@/lib/ledger";
 import { db } from "@/db";
 import { apItems, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus } from "@/db/schema";
@@ -90,9 +91,11 @@ export async function loadItemCostInfo(orgId: string, itemIds: string[]): Promis
 
 /** Recompute cached on-hand qty & value from the item's OPEN lots. Authoritative. */
 export async function recalcItemCache(orgId: string, itemId: string): Promise<void> {
+  // OWN stock only: goods a customer owns are not our asset, so they are left out of the cached on-hand
+  // quantity and value (which must tie to the ledger). They are read from the lots directly.
   const lots = await db.select({ rem: inventoryLots.remainingQty, cost: inventoryLots.unitCost })
     .from(inventoryLots)
-    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open")));
+    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open"), sql`${inventoryLots.ownerPartyId} is null`));
   let qty = 0, val = 0;
   for (const l of lots) { const q = num(l.rem); qty += q; val += q * num(l.cost); }
   await db.update(apItems).set({ onHandQty: nQty(qty), invValue: n4(val), updatedAt: new Date() })
@@ -103,7 +106,7 @@ export async function recalcItemCache(orgId: string, itemId: string): Promise<vo
 export async function onHandBySku(orgId: string, itemId: string): Promise<Map<string | null, { qty: number; value: number }>> {
   const lots = await db.select({ skuId: inventoryLots.skuId, rem: inventoryLots.remainingQty, cost: inventoryLots.unitCost })
     .from(inventoryLots)
-    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open")));
+    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open"), sql`${inventoryLots.ownerPartyId} is null`));
   const map = new Map<string | null, { qty: number; value: number }>();
   for (const l of lots) {
     const key = l.skuId ?? null; const q = num(l.rem);
@@ -157,6 +160,11 @@ export type IssueOptions = {
    * the allocation stays on the lot.
    */
   ignoreAllocations?: boolean;
+  /**
+   * Draw from THIS customer's goods instead of our own. Left out by every ordinary path, which therefore
+   * can never see customer-owned lots (lotsForIssue is the one rule). Only owner-aware paths name one.
+   */
+  forOwnerId?: string | null;
 };
 
 /** Quantity of each lot reserved for manufacturing orders other than `exceptMoId`. */
@@ -206,6 +214,7 @@ export async function planIssue(
     .orderBy(asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt));
   // Scope to a stock SKU when the transaction names one (FP/SI sold by pack);
   // RM issues pass no skuId and draw from the item's (SKU-less) base lots.
+  lots = lotsForIssue(lots, opts.forOwnerId ?? null);   // own stock only, unless an owner is named
   if (skuId) lots = lots.filter(l => l.skuId === skuId);
   if (restrictLotIds?.length) { const set = new Set(restrictLotIds); lots = lots.filter(l => set.has(l.id)); }
   if (exactPicks) return planExact(orgId, item, lots, exactPicks, forMoId ?? null);
@@ -360,7 +369,14 @@ export type ReceiptInput = {
   supplierBatchNo?: string | null; productionDate?: string | null; bestBeforeDate?: string | null;
   /** The supplier SKU (item_supplier_skus) this stock was bought as. Null when the caller has none: no-PO receipts, counts, opening stock, production. */
   supplierSkuId?: string | null;
-  sourceType?: "purchase" | "production" | "opening" | "adjustment" | "jobwork";
+  sourceType?: "purchase" | "production" | "opening" | "adjustment" | "jobwork" | "customer" | "relot";
+  /**
+   * Set only for goods a customer owns (receipt of customer-owned stock, or a re-lot of such a lot). The lot
+   * is then costed at ZERO whatever unitCost says: it is not our asset and must carry no value.
+   */
+  ownerPartyId?: string | null;
+  sourceLotNo?: string | null; packageCount?: number | null; grossQty?: number | null;
+  altQty?: number | null; altUom?: string | null; descriptor?: string | null;
   receivedDate: string; refType: string; refId: string; entryId?: string | null;
   createdBy?: string | null; note?: string | null;
   /**
@@ -393,7 +409,8 @@ async function resolveLotNo(orgId: string, productType: string, requested?: stri
 /** Commit a stock receipt: create a lot + placement + movement, refresh the item cache. Returns the lot id. */
 export async function commitReceipt(orgId: string, r: ReceiptInput): Promise<string> {
   const qty = Math.max(0, Number(r.qty) || 0);
-  const unitCost = Math.max(0, Number(r.unitCost) || 0);
+  // Customer-owned goods never carry a cost, whatever the caller passed.
+  const unitCost = r.ownerPartyId ? 0 : Math.max(0, Number(r.unitCost) || 0);
   // Resolved BEFORE the lot is written. If the caller supplied a location that
   // is not theirs, inactive, or unknown, this throws and nothing has been
   // created — rather than leaving a lot behind with nowhere to put it.
@@ -417,6 +434,13 @@ export async function commitReceipt(orgId: string, r: ReceiptInput): Promise<str
     productionDate: r.productionDate || null, bestBeforeDate: r.bestBeforeDate || null,
     origQty: nQty(qty), remainingQty: nQty(qty), unitCost: n6(unitCost),
     status: qty > 0 ? "Open" : "Depleted", note: r.note ?? null,
+    ownerPartyId: r.ownerPartyId ?? null,
+    sourceLotNo: r.sourceLotNo?.trim().slice(0, 64) || null,
+    packageCount: r.packageCount ?? null,
+    grossQty: r.grossQty != null ? nQty(r.grossQty) : null,
+    altQty: r.altQty != null ? nQty(r.altQty) : null,
+    altUom: r.altUom?.trim().slice(0, 16) || null,
+    descriptor: r.descriptor?.trim().slice(0, 128) || null,
   } as any).returning({ id: inventoryLots.id });
 
   // Place it. A zero-quantity lot gets no placement row: "no rows" is how the
@@ -424,7 +448,7 @@ export async function commitReceipt(orgId: string, r: ReceiptInput): Promise<str
   if (qty > 0) await placeQty(orgId, lot.id, locationId, qty);
 
   await db.insert(inventoryMovements).values({
-    orgId, itemId: r.itemId, skuId: r.skuId ?? null, lotId: lot.id, movementType: r.sourceType === "production" ? "produce" : r.sourceType === "jobwork" ? "jobwork_receipt" : "receipt",
+    orgId, itemId: r.itemId, skuId: r.skuId ?? null, lotId: lot.id, movementType: r.sourceType === "production" ? "produce" : r.sourceType === "jobwork" ? "jobwork_receipt" : r.sourceType === "relot" ? "relot_in" : "receipt",
     qty: nQty(qty), unitCost: n6(unitCost), totalCost: n4(qty * unitCost),
     toLocationId: locationId,
     refType: r.refType, refId: r.refId, entryId: r.entryId ?? null,

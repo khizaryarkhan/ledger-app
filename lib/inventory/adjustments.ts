@@ -60,6 +60,9 @@ export async function postStockCount(orgId: string, input: CountInput, actorId: 
 
   const lots = lines.length ? await db.select().from(inventoryLots).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, lines.map(l => l.lotId)))) : [];
   const byId = new Map(lots.map(l => [l.id, l]));
+  // Before anything else is loaded: a customer's goods are never part of our count or our books.
+  const ownedLot = lots.find(l => l.ownerPartyId);
+  if (ownedLot) err(`Lot ${ownedLot.lotNo ?? ""} belongs to a customer, so it is not counted into our stock or our books.`);
   const reserved = await allocatedByLot(orgId, lots.map(l => l.id), null);
   const items = await loadItemCostInfo(orgId, [...lots.map(l => l.itemId), ...found.map(f => f.itemId)]);
 
@@ -68,6 +71,7 @@ export async function postStockCount(orgId: string, input: CountInput, actorId: 
   for (const l of lines) {
     const lot = byId.get(l.lotId);
     if (!lot) err("One of the counted lots was not found.");
+    if (lot!.ownerPartyId) err(`Lot ${lot!.lotNo ?? ""} belongs to a customer, so it is not counted into our stock or our books.`);
     const item = items.get(lot!.itemId);
     if (!item?.tracked) err("Only stocked items are counted.");
     const held = reserved.get(lot!.id) ?? 0;
@@ -135,6 +139,7 @@ export async function writeDownLot(orgId: string, input: WritedownInput, actorId
   if (!(WRITEDOWN_REASONS as readonly string[]).includes(input.reason)) err("Choose a reason: NRV, Expiry, Damage, Recall or Other.");
   const [lot] = await db.select().from(inventoryLots).where(and(eq(inventoryLots.id, String(input.lotId)), eq(inventoryLots.orgId, orgId))).limit(1);
   if (!lot) err("Lot not found.");
+  if (lot!.ownerPartyId) err("That lot belongs to a customer, not to us, so it has no value to write down.");
   const rem = num(lot!.remainingQty);
   if (rem <= QTY_EPSILON) err("That lot holds nothing to write down.");
   const newCost = Number(input.newUnitCost);
@@ -181,8 +186,10 @@ export async function listAdjustments(orgId: string) {
 
 /** Open lots of an item, for the count and write-down drawers. */
 export async function lotsForItem(orgId: string, itemId: string) {
-  const rows = await db.select().from(inventoryLots)
-    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open")));
+  // Own stock only: a count or write-down posts to the ledger, and customer-owned goods are not on it.
+  const rows = (await db.select().from(inventoryLots)
+    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId), eq(inventoryLots.status, "Open"))))
+    .filter(r => !r.ownerPartyId);
   const reserved = await allocatedByLot(orgId, rows.map(r => r.id), null);
   const [it] = await db.select({ baseUom: apItems.baseUom }).from(apItems).where(eq(apItems.id, itemId)).limit(1);
   return rows.map(r => ({ id: r.id, lotNo: r.lotNo, remaining: num(r.remainingQty), unitCost: num(r.unitCost), expiryDate: r.expiryDate, receivedDate: r.receivedDate, allocated: roundQty(reserved.get(r.id) ?? 0), baseUom: it?.baseUom ?? null }));

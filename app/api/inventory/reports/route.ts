@@ -12,7 +12,7 @@ import { db } from "@/db";
 import { apItems, inventoryLots, tradeDocuments, tradeDocumentLines, itemSkus, inventoryLotLocations, stockLocations, manufacturingOrders, lotAllocations, moOutputs } from "@/db/schema";
 import { requireReadScope, ok, bad } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
-import { and, eq, asc, inArray } from "drizzle-orm";
+import { and, eq, asc, inArray, sql } from "drizzle-orm";
 import { kindOf } from "@/lib/inventory/item-kinds";
 
 const num = (v: any) => Number(v ?? 0);
@@ -75,7 +75,8 @@ async function placementsByItem(orgIds: string[]) {
     .from(inventoryLotLocations)
     .innerJoin(inventoryLots, eq(inventoryLots.id, inventoryLotLocations.lotId))
     .innerJoin(stockLocations, eq(stockLocations.id, inventoryLotLocations.locationId))
-    .where(inArray(inventoryLotLocations.orgId, orgIds))
+    // Our own stock only: goods a customer owns are not ours and must not inflate "where is it".
+    .where(and(inArray(inventoryLotLocations.orgId, orgIds), sql`${inventoryLots.ownerPartyId} is null`))
     .orderBy(asc(stockLocations.code));
 
   const map = new Map<string, { locationId: string; code: string; name: string; type: string; qty: number }[]>();
@@ -154,7 +155,7 @@ export async function GET(req: Request) {
     const nameById = new Map(tracked.map(i => [i.id, { name: i.name, code: i.code, baseUom: i.baseUom }]));
     const lots = ids.length
       ? await db.select().from(inventoryLots)
-          .where(and(inArray(inventoryLots.orgId, orgIds!), eq(inventoryLots.status, "Open")))
+          .where(and(inArray(inventoryLots.orgId, orgIds!), eq(inventoryLots.status, "Open"), sql`${inventoryLots.ownerPartyId} is null`))
           .orderBy(asc(inventoryLots.itemId), asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt))
       : [];
     const skuIds = [...new Set(lots.map(l => l.skuId).filter(Boolean) as string[])];

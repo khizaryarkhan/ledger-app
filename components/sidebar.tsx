@@ -372,6 +372,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         // DIMENSION, not a physical place. Two menu items with one word meaning
         // two different things is how a nav stops making sense.
         { href: "/supply-chain/locations", label: "Stock Locations", icon: MapPin },
+        // Goods a customer owns and we hold: its own module (lib/modules.ts), shown only to an org that has it.
+        ...(on("customer_stock") ? [{ href: "/supply-chain/customer-stock", label: "Customer-Owned Stock", icon: Package }] : []),
         // "Products & Services", matching Accounting — this is literally the
         // same screen, and it was appearing under two different names.
         { href: "/accounting/products", label: "Products & Services", icon: Package },

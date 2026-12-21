@@ -27,6 +27,11 @@ export type ItemLedgerResult = {
   tie: { stockValue: number; glBalance: number; difference: number };
 };
 
+// The stock card is OUR stock tied to the books: a transfer or a re-lot changes where or which lot, never how
+// much we hold, and goods a customer owns are not ours. All three are left out so quantity and value tie.
+const OWN_MOVES = sql`m.movement_type not in ('transfer','relot_in','relot_out')
+  and not exists (select 1 from inventory_lots ol where ol.id = m.lot_id and ol.owner_party_id is not null)`;
+
 export async function loadItemLedger(orgId: string, opts: { from: string | null; to: string; itemId: string | null }): Promise<ItemLedgerResult> {
   const { from, to, itemId } = opts;
   const onItem = itemId ? sql`and m.item_id = ${itemId}` : sql``;
@@ -35,7 +40,7 @@ export async function loadItemLedger(orgId: string, opts: { from: string | null;
     from ? db.execute(sql`
       select m.item_id as id, coalesce(sum(m.qty::numeric), 0) as q, coalesce(sum(m.total_cost::numeric), 0) as v
       from inventory_movements m
-      where m.org_id = ${orgId} and m.movement_type <> 'transfer' and coalesce(m.movement_date, m.created_at::date) < ${from} ${onItem}
+      where m.org_id = ${orgId} and ${OWN_MOVES} and coalesce(m.movement_date, m.created_at::date) < ${from} ${onItem}
       group by m.item_id`) : Promise.resolve([]),
     db.execute(sql`
       select m.id, m.item_id, to_char(coalesce(m.movement_date, m.created_at::date), 'YYYY-MM-DD') as d, m.created_at,
@@ -44,14 +49,14 @@ export async function loadItemLedger(orgId: string, opts: { from: string | null;
       left join inventory_lots l on l.id = m.lot_id
       left join journal_entries je on je.id = m.entry_id
       left join goods_receipts gr on gr.id = m.ref_id and m.ref_type = 'GoodsReceipt'
-      where m.org_id = ${orgId} and m.movement_type <> 'transfer'
+      where m.org_id = ${orgId} and ${OWN_MOVES}
         and coalesce(m.movement_date, m.created_at::date) <= ${to}
         ${from ? sql`and coalesce(m.movement_date, m.created_at::date) >= ${from}` : sql``} ${onItem}
       order by coalesce(m.movement_date, m.created_at::date), m.created_at
       limit ${ITEM_LEDGER_MAX_ROWS + 1}`),
     db.execute(sql`
       select distinct i.id, i.name from inventory_movements m join ap_items i on i.id = m.item_id
-      where m.org_id = ${orgId} and m.movement_type <> 'transfer' order by i.name`),
+      where m.org_id = ${orgId} and ${OWN_MOVES} order by i.name`),
     stockVsGl(orgId, to, { provision: false }),
   ]);
 

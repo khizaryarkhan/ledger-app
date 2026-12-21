@@ -23,7 +23,7 @@ export type DocType =
   | "Estimate" | "Bill" | "Expense" | "BillPayment" | "VendorCredit" | "Deposit" | "Transfer"
   | "PurchaseOrder" | "Production" | "GoodsReceipt" | "SalesOrder" | "Shipment"
   | "Opening" | "Adjustment" | "Reconciliation" | "MO" | "JobWork" | "StockTransfer"
-  | "LotFPWIP" | "LotSIRM" | "Payroll";
+  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot";
 
 // Reserved, NON-editable system series: the global per-org backend Transaction
 // ID counter. Every transaction (any type) draws its immutable TXN number here,
@@ -66,6 +66,9 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "LotFPWIP",      label: "Lot Codes (FP/WIP)", prefix: "LOT-F-", padding: 6 },
   { type: "LotSIRM",       label: "Lot Codes (SI/RM)",  prefix: "LOT-S-", padding: 6 },
   { type: "Payroll",       label: "Timesheet Postings", prefix: "PAY-",  padding: 4 },
+  // Customer-owned goods received (moves quantity, never money) and lot-to-lot conversions.
+  { type: "ClientReceipt", label: "Customer Stock Receipts", prefix: "CRN-", padding: 4 },
+  { type: "Relot",         label: "Lot Conversions",   prefix: "RLT-",  padding: 4 },
 ];
 
 const DEFAULTS = new Map(DOC_TYPES.map(d => [d.type, d]));
