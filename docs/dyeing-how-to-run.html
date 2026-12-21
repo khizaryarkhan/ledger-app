@@ -57,6 +57,7 @@
   <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a stocked <em>Raw Material</em> (unit kg); each dye and chemical as a stocked <em>Raw Material</em>, with stock received (goods receipt, or opening stock from Stock Adjustments) so there is something to use up; and a <em>Service</em> item with an income account for the processing charge.</li>
   <li><strong>Create the customers</strong> in the normal Customers list.</li>
   <li><strong>Set service rates</strong> (Customer deliveries, then Service rates): a rate per kg, per customer or for everyone, with an optional minimum charge.</li>
+  <li><strong>Set utility rates</strong> (Machine Loads, then Utility rates, admins): what a unit of power, steam, water and effluent costs, so each load's cost to run can be worked out.</li>
   <li><strong>Set a loss tolerance</strong> (Machine Loads, then Loss tolerance): a percentage per customer, or one default for the organisation. With none set, loss is only reported.</li>
 </ol>
 
@@ -136,25 +137,40 @@
 <figure><img src="dyeing-guide-images/24-used-planned-vs-actual.jpg"><figcaption>Figure 19. After the finish: planned 144 kg of salt, used 140 kg (−4), cost 765.00 (8 × 40 + 1 × 45 + 100 × 3.00 + 40 × 2.50), entry BUILD-0002.</figcaption></figure>
 </div>
 
-<h3 class="pb"><span class="step">8</span>Hand the goods back</h3>
-<p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
-<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 20. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
-
-<h3 class="pb"><span class="step">9</span>Invoice the work</h3>
-<p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
+<h3 class="pb"><span class="step">8</span>What the load cost to run</h3>
+<p>Chemicals are only part of what a load costs. The load's screen has a <em>Cost to run</em> section: the machine's <strong>labour and overhead</strong> for the hours it ran (the rates set on the work centre), plus the <strong>utilities</strong> it used (power, steam, water, effluent).</p>
+<ul>
+  <li><strong>Set the utility rates once.</strong> On Machine Loads choose <em>Utility rates</em> (admins). Enter what one unit costs: power per kWh, steam per tonne, water and effluent per cubic metre.</li>
+  <li><strong>Record what the load used.</strong> Type the quantity of each utility on the load, before it runs, while it runs or after. Optionally type the hours run.</li>
+  <li><strong>Which hours are costed.</strong> The hours you typed; otherwise the time the machine was recorded running; otherwise the machine's standard hours for one load. The screen says which. A run under a minute is not treated as a real run.</li>
+  <li><strong>It is worked out when the load is finished</strong> and never holds the finish up. Changing the usage on a finished load, or choosing <em>Recalculate</em>, works it out again at today's rates.</li>
+  <li><strong>A utility with no rate</strong> is costed at nothing, and the screen names it.</li>
+</ul>
+<div class="note"><strong>This is a costing figure only.</strong> Nothing is posted to your books from it. Labour is already booked through payroll and overhead through the expenses behind it, so posting it again would count it twice. It is there so you can see what a kilo really costs.</div>
 <div class="two">
-<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 21. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
-<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 22. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+<figure><img src="dyeing-guide-images/25-utility-rates.jpg"><figcaption>Figure 20. Utility rates: power 0.20 per kWh and steam 30 per tonne.</figcaption></figure>
+<figure><img src="dyeing-guide-images/26-cost-to-run.jpg"><figcaption>Figure 21. PB-00006: 6 h standard × (8 + 12) = 120.00, plus 150 kWh (30.00) and 2 t of steam (60.00) = 210.00.</figcaption></figure>
 </div>
 
-<h3><span class="step">10</span>Check the position</h3>
+<h3 class="pb"><span class="step">9</span>Hand the goods back</h3>
+<p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
+<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 22. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
+
+<h3 class="pb"><span class="step">10</span>Invoice the work</h3>
+<p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 23. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
+<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 24. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+</div>
+
+<h3><span class="step">11</span>Check the position</h3>
 <p>The <em>Customer stock statement</em> shows, for any customer and period, what each lot did while with you: held at start, received, handed back, process loss, held at end. In the run, lot TT-1001 showed 1,100 received, 1,035 handed back, 65 process loss and nothing held at the end. Goods in process shows what is awaiting, planned, running and finished. If a loss goes above the customer's tolerance, raise a <em>loss claim</em> from Loss claims and, if agreed, issue the credit note from it.</p>
 
 <h2 class="pb">4. Reports</h2>
 <p>Load Reports covers loads finished in a chosen period, by machine, by formula and by customer: loads, re-runs, kg in and out, loss, load factor (how full the loads were against the machine's largest load), hours run and output per hour, and re-runs by reason.</p>
-<figure><img src="dyeing-guide-images/22-load-reports-cost.jpg"><figcaption>Figure 23. Load Reports for MSQ: 5 loads, 1,900 kg in, 1,789 kg out, loss 5.84%. The formula row shows FM-0001 with a 5.5% loss, ingredient cost 960.00 and 2.5397 per kg out.</figcaption></figure>
-<p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those loads cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the loads whose cost is known, so a load with no formula does not dilute it.</p>
-<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 23 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
+<figure><img src="dyeing-guide-images/27-load-reports-total.jpg"><figcaption>Figure 25. Load Reports for MSQ: 6 loads, 2,200 kg in, 2,072 kg out, loss 5.82%. The formula row shows ingredient cost 1,725.00 (2.6097 per kg out), cost to run 210.00 and a total of 3.4452 per kg out.</figcaption></figure>
+<p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those loads cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the loads whose cost is known, so a load with no formula does not dilute it. <strong>Cost to run</strong> is machine labour, overhead and utilities. <strong>Total per unit out</strong> adds the two and is measured only over loads whose cost to run is known, with the ingredients those same loads used (here 765.00 + 210.00 over the 283 kg of PB-00006 = 3.4452).</p>
+<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 25 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
 <h2>5. Controls for a large organisation</h2>
 <ul>
@@ -169,7 +185,8 @@
 <table>
   <tr><th style="width:34%">Gap</th><th>What it means today</th></tr>
   <tr><td>Weights are typed, not read from a scale</td><td>What was weighed is entered on the load's screen. There is no connection to a dispensing scale or dye-kitchen controller.</td></tr>
-  <tr><td>Utilities and labour are not costed</td><td>Dyes and chemicals are costed at lot cost. Labour, power, steam, water and effluent are not, so a full margin per customer still needs those.</td></tr>
+  <tr><td>Margin per customer is not joined up</td><td>Cost per kg is available (ingredients plus cost to run), and the invoice carries the revenue, but the two are not yet put side by side as a margin per customer.</td></tr>
+  <tr><td>Utilities are typed in, labour is one rate</td><td>Power, steam and water are entered per load, not metered. Labour and overhead are one hourly rate per machine, with no per-operator wage or shift rates.</td></tr>
   <tr><td>One step per load</td><td>A load is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
   <tr><td>No date-based load board</td><td>Loads are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>
   <tr><td>Lot level, not roll level</td><td>Quantity is tracked by lot. Individual roll numbers, per-roll weights and roll scanning are not built.</td></tr>
@@ -186,7 +203,7 @@
   <tr><th style="width:34%">Task</th><th>Screen (under the Supply Chain workspace)</th></tr>
   <tr><td>Machines and capacity</td><td>Work Centres, <code>/supply-chain/work-centres</code></td></tr>
   <tr><td>Receive, merge, re-lot customer goods</td><td>Customer-owned stock, <code>/supply-chain/customer-stock</code></td></tr>
-  <tr><td>Plan, start, finish, re-run loads; loss tolerance</td><td>Machine Loads, <code>/supply-chain/loads</code></td></tr>
+  <tr><td>Plan, start, finish, re-run loads; weights; cost to run; utility rates; loss tolerance</td><td>Machine Loads, <code>/supply-chain/loads</code></td></tr>
   <tr><td>Recipes, trials, approval, versions</td><td>Formulas, <code>/supply-chain/formulas</code></td></tr>
   <tr><td>Hand back goods; service rates; invoice the work</td><td>Customer deliveries, <code>/supply-chain/customer-deliveries</code></td></tr>
   <tr><td>Loss claims and credit notes</td><td>Loss claims, <code>/supply-chain/loss-claims</code></td></tr>
