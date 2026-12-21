@@ -340,8 +340,6 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/loads", label: "Machine Loads", icon: Layers },
         // How finished loads performed: by machine, formula, customer, and re-runs by reason.
         { href: "/supply-chain/load-reports", label: "Load Reports", icon: Gauge },
-        // What the work for each customer earned after what it cost (admins).
-        { href: "/supply-chain/margin", label: "Customer Margin", icon: Gauge },
         // Ingredient formulas (versioned, customer-approved) a load is treated with.
         { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
       ],
@@ -380,13 +378,6 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         // DIMENSION, not a physical place. Two menu items with one word meaning
         // two different things is how a nav stops making sense.
         { href: "/supply-chain/locations", label: "Stock Locations", icon: MapPin },
-        // Goods a customer owns and we hold: its own module (lib/modules.ts), shown only to an org that has it.
-        ...(on("customer_stock") ? [
-          { href: "/supply-chain/customer-stock", label: "Customer-Owned Stock", icon: Package },
-          { href: "/supply-chain/customer-deliveries", label: "Customer Deliveries", icon: Truck },
-          { href: "/supply-chain/loss-claims", label: "Loss Claims", icon: Scale },
-          { href: "/supply-chain/customer-statement", label: "Customer Stock Statement", icon: ScrollText },
-        ] : []),
         // "Products & Services", matching Accounting — this is literally the
         // same screen, and it was appearing under two different names.
         { href: "/accounting/products", label: "Products & Services", icon: Package },
@@ -398,6 +389,47 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/accounting/reports", label: "Supply Chain Reports", icon: BarChart3 },
       ],
     },
+  ];
+
+  // Processing (toll and contract processing): only what a business that works on goods its customers own uses, in one place. Shown to
+  // an org with the customer-owned-stock module (lib/modules.ts). The customer-specific screens live ONLY here; Machine Loads, Formulas,
+  // Work Centres and Load Reports are shared with Supply Chain (use-workspaces.ts keeps whichever workspace the user came from).
+  // Every URL is unchanged, so no bookmark moves. Groups are named by what the person is doing, never "Other".
+  const processingSections: { label?: string; items: NavItem[] }[] = [
+    {
+      label: "Customer goods",
+      items: [
+        { href: "/supply-chain/customer-stock", label: "Customer-Owned Stock", icon: Package },
+        { href: "/supply-chain/customer-deliveries", label: "Customer Deliveries", icon: Truck },
+        { href: "/supply-chain/loss-claims", label: "Loss Claims", icon: Scale },
+        { href: "/supply-chain/customer-statement", label: "Customer Stock Statement", icon: ScrollText },
+      ],
+    },
+    // Loads, formulas and work centres need Manufacturing; a tolling org has it, but never draw a link that would only show a notice.
+    ...(on("manufacturing") ? [{
+      label: "Production",
+      items: [
+        { href: "/supply-chain/loads", label: "Machine Loads", icon: Layers },
+        { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
+        { href: "/supply-chain/work-centres", label: "Work Centres", icon: Factory },
+      ],
+    }] : []),
+    {
+      label: "Insights",
+      items: [
+        ...(on("manufacturing") ? [{ href: "/supply-chain/load-reports", label: "Load Reports", icon: Gauge }] : []),
+        // What the work for each customer earned after what it cost (admins).
+        { href: "/supply-chain/margin", label: "Customer Margin", icon: Gauge },
+      ],
+    },
+    ...(on("manufacturing") ? [{
+      label: "Stock and purchasing",
+      items: [
+        { href: "/accounting/reports/stock-status", label: "Stock Status", icon: ClipboardList },
+        { href: "/accounting/trade/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
+        { href: "/supply-chain/receiving", label: "Goods Receipts", icon: PackageCheck },
+      ],
+    }] : []),
   ];
 
   // Phase 1 of the Resource Management module (see CLAUDE.md): capacity &
@@ -427,6 +459,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
 
   const sections = department === "batch" ? batchSections
     : department === "supplychain" ? supplyChainSections
+    : department === "processing" ? processingSections
     : department === "accounting" ? accountingSections
     : department === "reporting" ? reportingSections
     : department === "pax" ? paxSections
