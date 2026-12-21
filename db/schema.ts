@@ -2577,6 +2577,13 @@ export const processBatches = pgTable("process_batches", {
   // 0161: the approved formula used on this load and the quantities frozen at that moment (lib/formulas/formula.ts).
   formulaId:    uuid("formula_id"),
   formulaSnapshot: jsonb("formula_snapshot"),
+  // 0162: what a finished load actually took in and gave out, who ran it, and the load it re-runs (with a reason).
+  actualInQty:  numeric("actual_in_qty", { precision: 20, scale: 6 }),
+  actualOutQty: numeric("actual_out_qty", { precision: 20, scale: 6 }),
+  operator:     varchar("operator", { length: 128 }),
+  completionNote: varchar("completion_note", { length: 255 }),
+  rerunOfId:    uuid("rerun_of_id"),
+  rerunReason:  varchar("rerun_reason", { length: 16 }),
   note:         varchar("note", { length: 255 }),
   startedAt:    timestamp("started_at"),
   endedAt:      timestamp("ended_at"),
@@ -2599,6 +2606,32 @@ export const processBatchLots = pgTable("process_batch_lots", {
   process_batch_lots_batch_idx: index("process_batch_lots_batch_idx").on(t.batchId),
   process_batch_lots_lot_idx: index("process_batch_lots_lot_idx").on(t.orgId, t.lotId),
 }));
+
+// A check recorded against a machine load (0162). The load's quality status is DERIVED from these (latest result per check
+// name wins): any Hold holds the load, else any Fail fails it, else all Pass passes it.
+export const loadChecks = pgTable("load_checks", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  batchId:   uuid("batch_id").notNull().references(() => processBatches.id, { onDelete: "cascade" }),
+  name:      varchar("name", { length: 64 }).notNull(),
+  result:    varchar("result", { length: 8 }).notNull(),     // Pass | Fail | Hold
+  value:     varchar("value", { length: 64 }),                // what was measured, as written
+  note:      varchar("note", { length: 255 }),
+  checkedBy: uuid("checked_by"),
+  checkedAt: timestamp("checked_at").notNull().defaultNow(),
+}, (t) => ({
+  load_checks_batch_idx: index("load_checks_batch_idx").on(t.batchId),
+}));
+
+// Acceptable process loss, in % of the quantity put in: one row per customer, and one with party_id NULL as the organisation
+// default. No row = report only (no loss is called abnormal). The unique index on coalesce(party_id) is SQL-only.
+export const lossTolerances = pgTable("loss_tolerances", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:      uuid("party_id"),
+  tolerancePct: numeric("tolerance_pct", { precision: 8, scale: 4 }).notNull(),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+});
 
 // Formulas (0161): an ingredient list for treating one load, as a % of its weight or per litre of medium. Versioned (all
 // versions share `code`), optionally for one customer, approved before a load may use it. The unique index on

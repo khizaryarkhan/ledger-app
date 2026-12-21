@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-600 routes.
+606 routes.
 
 ## accounting (29)
 
@@ -57,7 +57,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (73)
+## manufacturing (79)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -112,9 +112,13 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/inventory/transfers` — query: limit, locationId
 - `GET /api/inventory/transfers/[id]`
 - `GET,POST /api/production/batches` — query: lotId, status, workCentreId
-- `PATCH /api/production/batches/[id]`
+- `GET,PATCH /api/production/batches/[id]`
+- `POST /api/production/batches/[id]/checks`
+- `POST /api/production/batches/[id]/complete`
 - `DELETE,POST /api/production/batches/[id]/formula`
+- `POST /api/production/batches/[id]/rerun`
 - `GET /api/production/batches/[id]/weigh-out`
+- `GET /api/production/batches/loss` — query: partyId
 - `POST /api/production/batches/suggest` — body: lotIds, mode
 - `GET,POST /api/production/downtime` — query: from, moId, to
 - `DELETE,PATCH /api/production/downtime/[id]`
@@ -124,6 +128,8 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/production/formulas/[id]/status`
 - `POST /api/production/formulas/[id]/trials`
 - `POST /api/production/formulas/[id]/version`
+- `DELETE /api/production/load-checks/[checkId]`
+- `GET,PUT /api/production/loss-tolerances` — body: partyId, pct
 - `GET,POST /api/production/mos`
 - `DELETE,GET,PATCH /api/production/mos/[id]`
 - `DELETE,GET,PUT /api/production/mos/[id]/allocations` — body: itemId, picks

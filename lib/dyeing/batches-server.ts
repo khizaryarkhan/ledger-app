@@ -14,6 +14,7 @@ import { apItems, inventoryLots, parties, processBatches, processBatchLots, work
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
+import { loadExtras } from "@/lib/dyeing/tracking-server";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { assignSources, checkLoads, loadFactor, planByMode, type LoadLimits, type PlanMode } from "@/lib/dyeing/split";
 
@@ -51,7 +52,7 @@ export async function plannedByLot(orgId: string, lotIds: string[], exceptBatchI
   if (!lotIds.length) return out;
   const rows = await db.select({ lotId: processBatchLots.lotId, qty: sql<string>`sum(${processBatchLots.qty})`, batchId: processBatchLots.batchId })
     .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
-    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ACTIVE)))
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ACTIVE), sql`${processBatches.rerunOfId} is null`))
     .groupBy(processBatchLots.lotId, processBatchLots.batchId);
   for (const r of rows) if (!exceptBatchIds.includes(r.batchId)) out.set(r.lotId, roundQty((out.get(r.lotId) ?? 0) + num(r.qty)));
   return out;
@@ -217,11 +218,12 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
   const by = new Map<string, typeof srcs>();
   for (const s of srcs) by.set(s.batchId, [...(by.get(s.batchId) ?? []), s]);
 
+  const extras = await loadExtras(orgId, rows);
   return rows.map(({ formulaSnapshot, ...r }) => {
     const max = r.maxLoad == null ? null : num(r.maxLoad);
     const snap = formulaSnapshot as { code?: string; version?: number; name?: string } | null;
     return {
-      ...r, formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
+      ...r, ...extras.get(r.id), formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
       plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
       loadFactor: loadFactor(num(r.plannedQty), max),
       sources: (by.get(r.id) ?? []).map(s => ({ lotId: s.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, qty: num(s.qty) })),

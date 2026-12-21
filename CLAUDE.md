@@ -1666,6 +1666,37 @@ things, both industry-neutral (a co-packer blending supplier lots, a processor c
   lineage, owners, held quantity, a simultaneous race, cleanup), plus planner-mode checks in
   `scripts/_e2e_machine_loads.ts`. **Not clicked through in a browser.**
 
+## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
+
+Neutral terms again (multi-tenant): **finish a load** with actual quantity **in / out**, **process loss**, **tolerance**, **checks**
+(Pass / Fail / Hold), **re-run** with a reason (the PRD's "re-dye", "delta E" and "fastness" stay in the PRD).
+Migration `0162` (additive: six nullable `process_batches` columns, `load_checks`, `loss_tolerances`; **applied to the dev branch only**).
+Rules pure in `lib/dyeing/loss.ts`, db half `lib/dyeing/tracking-server.ts`, routes under `/api/production/batches/[id]/{complete,checks,rerun}`,
+`/batches/loss`, `/load-checks/[checkId]`, `/loss-tolerances`; UI in `components/loads/*` on the Machine Loads screen.
+
+- **A load is finished with figures**: `POST .../complete {inQty, outQty, operator?, note?}` only from **Running**, claimed in the UPDATE; the
+  old bare `PATCH status: Done` is refused so no load can finish with no loss figures. `outQty > 3 x inQty` is refused as a typing slip.
+- **Loss is per SOURCE LOT, not per load** (`apportion`/`lotLoss`): each finished load's in and out are shared back to its lots by the
+  quantity each supplied (the last absorbs rounding, so parts add back exactly). **A re-run's own loss counts, but its input is not new
+  material** (`loadedQty` counts only first-time loads), so a lot's loss % is `all loss / first-time quantity`.
+- **Tolerance warns, never blocks** (`loss_tolerances`: one row per customer, `party_id` NULL = organisation default; SQL-only unique index on
+  `coalesce(party_id)`). Customer rule, else default, else none: with none a loss is **reported only** and never called abnormal. Verdicts:
+  `within`, `abnormal` (with the quantity over), `gain`, `report`. Setting one is admin-only.
+- **Quality is DERIVED, never stored** (`qualityStatus` over `load_checks`): latest result per check name (case/space-insensitive), any
+  Hold = Hold, else any Fail = Failed, else all Pass = Passed, none = None. A fail is cleared by a later Pass for the same name.
+  `isDeliverable(status, quality)` is the rule Phase 5 delivery must use (finished and not Hold/Failed).
+- **A re-run never holds the lots again**: `allocatedByLot` (valuation.ts) and `plannedByLot` skip loads with `rerun_of_id`, because the finished
+  original already holds that quantity (a Done load keeps holding). A re-run draws the same lots in the same proportions, up to what came out
+  of the original less live re-runs; only a **Done** load can be re-run; it is not billable by default (billing is Phase 5, derived from `rerun_of_id`).
+- **Downtime on the load board** is derived, not copied: stoppage minutes of the load's work centre overlapping `[started, finished or now]`
+  (`overlapMinutes`, `production_downtime` untouched).
+- Proven by `tests/process-loss.test.ts` (21) and `scripts/_e2e_process_tracking.ts` (29 checks on the dev database: finish rules, loss split,
+  tolerance verdicts, derived quality, re-run link and no double hold, downtime, cross-organisation, cleanup); the earlier loads and formulas
+  scripts still pass. **Not clicked through in a browser; migration 0162 not on production yet.**
+- **Not built from the PRD**: measured values per check as numbers (a check's value is free text; no delta-E or limits), a check attachment,
+  loss claims and credit notes (Phase 5), the delivery note's loss columns (Phase 5), a per-fabric or per-depth tolerance (flat % per
+  customer only), and an operator picker (free text).
+
 ## Formulas, trials and a formula on a load (2026-12-21; Phase 3 slices 1-2 of `docs/prd-toll-dyeing.md`)
 
 Built for a toll dyehouse but **named neutrally on purpose** (multi-tenant product; owner's rule): the UI and API say

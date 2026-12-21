@@ -1,0 +1,130 @@
+/**
+ * Process tracking and loss: the pure rules. Client-safe, no db. Industry-neutral (a dye load, a coating run, a blend, a
+ * plating batch: material goes in, a measured quantity comes out, and the difference is the process loss).
+ *
+ *  - A finished load records the quantity actually put in and taken out.
+ *  - Loss is reported per source LOT, not per load, by sharing each load's in and out back to its source lots in proportion to
+ *    how much of each the load drew, so it survives lots being split, merged or run in several loads.
+ *  - A re-run's own loss adds to the lot's loss, but the quantity it puts in again is not counted as new material.
+ *  - A tolerance (per customer, else an organisation default) decides when a loss is called abnormal. It warns, never blocks.
+ *  - A load's quality status is DERIVED from its recorded checks (latest result per check name), never stored.
+ */
+
+import { roundQty } from "@/lib/inventory/round";
+
+export const RERUN_REASONS = { off_target: "Result off target", uneven: "Uneven result", damaged: "Damaged in process", other: "Other" } as const;
+export type RerunReason = keyof typeof RERUN_REASONS;
+export const isRerunReason = (v: unknown): v is RerunReason => typeof v === "string" && v in RERUN_REASONS;
+
+export const CHECK_RESULTS = ["Pass", "Fail", "Hold"] as const;
+export type CheckResult = (typeof CHECK_RESULTS)[number];
+export const isCheckResult = (v: unknown): v is CheckResult => CHECK_RESULTS.includes(v as CheckResult);
+/** Suggestions only: an organisation names its own checks. */
+export const SUGGESTED_CHECKS = ["Appearance", "Strength", "Dimensions", "Shrinkage", "Hand feel", "Moisture", "Weight"] as const;
+
+/** A typing guard: a load never gives out several times what went in. */
+export const MAX_OUT_OVER_IN = 3;
+
+export type QualityStatus = "None" | "Hold" | "Failed" | "Passed";
+const nameKey = (s: string) => s.trim().toLowerCase();
+
+/**
+ * The quality status of a load from its checks. The latest result per check name counts, so a failed check is cleared by
+ * recording a new pass for it. Any Hold holds the load; otherwise any Fail fails it; otherwise all-Pass passes it.
+ */
+export function qualityStatus(checks: { name: string; result: string; checkedAt: string | Date }[]): QualityStatus {
+  const latest = new Map<string, { result: string; at: number; i: number }>();
+  checks.forEach((c, i) => {
+    const at = new Date(c.checkedAt).getTime();
+    const k = nameKey(c.name);
+    const cur = latest.get(k);
+    if (!cur || at > cur.at || (at === cur.at && i > cur.i)) latest.set(k, { result: c.result, at, i });
+  });
+  if (!latest.size) return "None";
+  const results = [...latest.values()].map(v => v.result);
+  if (results.includes("Hold")) return "Hold";
+  if (results.includes("Fail")) return "Failed";
+  return "Passed";
+}
+
+/** Whether a load's goods may be delivered: finished, and not held or failed. (Delivery itself is a later phase.) */
+export const isDeliverable = (loadStatus: string, quality: QualityStatus) => loadStatus === "Done" && quality !== "Hold" && quality !== "Failed";
+
+/** Why a load cannot be finished with these figures, or null. */
+export function completionError(i: { inQty: number; outQty: number }): string | null {
+  if (!(Number.isFinite(i.inQty) && i.inQty > 0)) return "Enter the quantity that went in (more than zero).";
+  if (!(Number.isFinite(i.outQty) && i.outQty >= 0)) return "Enter the quantity that came out (zero or more).";
+  if (i.outQty > i.inQty * MAX_OUT_OVER_IN) return "The quantity out is several times the quantity in; check for a typing slip.";
+  return null;
+}
+
+/** Share `inQty` and `outQty` across a load's source lots in proportion to the quantity each supplied. Sums stay exact. */
+export function apportion(inQty: number, outQty: number, sources: { lotId: string; qty: number }[]): { lotId: string; inQty: number; outQty: number }[] {
+  const total = sources.reduce((s, x) => s + x.qty, 0);
+  if (!sources.length || !(total > 0)) return [];
+  let inLeft = roundQty(inQty), outLeft = roundQty(outQty);
+  return sources.map((s, i) => {
+    const last = i === sources.length - 1;
+    const a = last ? inLeft : roundQty((inQty * s.qty) / total);
+    const b = last ? outLeft : roundQty((outQty * s.qty) / total);
+    inLeft = roundQty(inLeft - a); outLeft = roundQty(outLeft - b);
+    return { lotId: s.lotId, inQty: a, outQty: b };
+  });
+}
+
+export type FinishedShare = { batchId: string; rerun: boolean; lotId: string; inQty: number; outQty: number };
+export type LotLoss = { lotId: string; loadedQty: number; lossQty: number; finalQty: number; lossPct: number | null; loads: number };
+
+/**
+ * Loss per source lot over every finished load it went through. `loadedQty` counts only first-time loads (a re-run puts the
+ * same material in again); `lossQty` adds every load's own loss, a re-run's included.
+ */
+export function lotLoss(shares: FinishedShare[]): LotLoss[] {
+  const by = new Map<string, { loaded: number; loss: number; batches: Set<string> }>();
+  for (const s of shares) {
+    const e = by.get(s.lotId) ?? { loaded: 0, loss: 0, batches: new Set<string>() };
+    if (!s.rerun) e.loaded = roundQty(e.loaded + s.inQty);
+    e.loss = roundQty(e.loss + (s.inQty - s.outQty));
+    e.batches.add(s.batchId);
+    by.set(s.lotId, e);
+  }
+  return [...by.entries()].map(([lotId, e]) => ({
+    lotId, loadedQty: e.loaded, lossQty: e.loss, finalQty: roundQty(e.loaded - e.loss),
+    lossPct: e.loaded > 0 ? Math.round((e.loss / e.loaded) * 1e6) / 1e4 : null, loads: e.batches.size,
+  }));
+}
+
+/** The tolerance in % for a customer: their own rule, else the organisation default, else none (report only). */
+export function toleranceFor(partyId: string | null, rules: { partyId: string | null; pct: number }[]): number | null {
+  const own = partyId ? rules.find(r => r.partyId === partyId) : undefined;
+  if (own) return own.pct;
+  return rules.find(r => r.partyId == null)?.pct ?? null;
+}
+
+export type LossVerdict = { kind: "none" | "gain" | "report" | "within" | "abnormal"; abnormalQty: number };
+/** Loss against a tolerance. `report` = no tolerance set (shown, never called abnormal); `gain` = more came out than went in. */
+export function lossVerdict(lossPct: number | null, tolerancePct: number | null, loadedQty: number): LossVerdict {
+  if (lossPct == null) return { kind: "none", abnormalQty: 0 };
+  if (lossPct < 0) return { kind: "gain", abnormalQty: 0 };
+  if (tolerancePct == null) return { kind: "report", abnormalQty: 0 };
+  if (lossPct <= tolerancePct + 1e-9) return { kind: "within", abnormalQty: 0 };
+  return { kind: "abnormal", abnormalQty: roundQty((lossPct / 100 - tolerancePct / 100) * loadedQty) };
+}
+
+/** A tolerance must be a percentage from 0 to 100. */
+export const toleranceError = (pct: unknown): string | null =>
+  typeof pct === "number" && Number.isFinite(pct) && pct >= 0 && pct <= 100 ? null : "A loss tolerance is a percentage from 0 to 100.";
+
+/** Whole minutes two periods overlap. An open end (null) means "still going", i.e. the window's end. */
+export function overlapMinutes(winStart: Date, winEnd: Date, dStart: Date, dEnd: Date | null): number {
+  const s = Math.max(winStart.getTime(), dStart.getTime());
+  const e = Math.min(winEnd.getTime(), (dEnd ?? winEnd).getTime());
+  return e > s ? Math.floor((e - s) / 60000) : 0;
+}
+
+/** Why a re-run of this size cannot be planned, or null. `alreadyRerun` is what live re-runs of the same load already cover. */
+export function rerunQtyError(qty: number, originalOut: number, alreadyRerun: number): string | null {
+  if (!(Number.isFinite(qty) && qty > 0)) return "Enter the quantity to run again.";
+  if (qty > roundQty(originalOut - alreadyRerun) + 1e-9) return `Only ${roundQty(Math.max(0, originalOut - alreadyRerun))} of what came out of that load is left to run again.`;
+  return null;
+}

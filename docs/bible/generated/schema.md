@@ -1961,6 +1961,29 @@ Optional accrual rule for a leave-category Timesheet Type. A row exists ONLY if 
 - fk timesheet_type_id → timesheet_types.id
 - unique indexes: leave_policies_type_unique
 
+### load_checks
+A check recorded against a machine load (0162). The load's quality status is DERIVED from these (latest result per check name wins): any Hold holds the load, else any Fail fails it, else all Pass passes it.
+- id: uuid pk NN
+- org_id: uuid NN
+- batch_id: uuid NN
+- name: varchar(64) NN
+- result: varchar(8) NN — Pass | Fail | Hold
+- value: varchar(64) — what was measured, as written
+- note: varchar(255)
+- checked_by: uuid
+- checked_at: timestamp NN
+- fk org_id → organisations.id
+- fk batch_id → process_batches.id
+
+### loss_tolerances
+Acceptable process loss, in % of the quantity put in: one row per customer, and one with party_id NULL as the organisation default. No row = report only (no loss is called abnormal). The unique index on coalesce(party_id) is SQL-only.
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid
+- tolerance_pct: numeric(8, 4) NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
 ### lot_allocations
 A lot quantity RESERVED for an MO in progress (0098). No accounting entry: the stock stays on hand, in its lot and its stock account, until the MO is completed — but no other MO, shipment, sale or job work may issue it. Allocation is by QUANTITY, so one lot can be split across orders. Deleted when …
 - id: uuid pk NN
@@ -2735,6 +2758,12 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - owner_party_id: uuid — set when the lots belong to a customer
 - formula_id: uuid — 0161: the approved formula used on this load and the quantities frozen at that moment (lib/formulas/formula.ts).
 - formula_snapshot: jsonb
+- actual_in_qty: numeric(20, 6) — 0162: what a finished load actually took in and gave out, who ran it, and the load it re-runs (with a reason).
+- actual_out_qty: numeric(20, 6)
+- operator: varchar(128)
+- completion_note: varchar(255)
+- rerun_of_id: uuid
+- rerun_reason: varchar(16)
 - note: varchar(255)
 - started_at: timestamp
 - ended_at: timestamp

@@ -183,7 +183,8 @@ export async function allocatedByLot(orgId: string, lotIds: string[], exceptMoId
   }
   const planned = await db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty })
     .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
-    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ["Planned", "Running", "Done"])));
+    // A RE-RUN (0162) reprocesses goods the original load already holds, so it never holds them a second time.
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ["Planned", "Running", "Done"]), sql`${processBatches.rerunOfId} is null`));
   for (const r of planned) out.set(r.lotId, (out.get(r.lotId) ?? 0) + num(r.qty));
   return out;
 }

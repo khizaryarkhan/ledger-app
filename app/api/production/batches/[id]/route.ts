@@ -8,6 +8,21 @@ import { requireOrg, ok, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
 import { setLoadStatus } from "@/lib/dyeing/batches-server";
+import { loadDetail } from "@/lib/dyeing/tracking-server";
+
+/** GET → one load in full: figures, checks and derived quality, loss per source lot, re-runs. Read-only. */
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
+  const { error, orgId } = await requireOrg();
+  if (error) return error;
+  const { error: modErr } = await requireModule(orgId!, "manufacturing");
+  if (modErr) return modErr;
+  try { return ok(await loadDetail(orgId!, params.id)); }
+  catch (e: any) {
+    if (e instanceof LedgerValidationError) return bad(e.message, 404);
+    console.error("[loads] detail failed:", e);
+    return bad("Failed to load this load", 500);
+  }
+}
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const { error, orgId, role } = await requireOrg();
@@ -17,7 +32,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!canPostInventoryTxn(role)) return bad("You don't have permission to change loads", 403);
   const body = await req.json().catch(() => ({}));
   const to = String(body?.status ?? "");
-  if (!["Running", "Done", "Cancelled"].includes(to)) return bad("Choose Running, Done or Cancelled.");
+  // A load is finished with what actually went in and came out (POST .../complete), never by a bare status change.
+  if (to === "Done") return bad("Finish a load with the quantities that went in and came out (Finish on Machine loads).");
+  if (!["Running", "Cancelled"].includes(to)) return bad("Choose Running or Cancelled.");
   try {
     return ok(await setLoadStatus(orgId!, params.id, to));
   } catch (e: any) {

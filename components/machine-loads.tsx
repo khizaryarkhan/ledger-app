@@ -7,9 +7,12 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList } from "lucide-react";
-import { EmptyState, Toast } from "@/components/ui";
+import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList, ClipboardCheck, Percent } from "lucide-react";
+import { Button, EmptyState, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField } from "@/components/form-kit";
+import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
+import { LoadDetailDrawer } from "@/components/loads/load-detail-drawer";
+import { LossView, ToleranceDrawer } from "@/components/loads/loss-view";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, type ListColumn,
@@ -21,6 +24,9 @@ type Load = {
   id: string; batchNo: string | null; status: string; plannedQty: number; plannedStart: string | null; workCentreId: string; machine: string;
   maxLoad: number | null; loadUom: string | null; loadFactor: number | null; ownerName: string | null; ownerPartyId: string | null;
   formula: { code: string; version: number; name: string } | null;
+  // Process tracking (0162)
+  quality?: "None" | "Hold" | "Failed" | "Passed"; checkCount?: number; inQty?: number | null; outQty?: number | null; lossPct?: number | null;
+  downtimeMinutes?: number; rerunOfNo?: string | null; operator?: string | null;
   sources: { lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; qty: number }[];
 };
 
@@ -33,6 +39,11 @@ export function MachineLoads() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<any>(null);
   const [formulaFor, setFormulaFor] = useState<Load | null>(null);
+  const [finishFor, setFinishFor] = useState<Load | null>(null);
+  const [detailFor, setDetailFor] = useState<string | null>(null);
+  const [view, setView] = useState<"loads" | "loss">("loads");
+  const [toleranceOpen, setToleranceOpen] = useState(false);
+  const [lossKey, setLossKey] = useState(0);
   const say = (message: string, type = "success") => setToast({ message, type });
 
   async function load() {
@@ -46,7 +57,7 @@ export function MachineLoads() {
   }
   useEffect(() => { load(); }, []);
 
-  async function move(l: Load, status: "Running" | "Done" | "Cancelled") {
+  async function move(l: Load, status: "Running" | "Cancelled") {
     if (status === "Cancelled" && !await askConfirm(`Cancel ${l.batchNo ?? "this load"}? Its quantity becomes free to plan again.`)) return;
     const res = await fetch(`/api/production/batches/${l.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
     const d = await res.json();
@@ -63,14 +74,22 @@ export function MachineLoads() {
     { key: "owner", label: "Customer", sort: r => r.ownerName ?? "", filter: { kind: "multi", value: r => r.ownerName ?? "Our own stock" } },
     { key: "lots", label: "From lots" },
     { key: "formula", label: "Formula", sort: r => r.formula?.code ?? "", filter: { kind: "multi", value: r => r.formula ? `${r.formula.code} v${r.formula.version}` : "None" } },
+    { key: "result", label: "Came out", align: "right", sort: r => r.outQty ?? -1 },
+    { key: "quality", label: "Quality", sort: r => r.quality ?? "None", filter: { kind: "multi", value: r => (r.quality && r.quality !== "None" ? r.quality : "No checks") } },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
   const lv = useListView(rows, COLS, { storageKey: "machine-loads", defaultSort: "day" });
 
   return (
     <ListPage>
-      <ListPageHeader title="Machine loads" subtitle="What is planned on each machine. Plan loads from a lot; a lot bigger than a machine's largest load is split, and several lots can share a load. Nothing here moves stock or posts to the books." />
-      {loading ? (
+      <ListPageHeader title="Machine loads" subtitle="What is planned on each machine. Plan loads from a lot; a lot bigger than a machine's largest load is split, and several lots can share a load. Finish a load with what actually went in and came out to track process loss. Nothing here moves stock or posts to the books.">
+        <div className="flex rounded-lg border border-stone-800 overflow-hidden text-[12px]">
+          <button onClick={() => setView("loads")} className={`px-3 py-1.5 ${view === "loads" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loads</button>
+          <button onClick={() => setView("loss")} className={`px-3 py-1.5 ${view === "loss" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loss by lot</button>
+        </div>
+        <Button variant="ghost" icon={Percent} onClick={() => setToleranceOpen(true)}>Loss tolerance</Button>
+      </ListPageHeader>
+      {view === "loss" ? <LossView refreshKey={lossKey} /> : loading ? (
         <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
       ) : rows.length === 0 ? (
         <div className="p-6">
@@ -87,7 +106,7 @@ export function MachineLoads() {
               <tbody>
                 {lv.rows.map(r => (
                   <tr key={r.id} className={listRow()}>
-                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.batchNo}</td>
+                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.batchNo}{r.rerunOfNo ? <div className="font-sans text-[11px] text-amber-400">re-run of {r.rerunOfNo}</div> : null}</td>
                     <td className="px-2 py-2 text-stone-300">{r.machine}</td>
                     <td className="px-2 py-2 text-stone-400">{r.plannedStart ?? "—"}</td>
                     <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.plannedQty)} {r.loadUom ?? ""}</td>
@@ -103,13 +122,20 @@ export function MachineLoads() {
                         ? <span className="text-stone-200"><span className="font-mono">{r.formula.code}</span> v{r.formula.version}</span>
                         : r.status === "Planned" ? <button onClick={() => setFormulaFor(r)} className="text-sky-400 hover:underline">Choose formula</button> : <span className="text-stone-600">—</span>}
                     </td>
-                    <td className={`px-2 py-2 ${STATUS_STYLE[r.status] ?? "text-stone-300"}`}>{r.status}</td>
+                    <td className={`${listNumCell} text-stone-300`}>
+                      {r.outQty == null ? <span className="text-stone-600">—</span> : <>{fmt.qty(r.outQty)} {r.loadUom ?? ""}{r.lossPct != null ? <div className="text-[11px] text-stone-500">{r.lossPct < 0 ? `gain ${fmt.qty(-r.lossPct)} %` : `loss ${fmt.qty(r.lossPct)} %`}</div> : null}</>}
+                    </td>
+                    <td className={`px-2 py-2 text-[12px] ${r.quality === "Failed" ? "text-rose-400" : r.quality === "Hold" ? "text-amber-400" : r.quality === "Passed" ? "text-emerald-400" : "text-stone-600"}`}>
+                      {r.quality && r.quality !== "None" ? r.quality : "—"}
+                    </td>
+                    <td className={`px-2 py-2 ${STATUS_STYLE[r.status] ?? "text-stone-300"}`}>{r.status}{r.downtimeMinutes ? <div className="text-[11px] text-amber-400">stopped {fmt.qty(r.downtimeMinutes)} min</div> : null}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end gap-1">
+                        <button title="Details, checks and re-run" aria-label="Load details" onClick={() => setDetailFor(r.id)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardCheck size={14} /></button>
                         {r.formula && <a href={`/print/weigh-out/${r.id}`} target="_blank" rel="noopener noreferrer" title="Weigh-out sheet" aria-label="Weigh-out sheet" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></a>}
                         {r.formula && r.status === "Planned" && <button title="Change formula" onClick={() => setFormulaFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><FlaskConical size={14} /></button>}
                         {r.status === "Planned" && <button title="Start" onClick={() => move(r, "Running")} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Play size={14} /></button>}
-                        {r.status === "Running" && <button title="Finish" onClick={() => move(r, "Done")} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Check size={14} /></button>}
+                        {r.status === "Running" && <button title="Finish" onClick={() => setFinishFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Check size={14} /></button>}
                         {(r.status === "Planned" || r.status === "Running") && <button title="Cancel" onClick={() => move(r, "Cancelled")} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><X size={14} /></button>}
                       </div>
                     </td>
@@ -121,6 +147,9 @@ export function MachineLoads() {
           </ListScroll>
         </>
       )}
+      {finishFor && <FinishLoadDrawer load={finishFor} onClose={() => setFinishFor(null)} onDone={(msg, warn) => { setFinishFor(null); say(msg, warn ? "error" : "success"); setLossKey(k => k + 1); load(); }} />}
+      {detailFor && <LoadDetailDrawer id={detailFor} onClose={() => { setDetailFor(null); load(); }} onChanged={msg => { setDetailFor(null); say(msg); setLossKey(k => k + 1); load(); }} />}
+      {toleranceOpen && <ToleranceDrawer onClose={() => setToleranceOpen(false)} onChanged={() => setLossKey(k => k + 1)} />}
       {formulaFor && <ChooseFormulaDrawer load={formulaFor} onClose={() => setFormulaFor(null)} onDone={msg => { setFormulaFor(null); say(msg); load(); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </ListPage>
