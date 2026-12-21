@@ -340,6 +340,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/loads", label: "Machine Loads", icon: Layers },
         // How finished loads performed: by machine, formula, customer, and re-runs by reason.
         { href: "/supply-chain/load-reports", label: "Load Reports", icon: Gauge },
+        // What the work for each customer earned after what it cost (admins).
+        { href: "/supply-chain/margin", label: "Customer Margin", icon: Gauge },
         // Ingredient formulas (versioned, customer-approved) a load is treated with.
         { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
       ],
