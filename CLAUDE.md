@@ -1692,7 +1692,23 @@ and **existing functionality must not be disturbed**. So a delivery is its **own
 - Proven by `tests/customer-delivery.test.ts` (14) and `scripts/_e2e_customer_delivery.ts` (35 checks on the dev database: held and over-quantity
   refused, quantity and hold freed, exact emptying with a re-run, no journal entry, own stock unchanged, void restores, invoiced guard, cross-org).
   **Not clicked through in a browser; migration 0163 not on production yet.**
-- **Not built yet (slice 2+)**: service rates and the invoice from deliveries, loss claims and credit notes, the customer stock statement.
+- **Slice 2 (2026-12-21, migration `0164`, dev branch only): service rates and the invoice from deliveries.** `service_rates` (a rule: service
+  item, rate, basis `qty_out`/`qty_in`, optional minimum charge, optional customer and goods; most specific wins; one ACTIVE rule per scope by a
+  SQL-only `coalesce()` unique index). Pure rules `lib/dyeing/rates.ts`, db `rates-server.ts` (never touches the ledger), invoice in
+  `lib/accounting/delivery-invoice.ts`, routes `/api/customer-stock/rates*` (admin writes) and `/deliveries/invoice` (admin; `preview: true` returns the
+  plan and writes nothing: the SAME plan posts, so preview and post cannot differ).
+  - **The billed item must be a non-stock service with an income account** (`checkServiceItem`, and re-checked at invoice time), so billing can never
+    issue stock or book cost. The invoice goes through the ordinary `postDocument` Invoice path (customer tax and terms), exactly like
+    `invoiceFromShipments`, which is untouched, as is `deleteDocument`.
+  - **A delivery line is on at most ONE live invoice, enforced by the database**: partial unique index `transaction_links_delivery_line_unique` on
+    `from_line_id` where `relation = 'delivery_invoice'`. If linking fails (two invoices at once) the just-posted invoice is deleted again and the error
+    names it; if even that fails the message says to delete it by hand. Proven with two simultaneous invoices: exactly one stands, none left behind.
+  - **Re-run lines are not billed again** (a re-run adds no new work to the order), and so do not count against a delivery being "invoiced".
+  - A customer invoiced in a foreign currency is refused with the reason (invoice it from the New Invoice form for now): the shipment path does this too.
+  - Proven by `tests/service-rates.test.ts` (13) and `scripts/_e2e_delivery_invoice.ts` (27 checks on the dev database, including a real invoice
+    that balances and posts revenue to the service's income account, no stock or on-hand change, delete frees the delivery, journal entries back to
+    the starting count). **Not clicked through in a browser; migration 0164 not on production yet.**
+- **Not built yet (slice 3+)**: loss claims and credit notes, the customer stock statement, per-metre/per-load bases, foreign-currency service invoices.
 
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
 

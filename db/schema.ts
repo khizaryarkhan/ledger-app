@@ -2642,6 +2642,24 @@ export const customerDeliveryLines = pgTable("customer_delivery_lines", {
   customer_delivery_lines_batch_idx:    index("customer_delivery_lines_batch_idx").on(t.orgId, t.batchId),
 }));
 
+// What a customer is charged for the work done on goods they own (0164): a rate per unit of the quantity delivered (or received)
+// against a SERVICE item, for one customer and/or one kind of goods (null = any), with an optional minimum charge. At most one active
+// rule per (customer, goods) scope: the unique expression index on coalesce() is SQL-only.
+export const serviceRates = pgTable("service_rates", {
+  id:            uuid("id").defaultRandom().primaryKey(),
+  orgId:         uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:       uuid("party_id"),                       // null = every customer
+  goodsItemId:   uuid("goods_item_id"),                  // the goods processed; null = any goods
+  serviceItemId: uuid("service_item_id").notNull(),      // the Service / non-stock item that is billed
+  basis:         varchar("basis", { length: 8 }).notNull().default("qty_out"),   // qty_out | qty_in
+  rate:          numeric("rate", { precision: 18, scale: 6 }).notNull(),
+  minCharge:     numeric("min_charge", { precision: 18, scale: 2 }),             // per invoice line
+  status:        varchar("status", { length: 8 }).notNull().default("Active"),   // Active | Inactive
+  note:          varchar("note", { length: 255 }),
+  createdAt:     timestamp("created_at").notNull().defaultNow(),
+  updatedAt:     timestamp("updated_at").notNull().defaultNow(),
+});
+
 // A check recorded against a machine load (0162). The load's quality status is DERIVED from these (latest result per check
 // name wins): any Hold holds the load, else any Fail fails it, else all Pass passes it.
 export const loadChecks = pgTable("load_checks", {

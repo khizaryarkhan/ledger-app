@@ -119,13 +119,14 @@ async function main() {
     // ── Void puts everything back; an invoiced delivery cannot be voided.
     const entry = (await db.select({ id: S.journalEntries.id }).from(S.journalEntries).where(eq(S.journalEntries.orgId, orgId)).limit(1))[0];
     if (entry) {
-      const line = (await db.select().from(S.customerDeliveryLines).where(eq(S.customerDeliveryLines.deliveryId, d3.id)))[0];
-      const [lk] = await db.insert(S.transactionLinks).values({ orgId, fromType: "CustomerDelivery", fromId: d3.id, fromLineId: line.id, toType: "Invoice", toId: entry.id, relation: D.DELIVERY_INVOICE_RELATION, amount: "0", qty: "98", contextEntryId: entry.id } as any).returning();
+      // A first-pass delivery (d1): goods re-run after a first pass are not billed again, so a delivery of only those has nothing to invoice.
+      const line = (await db.select().from(S.customerDeliveryLines).where(eq(S.customerDeliveryLines.deliveryId, d1.id)))[0];
+      const [lk] = await db.insert(S.transactionLinks).values({ orgId, fromType: "CustomerDelivery", fromId: d1.id, fromLineId: line.id, toType: "Invoice", toId: entry.id, relation: D.DELIVERY_INVOICE_RELATION, amount: "0", qty: "470", contextEntryId: entry.id } as any).returning();
       made.links.push(lk.id);
-      check("a delivery on an invoice shows as invoiced", (await D.listDeliveries(orgId, { partyId: party.id })).find(d => d.id === d3.id)?.invoiced === true);
-      check("an invoiced delivery cannot be voided", /Delete that invoice first/.test(String(await refused(D.voidDelivery(orgId, d3.id)))));
+      check("a delivery on an invoice shows as invoiced", (await D.listDeliveries(orgId, { partyId: party.id })).find(d => d.id === d1.id)?.invoiced === true);
+      check("an invoiced delivery cannot be voided", /Delete that invoice first/.test(String(await refused(D.voidDelivery(orgId, d1.id)))));
       await db.delete(S.transactionLinks).where(eq(S.transactionLinks.id, lk.id)); made.links.pop();
-      check("once the link is gone (invoice deleted) it is free again", (await D.listDeliveries(orgId, { partyId: party.id })).find(d => d.id === d3.id)?.invoiced === false);
+      check("once the link is gone (invoice deleted) it is free again", (await D.listDeliveries(orgId, { partyId: party.id })).find(d => d.id === d1.id)?.invoiced === false);
     } else console.log("(no journal entry on dev to link; the invoiced-delivery guard was not exercised)");
     await D.voidDelivery(orgId, d3.id);
     const lv = await lotRow(k1.id);

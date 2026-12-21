@@ -7,11 +7,14 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, Printer, Undo2 } from "lucide-react";
+import { Plus, RefreshCw, Printer, Undo2, ReceiptText, Tag } from "lucide-react";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
-  listTable, listRow, listNumCell, type ListColumn,
+  listTable, listRow, listNumCell, listCheckCell, listCheckbox, type ListColumn,
 } from "@/components/list-view";
+import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
+import { InvoiceDeliveriesDrawer } from "@/components/customer-stock/invoice-drawer";
+import { RatesDrawer } from "@/components/customer-stock/rates-drawer";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, th, t } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
@@ -29,6 +32,8 @@ type Share = {
 export function DeliveryRegister() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [ratesOpen, setRatesOpen] = useState(false);
+  const [invoicing, setInvoicing] = useState<string[] | null>(null);
   const [toast, setToast] = useState<any>(null);
   async function load() {
     const r = await fetch("/api/customer-stock/deliveries");
@@ -58,23 +63,39 @@ export function DeliveryRegister() {
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
   const lv = useListView(list, COLS, { storageKey: "customer-deliveries", defaultSort: "date" });
+  const sel = useRowSelection(lv.rows);
+  // Only posted, not-yet-invoiced deliveries of ONE customer can go on an invoice.
+  const picked = lv.rows.filter(r => sel.isSelected(r.id));
+  const billable = picked.filter(r => r.status === "Posted" && !r.invoiced);
+  const oneCustomer = new Set(billable.map(r => r.partyId)).size <= 1;
 
   return (
     <ListPage>
       <ListPageHeader title="Customer deliveries" subtitle="Goods handed back to the customer who owns them, by quantity and lot number. Nothing here posts to your books or changes your own stock.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
+        <Button variant="ghost" icon={Tag} onClick={() => setRatesOpen(true)}>Service rates</Button>
         <Button icon={Plus} onClick={() => setOpen(true)}>New delivery</Button>
       </ListPageHeader>
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
         <>
           <ListToolbar lv={lv} noun="delivery" plural="deliveries" />
           <ListChips lv={lv} />
+          {sel.count > 0 && (
+            <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} deliver{sel.count === 1 ? "y" : "ies"} selected</>}>
+              {billable.length > 0 && oneCustomer
+                ? <Button icon={ReceiptText} onClick={() => setInvoicing(billable.map(r => r.id))}>Invoice the work done ({billable.length})</Button>
+                : <span className="text-[12px] text-stone-400">{!oneCustomer ? "Choose deliveries of one customer to invoice them." : "Only posted deliveries that are not invoiced yet can be invoiced."}</span>}
+            </ListSelectionBar>
+          )}
           <ListScroll lv={lv} empty={list.length === 0 ? "No deliveries yet. Finish a load for a customer's goods, then hand them back here." : "No deliveries match the current filters."}>
             <table className={listTable}>
-              <ListHead lv={lv} trailing={1} />
+              <ListHead lv={lv} selection={sel.selection} trailing={1} />
               <tbody>
                 {lv.rows.map(r => (
-                  <tr key={r.id} className={listRow()}>
+                  <tr key={r.id} className={listRow(sel.isSelected(r.id))}>
+                    <td className={listCheckCell}>
+                      <input type="checkbox" checked={sel.isSelected(r.id)} onChange={() => sel.toggleOne(r.id)} className={listCheckbox} aria-label={`Select ${r.deliveryNo ?? "delivery"}`} />
+                    </td>
                     <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.deliveryNo}</td>
                     <td className="px-2 py-2 text-stone-300">{formatDate(r.deliveryDate)}</td>
                     <td className="px-2 py-2 text-stone-300">{r.partyName}</td>
@@ -92,11 +113,13 @@ export function DeliveryRegister() {
                   </tr>
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="delivery" plural="deliveries" trailing={1} />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="delivery" plural="deliveries" selectable trailing={1} />}
             </table>
           </ListScroll>
         </>
       )}
+      {ratesOpen && <RatesDrawer onClose={() => setRatesOpen(false)} />}
+      {invoicing && <InvoiceDeliveriesDrawer deliveryIds={invoicing} onClose={() => setInvoicing(null)} onDone={msg => { setInvoicing(null); sel.clear(); setToast({ message: msg, type: "success" }); load(); }} />}
       {open && <NewDeliveryDrawer onClose={() => setOpen(false)} onDone={msg => { setOpen(false); setToast({ message: msg, type: "success" }); load(); }} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>

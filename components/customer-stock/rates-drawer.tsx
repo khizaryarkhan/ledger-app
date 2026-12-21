@@ -1,0 +1,117 @@
+"use client";
+
+/**
+ * Service rates: what a customer is charged for the work done on goods they own. Each rule names a service to bill (never a stocked
+ * item), a rate per unit of the quantity delivered or received, and optionally a minimum charge. A rule may be for one customer
+ * and/or one kind of goods, or for everyone; the most specific rule wins. Rules are a price list: changing one never changes an
+ * invoice already made.
+ */
+
+import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui";
+import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } from "@/components/form-kit";
+import { askConfirm } from "@/lib/dialogs";
+import { fmt } from "@/lib/format";
+import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
+import { RATE_BASES } from "@/lib/dyeing/rates";
+
+type Rate = {
+  id: string; partyId: string | null; partyName: string | null; goodsItemId: string | null; goodsName: string | null; serviceItemId: string; serviceName: string | null;
+  basis: string; rate: number; minCharge: number | null; status: string; note: string | null;
+};
+type Pick = { id: string; name: string };
+
+export function RatesDrawer({ onClose }: { onClose: () => void }) {
+  const [rates, setRates] = useState<Rate[] | null>(null);
+  const [services, setServices] = useState<Pick[]>([]);
+  const [goods, setGoods] = useState<Pick[]>([]);
+  const [parties, setParties] = useState<Pick[]>([]);
+  const [f, setF] = useState({ partyId: "", goodsItemId: "", serviceItemId: "", basis: "qty_out", rate: "", minCharge: "" });
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    const r = await fetch("/api/customer-stock/rates");
+    const d = await r.json().catch(() => []);
+    setRates(Array.isArray(d) ? d : []);
+  }
+  useEffect(() => {
+    load();
+    fetch("/api/inventory/items").then(r => r.json()).then(d => {
+      const items: any[] = Array.isArray(d) ? d.filter((i: any) => i.status !== "Inactive") : [];
+      setServices(items.filter(i => !kindOf(i.productType).tracked && itemCanBeSold(i) && i.incomeAccountId).map(i => ({ id: i.id, name: i.name })));
+      setGoods(items.filter(i => kindOf(i.productType).tracked).map(i => ({ id: i.id, name: i.name })));
+    }).catch(() => {});
+    fetch("/api/customers").then(r => r.json()).then(d => setParties(Array.isArray(d) ? d.map((p: any) => ({ id: p.id, name: p.name })).sort((a: Pick, b: Pick) => a.name.localeCompare(b.name)) : [])).catch(() => {});
+  }, []);
+
+  async function call(url: string, method: string, body?: unknown) {
+    setErr(null); setBusy(true);
+    const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setErr(d?.error || "That did not work."); return false; }
+    await load();
+    return true;
+  }
+  async function add() {
+    const ok = await call("/api/customer-stock/rates", "POST", {
+      partyId: f.partyId || null, goodsItemId: f.goodsItemId || null, serviceItemId: f.serviceItemId, basis: f.basis,
+      rate: f.rate === "" ? null : Number(f.rate), minCharge: f.minCharge === "" ? null : Number(f.minCharge),
+    });
+    if (ok) setF(p => ({ ...p, rate: "", minCharge: "" }));
+  }
+  async function remove(r: Rate) {
+    if (!await askConfirm("Remove this rate? Invoices already made keep what they charged.")) return;
+    await call(`/api/customer-stock/rates/${r.id}`, "DELETE");
+  }
+
+  return (
+    <Drawer title="Service rates" size="2xl" onClose={onClose}
+      subtitle="What a customer is charged for the work done on their goods. The most specific rule wins: this customer and these goods, then this customer, then these goods, then everyone."
+      footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
+      <div className="space-y-6">
+        <Section title="Rates">
+          {rates === null ? <p className="text-[13px] text-stone-500">Loading…</p> : rates.length === 0 ? <p className={t.secondary}>No rates yet. Add one below: invoices can only be made for goods that have a rate.</p> : (
+            <div className="rounded-lg border border-stone-800 overflow-hidden">
+              <table className="w-full text-[12px]">
+                <thead><tr className="border-b border-stone-800"><th className={th}>Customer</th><th className={th}>Goods</th><th className={th}>Service billed</th><th className={th}>Charged on</th><th className={`${th} text-right`}>Rate</th><th className={`${th} text-right`}>Minimum</th><th className={th}>Status</th><th className="w-16" /></tr></thead>
+                <tbody>
+                  {rates.map(r => (
+                    <tr key={r.id} className={`border-b border-stone-800/60 last:border-0 ${r.status === "Inactive" ? "opacity-50" : ""}`}>
+                      <td className="px-2.5 py-1.5 text-stone-200">{r.partyName ?? <span className="text-stone-500">Everyone</span>}</td>
+                      <td className="px-2.5 py-1.5 text-stone-300">{r.goodsName ?? <span className="text-stone-500">Any goods</span>}</td>
+                      <td className="px-2.5 py-1.5 text-stone-300">{r.serviceName}</td>
+                      <td className="px-2.5 py-1.5 text-stone-400">{(RATE_BASES as Record<string, string>)[r.basis] ?? r.basis}</td>
+                      <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-200">{fmt.num2(r.rate)}</td>
+                      <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-400">{r.minCharge == null ? "—" : fmt.num2(r.minCharge)}</td>
+                      <td className="px-2.5 py-1.5">
+                        <button disabled={busy} onClick={() => call(`/api/customer-stock/rates/${r.id}`, "PUT", { status: r.status === "Active" ? "Inactive" : "Active" })} className={`text-[12px] ${r.status === "Active" ? "text-emerald-400" : "text-stone-500"} hover:underline`}>{r.status}</button>
+                      </td>
+                      <td className="px-1"><button onClick={() => remove(r)} className="p-1 text-stone-600 hover:text-rose-400" aria-label="Remove rate"><Trash2 size={13} /></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+
+        <Section title="Add a rate" desc="Leave the customer or goods empty to cover everyone or any goods. Only one active rate can exist for each customer and goods pair.">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Customer"><SelectField inset value={f.partyId} onChange={e => setF(p => ({ ...p, partyId: e.target.value }))}><option value="">Everyone</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
+            <Field label="Goods"><SelectField inset value={f.goodsItemId} onChange={e => setF(p => ({ ...p, goodsItemId: e.target.value }))}><option value="">Any goods</option>{goods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
+            <Field label="Service to bill" required hint="A service or other non-stock item with an income account. Billing it never moves stock.">
+              <SelectField inset value={f.serviceItemId} onChange={e => setF(p => ({ ...p, serviceItemId: e.target.value }))}><option value="">{services.length ? "Choose…" : "No service item available"}</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
+            </Field>
+            <Field label="Charged on"><CellSelect value={f.basis} onChange={e => setF(p => ({ ...p, basis: e.target.value }))}>{Object.entries(RATE_BASES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</CellSelect></Field>
+            <Field label="Rate per unit" required><input inputMode="decimal" className={controlInset} value={f.rate} onChange={e => setF(p => ({ ...p, rate: e.target.value }))} /></Field>
+            <Field label="Minimum charge" hint="Optional. Replaces a smaller amount on an invoice line."><input inputMode="decimal" className={controlInset} value={f.minCharge} onChange={e => setF(p => ({ ...p, minCharge: e.target.value }))} /></Field>
+          </div>
+          <div className="pt-2"><Button disabled={busy || !f.serviceItemId || f.rate === ""} onClick={add}>Add rate</Button></div>
+        </Section>
+      </div>
+    </Drawer>
+  );
+}

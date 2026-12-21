@@ -3387,6 +3387,22 @@ Data Studio scheduled imports — re-import a Google Sheet on a cadence.
 - fk org_id → organisations.id
 - fk created_by → users.id
 
+### service_rates
+What a customer is charged for the work done on goods they own (0164): a rate per unit of the quantity delivered (or received) against a SERVICE item, for one customer and/or one kind of goods (null = any), with an optional minimum charge. At most one active rule per (customer, goods) scope: the un…
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid — null = every customer
+- goods_item_id: uuid — the goods processed; null = any goods
+- service_item_id: uuid NN — the Service / non-stock item that is billed
+- basis: varchar(8) NN =qty_out — qty_out | qty_in
+- rate: numeric(18, 6) NN
+- min_charge: numeric(18, 2) — per invoice line
+- status: varchar(8) NN =Active — Active | Inactive
+- note: varchar(255)
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
 ### sessions
 - id: uuid pk NN
 - user_id: uuid NN
