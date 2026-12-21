@@ -12,6 +12,7 @@ import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } 
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDate } from "@/lib/format";
 import { CHECK_RESULTS, RERUN_REASONS, SUGGESTED_CHECKS, type QualityStatus } from "@/lib/dyeing/loss";
+import { WeighIngredients, type IngredientLine } from "@/components/loads/weigh-ingredients";
 
 type Detail = {
   id: string; batchNo: string | null; status: string; machine: string; loadUom: string | null; ownerName: string | null; plannedQty: number;
@@ -26,7 +27,7 @@ type Detail = {
 
 type Ingredients = {
   hasFormula: boolean; formula: { code: string; version: number; name: string } | null;
-  lines: { itemId: string; itemName: string; qty: number; baseUom: string | null; onHand: number; short: number }[];
+  lines: IngredientLine[];
   consumed: boolean; cost: number | null; docNumber: string | null; canConsume: boolean; blocker: string | null;
 };
 
@@ -100,21 +101,26 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
           </Section>
 
           {ing?.hasFormula && (
-            <Section title="Dyes and chemicals" desc={`${ing.formula ? `${ing.formula.code} v${ing.formula.version} · ` : ""}Used up from your own stock at lot cost when the load is finished. The cost is booked against each item's cost account.`}>
-              <div className="rounded-lg border border-stone-800 overflow-hidden">
-                <table className="w-full text-[12px]">
-                  <thead><tr className="border-b border-stone-800"><th className={th}>Ingredient</th><th className={`${th} text-right`}>Used</th><th className={`${th} text-right`}>{ing.consumed ? "On hand now" : "On hand"}</th></tr></thead>
-                  <tbody>
-                    {ing.lines.map(l => (
-                      <tr key={l.itemId} className="border-b border-stone-800/60 last:border-0">
-                        <td className="px-2.5 py-1.5 text-stone-200">{l.itemName}</td>
-                        <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(l.qty)} {l.baseUom ?? ""}</td>
-                        <td className={`px-2.5 py-1.5 text-right tabular-nums ${!ing.consumed && l.short > 0 ? "text-amber-400" : "text-stone-300"}`}>{fmt.qty(l.onHand)} {l.baseUom ?? ""}{!ing.consumed && l.short > 0 ? ` · short ${fmt.qty(l.short)}` : ""}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <Section title="Dyes and chemicals" desc={`${ing.formula ? `${ing.formula.code} v${ing.formula.version} · ` : ""}Record what was actually weighed and from which lots; it is used up from your own stock at lot cost when the load is finished, and anything left blank is used at the plan. The cost is booked against each item's cost account.`}>
+              {ing.consumed ? (
+                <div className="rounded-lg border border-stone-800 overflow-hidden">
+                  <table className="w-full text-[12px]">
+                    <thead><tr className="border-b border-stone-800"><th className={th}>Ingredient</th><th className={`${th} text-right`}>Planned</th><th className={`${th} text-right`}>Used</th><th className={`${th} text-right`}>On hand now</th></tr></thead>
+                    <tbody>
+                      {ing.lines.map(l => (
+                        <tr key={l.itemId} className="border-b border-stone-800/60 last:border-0">
+                          <td className="px-2.5 py-1.5 text-stone-200">{l.itemName}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-400">{fmt.qty(l.qty)} {l.baseUom ?? ""}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(l.weighed?.qty ?? l.qty)} {l.baseUom ?? ""}{l.variance && l.variance.delta !== 0 ? <span className={l.variance.warn ? "text-amber-400" : "text-stone-500"}> ({l.variance.delta > 0 ? "+" : ""}{fmt.qty(l.variance.delta)})</span> : null}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(l.onHand)} {l.baseUom ?? ""}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <WeighIngredients id={id} lines={ing.lines} call={call} onSaved={load} />
+              )}
               {ing.consumed
                 ? <p className="text-[12px] text-emerald-400">Used up · cost {fmt.num2(ing.cost ?? 0)}{ing.docNumber ? ` · entry ${ing.docNumber}` : ""}</p>
                 : (

@@ -1787,9 +1787,15 @@ ledger half is **`lib/accounting/load-ingredients.ts`**, outside `lib/dyeing` be
 - Proven by `tests/load-ingredients.test.ts` (rules and source-order guards) and `scripts/_e2e_load_ingredients.ts` (20 checks on dev: exact cost 35.00 and
   30.00, balanced entry, lots and cached on-hand, customer lot untouched, second use refused, shortage refused in words and nothing claimed, retry,
   report). Its own stock is dated 2000-01-01 so FIFO takes it ahead of the dev organisation's real lots.
+- **Actual weights and lot picking (2026-12-21, migration `0167`: `process_batches.ingredient_actuals` jsonb).** The operator records what was really weighed,
+  lot by lot, on the load's screen (`PUT /api/production/batches/[id]/ingredients`, `saveWeighing`, UI `components/loads/weigh-ingredients.tsx`); the use-up then
+  takes EXACTLY those lots and quantities (`planIssue` with `exactPicks`). An ingredient left blank is used at the plan, oldest lot first as before. The screen's
+  "Suggest from plan" is earliest-expiry-first (`suggestPicks`, pure, the same rule the weigh-out sheet describes). Allowed while planned, running or finished and
+  not yet used up. Each pick is checked: OUR OWN open lot, of that item, with enough free (balance less manufacturing-order allocations); a customer's lot, another
+  item's lot, a used-up lot or too much is refused in words. **A quantity more than 10 % off the plan is flagged (`VARIANCE_WARN_PCT`), never blocked**: the goods
+  are already in the bath. If a weighed lot no longer holds it by the time the load is used up, the use-up refuses by name and nothing is posted.
 - **Not built**: a formula still offers the customer's fabric as an ingredient (the issue ignores owned lots, so it would be refused as short, not misused);
-  actual-versus-planned quantities (it uses the frozen plan, not what the operator really weighed); lot picking (FIFO, not the weigh-out's earliest-expiry
-  suggestion); labour, power, steam and water cost; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
+  weighing is typed in, not read from a scale; labour, power, steam and water cost; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
   the "materials" cost of sales).
 
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)

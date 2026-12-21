@@ -55,8 +55,8 @@ async function main() {
     const r = (await db.execute(sql`select count(*)::int n from inventory_movements where org_id = ${orgId} and ref_type = 'ProcessLoad' and ref_id = ${refId}`)) as any;
     return Number((r.rows ?? r)[0].n);
   };
-  const own = async (item: typeof A, qty: number, cost: number) => {
-    const id = await V.commitReceipt(orgId, { itemId: item!.id, qty, unitCost: cost, productType: item!.productType, lotNo: null, sourceType: "adjustment", receivedDate: "2000-01-01", refType: "E2E", refId: crypto.randomUUID(), entryId: null, createdBy: null, note: "e2e ingredient stock", locationId: null } as any);
+  const own = async (item: typeof A, qty: number, cost: number, date = "2000-01-01") => {
+    const id = await V.commitReceipt(orgId, { itemId: item!.id, qty, unitCost: cost, productType: item!.productType, lotNo: null, sourceType: "adjustment", receivedDate: date, refType: "E2E", refId: crypto.randomUUID(), entryId: null, createdBy: null, note: "e2e ingredient stock", locationId: null } as any);
     made.lots.push(id); return id;
   };
 
@@ -64,6 +64,7 @@ async function main() {
     // Own stock: dye B 2 kg at 40; item A (also the customer's fabric below) 10 kg at 2.50. A customer lot of A, 400 kg, free.
     const dyeLot = await own(Bi, 2, 40);
     const saltLot = await own(A, 10, 2.5);
+    const saltLot2 = await own(A, 10, 3, "2000-02-01");   // a second salt lot, dearer, that FIFO would only reach after the first
     const rc = await O.postClientReceipt(orgId, { partyId: party.id, receivedDate: "2026-12-10", clientRef: `E2E-ING-${tag}`, lines: [{ itemId: A.id, qty: 400, sourceLotNo: `E2E-ING-${tag}` }] } as any, null);
     made.receipts.push(rc.id); made.lots.push(rc.lots[0].id);
     const ownedLot = rc.lots[0].id;
@@ -119,17 +120,33 @@ async function main() {
     const v2 = await L.ingredientsFor(orgId, L2.id);
     check("the screen's view names the shortfall (salt short by at least 1)", v2.canConsume && v2.lines.some(l => l.itemId === A!.id && l.short >= 1 - 1e-4), JSON.stringify(v2.lines.map(l => l.short)));
 
-    // The formula is corrected to what is in stock (4 kg of our salt lot is left) and the retry works: 0.5 x 40 + 4 x 2.50 = 30.00.
+    // The formula is corrected to 4 kg of salt. WEIGHING: the operator actually took 3.5 kg, from the DEARER lot (not the one FIFO would reach first).
     await snapshot(L2.id, 4);
+    const w = (itemId: string, picks: { lotId: string; qty: number }[]) => [{ itemId, picks }];
+    check("a customer's lot cannot be weighed as an ingredient", /belongs to a customer/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: ownedLot, qty: 1 }]))))));
+    check("a lot of another item cannot be weighed for this one", /not a lot of that item/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: dyeLot, qty: 0.1 }]))))));
+    check("more than a lot has free is refused", /has only/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: saltLot2, qty: 9999 }]))))));
+    check("an item that is not on the formula is refused", /not on this load/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(crypto.randomUUID(), [{ lotId: saltLot2, qty: 1 }]))))));
+    check("nothing was saved by the refusals", ((await db.select().from(S.processBatches).where(eq(S.processBatches.id, L2.id)))[0].ingredientActuals ?? null) === null);
+
+    const saved = await L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: saltLot2, qty: 3.5 }]));
+    check("saving what was weighed answers with the variance (-12.5 %, well off the plan)", saved.saved === 1 && near(saved.lines[0].variance.pct, -12.5, 0.01) && saved.lines[0].variance.warn === true, JSON.stringify(saved.lines[0].variance));
+    const v3 = await L.ingredientsFor(orgId, L2.id);
+    const saltLine = v3.lines.find(l => l.itemId === A!.id)!;
+    check("the screen's view shows what was weighed, its variance and the lots on offer (own only)", saltLine.weighed?.qty === 3.5 && saltLine.lots.some(l => l.lotId === saltLot2) && !saltLine.lots.some(l => l.lotId === ownedLot));
     const r2 = await L.consumeLoadIngredients(orgId, L2.id, null);
     if (r2.entryId) made.entries.push(r2.entryId);
-    check("the retry succeeds at 30.00", near(r2.cost, 30, 0.005), `${r2.cost}`);
-    check("it used our own salt lot up (0 left) and none of the customer's", near(await lotRem(saltLot), 0, 1e-4) && near(await lotRem(ownedLot), 400, 1e-4));
+    check("using it up takes what was weighed: 0.5 x 40 + 3.5 x 3.00 = 30.50", near(r2.cost, 30.5, 0.005), `${r2.cost}`);
+    check("from the lot the operator took: dearer salt lot 6.5 left, the first lot untouched (4)", near(await lotRem(saltLot2), 6.5, 1e-4) && near(await lotRem(saltLot), 4, 1e-4), `${await lotRem(saltLot2)} / ${await lotRem(saltLot)}`);
+    check("and none of the customer's", near(await lotRem(ownedLot), 400, 1e-4));
+    const used = r2.items.find(i => i.itemName === A!.name)!;
+    check("the result carries planned 4, used 3.5 and the variance", used.planned === 4 && used.qty === 3.5 && used.variance.warn === true);
+    check("what was weighed can no longer change once used up", /already been used up/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: saltLot2, qty: 1 }]))))));
 
     // The report carries the cost and the cost per unit out, for this machine only (the two loads: 190 + 188 out).
     const rep = await R.loadReports(orgId, day(-1), day(1));
     const m = rep.machines.find(r => r.key === wc.id)!;
-    check("the report: 65.00 of ingredients over 378 out (0.1720 per kg)", near(m.ingredientCost, 65, 0.01) && near(m.costPerUnit, 65 / 378, 1e-3), `${m.ingredientCost} / ${m.costPerUnit}`);
+    check("the report: 65.50 of ingredients over 378 out (0.1733 per kg)", near(m.ingredientCost, 65.5, 0.01) && near(m.costPerUnit, 65.5 / 378, 1e-3), `${m.ingredientCost} / ${m.costPerUnit}`);
   } finally {
     // Unwind in the order it was made: the consumption entries and their issues, then our receipts, then the rest.
     if (made.batches.length) {

@@ -2588,6 +2588,8 @@ export const processBatches = pgTable("process_batches", {
   consumedAt:   timestamp("consumed_at"),
   ingredientCost: numeric("ingredient_cost", { precision: 18, scale: 4 }),
   consumptionEntryId: uuid("consumption_entry_id"),
+  // 0167: what was actually weighed, lot by lot ([{ itemId, picks: [{ lotId, qty }] }]); null = use the formula's plan.
+  ingredientActuals: jsonb("ingredient_actuals"),
   note:         varchar("note", { length: 255 }),
   startedAt:    timestamp("started_at"),
   endedAt:      timestamp("ended_at"),

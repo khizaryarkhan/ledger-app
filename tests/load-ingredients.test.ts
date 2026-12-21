@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { consumeBlocker, costPerUnitOut, ingredientEntryLines, usageFromSnapshot } from "@/lib/dyeing/consumption";
+import { cleanWeighing, consumeBlocker, costPerUnitOut, ingredientEntryLines, quantityToUse, suggestPicks, usageFromSnapshot, varianceOf } from "@/lib/dyeing/consumption";
 import { summarise, type LoadFact } from "@/lib/dyeing/reports";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -75,6 +75,83 @@ describe("cost per unit out", () => {
     const [r] = summarise([L({})], "machine");
     expect(r.ingredientCost).toBe(0);
     expect(r.costPerUnit).toBeNull();
+  });
+});
+
+describe("suggestPicks (lots for a quantity)", () => {
+  const lot = (lotId: string, available: number, expiryDate: string | null, receivedDate: string | null = "2026-01-01") => ({ lotId, available, expiryDate, receivedDate });
+  it("takes the earliest expiry first, a lot with no expiry last", () => {
+    const r = suggestPicks(10, [lot("none", 50, null), lot("late", 50, "2027-06-01"), lot("early", 4, "2026-12-01")]);
+    expect(r.picks).toEqual([{ lotId: "early", qty: 4 }, { lotId: "late", qty: 6 }]);
+    expect(r.short).toBe(0);
+  });
+  it("breaks a tie by oldest received, then by id, so the same stock always suggests the same lots", () => {
+    const a = suggestPicks(5, [lot("b", 9, "2027-01-01", "2026-03-01"), lot("a", 9, "2027-01-01", "2026-03-01"), lot("old", 9, "2027-01-01", "2026-01-01")]);
+    expect(a.picks).toEqual([{ lotId: "old", qty: 5 }]);
+    const b = suggestPicks(5, [lot("b", 9, "2027-01-01"), lot("a", 9, "2027-01-01")]);
+    expect(b.picks).toEqual([{ lotId: "a", qty: 5 }]);
+  });
+  it("reports what no lot could cover and skips empty lots", () => {
+    const r = suggestPicks(10, [lot("x", 0, "2026-01-01"), lot("y", 3, "2026-02-01")]);
+    expect(r.picks).toEqual([{ lotId: "y", qty: 3 }]);
+    expect(r.short).toBe(7);
+  });
+});
+
+describe("varianceOf and quantityToUse", () => {
+  it("measures the weighed quantity against the plan and warns past 10 %", () => {
+    expect(varianceOf(100, 95)).toEqual({ delta: -5, pct: -5, warn: false });
+    expect(varianceOf(100, 112)).toEqual({ delta: 12, pct: 12, warn: true });
+    expect(varianceOf(100, 90).warn).toBe(false);       // exactly 10 % is not over it
+    expect(varianceOf(0, 5)).toEqual({ delta: 5, pct: null, warn: false });   // a plan of nothing has no percentage to be off by
+  });
+  it("uses what was weighed when it was, else the plan", () => {
+    expect(quantityToUse(4, { itemId: "a", picks: [{ lotId: "l1", qty: 1.5 }, { lotId: "l2", qty: 2 }] })).toBe(3.5);
+    expect(quantityToUse(4, undefined)).toBe(4);
+    expect(quantityToUse(4, { itemId: "a", picks: [] })).toBe(4);
+  });
+});
+
+describe("cleanWeighing (untrusted input)", () => {
+  it("keeps one entry per item and drops zero quantities and empty items", () => {
+    const r = cleanWeighing([{ itemId: "a", picks: [{ lotId: "l1", qty: 2.1234567 }, { lotId: "l2", qty: 0 }] }, { itemId: "b", picks: [{ lotId: "l3", qty: 0 }] }]);
+    expect(r).toEqual({ lines: [{ itemId: "a", picks: [{ lotId: "l1", qty: 2.123457 }] }] });
+    expect(cleanWeighing([])).toEqual({ lines: [] });
+  });
+  it("refuses what is malformed, in words", () => {
+    const err = (x: unknown) => ("error" in (cleanWeighing(x) as any) ? (cleanWeighing(x) as any).error as string : null);
+    expect(err("nope")).toMatch(/list/);
+    expect(err([{ picks: [] }])).toMatch(/item/);
+    expect(err([{ itemId: "a", picks: [] }, { itemId: "a", picks: [] }])).toMatch(/twice/);
+    expect(err([{ itemId: "a", picks: [{ lotId: "l", qty: 1 }, { lotId: "l", qty: 2 }] }])).toMatch(/twice/);
+    expect(err([{ itemId: "a", picks: [{ lotId: "l", qty: -1 }] }])).toMatch(/number/);
+    expect(err([{ itemId: "a", picks: [{ lotId: "l", qty: "x" }] }])).toMatch(/number/);
+    expect(err([{ itemId: "a" }])).toMatch(/lots/);
+    expect(err(Array.from({ length: 61 }, (_, i) => ({ itemId: `i${i}`, picks: [] })))).toMatch(/too many/);
+  });
+});
+
+describe("weighing is validated against real lots", () => {
+  const server = readFileSync("lib/accounting/load-ingredients.ts", "utf8");
+  const save = server.slice(server.indexOf("export async function saveWeighing"), server.indexOf("export async function consumeOnFinish"));
+  it("refuses a customer's lot, another item's lot, a used-up lot and more than a lot has free", () => {
+    for (const phrase of ["belongs to a customer", "is not a lot of that item", "is used up", "has only"]) expect(save).toContain(phrase);
+    expect(save).toContain("allocatedByLot");
+  });
+  it("cannot change after the ingredients are used up, and the write itself is guarded the same way", () => {
+    expect(save).toContain("already been used up");
+    expect(save).toContain("isNull(processBatches.consumedAt)");
+  });
+  it("using it up takes exactly the weighed lots, and says so when they no longer hold it", () => {
+    const fn = server.slice(server.indexOf("export async function consumeLoadIngredients"), server.indexOf("export async function saveWeighing"));
+    expect(fn).toContain("exactPicks: w.picks");
+    expect(fn).toContain("no longer in the lots");
+  });
+  it("the weighing route needs the Manufacturing module and inventory permission", () => {
+    const route = readFileSync("app/api/production/batches/[id]/ingredients/route.ts", "utf8");
+    const put = route.slice(route.indexOf("export async function PUT"), route.indexOf("export async function POST"));
+    expect(put).toContain('requireModule(orgId!, "manufacturing")');
+    expect(put).toContain("canPostInventoryTxn(role)");
   });
 });
 
