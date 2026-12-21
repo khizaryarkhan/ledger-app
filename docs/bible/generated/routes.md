@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-618 routes.
+622 routes.
 
 ## accounting (29)
 
@@ -38,7 +38,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
-## customer_stock (13)
+## customer_stock (14)
 
 - `GET,POST /api/customer-stock` — query: includeEmpty, partyId
 - `DELETE /api/customer-stock/[id]`
@@ -53,6 +53,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `DELETE,PUT /api/customer-stock/rates/[id]`
 - `GET /api/customer-stock/statement` — query: from, partyId, to
 - `GET /api/customer-stock/wip` — query: partyId
+- `GET /api/production/margin` — query: from, to
 
 ## edi (11)
 
@@ -68,7 +69,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (80)
+## manufacturing (83)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -127,7 +128,9 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/production/batches/[id]/checks`
 - `POST /api/production/batches/[id]/complete`
 - `DELETE,POST /api/production/batches/[id]/formula`
+- `GET,POST,PUT /api/production/batches/[id]/ingredients` — body: lines
 - `POST /api/production/batches/[id]/rerun`
+- `GET,POST,PUT /api/production/batches/[id]/service-cost`
 - `GET /api/production/batches/[id]/weigh-out`
 - `GET /api/production/batches/loss` — query: partyId
 - `POST /api/production/batches/suggest` — body: lotIds, mode
@@ -148,6 +151,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/production/mos/[id]/complete` — query: preview
 - `GET /api/production/mos/[id]/report` — query: download
 - `GET /api/production/performance` — query: asOf, from, to
+- `GET,PUT /api/production/utility-rates` — body: rate
 - `GET,POST /api/production/work-centres`
 - `DELETE,PATCH /api/production/work-centres/[id]` — body: code, name
 

@@ -2812,6 +2812,13 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - completion_note: varchar(255)
 - rerun_of_id: uuid
 - rerun_reason: varchar(16)
+- consumed_at: timestamp — 0166: the formula's dyes and chemicals were used up (claim), what they cost at lot cost, and the entry that posted it.
+- ingredient_cost: numeric(18, 4)
+- consumption_entry_id: uuid
+- ingredient_actuals: jsonb — 0167: what was actually weighed, lot by lot ([{ itemId, picks: [{ lotId, qty }] }]); null = use the formula's plan.
+- utility_usage: jsonb — 0168: what the load cost to RUN (labour and overhead for its hours, plus utilities): usage entered, the cost, and how it was worked out. A costing record only; nothing posts from it.
+- service_cost: numeric(18, 4)
+- service_cost_detail: jsonb
 - note: varchar(255)
 - started_at: timestamp
 - ended_at: timestamp
@@ -3926,6 +3933,16 @@ USERS
 - created_at: timestamp NN
 - fk org_id → organisations.id
 - fk rep_id → reps.id
+
+### utility_rates
+What one unit of a utility costs (0168): power per kWh, steam per tonne, water and effluent per cubic metre. One rate per kind per organisation (unique index). Used to cost the utilities a load used; nothing posts from it.
+- id: uuid pk NN
+- org_id: uuid NN
+- kind: varchar(16) NN
+- unit: varchar(16) NN
+- rate: numeric(18, 6) NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
 
 ### work_centres
 Where work is done, and what an hour of it costs (0099). The RATE lives here, not on the item or the BOM: a wage change is one edit, and one item made on two lines can cost differently on each.
