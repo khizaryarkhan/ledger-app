@@ -1822,6 +1822,22 @@ ledger half is **`lib/accounting/load-ingredients.ts`**, outside `lib/dyeing` be
     from deliveries yet). Capped at 5,000 loads (`truncated`).
   - Proven live on MSQ (production, test org): invoiced 3,295.00 (2,587.50 + 707.50), cost billed 975.00 (765 + 210), 960.00 not yet invoiced, margin 2,320.00
     (70.41 %), 4 uncosted loads flagged. **No dev e2e script** (the live MSQ run is the check); not covered: credits path live, a re-run live.
+- **Right first time (RFT) and cause codes (2026-12-21, no migration)**: a block on Load Reports (`rft` in `GET /api/production/load-reports`). Pure rules
+  `lib/dyeing/rft.ts`, read-only db half `rft-server.ts`, tests `tests/rft.test.ts` (25) and `scripts/_e2e_rft.ts` (12 checks on dev).
+  - **Definition (also printed on the screen, so two people never read two numbers)**: of the FIRST-TIME loads that finished in the period, a load is
+    **right** if no live re-run exists for it and no check on it EVER recorded a Fail; a **miss** if a live re-run exists (planned, running or done; a cancelled
+    one does not count) or a check ever failed; **pending** if it is only on quality hold (counted neither way). **A failed check counts even if a later pass
+    cleared it** (it needed a correction; counting only the latest result lets a touch-up hide behind its re-test). A load run again twice is ONE miss, under the
+    FIRST re-run's cause. A re-run is attributed to the load it re-ran, whenever it happens, so a past period's figure can FALL later: that is the truth moving.
+  - **This is a different cohort from the old "re-run %"** (`reasons`, `overall.rerunPct`: re-runs that FINISHED in the period over first-time loads). Both stay;
+    the RFT block follows each first-time load forward. Do not "reconcile" them into one number.
+  - **Cause codes**: `RERUN_REASONS` gained `recipe_error`, `machine_fault`, `contamination`, `goods_fault` beside the original four (stored values keep their
+    meaning; all fit the 16-character column, so no migration). `RERUN_CAUSE_GROUP` says whose side a cause is on (a fault in the goods received is not a
+    process failure and is labelled so). A miss with no re-run is `check_failed` ("Failed a check"). A reason is REQUIRED when a load is re-run, so there is no
+    "no reason" case to decide; a stored re-run with none still counts, as "other".
+  - Also fixed: `isRerunReason` used `in`, which accepted "constructor" and "toString"; it now checks own properties.
+  - **Not built**: the cost of re-runs (ingredients and cost to run of re-runs as a share of total), an "adjusted" RFT that leaves out faults in the goods received
+    (the cause table already separates them), and a target or threshold per customer. Not yet checked live on MSQ before merge.
 - **Not built**: a formula still offers the customer's fabric as an ingredient (the issue ignores owned lots, so it would be refused as short, not misused);
   weighing is typed in, not read from a scale; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
   the "materials" cost of sales).
