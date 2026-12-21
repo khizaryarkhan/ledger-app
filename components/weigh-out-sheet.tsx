@@ -45,7 +45,7 @@ export function WeighOutSheet({ data }: { data: WeighOutData }) {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: css }} />
-      <div className="bar"><button onClick={() => window.print()}>Print</button><span>Weigh-out sheet · {load.batchNo ?? "load"}</span></div>
+      <div className="bar"><button onClick={() => window.print()}>Print</button><span>Weigh-out sheet · {load.batchNo ?? "batch"}</span></div>
       <div className="page">
         <h1>Weigh-out sheet</h1>
         <div className="meta">

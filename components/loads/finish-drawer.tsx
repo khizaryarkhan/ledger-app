@@ -45,7 +45,7 @@ export function FinishLoadDrawer({ load, onClose, onDone }: { load: FinishLoad; 
   }
 
   return (
-    <Drawer title={`Finish ${load.batchNo ?? "load"}`} subtitle={`${load.machine}${load.ownerName ? ` · ${load.ownerName}` : ""} · planned ${fmt.qty(load.plannedQty)} ${unit}`.trim()} onClose={onClose}
+    <Drawer title={`Finish ${load.batchNo ?? "batch"}`} subtitle={`${load.machine}${load.ownerName ? ` · ${load.ownerName}` : ""} · planned ${fmt.qty(load.plannedQty)} ${unit}`.trim()} onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Finish batch" err={err} saveDisabled={!!problem} />}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4">

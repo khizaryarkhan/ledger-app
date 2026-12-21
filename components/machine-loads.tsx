@@ -101,7 +101,7 @@ export function MachineLoads() {
         </div>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="load" />
+          <ListToolbar lv={lv} noun="batch" />
           <ListChips lv={lv} />
           <ListScroll lv={lv} empty="No batches match the current filters.">
             <table className={listTable}>
@@ -145,7 +145,7 @@ export function MachineLoads() {
                   </tr>
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="load" trailing={1} />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="batch" trailing={1} />}
             </table>
           </ListScroll>
         </>
