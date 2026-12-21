@@ -1768,6 +1768,30 @@ manufacturing orders and job work (planned vs actual) and never reads `process_b
   3 was never built, so a cost can only be an ESTIMATE from work-centre rates and formula quantities, and margin would be service revenue less that
   estimate), and the **customer portal** (a new public, token-protected access path).
 
+## Dyes and chemicals are used up and costed when a load is finished (2026-12-21; the gap the MSQ run named)
+
+A formula only worked out and PRINTED what to weigh; nothing consumed the stock or booked its cost, so margin per customer was fiction.
+Migration `0166` (additive: `process_batches.consumed_at`, `ingredient_cost`, `consumption_entry_id`). Pure rules `lib/dyeing/consumption.ts`; the
+ledger half is **`lib/accounting/load-ingredients.ts`**, outside `lib/dyeing` because that folder may not import the ledger.
+
+- **Finishing a load with a formula uses its FROZEN quantities up** (`consumeOnFinish`, called by the finish route after `completeLoad`), from OUR OWN stock
+  at lot cost (`planIssue` with no owner, so a customer's lot of the very same item is never offered; proven on dev with one item as both). One entry per
+  load, series Production, sourceType `ProcessLoad`: Dr each item's cost account / Cr its stock account (the item's own posting group, so no new role).
+- **Finishing never fails because of it.** `consumeOnFinish` never throws: a shortage comes back as `{posted:false, reason}` ("Yarn: only 104 kg of the 111 kg
+  needed is available…"), the load still finishes, the finish drawer says so, and the load's screen has "Use up ingredients now" to retry once stock is in.
+- **Plan, claim, post, issue, compensate** (neon-http has no transactions): everything is planned read-only first (a shortfall is refused before anything is
+  written), the load is claimed by `UPDATE … WHERE consumed_at IS NULL AND status = 'Done'` so two clicks cannot use the stock twice, then the entry posts, then
+  the issues commit; a failure after the entry is posted reverses the stock, removes the entry and frees the claim. No "undo" in the UI yet: a Done load is final.
+- **Reports** carry `ingredientCost` and `costPerUnit`; cost per unit is over the output of the loads whose cost is KNOWN (same lesson as throughput: a load
+  with no formula must not dilute it).
+- Proven by `tests/load-ingredients.test.ts` (rules and source-order guards) and `scripts/_e2e_load_ingredients.ts` (20 checks on dev: exact cost 35.00 and
+  30.00, balanced entry, lots and cached on-hand, customer lot untouched, second use refused, shortage refused in words and nothing claimed, retry,
+  report). Its own stock is dated 2000-01-01 so FIFO takes it ahead of the dev organisation's real lots.
+- **Not built**: a formula still offers the customer's fabric as an ingredient (the issue ignores owned lots, so it would be refused as short, not misused);
+  actual-versus-planned quantities (it uses the frozen plan, not what the operator really weighed); lot picking (FIFO, not the weigh-out's earliest-expiry
+  suggestion); labour, power, steam and water cost; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
+  the "materials" cost of sales).
+
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
 
 Neutral terms again (multi-tenant): **finish a load** with actual quantity **in / out**, **process loss**, **tolerance**, **checks**

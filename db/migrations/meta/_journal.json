@@ -1156,6 +1156,13 @@
       "when": 1797300000000,
       "tag": "0165_loss_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "6",
+      "when": 1797400000000,
+      "tag": "0166_load_ingredient_consumption",
+      "breakpoints": true
     }
   ]
 }

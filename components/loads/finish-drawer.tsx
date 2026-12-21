@@ -37,7 +37,9 @@ export function FinishLoadDrawer({ load, onClose, onDone }: { load: FinishLoad; 
     setSaving(false);
     if (!r.ok) { setErr(d?.error || "Could not finish the load."); return; }
     const bad = (d.abnormal ?? []).length;
-    onDone(`${load.batchNo ?? "Load"} finished · ${d.lossPct == null ? "" : `loss ${fmt.qty(d.lossPct)}%`}${bad ? ` · above tolerance on ${bad} lot${bad === 1 ? "" : "s"}` : ""}`, bad > 0);
+    const ing = d.ingredients as { posted: boolean; cost?: number; reason?: string } | null | undefined;
+    const ingText = !ing ? "" : ing.posted ? ` · ingredients used up, cost ${fmt.num2(ing.cost ?? 0)}` : ` · ingredients NOT used up: ${ing.reason ?? "see the load"}`;
+    onDone(`${load.batchNo ?? "Load"} finished · ${d.lossPct == null ? "" : `loss ${fmt.qty(d.lossPct)}%`}${bad ? ` · above tolerance on ${bad} lot${bad === 1 ? "" : "s"}` : ""}${ingText}`, bad > 0 || (!!ing && !ing.posted));
   }
 
   return (

@@ -7,14 +7,20 @@
 import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { completeLoad } from "@/lib/dyeing/tracking-server";
+import { consumeOnFinish } from "@/lib/accounting/load-ingredients";
 import { readJson, run } from "@/lib/formulas/route-helpers";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, session } = await requireOrg();
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
   if (!canPostInventoryTxn(role)) return bad("You don't have permission to finish loads", 403);
   const body = await readJson(req);
-  return run("complete load", () => completeLoad(orgId!, params.id, body));
+  return run("complete load", async () => {
+    const done = await completeLoad(orgId!, params.id, body);
+    // A load with a formula uses its dyes and chemicals up now. It never fails the finish: the answer says whether it worked.
+    const ingredients = await consumeOnFinish(orgId!, params.id, (session?.user as any)?.id ?? null);
+    return { ...done, ingredients };
+  });
 }

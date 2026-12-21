@@ -13,6 +13,7 @@ import { fmt, localToday } from "@/lib/format";
 type Row = {
   key: string; label: string; sub: string | null; uom: string; loads: number; firstTime: number; reruns: number; rerunPct: number | null;
   inQty: number; outQty: number; lossQty: number; lossPct: number | null; hours: number; throughput: number | null; avgLoadFactor: number | null; downtimeMinutes: number;
+  ingredientCost: number; costPerUnit: number | null;
 };
 type Reason = { reason: string; label: string; loads: number; qty: number; uoms: string[]; pctOfFirstTime: number | null };
 type Report = {
@@ -103,7 +104,7 @@ function Group({ title, desc, rows, machine }: { title: string; desc: string; ro
         <table className="w-full text-[12px]">
           <thead><tr className="border-b border-stone-800">
             <th className={th}>{first[0].toUpperCase() + first.slice(1)}</th><th className={`${th} text-right`}>Loads</th><th className={`${th} text-right`}>Re-runs</th><th className={`${th} text-right`}>Went in</th><th className={`${th} text-right`}>Came out</th>
-            <th className={`${th} text-right`}>Loss</th>{machine && <th className={`${th} text-right`}>Load factor</th>}<th className={`${th} text-right`}>Hours run</th><th className={`${th} text-right`}>Out per hour</th>{machine && <th className={`${th} text-right`}>Stopped (min)</th>}
+            <th className={`${th} text-right`}>Loss</th>{machine && <th className={`${th} text-right`}>Load factor</th>}<th className={`${th} text-right`}>Hours run</th><th className={`${th} text-right`}>Out per hour</th><th className={`${th} text-right`}>Ingredient cost</th><th className={`${th} text-right`}>Cost per unit out</th>{machine && <th className={`${th} text-right`}>Stopped (min)</th>}
           </tr></thead>
           <tbody>
             {rows.map(r => (
@@ -115,6 +116,7 @@ function Group({ title, desc, rows, machine }: { title: string; desc: string; ro
                 <td className={`${num} text-stone-300`}>{fmt.qty(r.lossQty)}{r.lossPct != null ? <span className="text-stone-500"> ({fmt.qty(r.lossPct)} %)</span> : null}</td>
                 {machine && <td className={`${num} text-stone-300`}>{pct(r.avgLoadFactor)}</td>}
                 <td className={`${num} text-stone-300`}>{r.hours > 0 ? fmt.qty(r.hours) : dash}</td><td className={`${num} text-stone-200`}>{val(r.throughput)}</td>
+                <td className={`${num} text-stone-300`}>{r.ingredientCost > 0 ? fmt.num2(r.ingredientCost) : dash}</td><td className={`${num} text-stone-200`}>{r.costPerUnit == null ? dash : fmt.num2(r.costPerUnit)}</td>
                 {machine && <td className={`${num} ${r.downtimeMinutes ? "text-amber-400" : "text-stone-600"}`}>{r.downtimeMinutes || "—"}</td>}
               </tr>
             ))}

@@ -24,6 +24,12 @@ type Detail = {
   canRerun: boolean; rerunLeft: number;
 };
 
+type Ingredients = {
+  hasFormula: boolean; formula: { code: string; version: number; name: string } | null;
+  lines: { itemId: string; itemName: string; qty: number; baseUom: string | null; onHand: number; short: number }[];
+  consumed: boolean; cost: number | null; docNumber: string | null; canConsume: boolean; blocker: string | null;
+};
+
 const QUALITY_TONE: Record<string, string> = { None: "text-stone-500", Passed: "text-emerald-400", Hold: "text-amber-400", Failed: "text-rose-400" };
 const RESULT_TONE: Record<string, string> = { Pass: "text-emerald-400", Fail: "text-rose-400", Hold: "text-amber-400" };
 const VERDICT: Record<string, { label: string; tone: string }> = {
@@ -37,12 +43,18 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
   const [err, setErr] = useState<string | null>(null);
   const [chk, setChk] = useState({ name: "", result: "Pass", value: "", note: "" });
   const [re, setRe] = useState({ reason: "off_target", qty: "", plannedStart: "", note: "" });
+  const [ing, setIng] = useState<Ingredients | null>(null);
 
   async function load() {
     const r = await fetch(`/api/production/batches/${id}`);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) { setErr(j?.error || "Could not open that load."); return; }
     setD(j);
+    fetch(`/api/production/batches/${id}/ingredients`).then(x => (x.ok ? x.json() : null)).then(setIng).catch(() => {});
+  }
+  async function useUp() {
+    const j = await call(`/api/production/batches/${id}/ingredients`, "POST");
+    if (j) { onChanged(`${d?.batchNo ?? "Load"} ingredients used up, cost ${fmt.num2(j.cost)}`); load(); }
   }
   useEffect(() => { load(); }, [id]);
 
@@ -86,6 +98,33 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
             {d.completionNote && <p className={t.secondary}>Note: {d.completionNote}</p>}
             {d.status === "Done" && <p className={`text-[12px] ${d.deliverable ? "text-stone-400" : "text-amber-400"}`}>{d.deliverable ? "These goods may be delivered." : `These goods are ${d.quality === "Hold" ? "on hold" : "failed"} and are left out of delivery until a check is passed.`}</p>}
           </Section>
+
+          {ing?.hasFormula && (
+            <Section title="Dyes and chemicals" desc={`${ing.formula ? `${ing.formula.code} v${ing.formula.version} · ` : ""}Used up from your own stock at lot cost when the load is finished. The cost is booked against each item's cost account.`}>
+              <div className="rounded-lg border border-stone-800 overflow-hidden">
+                <table className="w-full text-[12px]">
+                  <thead><tr className="border-b border-stone-800"><th className={th}>Ingredient</th><th className={`${th} text-right`}>Used</th><th className={`${th} text-right`}>{ing.consumed ? "On hand now" : "On hand"}</th></tr></thead>
+                  <tbody>
+                    {ing.lines.map(l => (
+                      <tr key={l.itemId} className="border-b border-stone-800/60 last:border-0">
+                        <td className="px-2.5 py-1.5 text-stone-200">{l.itemName}</td>
+                        <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(l.qty)} {l.baseUom ?? ""}</td>
+                        <td className={`px-2.5 py-1.5 text-right tabular-nums ${!ing.consumed && l.short > 0 ? "text-amber-400" : "text-stone-300"}`}>{fmt.qty(l.onHand)} {l.baseUom ?? ""}{!ing.consumed && l.short > 0 ? ` · short ${fmt.qty(l.short)}` : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {ing.consumed
+                ? <p className="text-[12px] text-emerald-400">Used up · cost {fmt.num2(ing.cost ?? 0)}{ing.docNumber ? ` · entry ${ing.docNumber}` : ""}</p>
+                : (
+                  <div className="flex items-center gap-3">
+                    <Button onClick={useUp} disabled={!ing.canConsume}>Use up ingredients now</Button>
+                    <span className={`text-[12px] ${ing.lines.some(l => l.short > 0) ? "text-amber-400" : "text-stone-400"}`}>{ing.blocker ?? (ing.lines.some(l => l.short > 0) ? "Some stock is short: receive it first." : "Not used up yet.")}</span>
+                  </div>
+                )}
+            </Section>
+          )}
 
           <Section title="Source lots and loss" desc="Loss is shared back to each lot by how much of it the load took, and judged over every finished load the lot went through.">
             <div className="rounded-lg border border-stone-800 overflow-hidden">

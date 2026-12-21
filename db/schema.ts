@@ -2584,6 +2584,10 @@ export const processBatches = pgTable("process_batches", {
   completionNote: varchar("completion_note", { length: 255 }),
   rerunOfId:    uuid("rerun_of_id"),
   rerunReason:  varchar("rerun_reason", { length: 16 }),
+  // 0166: the formula's dyes and chemicals were used up (claim), what they cost at lot cost, and the entry that posted it.
+  consumedAt:   timestamp("consumed_at"),
+  ingredientCost: numeric("ingredient_cost", { precision: 18, scale: 4 }),
+  consumptionEntryId: uuid("consumption_entry_id"),
   note:         varchar("note", { length: 255 }),
   startedAt:    timestamp("started_at"),
   endedAt:      timestamp("ended_at"),

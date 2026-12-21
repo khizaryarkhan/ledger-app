@@ -41,7 +41,7 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     customerId: processBatches.ownerPartyId, customerName: parties.name, formulaSnapshot: processBatches.formulaSnapshot,
     formulaCode: formulas.code, formulaReference: formulas.reference, formulaName: formulas.name,
     rerunReason: processBatches.rerunReason, rerunOfId: processBatches.rerunOfId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty,
-    startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, status: processBatches.status,
+    startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, status: processBatches.status, ingredientCost: processBatches.ingredientCost,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
@@ -62,6 +62,7 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
       // A re-run is a load with a reason; a re-run saved without one still counts as a re-run.
       rerunReason: r.rerunReason ?? (r.rerunOfId ? "other" : null),
       inQty: num(r.inQty), outQty: num(r.outQty), hours: hoursBetween(r.startedAt, r.endedAt), downtimeMinutes: extras.get(r.id)?.downtimeMinutes ?? 0,
+      ingredientCost: r.ingredientCost == null ? null : num(r.ingredientCost),
     };
   });
 

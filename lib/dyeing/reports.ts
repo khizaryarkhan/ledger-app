@@ -1,6 +1,7 @@
 /**
- * Reports on finished machine loads: the pure rules. Client-safe, no db, no ledger, no money. Industry-neutral (a dye house, a coater, a
- * blender, a plater: loads go through machines, some are formula-driven, some are run again).
+ * Reports on finished machine loads: the pure rules. Client-safe, no db, no ledger. Industry-neutral (a dye house, a coater, a
+ * blender, a plater: loads go through machines, some are formula-driven, some are run again). The only money here is the cost of the
+ * ingredients a load used up (home currency, read from the load, never worked out here).
  *
  *  - Everything is added per unit of measure: quantities in kg and in metres are never summed together.
  *  - Loss is weighted (total lost over total put in), never an average of percentages, so a big load counts as a big load.
@@ -26,6 +27,8 @@ export type LoadFact = {
   /** Hours the machine ran this load, when both times are recorded. */
   hours: number | null;
   downtimeMinutes: number;
+  /** What the dyes and chemicals it used up cost, when they have been used up; null otherwise. */
+  ingredientCost?: number | null;
 };
 
 export type GroupRow = {
@@ -33,6 +36,8 @@ export type GroupRow = {
   loads: number; firstTime: number; reruns: number; rerunPct: number | null;
   inQty: number; outQty: number; lossQty: number; lossPct: number | null;
   hours: number; throughput: number | null; avgLoadFactor: number | null; downtimeMinutes: number;
+  /** Cost of the ingredients used up by these loads, and that cost per unit that came out of the loads it is known for. */
+  ingredientCost: number; costPerUnit: number | null;
 };
 
 export type Dimension = "machine" | "formula" | "customer";
@@ -57,27 +62,30 @@ export function hoursBetween(start: Date | string | null | undefined, end: Date 
 
 /** Group loads by machine, formula or customer, one row per group and unit of measure, most quantity first. */
 export function summarise(facts: LoadFact[], by: Dimension): GroupRow[] {
-  const acc = new Map<string, GroupRow & { lfSum: number; lfN: number; timedOut: number }>();
+  const acc = new Map<string, GroupRow & { lfSum: number; lfN: number; timedOut: number; costedOut: number }>();
   for (const f of facts) {
     const g = keyOf[by](f);
     const uom = f.uom ?? "";
     const id = `${g.key}|${uom}`;
-    const r = acc.get(id) ?? { key: g.key, label: g.label, sub: g.sub, uom, loads: 0, firstTime: 0, reruns: 0, rerunPct: null, inQty: 0, outQty: 0, lossQty: 0, lossPct: null, hours: 0, throughput: null, avgLoadFactor: null, downtimeMinutes: 0, lfSum: 0, lfN: 0, timedOut: 0 };
+    const r = acc.get(id) ?? { key: g.key, label: g.label, sub: g.sub, uom, loads: 0, firstTime: 0, reruns: 0, rerunPct: null, inQty: 0, outQty: 0, lossQty: 0, lossPct: null, hours: 0, throughput: null, avgLoadFactor: null, downtimeMinutes: 0, lfSum: 0, lfN: 0, timedOut: 0, ingredientCost: 0, costPerUnit: null, costedOut: 0 };
     r.loads++;
     if (f.rerunReason) r.reruns++; else r.firstTime++;
     r.inQty = round(r.inQty + f.inQty); r.outQty = round(r.outQty + f.outQty);
     // Throughput divides by hours, so its quantity must be the quantity of the loads those hours belong to.
     if (f.hours != null) { r.hours = round(r.hours + f.hours, 4); r.timedOut = round(r.timedOut + f.outQty); }
+    // Cost per unit is over the loads whose cost is known: a load with no formula adds no cost and must not dilute it.
+    if (f.ingredientCost != null) { r.ingredientCost = round(r.ingredientCost + f.ingredientCost, 4); r.costedOut = round(r.costedOut + f.outQty); }
     r.downtimeMinutes += f.downtimeMinutes;
     if (f.maxLoad && f.maxLoad > 0 && f.inQty > 0) { r.lfSum += f.inQty / f.maxLoad; r.lfN++; }
     acc.set(id, r);
   }
-  return [...acc.values()].map(({ lfSum, lfN, timedOut, ...r }) => {
+  return [...acc.values()].map(({ lfSum, lfN, timedOut, costedOut, ...r }) => {
     const lossQty = round(r.inQty - r.outQty);
     return {
       ...r, lossQty, lossPct: r.inQty > 0 ? round((lossQty / r.inQty) * 100, 4) : null,
       rerunPct: r.firstTime > 0 ? round((r.reruns / r.firstTime) * 100, 2) : null,
       throughput: r.hours > 0 ? round(timedOut / r.hours, 4) : null,
+      costPerUnit: costedOut > 0 ? round(r.ingredientCost / costedOut, 4) : null,
       avgLoadFactor: lfN > 0 ? round((lfSum / lfN) * 100, 2) : null,
     };
   }).sort((a, b) => b.outQty - a.outQty || a.label.localeCompare(b.label));
