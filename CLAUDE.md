@@ -1748,8 +1748,13 @@ customer, `rerunByReason`, `overall`, `hoursBetween`), db `reports-server.ts` (`
 `manufacturing`, where machine loads live), page `/supply-chain/load-reports`. Distinct from `lib/inventory/production-performance.ts`, which reports
 manufacturing orders and job work (planned vs actual) and never reads `process_batches`.
 
-- **Loss is weighted** (total lost / total in), never a mean of percentages. **Throughput = quantity out / hours the machine ran**; a load with no
-  recorded run time adds its quantity but NO hours, so an instant load cannot inflate throughput (proven). Load factor = in / the machine's `max_load`.
+- **Loss is weighted** (total lost / total in), never a mean of percentages. **Throughput = quantity out / hours the machine ran**, measured only over
+  the loads that HAVE a run time. A run under one minute (`MIN_RUN_MS`) is a Start and Finish pressed in a row and has no run time. The first version
+  divided ALL output by the hours of only the timed loads and reported 6,149 kg an hour from a 500 kg winch on MSQ (2026-12-21); quantity is still
+  reported in full, it just is not divided by hours it never had. Load factor = in / the machine's `max_load`.
+- **A machine runs at most `parallel_units` loads at once** (2026-12-21, found by running MSQ: two loads were Running on one winch). `setLoadStatus`
+  checks before the claim and again after it (`machineIsFull`, pure in `split.ts`) and puts an over-booked start back to Planned. The dyeing GET routes
+  export `fetchCache = "force-no-store"`: without it the lists read stale after a post (same Next 14 caching as the EDI gateway).
 - **Everything is grouped per unit of measure**: kg and metres are never summed. A re-run is a load (it used the machine and made its own loss) but its rate
   is measured against FIRST-TIME loads ("how many first-time loads had to be run again, and why"); a re-run with no reason code counts as `other`.
 - A load counts in the period it finished in (`ended_at`, read in UTC). A finished load with no recorded actuals (older than 0162) is COUNTED and shown in

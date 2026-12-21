@@ -57,26 +57,27 @@ export function hoursBetween(start: Date | string | null | undefined, end: Date 
 
 /** Group loads by machine, formula or customer, one row per group and unit of measure, most quantity first. */
 export function summarise(facts: LoadFact[], by: Dimension): GroupRow[] {
-  const acc = new Map<string, GroupRow & { lfSum: number; lfN: number }>();
+  const acc = new Map<string, GroupRow & { lfSum: number; lfN: number; timedOut: number }>();
   for (const f of facts) {
     const g = keyOf[by](f);
     const uom = f.uom ?? "";
     const id = `${g.key}|${uom}`;
-    const r = acc.get(id) ?? { key: g.key, label: g.label, sub: g.sub, uom, loads: 0, firstTime: 0, reruns: 0, rerunPct: null, inQty: 0, outQty: 0, lossQty: 0, lossPct: null, hours: 0, throughput: null, avgLoadFactor: null, downtimeMinutes: 0, lfSum: 0, lfN: 0 };
+    const r = acc.get(id) ?? { key: g.key, label: g.label, sub: g.sub, uom, loads: 0, firstTime: 0, reruns: 0, rerunPct: null, inQty: 0, outQty: 0, lossQty: 0, lossPct: null, hours: 0, throughput: null, avgLoadFactor: null, downtimeMinutes: 0, lfSum: 0, lfN: 0, timedOut: 0 };
     r.loads++;
     if (f.rerunReason) r.reruns++; else r.firstTime++;
     r.inQty = round(r.inQty + f.inQty); r.outQty = round(r.outQty + f.outQty);
-    if (f.hours != null) r.hours = round(r.hours + f.hours, 4);
+    // Throughput divides by hours, so its quantity must be the quantity of the loads those hours belong to.
+    if (f.hours != null) { r.hours = round(r.hours + f.hours, 4); r.timedOut = round(r.timedOut + f.outQty); }
     r.downtimeMinutes += f.downtimeMinutes;
     if (f.maxLoad && f.maxLoad > 0 && f.inQty > 0) { r.lfSum += f.inQty / f.maxLoad; r.lfN++; }
     acc.set(id, r);
   }
-  return [...acc.values()].map(({ lfSum, lfN, ...r }) => {
+  return [...acc.values()].map(({ lfSum, lfN, timedOut, ...r }) => {
     const lossQty = round(r.inQty - r.outQty);
     return {
       ...r, lossQty, lossPct: r.inQty > 0 ? round((lossQty / r.inQty) * 100, 4) : null,
       rerunPct: r.firstTime > 0 ? round((r.reruns / r.firstTime) * 100, 2) : null,
-      throughput: r.hours > 0 ? round(r.outQty / r.hours, 4) : null,
+      throughput: r.hours > 0 ? round(timedOut / r.hours, 4) : null,
       avgLoadFactor: lfN > 0 ? round((lfSum / lfN) * 100, 2) : null,
     };
   }).sort((a, b) => b.outQty - a.outQty || a.label.localeCompare(b.label));

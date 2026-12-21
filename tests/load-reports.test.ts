@@ -29,10 +29,11 @@ describe("summarise by machine", () => {
     expect(r).toMatchObject({ loads: 2, inQty: 600, outQty: 550, lossQty: 50 });
     expect(r.lossPct).toBeCloseTo(8.3333, 3);          // 50 / 600, not the mean of 10 % and 0 %
   });
-  it("throughput is quantity out per running hour, and a load with no run time adds no hours", () => {
+  it("throughput is quantity out per running hour, measured only over the loads that have a run time", () => {
     const [r] = summarise([L({ outQty: 400, hours: 2 }), L({ outQty: 300, hours: null })], "machine");
     expect(r.hours).toBe(2);
-    expect(r.throughput).toBe(350);                     // (400 + 300) / 2 hours: quantity is counted, hours are not invented
+    expect(r.outQty).toBe(700);                         // the quantity is still reported in full
+    expect(r.throughput).toBe(200);                     // 400 over 2 hours: the untimed 300 kg is not divided by hours it never had
   });
   it("throughput is empty when no load has a run time", () => {
     expect(summarise([L({ hours: null })], "machine")[0].throughput).toBeNull();
