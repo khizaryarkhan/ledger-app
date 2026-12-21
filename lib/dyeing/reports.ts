@@ -29,6 +29,8 @@ export type LoadFact = {
   downtimeMinutes: number;
   /** What the dyes and chemicals it used up cost, when they have been used up; null otherwise. */
   ingredientCost?: number | null;
+  /** What it cost to RUN the load (machine labour and overhead for its hours, plus utilities), when that has been worked out; null otherwise. */
+  serviceCost?: number | null;
 };
 
 export type GroupRow = {
@@ -38,6 +40,8 @@ export type GroupRow = {
   hours: number; throughput: number | null; avgLoadFactor: number | null; downtimeMinutes: number;
   /** Cost of the ingredients used up by these loads, and that cost per unit that came out of the loads it is known for. */
   ingredientCost: number; costPerUnit: number | null;
+  /** Cost to run these loads, and everything (ingredients + cost to run) per unit out, over the loads whose cost to run is known. */
+  serviceCost: number; totalCostPerUnit: number | null;
 };
 
 export type Dimension = "machine" | "formula" | "customer";
@@ -62,12 +66,12 @@ export function hoursBetween(start: Date | string | null | undefined, end: Date 
 
 /** Group loads by machine, formula or customer, one row per group and unit of measure, most quantity first. */
 export function summarise(facts: LoadFact[], by: Dimension): GroupRow[] {
-  const acc = new Map<string, GroupRow & { lfSum: number; lfN: number; timedOut: number; costedOut: number }>();
+  const acc = new Map<string, GroupRow & { lfSum: number; lfN: number; timedOut: number; costedOut: number; servicedOut: number; servicedIngredients: number }>();
   for (const f of facts) {
     const g = keyOf[by](f);
     const uom = f.uom ?? "";
     const id = `${g.key}|${uom}`;
-    const r = acc.get(id) ?? { key: g.key, label: g.label, sub: g.sub, uom, loads: 0, firstTime: 0, reruns: 0, rerunPct: null, inQty: 0, outQty: 0, lossQty: 0, lossPct: null, hours: 0, throughput: null, avgLoadFactor: null, downtimeMinutes: 0, lfSum: 0, lfN: 0, timedOut: 0, ingredientCost: 0, costPerUnit: null, costedOut: 0 };
+    const r = acc.get(id) ?? { key: g.key, label: g.label, sub: g.sub, uom, loads: 0, firstTime: 0, reruns: 0, rerunPct: null, inQty: 0, outQty: 0, lossQty: 0, lossPct: null, hours: 0, throughput: null, avgLoadFactor: null, downtimeMinutes: 0, lfSum: 0, lfN: 0, timedOut: 0, ingredientCost: 0, costPerUnit: null, costedOut: 0, serviceCost: 0, totalCostPerUnit: null, servicedOut: 0, servicedIngredients: 0 };
     r.loads++;
     if (f.rerunReason) r.reruns++; else r.firstTime++;
     r.inQty = round(r.inQty + f.inQty); r.outQty = round(r.outQty + f.outQty);
@@ -75,17 +79,23 @@ export function summarise(facts: LoadFact[], by: Dimension): GroupRow[] {
     if (f.hours != null) { r.hours = round(r.hours + f.hours, 4); r.timedOut = round(r.timedOut + f.outQty); }
     // Cost per unit is over the loads whose cost is known: a load with no formula adds no cost and must not dilute it.
     if (f.ingredientCost != null) { r.ingredientCost = round(r.ingredientCost + f.ingredientCost, 4); r.costedOut = round(r.costedOut + f.outQty); }
+    // The total per unit is over the loads whose cost to run is known, with the ingredients THOSE loads used, so the two halves match.
+    if (f.serviceCost != null) {
+      r.serviceCost = round(r.serviceCost + f.serviceCost, 4); r.servicedOut = round(r.servicedOut + f.outQty);
+      r.servicedIngredients = round(r.servicedIngredients + (f.ingredientCost ?? 0), 4);
+    }
     r.downtimeMinutes += f.downtimeMinutes;
     if (f.maxLoad && f.maxLoad > 0 && f.inQty > 0) { r.lfSum += f.inQty / f.maxLoad; r.lfN++; }
     acc.set(id, r);
   }
-  return [...acc.values()].map(({ lfSum, lfN, timedOut, costedOut, ...r }) => {
+  return [...acc.values()].map(({ lfSum, lfN, timedOut, costedOut, servicedOut, servicedIngredients, ...r }) => {
     const lossQty = round(r.inQty - r.outQty);
     return {
       ...r, lossQty, lossPct: r.inQty > 0 ? round((lossQty / r.inQty) * 100, 4) : null,
       rerunPct: r.firstTime > 0 ? round((r.reruns / r.firstTime) * 100, 2) : null,
       throughput: r.hours > 0 ? round(timedOut / r.hours, 4) : null,
       costPerUnit: costedOut > 0 ? round(r.ingredientCost / costedOut, 4) : null,
+      totalCostPerUnit: servicedOut > 0 ? round((servicedIngredients + r.serviceCost) / servicedOut, 4) : null,
       avgLoadFactor: lfN > 0 ? round((lfSum / lfN) * 100, 2) : null,
     };
   }).sort((a, b) => b.outQty - a.outQty || a.label.localeCompare(b.label));

@@ -7,12 +7,13 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList, ClipboardCheck, Percent } from "lucide-react";
+import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList, ClipboardCheck, Percent, Zap } from "lucide-react";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField } from "@/components/form-kit";
 import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
 import { LoadDetailDrawer } from "@/components/loads/load-detail-drawer";
 import { LossView, ToleranceDrawer } from "@/components/loads/loss-view";
+import { UtilityRatesDrawer } from "@/components/loads/utility-rates-drawer";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, type ListColumn,
@@ -43,6 +44,7 @@ export function MachineLoads() {
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [view, setView] = useState<"loads" | "loss">("loads");
   const [toleranceOpen, setToleranceOpen] = useState(false);
+  const [ratesOpen, setRatesOpen] = useState(false);
   const [lossKey, setLossKey] = useState(0);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -87,6 +89,7 @@ export function MachineLoads() {
           <button onClick={() => setView("loads")} className={`px-3 py-1.5 ${view === "loads" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loads</button>
           <button onClick={() => setView("loss")} className={`px-3 py-1.5 ${view === "loss" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loss by lot</button>
         </div>
+        <Button variant="ghost" icon={Zap} onClick={() => setRatesOpen(true)}>Utility rates</Button>
         <Button variant="ghost" icon={Percent} onClick={() => setToleranceOpen(true)}>Loss tolerance</Button>
       </ListPageHeader>
       {view === "loss" ? <LossView refreshKey={lossKey} /> : loading ? (
@@ -150,6 +153,7 @@ export function MachineLoads() {
       {finishFor && <FinishLoadDrawer load={finishFor} onClose={() => setFinishFor(null)} onDone={(msg, warn) => { setFinishFor(null); say(msg, warn ? "error" : "success"); setLossKey(k => k + 1); load(); }} />}
       {detailFor && <LoadDetailDrawer id={detailFor} onClose={() => { setDetailFor(null); load(); }} onChanged={msg => { setDetailFor(null); say(msg); setLossKey(k => k + 1); load(); }} />}
       {toleranceOpen && <ToleranceDrawer onClose={() => setToleranceOpen(false)} onChanged={() => setLossKey(k => k + 1)} />}
+      {ratesOpen && <UtilityRatesDrawer onClose={() => setRatesOpen(false)} onChanged={() => {}} />}
       {formulaFor && <ChooseFormulaDrawer load={formulaFor} onClose={() => setFormulaFor(null)} onDone={msg => { setFormulaFor(null); say(msg); load(); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </ListPage>

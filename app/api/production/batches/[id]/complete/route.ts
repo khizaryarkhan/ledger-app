@@ -8,6 +8,7 @@ import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { completeLoad } from "@/lib/dyeing/tracking-server";
 import { consumeOnFinish } from "@/lib/accounting/load-ingredients";
+import { costOnFinish } from "@/lib/dyeing/service-cost-server";
 import { readJson, run } from "@/lib/formulas/route-helpers";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -21,6 +22,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const done = await completeLoad(orgId!, params.id, body);
     // A load with a formula uses its dyes and chemicals up now. It never fails the finish: the answer says whether it worked.
     const ingredients = await consumeOnFinish(orgId!, params.id, (session?.user as any)?.id ?? null);
-    return { ...done, ingredients };
+    // The cost of running it (machine hours and utilities). Also never fails the finish.
+    const serviceCost = await costOnFinish(orgId!, params.id);
+    return { ...done, ingredients, serviceCost };
   });
 }

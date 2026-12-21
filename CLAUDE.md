@@ -1794,8 +1794,26 @@ ledger half is **`lib/accounting/load-ingredients.ts`**, outside `lib/dyeing` be
   not yet used up. Each pick is checked: OUR OWN open lot, of that item, with enough free (balance less manufacturing-order allocations); a customer's lot, another
   item's lot, a used-up lot or too much is refused in words. **A quantity more than 10 % off the plan is flagged (`VARIANCE_WARN_PCT`), never blocked**: the goods
   are already in the bath. If a weighed lot no longer holds it by the time the load is used up, the use-up refuses by name and nothing is posted.
+- **Cost to run: machine labour, overhead and utilities (2026-12-21, migration `0168`: `utility_rates` table + `process_batches.utility_usage`,
+  `service_cost`, `service_cost_detail`).** Pure rules `lib/dyeing/service-cost.ts`, db half `service-cost-server.ts`, routes
+  `/api/production/utility-rates` (admin writes) and `/batches/[id]/service-cost` (GET state, PUT usage, POST recalculate), UI
+  `components/loads/service-cost-section.tsx` + `utility-rates-drawer.tsx`.
+  **It is a COSTING record: NOTHING POSTS from it** (proven: journal and movement counts unchanged). Labour is already booked through payroll and overhead
+  through the expenses that make it up, so an absorption entry would count it twice (same reason the equipment costing is report-only). It exists so cost per
+  kg, and later margin per customer, can be worked out.
+  - cost = work-centre labour + overhead rate x HOURS, plus each utility x its per-unit rate. **Hours**: what the operator entered, else the recorded run
+    (a run under a minute is not a real run, `MIN_RUN_HOURS`), else the machine's standard `cycle_hours`, else none; the basis is stored so a figure resting on a
+    standard says so. A utility entered with no rate is costed at nothing and NAMED (`unrated`), never hidden.
+  - Worked out when the load is finished (`costOnFinish`, called by the finish route after the ingredients; never throws, so it never fails a finish), stored
+    with its detail, and **recalculated at today's rates** when usage is changed on a finished load or "Recalculate" is pressed (fine because nothing posted).
+    Changing a rate never moves a stored figure by itself.
+  - Reports gain **Cost to run** and **Total per unit out** ((ingredients + cost to run) over the output of the loads whose cost to run is KNOWN, with the
+    ingredients those same loads used, so the two halves match).
+  - Proven by `tests/service-cost.test.ts` and `scripts/_e2e_service_cost.ts` (17 checks on dev).
+  - **Not built**: margin per customer (revenue is on the invoice of the delivery, cost on the loads: they are not yet joined); utilities are typed in, not
+    metered; one flat labour+overhead rate per machine hour (no per-operator wage, no shift rates); effluent has a rate but no treatment-cost model.
 - **Not built**: a formula still offers the customer's fabric as an ingredient (the issue ignores owned lots, so it would be refused as short, not misused);
-  weighing is typed in, not read from a scale; labour, power, steam and water cost; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
+  weighing is typed in, not read from a scale; a dedicated cost-of-service account role (it uses each item's own cost account, which for raw material is
   the "materials" cost of sales).
 
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)

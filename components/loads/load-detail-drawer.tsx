@@ -13,6 +13,7 @@ import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDate } from "@/lib/format";
 import { CHECK_RESULTS, RERUN_REASONS, SUGGESTED_CHECKS, type QualityStatus } from "@/lib/dyeing/loss";
 import { WeighIngredients, type IngredientLine } from "@/components/loads/weigh-ingredients";
+import { ServiceCostSection } from "@/components/loads/service-cost-section";
 
 type Detail = {
   id: string; batchNo: string | null; status: string; machine: string; loadUom: string | null; ownerName: string | null; plannedQty: number;
@@ -131,6 +132,8 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
                 )}
             </Section>
           )}
+
+          {d.status !== "Cancelled" && <ServiceCostSection id={id} call={call} onChanged={load} />}
 
           <Section title="Source lots and loss" desc="Loss is shared back to each lot by how much of it the load took, and judged over every finished load the lot went through.">
             <div className="rounded-lg border border-stone-800 overflow-hidden">

@@ -2590,6 +2590,11 @@ export const processBatches = pgTable("process_batches", {
   consumptionEntryId: uuid("consumption_entry_id"),
   // 0167: what was actually weighed, lot by lot ([{ itemId, picks: [{ lotId, qty }] }]); null = use the formula's plan.
   ingredientActuals: jsonb("ingredient_actuals"),
+  // 0168: what the load cost to RUN (labour and overhead for its hours, plus utilities): usage entered, the cost, and how it was worked out.
+  // A costing record only; nothing posts from it.
+  utilityUsage: jsonb("utility_usage"),
+  serviceCost: numeric("service_cost", { precision: 18, scale: 4 }),
+  serviceCostDetail: jsonb("service_cost_detail"),
   note:         varchar("note", { length: 255 }),
   startedAt:    timestamp("started_at"),
   endedAt:      timestamp("ended_at"),
@@ -2664,6 +2669,17 @@ export const serviceRates = pgTable("service_rates", {
   note:          varchar("note", { length: 255 }),
   createdAt:     timestamp("created_at").notNull().defaultNow(),
   updatedAt:     timestamp("updated_at").notNull().defaultNow(),
+});
+
+// What one unit of a utility costs (0168): power per kWh, steam per tonne, water and effluent per cubic metre. One rate per kind per organisation
+// (unique index). Used to cost the utilities a load used; nothing posts from it.
+export const utilityRates = pgTable("utility_rates", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  kind:      varchar("kind", { length: 16 }).notNull(),
+  unit:      varchar("unit", { length: 16 }).notNull(),
+  rate:      numeric("rate", { precision: 18, scale: 6 }).notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 // A claim for process loss above tolerance on ONE customer lot (0165): the quantity lost above the tolerance, the amount agreed with the
