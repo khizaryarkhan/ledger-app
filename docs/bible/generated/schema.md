@@ -805,6 +805,34 @@ CRM QUOTES (CPQ) — a priced proposal for an account/deal with line items. Live
 - updated_at: timestamp NN
 - fk account_id → crm_accounts.id
 
+### customer_deliveries
+A delivery of goods a CUSTOMER owns back to them after processing (0163). Quantity and lot number only: it posts no ledger entry, cost or value, and is separate from Shipping. `released_qty` is what the line frees on the customer's lot (what went out plus the lot's share of process loss); it reduce…
+- id: uuid pk NN
+- org_id: uuid NN
+- delivery_no: varchar(32)
+- party_id: uuid NN
+- delivery_date: date NN
+- ref: varchar(64)
+- note: varchar(255)
+- status: varchar(8) NN =Posted — Posted | Void
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
+### customer_delivery_lines
+- id: uuid pk NN
+- org_id: uuid NN
+- delivery_id: uuid NN
+- batch_id: uuid NN
+- lot_id: uuid NN
+- qty_out: numeric(20, 6) NN
+- released_qty: numeric(20, 6) NN
+- loss_qty: numeric(20, 6) NN =0
+- placements: jsonb — [{ locationId, qty }] taken, so a void puts it back
+- fk org_id → organisations.id
+- fk delivery_id → customer_deliveries.id
+
 ### customer_portal_tokens
 CUSTOMER RESPONSE PORTAL A tokenised, no-login portal sent to customers by email. Lets them set promise-to-pay dates and/or raise disputes on their open invoices. Promises and disputes are modelled as first-class EVENTS (one row each) rather than single fields on the invoice, so we keep a full audi…
 - id: uuid pk NN

@@ -15,7 +15,7 @@ import { roundQty, QTY_EPSILON } from "@/lib/inventory/round";
 import { lotsForIssue } from "@/lib/dyeing/ownership";
 import { LedgerValidationError } from "@/lib/ledger";
 import { db } from "@/db";
-import { apItems, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus, processBatches, processBatchLots } from "@/db/schema";
+import { apItems, customerDeliveries, customerDeliveryLines, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus, processBatches, processBatchLots } from "@/db/schema";
 import { and, eq, asc, sql, inArray, or } from "drizzle-orm";
 import { kindOf, itemCanBeSold, itemCanBePurchased } from "@/lib/inventory/item-kinds";
 import { resolveItemAccounts, unmappedMessage, AccountMappingError, type ResolvedItemAccounts } from "@/lib/accounting/account-roles-server";
@@ -185,7 +185,18 @@ export async function allocatedByLot(orgId: string, lotIds: string[], exceptMoId
     .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
     // A RE-RUN (0162) reprocesses goods the original load already holds, so it never holds them a second time.
     .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ["Planned", "Running", "Done"]), sql`${processBatches.rerunOfId} is null`));
-  for (const r of planned) out.set(r.lotId, (out.get(r.lotId) ?? 0) + num(r.qty));
+  // What machine loads hold on each lot, less what customer deliveries (0163) have already handed back: goods delivered no
+  // longer hold their share. Only looked up when a load holds something, so a tenant with no deliveries sees no difference.
+  const loadHold = new Map<string, number>();
+  for (const r of planned) loadHold.set(r.lotId, (loadHold.get(r.lotId) ?? 0) + num(r.qty));
+  if (loadHold.size) {
+    const handedBack = await db.select({ lotId: customerDeliveryLines.lotId, qty: sql<string>`sum(${customerDeliveryLines.releasedQty})` })
+      .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+      .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.lotId, [...loadHold.keys()]), eq(customerDeliveries.status, "Posted")))
+      .groupBy(customerDeliveryLines.lotId);
+    for (const r of handedBack) loadHold.set(r.lotId, Math.max(0, (loadHold.get(r.lotId) ?? 0) - num(r.qty)));
+  }
+  for (const [lotId, q] of loadHold) out.set(lotId, (out.get(lotId) ?? 0) + q);
   return out;
 }
 

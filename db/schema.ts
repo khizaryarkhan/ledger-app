@@ -2607,6 +2607,41 @@ export const processBatchLots = pgTable("process_batch_lots", {
   process_batch_lots_lot_idx: index("process_batch_lots_lot_idx").on(t.orgId, t.lotId),
 }));
 
+// A delivery of goods a CUSTOMER owns back to them after processing (0163). Quantity and lot number only: it posts no ledger entry,
+// cost or value, and is separate from Shipping. `released_qty` is what the line frees on the customer's lot (what went out plus
+// the lot's share of process loss); it reduces the lot's remaining quantity and the quantity machine loads hold on that lot.
+export const customerDeliveries = pgTable("customer_deliveries", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  deliveryNo:   varchar("delivery_no", { length: 32 }),
+  partyId:      uuid("party_id").notNull(),
+  deliveryDate: date("delivery_date").notNull(),
+  ref:          varchar("ref", { length: 64 }),
+  note:         varchar("note", { length: 255 }),
+  status:       varchar("status", { length: 8 }).notNull().default("Posted"),   // Posted | Void
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  customer_deliveries_org_idx: index("customer_deliveries_org_idx").on(t.orgId, t.partyId, t.status),
+}));
+
+export const customerDeliveryLines = pgTable("customer_delivery_lines", {
+  id:          uuid("id").defaultRandom().primaryKey(),
+  orgId:       uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  deliveryId:  uuid("delivery_id").notNull().references(() => customerDeliveries.id, { onDelete: "cascade" }),
+  batchId:     uuid("batch_id").notNull(),
+  lotId:       uuid("lot_id").notNull(),
+  qtyOut:      numeric("qty_out", { precision: 20, scale: 6 }).notNull(),
+  releasedQty: numeric("released_qty", { precision: 20, scale: 6 }).notNull(),
+  lossQty:     numeric("loss_qty", { precision: 20, scale: 6 }).notNull().default("0"),
+  placements:  jsonb("placements"),                                // [{ locationId, qty }] taken, so a void puts it back
+}, (t) => ({
+  customer_delivery_lines_delivery_idx: index("customer_delivery_lines_delivery_idx").on(t.deliveryId),
+  customer_delivery_lines_lot_idx:      index("customer_delivery_lines_lot_idx").on(t.orgId, t.lotId),
+  customer_delivery_lines_batch_idx:    index("customer_delivery_lines_batch_idx").on(t.orgId, t.batchId),
+}));
+
 // A check recorded against a machine load (0162). The load's quality status is DERIVED from these (latest result per check
 // name wins): any Hold holds the load, else any Fail fails it, else all Pass passes it.
 export const loadChecks = pgTable("load_checks", {

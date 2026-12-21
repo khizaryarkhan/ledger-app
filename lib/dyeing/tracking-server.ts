@@ -89,7 +89,8 @@ export type LotLossRow = {
   tolerancePct: number | null; verdict: "none" | "gain" | "report" | "within" | "abnormal"; abnormalQty: number;
 };
 
-async function lossRowsFor(orgId: string, lotIds: string[]): Promise<LotLossRow[]> {
+/** Loss per source lot (loaded, lost, final, tolerance verdict) for specific lots. */
+export async function lossRowsFor(orgId: string, lotIds: string[]): Promise<LotLossRow[]> {
   const losses = lotLoss((await sharesFor(orgId, lotIds)).filter(s => lotIds.includes(s.lotId)));
   if (!losses.length) return [];
   const [lots, rules] = await Promise.all([

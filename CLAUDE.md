@@ -1666,6 +1666,34 @@ things, both industry-neutral (a co-packer blending supplier lots, a processor c
   lineage, owners, held quantity, a simultaneous race, cleanup), plus planner-mode checks in
   `scripts/_e2e_machine_loads.ts`. **Not clicked through in a browser.**
 
+## Customer deliveries (2026-12-21; Phase 5 slice 1 of `docs/prd-toll-dyeing.md`)
+
+Owner's brief: we are the **subcontractor**; the customer's goods are tracked by **quantity and lot number only** until the cycle completes,
+and **existing functionality must not be disturbed**. So a delivery is its **own record**, never a `sales_shipment`: Shipping, `postShipment`,
+`invoiceFromShipments` and `deleteDocument` are untouched. Migration `0163` (additive: `customer_deliveries`, `customer_delivery_lines`;
+**dev branch only**). Rules pure in `lib/dyeing/delivery.ts`, db half `delivery-server.ts`, routes `/api/customer-stock/deliveries*`
+(module `customer_stock`), page `/supply-chain/customer-deliveries`, print `/print/customer-delivery/[id]`.
+
+- **Nothing posts**: no journal entry, no cost, no stock value, and our own cached on-hand is unchanged (proved by the e2e). **`lib/dyeing` may
+  not import the ledger** (`tests/customer-stock-architecture.test.ts` enforces it, and caught the first draft): the invoice number is resolved by
+  the routes through `lib/accounting/delivery-invoice.ts`.
+- **What is deliverable** is per (finished load, source lot) share: that load's out apportioned to the lot, less what live re-runs took, less what
+  earlier deliveries took; only while the load is Done and its quality is not Hold/Failed (`isDeliverable`, Phase 4). The server recomputes it on
+  post, never trusting the browser.
+- **A delivery frees quantity on the customer's LOT: what went out plus the lot's share of the loss** (`releaseFor`: `q x loaded / final`, the last
+  delivery of a lot sweeps the remainder so the lot empties **exactly**, re-runs included). The lot is claimed in one atomic statement, placements
+  are taken from where it was (a gap in the recorded placements is drift, not a reason to refuse goods leaving), and a movement of zero cost,
+  type `deliver_owned`, is written. A failure part-way puts back exactly what this call took.
+- **The one shared change**: `allocatedByLot` (valuation.ts) subtracts the quantity deliveries have freed from the hold machine loads place on a lot
+  (a Done load keeps holding, so without this a part-delivered lot stayed blocked). Looked up only when a load holds something, so a tenant with no
+  deliveries is unaffected; every existing loads/formulas/merge e2e still passes.
+- **"Invoiced" is DERIVED from links** (`delivery_invoice`, `fromType CustomerDelivery`), never a counter: deleting the invoice removes its links
+  (`deleteDocument` already does) and the delivery is free again with no change to that function. A delivery on an invoice cannot be voided.
+- Proven by `tests/customer-delivery.test.ts` (14) and `scripts/_e2e_customer_delivery.ts` (35 checks on the dev database: held and over-quantity
+  refused, quantity and hold freed, exact emptying with a re-run, no journal entry, own stock unchanged, void restores, invoiced guard, cross-org).
+  **Not clicked through in a browser; migration 0163 not on production yet.**
+- **Not built yet (slice 2+)**: service rates and the invoice from deliveries, loss claims and credit notes, the customer stock statement.
+
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
 
 Neutral terms again (multi-tenant): **finish a load** with actual quantity **in / out**, **process loss**, **tolerance**, **checks**

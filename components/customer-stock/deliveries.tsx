@@ -1,0 +1,189 @@
+"use client";
+
+/**
+ * Customer deliveries: goods a customer owns, handed back after processing, by quantity and lot number. Nothing here posts to the
+ * books. Pick a customer, tick what to hand back (finished loads only; a load on hold or that failed a check is shown but cannot
+ * go), and post. A delivery can be voided until it has been invoiced.
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import { Plus, RefreshCw, Printer, Undo2 } from "lucide-react";
+import {
+  useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
+  listTable, listRow, listNumCell, type ListColumn,
+} from "@/components/list-view";
+import { Button, Toast } from "@/components/ui";
+import { Drawer, DrawerFooter, Field, SelectField, controlInset, th, t } from "@/components/form-kit";
+import { askConfirm } from "@/lib/dialogs";
+import { fmt, formatDate, localToday } from "@/lib/format";
+
+type Row = {
+  id: string; deliveryNo: string | null; deliveryDate: string; ref: string | null; status: string; partyId: string; partyName: string | null;
+  lineCount: number; outTotal: number; invoiced: boolean; invoicedLines: number; invoiceNo: string | null;
+};
+type Share = {
+  batchId: string; batchNo: string | null; lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; uom: string | null;
+  outQty: number; delivered: number; rerunTaken: number; remaining: number; available: number; blocked: string | null; blockedText: string | null; quality: string; label: string;
+};
+
+export function DeliveryRegister() {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [toast, setToast] = useState<any>(null);
+  async function load() {
+    const r = await fetch("/api/customer-stock/deliveries");
+    const d = await r.json().catch(() => []);
+    setRows(Array.isArray(d) ? d : []);
+  }
+  useEffect(() => { load(); }, []);
+
+  async function voidIt(r: Row) {
+    if (!await askConfirm(`Void ${r.deliveryNo ?? "this delivery"}? The quantity goes back onto the customer's lots.`)) return;
+    const res = await fetch(`/api/customer-stock/deliveries/${r.id}`, { method: "DELETE" });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setToast({ message: d?.error || "Could not void it.", type: "error" }); return; }
+    setToast({ message: `${r.deliveryNo} voided`, type: "success" });
+    load();
+  }
+
+  const list = rows ?? [];
+  const COLS = useMemo<ListColumn<Row>[]>(() => [
+    { key: "no", label: "Delivery", sort: r => r.deliveryNo, filter: { kind: "text", value: r => r.deliveryNo ?? "" } },
+    { key: "date", label: "Date", sort: r => r.deliveryDate, descFirst: true },
+    { key: "customer", label: "Customer", sort: r => r.partyName ?? "", filter: { kind: "multi", value: r => r.partyName ?? "" } },
+    { key: "ref", label: "Reference", sort: r => r.ref ?? "", filter: { kind: "text", value: r => r.ref ?? "" } },
+    { key: "lines", label: "Lots", align: "right", sort: r => r.lineCount },
+    { key: "out", label: "Delivered", align: "right", sort: r => r.outTotal, sum: r => (r.status === "Void" ? 0 : r.outTotal) },
+    { key: "inv", label: "Invoiced", sort: r => (r.invoiced ? 1 : 0), filter: { kind: "multi", value: r => (r.invoiced ? "Invoiced" : "Not invoiced") } },
+    { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
+  ], []);
+  const lv = useListView(list, COLS, { storageKey: "customer-deliveries", defaultSort: "date" });
+
+  return (
+    <ListPage>
+      <ListPageHeader title="Customer deliveries" subtitle="Goods handed back to the customer who owns them, by quantity and lot number. Nothing here posts to your books or changes your own stock.">
+        <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
+        <Button icon={Plus} onClick={() => setOpen(true)}>New delivery</Button>
+      </ListPageHeader>
+      {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
+        <>
+          <ListToolbar lv={lv} noun="delivery" plural="deliveries" />
+          <ListChips lv={lv} />
+          <ListScroll lv={lv} empty={list.length === 0 ? "No deliveries yet. Finish a load for a customer's goods, then hand them back here." : "No deliveries match the current filters."}>
+            <table className={listTable}>
+              <ListHead lv={lv} trailing={1} />
+              <tbody>
+                {lv.rows.map(r => (
+                  <tr key={r.id} className={listRow()}>
+                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.deliveryNo}</td>
+                    <td className="px-2 py-2 text-stone-300">{formatDate(r.deliveryDate)}</td>
+                    <td className="px-2 py-2 text-stone-300">{r.partyName}</td>
+                    <td className="px-2 py-2 text-stone-400">{r.ref ?? "—"}</td>
+                    <td className={`${listNumCell} text-stone-300`}>{r.lineCount}</td>
+                    <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.outTotal)}</td>
+                    <td className={`px-2 py-2 text-[12px] ${r.invoiced ? "text-emerald-400" : "text-stone-500"}`}>{r.invoiced ? (r.invoiceNo ?? "Invoiced") : "—"}</td>
+                    <td className={`px-2 py-2 ${r.status === "Void" ? "text-stone-600 line-through" : "text-stone-300"}`}>{r.status}</td>
+                    <td className="px-2 py-2">
+                      <div className="flex justify-end gap-1">
+                        <a href={`/print/customer-delivery/${r.id}`} target="_blank" rel="noopener noreferrer" title="Delivery note" aria-label="Delivery note" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Printer size={14} /></a>
+                        {r.status === "Posted" && !r.invoiced && <button title="Void" aria-label="Void delivery" onClick={() => voidIt(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Undo2 size={14} /></button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="delivery" plural="deliveries" trailing={1} />}
+            </table>
+          </ListScroll>
+        </>
+      )}
+      {open && <NewDeliveryDrawer onClose={() => setOpen(false)} onDone={msg => { setOpen(false); setToast({ message: msg, type: "success" }); load(); }} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </ListPage>
+  );
+}
+
+function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
+  const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
+  const [partyId, setPartyId] = useState("");
+  const [date, setDate] = useState(localToday());
+  const [ref, setRef] = useState("");
+  const [note, setNote] = useState("");
+  const [shares, setShares] = useState<Share[] | null>(null);
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const key = (s: Share) => `${s.batchId}|${s.lotId}`;
+
+  useEffect(() => {
+    fetch("/api/customers").then(r => r.json()).then(d => setParties(Array.isArray(d) ? d.map((p: any) => ({ id: p.id, name: p.name })).sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)) : [])).catch(() => {});
+  }, []);
+  useEffect(() => {
+    setShares(null); setQty({});
+    if (!partyId) return;
+    fetch(`/api/customer-stock/deliveries/available?partyId=${partyId}`).then(r => r.json()).then(d => setShares(Array.isArray(d) ? d : [])).catch(() => setShares([]));
+  }, [partyId]);
+
+  const chosen = (shares ?? []).filter(s => qty[key(s)] !== undefined);
+  const problem = (s: Share) => { const q = Number(qty[key(s)]); return !(q > 0) ? "Enter a quantity." : q > s.available + 1e-9 ? `Only ${fmt.qty(s.available)} is left.` : null; };
+  const canPost = !!partyId && chosen.length > 0 && chosen.every(s => !problem(s));
+  const total = chosen.reduce((sum, s) => sum + (Number(qty[key(s)]) || 0), 0);
+
+  async function post() {
+    setSaving(true); setErr(null);
+    const r = await fetch("/api/customer-stock/deliveries", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ partyId, date, ref, note, lines: chosen.map(s => ({ batchId: s.batchId, lotId: s.lotId, qty: Number(qty[key(s)]) })) }) });
+    const d = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) { setErr(d?.error || "Could not post the delivery."); return; }
+    onDone(`${d.deliveryNo} posted · ${fmt.qty(d.outTotal)} delivered to ${d.partyName}`);
+  }
+
+  return (
+    <Drawer title="New delivery" subtitle="Hand finished goods back to the customer who owns them." size="2xl" onClose={onClose}
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={post} saveLabel={chosen.length ? `Post delivery · ${fmt.qty(total)}` : "Post delivery"} err={err} saveDisabled={!canPost} />}>
+      <div className="space-y-5">
+        <div className="grid grid-cols-3 gap-4">
+          <Field label="Customer" required>
+            <SelectField inset value={partyId} onChange={e => setPartyId(e.target.value)}><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
+          </Field>
+          <Field label="Date" required><input type="date" className={controlInset} value={date} onChange={e => setDate(e.target.value)} /></Field>
+          <Field label="Reference" hint="Gate pass or the customer's own delivery number."><input className={controlInset} value={ref} maxLength={64} onChange={e => setRef(e.target.value)} /></Field>
+        </div>
+        {partyId && (
+          <div>
+            <p className="text-[13px] font-medium text-stone-200 mb-2">Goods ready to hand back</p>
+            {shares === null ? <p className="text-[13px] text-stone-500">Loading…</p> : shares.length === 0 ? (
+              <p className={t.secondary}>Nothing is ready for this customer. Goods are ready once the load they were in is finished.</p>
+            ) : (
+              <div className="rounded-lg border border-stone-800 overflow-hidden">
+                <table className="w-full text-[12px]">
+                  <thead><tr className="border-b border-stone-800"><th className="w-8" /><th className={th}>Lot</th><th className={th}>Load</th><th className={th}>Item</th><th className={`${th} text-right`}>Came out</th><th className={`${th} text-right`}>Left to deliver</th><th className={`${th} text-right w-32`}>Deliver</th></tr></thead>
+                  <tbody>
+                    {shares.map(s => {
+                      const on = qty[key(s)] !== undefined, bad = on ? problem(s) : null;
+                      return (
+                        <tr key={key(s)} className={`border-b border-stone-800/60 last:border-0 ${s.blocked ? "opacity-60" : ""}`}>
+                          <td className="px-2"><input type="checkbox" disabled={!!s.blocked || s.available <= 0} checked={on} aria-label={`Deliver ${s.label}`}
+                            onChange={e => setQty(q => { const n = { ...q }; if (e.target.checked) n[key(s)] = String(s.available); else delete n[key(s)]; return n; })} /></td>
+                          <td className="px-2.5 py-1.5"><span className="font-mono text-stone-200">{s.lotNo}</span>{s.sourceLotNo ? <span className="text-stone-500"> ({s.sourceLotNo})</span> : null}</td>
+                          <td className="px-2.5 py-1.5 font-mono text-stone-400">{s.batchNo}</td>
+                          <td className="px-2.5 py-1.5 text-stone-300">{s.itemName}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(s.outQty)} {s.uom ?? ""}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-200">{s.blocked ? <span className="text-amber-400">{s.blockedText}</span> : s.remaining <= 0 ? <span className="text-stone-600">done</span> : fmt.qty(s.available)}</td>
+                          <td className="px-2 py-1">{on ? <input inputMode="decimal" className={`${controlInset} text-right tabular-nums ${bad ? "border-rose-700" : ""}`} value={qty[key(s)]} onChange={e => setQty(q => ({ ...q, [key(s)]: e.target.value }))} title={bad ?? undefined} /> : null}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+        <Field label="Note"><input className={controlInset} value={note} maxLength={255} onChange={e => setNote(e.target.value)} /></Field>
+        <p className={t.hint}>The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. Nothing is posted to the books.</p>
+      </div>
+    </Drawer>
+  );
+}
