@@ -12,9 +12,20 @@
 
 import { roundQty } from "@/lib/inventory/round";
 
-export const RERUN_REASONS = { off_target: "Result off target", uneven: "Uneven result", damaged: "Damaged in process", other: "Other" } as const;
+// Why a load had to be run again. The first four are the original codes (stored on existing re-runs, so they keep their meaning); the
+// specific causes were added so a manager can see WHERE right-first-time is lost. Each code fits the 16-character column.
+export const RERUN_REASONS = {
+  off_target: "Result off target", uneven: "Uneven result", recipe_error: "Recipe or dosing error", machine_fault: "Machine fault",
+  contamination: "Contamination or stain", damaged: "Damaged in process", goods_fault: "Fault in the goods received", other: "Other",
+} as const;
 export type RerunReason = keyof typeof RERUN_REASONS;
-export const isRerunReason = (v: unknown): v is RerunReason => typeof v === "string" && v in RERUN_REASONS;
+// Own-property check: "constructor" and "toString" are `in` every object, and must not be accepted as a reason.
+export const isRerunReason = (v: unknown): v is RerunReason => typeof v === "string" && Object.prototype.hasOwnProperty.call(RERUN_REASONS, v);
+/** Whose side a cause is on: our process, the goods the customer sent, or not said. A fault in the goods is not a process failure. */
+export const RERUN_CAUSE_GROUP: Record<string, "process" | "goods" | "other"> = {
+  off_target: "process", uneven: "process", recipe_error: "process", machine_fault: "process", contamination: "process", damaged: "process",
+  goods_fault: "goods", other: "other",
+};
 
 export const CHECK_RESULTS = ["Pass", "Fail", "Hold"] as const;
 export type CheckResult = (typeof CHECK_RESULTS)[number];

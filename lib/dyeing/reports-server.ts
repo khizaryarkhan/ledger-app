@@ -12,6 +12,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
 import { hoursBetween, overall, rerunByReason, summarise, type LoadFact } from "@/lib/dyeing/reports";
 import { periodError } from "@/lib/dyeing/statement";
+import { rftReport } from "@/lib/dyeing/rft-server";
 
 const num = (v: unknown) => Number(v ?? 0);
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -70,5 +71,8 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
   return {
     from: f, to: t, loads: facts.length, withoutFigures, truncated, limit: MAX_LOADS,
     overall: overall(facts), machines: summarise(facts, "machine"), formulas: summarise(facts, "formula"), customers: summarise(facts, "customer"), reasons: rerunByReason(facts),
+    // Right first time follows each first-time load forward to see whether it was ever run again (a different cohort from `reasons`, which
+    // counts re-runs that finished in the period), so it is its own block.
+    rft: await rftReport(orgId, f, t),
   };
 }
