@@ -36,14 +36,14 @@
 <p class="meta">Walked through on the MSQ test organisation, 21 December 2026. Every screenshot is from that run. Figures in the text (1,100 kg received, 2.50 per kg) are the figures used in the run.</p>
 
 <h2>1. How the pieces fit together</h2>
-<p>A toll dyer never owns the cloth. The customer sends fabric in lots, the dyer dyes it in machine loads, hands it back, and charges for the work. The system follows that, and keeps the customer's cloth out of the dyer's own stock and books.</p>
+<p>A toll dyer never owns the cloth. The customer sends fabric in lots, the dyer dyes it in machine batches, hands it back, and charges for the work. The system follows that, and keeps the customer's cloth out of the dyer's own stock and books.</p>
 
 <table>
   <tr><th style="width:24%">Step</th><th style="width:20%">Record and number</th><th>What it does to stock and the books</th></tr>
-  <tr><td>Receive the customer's fabric</td><td>Customer-owned stock lot, <code>CRN-</code></td><td>Records quantity by lot. Cost nothing, never appears on your balance sheet, no journal entry. Each lot gets your own lot number and keeps the customer's number beside it.</td></tr>
-  <tr><td>Plan machine loads</td><td>Load, <code>PB-</code></td><td>Splits the lot by each machine's capacity. A plan only <em>holds</em> the quantity so it cannot be planned twice. Nothing moves, nothing posts.</td></tr>
-  <tr><td>Recipe (formula)</td><td>Formula, <code>FM-</code></td><td>Dyes and chemicals as a percentage of fabric weight or an amount per litre. A customer approves a sample first. Quantities are worked out for the load and frozen on it.</td></tr>
-  <tr><td>Run and finish the load</td><td>Load figures</td><td>Records what actually went in and came out. Process loss is worked out per customer lot. If the load has a formula, its dyes and chemicals are used up from your own stock at lot cost and the cost is booked (Dr cost of sales, Cr raw materials inventory).</td></tr>
+  <tr><td>Receive the customer's fabric</td><td>Customer-Owned Stock lot, <code>CRN-</code></td><td>Records quantity by lot. Cost nothing, never appears on your balance sheet, no journal entry. Each lot gets your own lot number and keeps the customer's number beside it.</td></tr>
+  <tr><td>Plan machine batches</td><td>Batch, <code>PB-</code></td><td>Splits the lot by each machine's capacity. A plan only <em>holds</em> the quantity so it cannot be planned twice. Nothing moves, nothing posts.</td></tr>
+  <tr><td>Recipe (formula)</td><td>Formula, <code>FM-</code></td><td>Dyes and chemicals as a percentage of fabric weight or an amount per litre. A customer approves a sample first. Quantities are worked out for the batch and frozen on it.</td></tr>
+  <tr><td>Run and finish the batch</td><td>Batch figures</td><td>Records what actually went in and came out. Process loss is worked out per customer lot. If the batch has a formula, its dyes and chemicals are used up from your own stock at lot cost and the cost is booked (Dr cost of sales, Cr raw materials inventory).</td></tr>
   <tr><td>Hand the goods back</td><td>Customer delivery, <code>CD-</code></td><td>Frees the customer's lot by what went out plus its share of the loss. No journal entry, your own stock is unchanged.</td></tr>
   <tr><td>Invoice the work</td><td>Ordinary invoice</td><td>The only step that posts money: receivable and service income. It bills the service, never the goods.</td></tr>
   <tr><td>Loss above tolerance</td><td>Loss claim, <code>LCL-</code></td><td>Reported first. If agreed, it becomes a credit note through the normal credit note path.</td></tr>
@@ -52,83 +52,83 @@
 <h2 class="pb">2. One-time setup</h2>
 <p>Do these once. A large organisation will do the first three through an administrator.</p>
 <ol>
-  <li><strong>Switch the module on.</strong> In the Admin Portal, open the organisation and tick <em>Customer-owned stock</em> in the Modules card. It also needs <em>Manufacturing &amp; Production</em>.</li>
-  <li><strong>Create the machines (Work Centres).</strong> One work centre per machine type, with its largest load, smallest load, unit, hours per load and number of identical machines.</li>
+  <li><strong>Switch the module on.</strong> In the Admin Portal, open the organisation and tick <em>Customer-Owned Stock</em> in the Modules card. It also needs <em>Manufacturing &amp; Production</em>.</li>
+  <li><strong>Create the machines (Work Centres).</strong> One work centre per machine type, with its largest batch, smallest batch, unit, hours per batch and number of identical machines.</li>
   <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a stocked <em>Raw Material</em> (unit kg); each dye and chemical as a stocked <em>Raw Material</em>, with stock received (goods receipt, or opening stock from Stock Adjustments) so there is something to use up; and a <em>Service</em> item with an income account for the processing charge.</li>
   <li><strong>Create the customers</strong> in the normal Customers list.</li>
-  <li><strong>Set service rates</strong> (Customer deliveries, then Service rates): a rate per kg, per customer or for everyone, with an optional minimum charge.</li>
-  <li><strong>Set utility rates</strong> (Machine Loads, then Utility rates, admins): what a unit of power, steam, water and effluent costs, so each load's cost to run can be worked out.</li>
-  <li><strong>Set a loss tolerance</strong> (Machine Loads, then Loss tolerance): a percentage per customer, or one default for the organisation. With none set, loss is only reported.</li>
+  <li><strong>Set service rates</strong> (Customer Deliveries, then Service rates): a rate per kg, per customer or for everyone, with an optional minimum charge.</li>
+  <li><strong>Set utility rates</strong> (Machine Batches, then Utility rates, admins): what a unit of power, steam, water and effluent costs, so each batch's cost to run can be worked out.</li>
+  <li><strong>Set a loss tolerance</strong> (Machine Batches, then Loss tolerance): a percentage per customer, or one default for the organisation. With none set, loss is only reported.</li>
 </ol>
 
-<figure><img src="dyeing-guide-images/01-module.jpg"><figcaption>Figure 1. The Modules card in the Admin Portal. Customer-owned stock is the last box.</figcaption></figure>
+<figure><img src="dyeing-guide-images/01-module.jpg"><figcaption>Figure 1. The Modules card in the Admin Portal. Customer-Owned Stock is the last box.</figcaption></figure>
 
 <h3>Machines and capacity</h3>
-<p>This is where machine capacity is recorded. <em>Largest load</em> is the most the machine takes at once; <em>Smallest load</em> is the point below which a load is flagged as short; <em>Identical machines</em> is how many of the same machine run side by side.</p>
+<p>This is where machine capacity is recorded. <em>Largest batch</em> is the most the machine takes at once; <em>Smallest batch</em> is the point below which a batch is flagged as short; <em>Identical machines</em> is how many of the same machine run side by side.</p>
 <div class="two">
-<figure><img src="dyeing-guide-images/02-work-centre-form.jpg"><figcaption>Figure 2. New work centre, with the load capacity fields.</figcaption></figure>
-<figure><img src="dyeing-guide-images/03-work-centre-list.jpg"><figcaption>Figure 3. Winch 1 saved: 500 kg largest load.</figcaption></figure>
+<figure><img src="dyeing-guide-images/02-work-centre-form.jpg"><figcaption>Figure 2. New work centre, with the batch capacity fields.</figcaption></figure>
+<figure><img src="dyeing-guide-images/03-work-centre-list.jpg"><figcaption>Figure 3. Winch 1 saved: 500 kg largest batch.</figcaption></figure>
 </div>
 
 <h2 class="pb">3. Day to day: from fabric in to invoice out</h2>
 
 <h3><span class="step">1</span>Receive the customer's goods</h3>
-<p>Open Customer-owned stock and choose <em>Receive goods</em>. Pick the customer, the item, the customer's own lot number and the quantity in kg. Packages, gross weight and a second measure (such as metres) are optional and descriptive. The system gives the lot your own number (here <code>LOT-S-000002</code>).</p>
+<p>Open Customer-Owned Stock and choose <em>Receive goods</em>. Pick the customer, the item, the customer's own lot number and the quantity in kg. Packages, gross weight and a second measure (such as metres) are optional and descriptive. The system gives the lot your own number (here <code>LOT-S-000002</code>).</p>
 <div class="two">
 <figure><img src="dyeing-guide-images/04-receive-form.jpg"><figcaption>Figure 4. Receive customer goods.</figcaption></figure>
 <figure><img src="dyeing-guide-images/05-received.jpg"><figcaption>Figure 5. 1,100 kg held as CRN-0001, customer lot TT-1001.</figcaption></figure>
 </div>
 
-<h3><span class="step">2</span>Plan machine loads</h3>
-<p>Tick the lot and choose <em>Plan machine loads</em>. The system reads the machine's capacity and suggests the fewest even loads: 1,100 kg on a 500 kg winch becomes three loads of 366.67 kg, not 500 + 500 + 100. You may change any load. When two or more lots are ticked you can combine them to fill a machine, fill full loads first, or keep each lot apart.</p>
+<h3><span class="step">2</span>Plan machine batches</h3>
+<p>Tick the lot and choose <em>Plan machine batches</em>. The system reads the machine's capacity and suggests the fewest even batches: 1,100 kg on a 500 kg winch becomes three batches of 366.67 kg, not 500 + 500 + 100. You may change any batch. When two or more lots are ticked you can combine them to fill a machine, fill full batches first, or keep each lot apart.</p>
 <div class="two">
-<figure><img src="dyeing-guide-images/06-plan-loads.jpg"><figcaption>Figure 6. Suggested split.</figcaption></figure>
-<figure><img src="dyeing-guide-images/07-loads-planned.jpg"><figcaption>Figure 7. Three loads planned, each 73% of the winch.</figcaption></figure>
+<figure><img src="dyeing-guide-images/06-plan-batches.jpg"><figcaption>Figure 6. Suggested split.</figcaption></figure>
+<figure><img src="dyeing-guide-images/07-batches-planned.jpg"><figcaption>Figure 7. Three batches planned, each 73% of the winch.</figcaption></figure>
 </div>
 
 <h3 class="pb"><span class="step">3</span>Add the recipe</h3>
 <p>Open Formulas and choose <em>New formula</em>. Give it a name, the customer it belongs to (or leave it for anyone), a reference such as the shade code, and the <em>medium ratio</em>: litres of liquor per kg of fabric. Then list each ingredient with its step and how its amount is given.</p>
 <ul>
-  <li><strong>% of load weight</strong>: a dye at 3% on a 400 kg load is 12 kg.</li>
-  <li><strong>Per litre of medium</strong>: salt at 0.06 kg per litre, with a medium ratio of 8, on a 400 kg load is 3,200 litres of liquor and 192 kg of salt.</li>
+  <li><strong>% of batch weight</strong>: a dye at 3% on a 400 kg batch is 12 kg.</li>
+  <li><strong>Per litre of medium</strong>: salt at 0.06 kg per litre, with a medium ratio of 8, on a 400 kg batch is 3,200 litres of liquor and 192 kg of salt.</li>
 </ul>
 <div class="two">
 <figure><img src="dyeing-guide-images/10-formula-new.jpg"><figcaption>Figure 8. New formula.</figcaption></figure>
 <figure><img src="dyeing-guide-images/11-formula-filled.jpg"><figcaption>Figure 9. Navy Blue: dye at 3%, salt per litre.</figcaption></figure>
 </div>
-<p>A customer approves a small sample before the formula can be used. Record the sample (for example <code>LD-01</code>), mark it <em>Approved</em> when the customer agrees, then choose <em>Approve</em> on the formula. Only an approved formula can go on a load, and an approved formula is never edited: a change is a new version.</p>
+<p>A customer approves a small sample before the formula can be used. Record the sample (for example <code>LD-01</code>), mark it <em>Approved</em> when the customer agrees, then choose <em>Approve</em> on the formula. Only an approved formula can go on a batch, and an approved formula is never edited: a change is a new version.</p>
 <figure><img src="dyeing-guide-images/12-formula-trial.jpg"><figcaption>Figure 10. Sample LD-01 recorded; the formula moves to Trial. Approve is at the bottom.</figcaption></figure>
 
-<h3 class="pb"><span class="step">4</span>Put the formula on a load</h3>
-<p>On Machine Loads, choose <em>Choose formula</em> on a planned load. Only approved formulas are offered. The ingredient quantities for that load are worked out and frozen at that moment, so retiring or versioning the formula later never changes a load already set up.</p>
+<h3 class="pb"><span class="step">4</span>Put the formula on a batch</h3>
+<p>On Machine Batches, choose <em>Choose formula</em> on a planned batch. Only approved formulas are offered. The ingredient quantities for that batch are worked out and frozen at that moment, so retiring or versioning the formula later never changes a batch already set up.</p>
 <div class="two">
-<figure><img src="dyeing-guide-images/13-formula-on-load.jpg"><figcaption>Figure 11. Choosing the approved formula for PB-00005.</figcaption></figure>
-<figure><img src="dyeing-guide-images/14-load-with-formula.jpg"><figcaption>Figure 12. FM-0001 v1 now shows on the load.</figcaption></figure>
+<figure><img src="dyeing-guide-images/13-formula-on-batch.jpg"><figcaption>Figure 11. Choosing the approved formula for PB-00005.</figcaption></figure>
+<figure><img src="dyeing-guide-images/14-batch-with-formula.jpg"><figcaption>Figure 12. FM-0001 v1 now shows on the batch.</figcaption></figure>
 </div>
 
 <h3><span class="step">5</span>Print the weigh-out sheet</h3>
-<p>The weigh-out sheet is the dispensing list for the load: each ingredient, how it is given, the quantity to weigh, the lot to take it from, and columns to sign off weighed and by whom. It is printed from the load.</p>
+<p>The weigh-out sheet is the dispensing list for the batch: each ingredient, how it is given, the quantity to weigh, the lot to take it from, and columns to sign off weighed and by whom. It is printed from the batch.</p>
 <figure><img src="dyeing-guide-images/15-weigh-out.jpg"><figcaption>Figure 13. Weigh-out sheet for PB-00005: 12 kg dye, 192 kg salt, 3,200 L medium. "None in stock" appears because no dye stock was received in this test.</figcaption></figure>
 
-<h3 class="pb"><span class="step">6</span>Run the loads and finish them</h3>
-<p>Start a load with the play icon, then finish it with the tick: enter what actually went in and what came out, and optionally the operator and a note. The loss is shown before you save, with a note if it is within the customer's tolerance. Start and finish times are taken automatically.</p>
-<div class="note"><strong>One machine, one load at a time.</strong> A machine runs no more loads together than it has identical machines. Starting a second load on a one-machine winch is refused with the message "Winch 1 is already running PB-00004. Finish that load first." Finish the first load, then start the next. For a centre with several identical machines the limit is that number.</div>
+<h3 class="pb"><span class="step">6</span>Run the batches and finish them</h3>
+<p>Start a batch with the play icon, then finish it with the tick: enter what actually went in and what came out, and optionally the operator and a note. The loss is shown before you save, with a note if it is within the customer's tolerance. Start and finish times are taken automatically.</p>
+<div class="note"><strong>One machine, one batch at a time.</strong> A machine runs no more batches together than it has identical machines. Starting a second batch on a one-machine winch is refused with the message "Winch 1 is already running PB-00004. Finish that batch first." Finish the first batch, then start the next. For a centre with several identical machines the limit is that number.</div>
 <div class="two">
 <figure><img src="dyeing-guide-images/08-machine-busy.jpg"><figcaption>Figure 14. PB-00004 is running, so PB-00005 stayed Planned.</figcaption></figure>
-<figure><img src="dyeing-guide-images/09-finish-load.jpg"><figcaption>Figure 15. Finishing a load with actual kg in and out.</figcaption></figure>
+<figure><img src="dyeing-guide-images/09-finish-batch.jpg"><figcaption>Figure 15. Finishing a batch with actual kg in and out.</figcaption></figure>
 </div>
-<p>If a load has to be run again, use <em>Re-run</em> from the load's detail with a reason. A re-run is linked to the original and does not hold the lot a second time. Quality checks (pass, fail, hold) can be recorded per load; a load on hold or that failed a check cannot be delivered.</p>
+<p>If a batch has to be run again, use <em>Re-run</em> from the batch's detail with a reason. A re-run is linked to the original and does not hold the lot a second time. Quality checks (pass, fail, hold) can be recorded per batch; a batch on hold or that failed a check cannot be delivered.</p>
 
 <h3 class="pb"><span class="step">7</span>Dyes and chemicals are used up and costed</h3>
-<p>When a load that carries a formula is finished, the system uses up its dyes and chemicals by itself: the quantities frozen on the load are taken from <em>your own</em> stock at lot cost, and the cost is booked. It debits each item's cost account (for raw material, <em>Cost of Sales – Materials &amp; Surplus</em>) and credits its stock account (<em>Raw Materials Inventory</em>), as one entry per load. A customer's lot of the same item is never touched.</p>
-<p><strong>Record what was actually weighed.</strong> Open the load (planned, running or finished) and use the <em>Dyes and chemicals</em> section. Each ingredient lists your own lots with what is free and when they expire. Type what was taken from each lot, or choose <em>Suggest from plan</em> to fill the earliest-expiry lots. The screen shows the weighed total against the plan and flags a difference of more than 10%; it never blocks, because the goods are already in the bath. Choose <em>Save weights</em>. When the load is finished, exactly those lots and quantities are used up. An ingredient left blank is used at the plan, from the oldest lot. A customer's lot, another item's lot, or more than a lot has free are refused.</p>
+<p>When a batch that carries a formula is finished, the system uses up its dyes and chemicals by itself: the quantities frozen on the batch are taken from <em>your own</em> stock at lot cost, and the cost is booked. It debits each item's cost account (for raw material, <em>Cost of Sales – Materials &amp; Surplus</em>) and credits its stock account (<em>Raw Materials Inventory</em>), as one entry per batch. A customer's lot of the same item is never touched.</p>
+<p><strong>Record what was actually weighed.</strong> Open the batch (planned, running or finished) and use the <em>Dyes and chemicals</em> section. Each ingredient lists your own lots with what is free and when they expire. Type what was taken from each lot, or choose <em>Suggest from plan</em> to fill the earliest-expiry lots. The screen shows the weighed total against the plan and flags a difference of more than 10%; it never blocks, because the goods are already in the bath. Choose <em>Save weights</em>. When the batch is finished, exactly those lots and quantities are used up. An ingredient left blank is used at the plan, from the oldest lot. A customer's lot, another item's lot, or more than a lot has free are refused.</p>
 <ul>
-  <li><strong>Stock must be in first.</strong> Receive the dyes and chemicals before the load finishes: a goods receipt, or opening stock from Stock Adjustments.</li>
-  <li><strong>A shortage never blocks the finish.</strong> If stock is short, the load still finishes and the screen says so. Receive the stock, open the load, and choose <em>Use up ingredients now</em>.</li>
-  <li><strong>Once only.</strong> A load's ingredients can be used up one time. The load's screen shows what was used, the stock left, the cost and the entry number.</li>
+  <li><strong>Stock must be in first.</strong> Receive the dyes and chemicals before the batch finishes: a goods receipt, or opening stock from Stock Adjustments.</li>
+  <li><strong>A shortage never blocks the finish.</strong> If stock is short, the batch still finishes and the screen says so. Receive the stock, open the batch, and choose <em>Use up ingredients now</em>.</li>
+  <li><strong>Once only.</strong> A batch's ingredients can be used up one time. The batch's screen shows what was used, the stock left, the cost and the entry number.</li>
 </ul>
 <div class="two">
-<figure><img src="dyeing-guide-images/20-ingredients-before.jpg"><figcaption>Figure 16. A finished load with a formula, before use: 12 kg dye and 192 kg salt against 20 kg and 300 kg on hand.</figcaption></figure>
+<figure><img src="dyeing-guide-images/20-ingredients-before.jpg"><figcaption>Figure 16. A finished batch with a formula, before use: 12 kg dye and 192 kg salt against 20 kg and 300 kg on hand.</figcaption></figure>
 <figure><img src="dyeing-guide-images/21-ingredients-used.jpg"><figcaption>Figure 17. After use: cost 960.00 (12 × 40 + 192 × 2.50), entry BUILD-0001, stock down to 8 kg and 108 kg.</figcaption></figure>
 </div>
 
@@ -137,13 +137,13 @@
 <figure><img src="dyeing-guide-images/24-used-planned-vs-actual.jpg"><figcaption>Figure 19. After the finish: planned 144 kg of salt, used 140 kg (−4), cost 765.00 (8 × 40 + 1 × 45 + 100 × 3.00 + 40 × 2.50), entry BUILD-0002.</figcaption></figure>
 </div>
 
-<h3 class="pb"><span class="step">8</span>What the load cost to run</h3>
-<p>Chemicals are only part of what a load costs. The load's screen has a <em>Cost to run</em> section: the machine's <strong>labour and overhead</strong> for the hours it ran (the rates set on the work centre), plus the <strong>utilities</strong> it used (power, steam, water, effluent).</p>
+<h3 class="pb"><span class="step">8</span>What the batch cost to run</h3>
+<p>Chemicals are only part of what a batch costs. The batch's screen has a <em>Cost to run</em> section: the machine's <strong>labour and overhead</strong> for the hours it ran (the rates set on the work centre), plus the <strong>utilities</strong> it used (power, steam, water, effluent).</p>
 <ul>
-  <li><strong>Set the utility rates once.</strong> On Machine Loads choose <em>Utility rates</em> (admins). Enter what one unit costs: power per kWh, steam per tonne, water and effluent per cubic metre.</li>
-  <li><strong>Record what the load used.</strong> Type the quantity of each utility on the load, before it runs, while it runs or after. Optionally type the hours run.</li>
-  <li><strong>Which hours are costed.</strong> The hours you typed; otherwise the time the machine was recorded running; otherwise the machine's standard hours for one load. The screen says which. A run under a minute is not treated as a real run.</li>
-  <li><strong>It is worked out when the load is finished</strong> and never holds the finish up. Changing the usage on a finished load, or choosing <em>Recalculate</em>, works it out again at today's rates.</li>
+  <li><strong>Set the utility rates once.</strong> On Machine Batches choose <em>Utility rates</em> (admins). Enter what one unit costs: power per kWh, steam per tonne, water and effluent per cubic metre.</li>
+  <li><strong>Record what the batch used.</strong> Type the quantity of each utility on the batch, before it runs, while it runs or after. Optionally type the hours run.</li>
+  <li><strong>Which hours are costed.</strong> The hours you typed; otherwise the time the machine was recorded running; otherwise the machine's standard hours for one batch. The screen says which. A run under a minute is not treated as a real run.</li>
+  <li><strong>It is worked out when the batch is finished</strong> and never holds the finish up. Changing the usage on a finished batch, or choosing <em>Recalculate</em>, works it out again at today's rates.</li>
   <li><strong>A utility with no rate</strong> is costed at nothing, and the screen names it.</li>
 </ul>
 <div class="note"><strong>This is a costing figure only.</strong> Nothing is posted to your books from it. Labour is already booked through payroll and overhead through the expenses behind it, so posting it again would count it twice. It is there so you can see what a kilo really costs.</div>
@@ -153,8 +153,8 @@
 </div>
 
 <h3 class="pb"><span class="step">9</span>Hand the goods back</h3>
-<p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
-<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 22. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
+<p>Open Customer Deliveries and choose <em>New delivery</em>. Pick the customer; the finished batches ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
+<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 22. Three finished batches ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
 
 <h3 class="pb"><span class="step">10</span>Invoice the work</h3>
 <p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
@@ -167,37 +167,37 @@
 <p>The <em>Customer stock statement</em> shows, for any customer and period, what each lot did while with you: held at start, received, handed back, process loss, held at end. In the run, lot TT-1001 showed 1,100 received, 1,035 handed back, 65 process loss and nothing held at the end. Goods in process shows what is awaiting, planned, running and finished. If a loss goes above the customer's tolerance, raise a <em>loss claim</em> from Loss claims and, if agreed, issue the credit note from it.</p>
 
 <h2 class="pb">4. Reports</h2>
-<p>Load Reports covers loads finished in a chosen period, by machine, by formula and by customer: loads, re-runs, kg in and out, loss, load factor (how full the loads were against the machine's largest load), hours run and output per hour, and re-runs by reason.</p>
-<figure><img src="dyeing-guide-images/27-load-reports-total.jpg"><figcaption>Figure 25. Load Reports for MSQ: 6 loads, 2,200 kg in, 2,072 kg out, loss 5.82%. The formula row shows ingredient cost 1,725.00 (2.6097 per kg out), cost to run 210.00 and a total of 3.4452 per kg out.</figcaption></figure>
-<p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those loads cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the loads whose cost is known, so a load with no formula does not dilute it. <strong>Cost to run</strong> is machine labour, overhead and utilities. <strong>Total per unit out</strong> adds the two and is measured only over loads whose cost to run is known, with the ingredients those same loads used (here 765.00 + 210.00 over the 283 kg of PB-00006 = 3.4452).</p>
-<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 25 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
+<p>Batch Reports covers batches finished in a chosen period, by machine, by formula and by customer: batches, re-runs, kg in and out, loss, fill (how full the batches were against the machine's largest batch), hours run and output per hour, and re-runs by reason.</p>
+<figure><img src="dyeing-guide-images/27-batch-reports-total.jpg"><figcaption>Figure 25. Batch Reports for MSQ (Processing workspace): 6 batches, 2,200 kg in, 2,072 kg out, loss 5.82%. The formula row shows ingredient cost 1,725.00 (2.6097 per kg out), cost to run 210.00 and a total of 3.4452 per kg out.</figcaption></figure>
+<p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those batches cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the batches whose cost is known, so a batch with no formula does not dilute it. <strong>Cost to run</strong> is machine labour, overhead and utilities. <strong>Total per unit out</strong> adds the two and is measured only over batches whose cost to run is known, with the ingredients those same batches used (here 765.00 + 210.00 over the 283 kg of PB-00006 = 3.4452).</p>
+<div class="note"><strong>Reading the hours.</strong> A batch run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over batches that have a run time. In Figure 25 the hours come from the two batches that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
 <h3>Margin by customer</h3>
-<p><strong>Customer Margin</strong> (administrators) puts revenue beside cost for each customer, for loads that finished in the period: what was <strong>invoiced</strong> on their deliveries (before tax), less any <strong>loss credits</strong>, less the <strong>cost of the work billed</strong> (ingredients plus cost to run). The result is the margin and the margin %.</p>
-<figure><img src="dyeing-guide-images/28-customer-margin.jpg"><figcaption>Figure 26. Customer Margin for MSQ: 3,295.00 invoiced, 975.00 cost of work billed, margin 2,320.00 (70.41%). 960.00 of cost is not yet invoiced, and a banner flags 4 early loads with no cost recorded.</figcaption></figure>
+<p><strong>Customer Margin</strong> (administrators) puts revenue beside cost for each customer, for batches that finished in the period: what was <strong>invoiced</strong> on their deliveries (before tax), less any <strong>loss credits</strong>, less the <strong>cost of the work billed</strong> (ingredients plus cost to run). The result is the margin and the margin %.</p>
+<figure><img src="dyeing-guide-images/28-customer-margin.jpg"><figcaption>Figure 26. Customer Margin for MSQ: 3,295.00 invoiced, 975.00 cost of work billed, margin 2,320.00 (70.41%). 960.00 of cost is not yet invoiced, and a banner flags 4 early batches with no cost recorded.</figcaption></figure>
 <ul>
-  <li><strong>Cost follows what has been invoiced.</strong> If only part of a load's output has been billed, only that share of its cost is counted. The rest is shown as <em>Cost not yet invoiced</em> and is not in the margin, so work still to be billed does not read as a loss.</li>
+  <li><strong>Cost follows what has been invoiced.</strong> If only part of a batch's output has been billed, only that share of its cost is counted. The rest is shown as <em>Cost not yet invoiced</em> and is not in the margin, so work still to be billed does not read as a loss.</li>
   <li><strong>A re-run is not billed again</strong>, so its cost is charged to the original job: the margin carries the cost of doing it twice.</li>
-  <li><strong>Loads with no cost recorded</strong> (finished before costing was set up, or with no formula and no cost to run) are counted and named in the banner. The margin is overstated by whatever they cost, and the screen says so.</li>
+  <li><strong>Batches with no cost recorded</strong> (finished before costing was set up, or with no formula and no cost to run) are counted and named in the banner. The margin is overstated by whatever they cost, and the screen says so.</li>
 </ul>
 
 <h2>5. Controls for a large organisation</h2>
 <ul>
-  <li><strong>Roles.</strong> Settings, then Roles: each role gets none, view or edit access per module and a people scope. Customer-owned stock and the machine screens follow the Manufacturing module.</li>
-  <li><strong>Who can change what.</strong> Creating formulas, service rates and loss claims is for administrators. Planning and running loads, recording trials and delivering need inventory permission.</li>
-  <li><strong>Lot identity and traceability.</strong> Every customer lot keeps your lot number and the customer's number. Every load names the lots it was made from, and each lot's quantity reconciles on the statement.</li>
-  <li><strong>Nothing silent.</strong> Loss above tolerance, a lot held by a load, a machine already running, an unapproved formula and a delivery of goods that failed a check are all refused or flagged with a reason.</li>
+  <li><strong>Roles.</strong> Settings, then Roles: each role gets none, view or edit access per module and a people scope. Customer-Owned Stock and the machine screens follow the Manufacturing module.</li>
+  <li><strong>Who can change what.</strong> Creating formulas, service rates and loss claims is for administrators. Planning and running batches, recording trials and delivering need inventory permission.</li>
+  <li><strong>Lot identity and traceability.</strong> Every customer lot keeps your lot number and the customer's number. Every batch names the lots it was made from, and each lot's quantity reconciles on the statement.</li>
+  <li><strong>Nothing silent.</strong> Loss above tolerance, a lot held by a batch, a machine already running, an unapproved formula and a delivery of goods that failed a check are all refused or flagged with a reason.</li>
 </ul>
 
 <h2>6. What this does not do yet</h2>
 <p>Stated plainly so a large dyehouse can judge the fit before it commits.</p>
 <table>
   <tr><th style="width:34%">Gap</th><th>What it means today</th></tr>
-  <tr><td>Weights are typed, not read from a scale</td><td>What was weighed is entered on the load's screen. There is no connection to a dispensing scale or dye-kitchen controller.</td></tr>
+  <tr><td>Weights are typed, not read from a scale</td><td>What was weighed is entered on the batch's screen. There is no connection to a dispensing scale or dye-kitchen controller.</td></tr>
   <tr><td>Margin is in the books' currency only</td><td>A customer invoiced in a foreign currency is invoiced from the ordinary New Invoice form, so those deliveries carry no revenue link and do not show a margin yet.</td></tr>
-  <tr><td>Utilities are typed in, labour is one rate</td><td>Power, steam and water are entered per load, not metered. Labour and overhead are one hourly rate per machine, with no per-operator wage or shift rates.</td></tr>
-  <tr><td>One step per load</td><td>A load is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
-  <tr><td>No date-based load board</td><td>Loads are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>
+  <tr><td>Utilities are typed in, labour is one rate</td><td>Power, steam and water are entered per batch, not metered. Labour and overhead are one hourly rate per machine, with no per-operator wage or shift rates.</td></tr>
+  <tr><td>One step per batch</td><td>A batch is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
+  <tr><td>No date-based batch board</td><td>Batches are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>
   <tr><td>Lot level, not roll level</td><td>Quantity is tracked by lot. Individual roll numbers, per-roll weights and roll scanning are not built.</td></tr>
   <tr><td>Colour measurements</td><td>A quality check records pass, fail or hold with a free-text value. Colour difference and fastness values are not stored as numbers with limits.</td></tr>
   <tr><td>Machine type is free text</td><td>"winch" and "Winch" are different values, and a machine cannot be marked as a pre-treat, dye or finishing machine.</td></tr>
@@ -209,18 +209,18 @@
 
 <h2>7. Quick reference</h2>
 <table>
-  <tr><th style="width:34%">Task</th><th>Screen (under the Supply Chain workspace)</th></tr>
+  <tr><th style="width:34%">Task</th><th>Screen (under the Processing workspace; Work Centres is also in Supply Chain)</th></tr>
   <tr><td>Machines and capacity</td><td>Work Centres, <code>/supply-chain/work-centres</code></td></tr>
-  <tr><td>Receive, merge, re-lot customer goods</td><td>Customer-owned stock, <code>/supply-chain/customer-stock</code></td></tr>
-  <tr><td>Plan, start, finish, re-run loads; weights; cost to run; utility rates; loss tolerance</td><td>Machine Loads, <code>/supply-chain/loads</code></td></tr>
+  <tr><td>Receive, merge, re-lot customer goods</td><td>Customer-Owned Stock, <code>/supply-chain/customer-stock</code></td></tr>
+  <tr><td>Plan, start, finish, re-run batches; weights; cost to run; utility rates; loss tolerance</td><td>Machine Batches, <code>/supply-chain/batches</code></td></tr>
   <tr><td>Recipes, trials, approval, versions</td><td>Formulas, <code>/supply-chain/formulas</code></td></tr>
-  <tr><td>Hand back goods; service rates; invoice the work</td><td>Customer deliveries, <code>/supply-chain/customer-deliveries</code></td></tr>
-  <tr><td>Loss claims and credit notes</td><td>Loss claims, <code>/supply-chain/loss-claims</code></td></tr>
-  <tr><td>Statement and goods in process</td><td>Customer stock statement, <code>/supply-chain/customer-statement</code></td></tr>
-  <tr><td>Performance by machine, formula, customer</td><td>Load Reports, <code>/supply-chain/load-reports</code></td></tr>
+  <tr><td>Hand back goods; service rates; invoice the work</td><td>Customer Deliveries, <code>/supply-chain/customer-deliveries</code></td></tr>
+  <tr><td>Loss claims and credit notes</td><td>Loss Claims, <code>/supply-chain/loss-claims</code></td></tr>
+  <tr><td>Statement and goods in process</td><td>Customer Stock Statement, <code>/supply-chain/customer-statement</code></td></tr>
+  <tr><td>Performance by machine, formula, customer</td><td>Batch Reports, <code>/supply-chain/batch-reports</code></td></tr>
 </table>
-<p>Number series: customer receipts <code>CRN-</code>, loads <code>PB-</code>, formulas <code>FM-</code>, deliveries <code>CD-</code>, loss claims <code>LCL-</code>, lots <code>LOT-</code>.</p>
-<div class="ok"><strong>The order to remember:</strong> receive the customer's goods and your own dyes, plan loads, add the formula, weigh out, run and finish (ingredients are used up), deliver, invoice, check the statement.</div>
+<p>Number series: customer receipts <code>CRN-</code>, batches <code>PB-</code>, formulas <code>FM-</code>, deliveries <code>CD-</code>, loss claims <code>LCL-</code>, lots <code>LOT-</code>.</p>
+<div class="ok"><strong>The order to remember:</strong> receive the customer's goods and your own dyes, plan batches, add the formula, weigh out, run and finish (ingredients are used up), deliver, invoice, check the statement.</div>
 
 </body>
 </html>
