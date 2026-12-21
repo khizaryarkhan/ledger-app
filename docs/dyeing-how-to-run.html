@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Running a dyehouse on Prime Accountax</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1c1917; font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 26pt; margin: 0 0 4pt; letter-spacing: -0.5pt; }
+  h2 { font-size: 15pt; margin: 22pt 0 6pt; padding-bottom: 3pt; border-bottom: 2px solid #0f766e; color: #0f172a; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 3pt; color: #0f172a; break-after: avoid; }
+  p { margin: 4pt 0 6pt; }
+  .sub { color: #57534e; font-size: 12pt; margin-bottom: 14pt; }
+  .meta { color: #78716c; font-size: 9pt; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9.5pt; break-inside: avoid; }
+  th, td { border: 1px solid #d6d3d1; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #f5f5f4; }
+  figure { margin: 8pt 0 12pt; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid #d6d3d1; border-radius: 4px; display: block; }
+  figcaption { font-size: 8.5pt; color: #57534e; margin-top: 3pt; }
+  .step { display: inline-block; background: #0f766e; color: #fff; border-radius: 50%; width: 19pt; height: 19pt; text-align: center; line-height: 19pt; font-weight: 600; margin-right: 6pt; font-size: 10pt; }
+  .note { background: #fffbeb; border-left: 3px solid #d97706; padding: 6pt 9pt; margin: 8pt 0; font-size: 9.5pt; break-inside: avoid; }
+  .ok { background: #f0fdf4; border-left: 3px solid #16a34a; padding: 6pt 9pt; margin: 8pt 0; font-size: 9.5pt; break-inside: avoid; }
+  code { background: #f5f5f4; padding: 0 3pt; border-radius: 3px; font-size: 9pt; }
+  ul, ol { margin: 4pt 0 8pt 16pt; padding: 0; }
+  li { margin: 2pt 0; }
+  .pb { break-before: page; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+</style>
+</head>
+<body>
+
+<h1>Running a dyehouse on Prime Accountax</h1>
+<div class="sub">A step-by-step guide for toll dyeing and processing: customer-owned fabric, machine capacity, formulas, delivery and invoice.</div>
+<p class="meta">Walked through on the MSQ test organisation, 21 December 2026. Every screenshot is from that run. Figures in the text (1,100 kg received, 2.50 per kg) are the figures used in the run.</p>
+
+<h2>1. How the pieces fit together</h2>
+<p>A toll dyer never owns the cloth. The customer sends fabric in lots, the dyer dyes it in machine loads, hands it back, and charges for the work. The system follows that, and keeps the customer's cloth out of the dyer's own stock and books.</p>
+
+<table>
+  <tr><th style="width:24%">Step</th><th style="width:20%">Record and number</th><th>What it does to stock and the books</th></tr>
+  <tr><td>Receive the customer's fabric</td><td>Customer-owned stock lot, <code>CRN-</code></td><td>Records quantity by lot. Cost nothing, never appears on your balance sheet, no journal entry. Each lot gets your own lot number and keeps the customer's number beside it.</td></tr>
+  <tr><td>Plan machine loads</td><td>Load, <code>PB-</code></td><td>Splits the lot by each machine's capacity. A plan only <em>holds</em> the quantity so it cannot be planned twice. Nothing moves, nothing posts.</td></tr>
+  <tr><td>Recipe (formula)</td><td>Formula, <code>FM-</code></td><td>Dyes and chemicals as a percentage of fabric weight or an amount per litre. A customer approves a sample first. Quantities are worked out for the load and frozen on it.</td></tr>
+  <tr><td>Run and finish the load</td><td>Load figures</td><td>Records what actually went in and came out. Process loss is worked out per customer lot.</td></tr>
+  <tr><td>Hand the goods back</td><td>Customer delivery, <code>CD-</code></td><td>Frees the customer's lot by what went out plus its share of the loss. No journal entry, your own stock is unchanged.</td></tr>
+  <tr><td>Invoice the work</td><td>Ordinary invoice</td><td>The only step that posts money: receivable and service income. It bills the service, never the goods.</td></tr>
+  <tr><td>Loss above tolerance</td><td>Loss claim, <code>LCL-</code></td><td>Reported first. If agreed, it becomes a credit note through the normal credit note path.</td></tr>
+</table>
+
+<h2 class="pb">2. One-time setup</h2>
+<p>Do these once. A large organisation will do the first three through an administrator.</p>
+<ol>
+  <li><strong>Switch the module on.</strong> In the Admin Portal, open the organisation and tick <em>Customer-owned stock</em> in the Modules card. It also needs <em>Manufacturing &amp; Production</em>.</li>
+  <li><strong>Create the machines (Work Centres).</strong> One work centre per machine type, with its largest load, smallest load, unit, hours per load and number of identical machines.</li>
+  <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a stocked <em>Raw Material</em> (unit kg); each dye and chemical as a stocked <em>Raw Material</em>; and a <em>Service</em> item with an income account for the processing charge.</li>
+  <li><strong>Create the customers</strong> in the normal Customers list.</li>
+  <li><strong>Set service rates</strong> (Customer deliveries, then Service rates): a rate per kg, per customer or for everyone, with an optional minimum charge.</li>
+  <li><strong>Set a loss tolerance</strong> (Machine Loads, then Loss tolerance): a percentage per customer, or one default for the organisation. With none set, loss is only reported.</li>
+</ol>
+
+<figure><img src="dyeing-guide-images/01-module.jpg"><figcaption>Figure 1. The Modules card in the Admin Portal. Customer-owned stock is the last box.</figcaption></figure>
+
+<h3>Machines and capacity</h3>
+<p>This is where machine capacity is recorded. <em>Largest load</em> is the most the machine takes at once; <em>Smallest load</em> is the point below which a load is flagged as short; <em>Identical machines</em> is how many of the same machine run side by side.</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/02-work-centre-form.jpg"><figcaption>Figure 2. New work centre, with the load capacity fields.</figcaption></figure>
+<figure><img src="dyeing-guide-images/03-work-centre-list.jpg"><figcaption>Figure 3. Winch 1 saved: 500 kg largest load.</figcaption></figure>
+</div>
+
+<h2 class="pb">3. Day to day: from fabric in to invoice out</h2>
+
+<h3><span class="step">1</span>Receive the customer's goods</h3>
+<p>Open Customer-owned stock and choose <em>Receive goods</em>. Pick the customer, the item, the customer's own lot number and the quantity in kg. Packages, gross weight and a second measure (such as metres) are optional and descriptive. The system gives the lot your own number (here <code>LOT-S-000002</code>).</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/04-receive-form.jpg"><figcaption>Figure 4. Receive customer goods.</figcaption></figure>
+<figure><img src="dyeing-guide-images/05-received.jpg"><figcaption>Figure 5. 1,100 kg held as CRN-0001, customer lot TT-1001.</figcaption></figure>
+</div>
+
+<h3><span class="step">2</span>Plan machine loads</h3>
+<p>Tick the lot and choose <em>Plan machine loads</em>. The system reads the machine's capacity and suggests the fewest even loads: 1,100 kg on a 500 kg winch becomes three loads of 366.67 kg, not 500 + 500 + 100. You may change any load. When two or more lots are ticked you can combine them to fill a machine, fill full loads first, or keep each lot apart.</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/06-plan-loads.jpg"><figcaption>Figure 6. Suggested split.</figcaption></figure>
+<figure><img src="dyeing-guide-images/07-loads-planned.jpg"><figcaption>Figure 7. Three loads planned, each 73% of the winch.</figcaption></figure>
+</div>
+
+<h3 class="pb"><span class="step">3</span>Add the recipe</h3>
+<p>Open Formulas and choose <em>New formula</em>. Give it a name, the customer it belongs to (or leave it for anyone), a reference such as the shade code, and the <em>medium ratio</em>: litres of liquor per kg of fabric. Then list each ingredient with its step and how its amount is given.</p>
+<ul>
+  <li><strong>% of load weight</strong>: a dye at 3% on a 400 kg load is 12 kg.</li>
+  <li><strong>Per litre of medium</strong>: salt at 0.06 kg per litre, with a medium ratio of 8, on a 400 kg load is 3,200 litres of liquor and 192 kg of salt.</li>
+</ul>
+<div class="two">
+<figure><img src="dyeing-guide-images/10-formula-new.jpg"><figcaption>Figure 8. New formula.</figcaption></figure>
+<figure><img src="dyeing-guide-images/11-formula-filled.jpg"><figcaption>Figure 9. Navy Blue: dye at 3%, salt per litre.</figcaption></figure>
+</div>
+<p>A customer approves a small sample before the formula can be used. Record the sample (for example <code>LD-01</code>), mark it <em>Approved</em> when the customer agrees, then choose <em>Approve</em> on the formula. Only an approved formula can go on a load, and an approved formula is never edited: a change is a new version.</p>
+<figure><img src="dyeing-guide-images/12-formula-trial.jpg"><figcaption>Figure 10. Sample LD-01 recorded; the formula moves to Trial. Approve is at the bottom.</figcaption></figure>
+
+<h3 class="pb"><span class="step">4</span>Put the formula on a load</h3>
+<p>On Machine Loads, choose <em>Choose formula</em> on a planned load. Only approved formulas are offered. The ingredient quantities for that load are worked out and frozen at that moment, so retiring or versioning the formula later never changes a load already set up.</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/13-formula-on-load.jpg"><figcaption>Figure 11. Choosing the approved formula for PB-00005.</figcaption></figure>
+<figure><img src="dyeing-guide-images/14-load-with-formula.jpg"><figcaption>Figure 12. FM-0001 v1 now shows on the load.</figcaption></figure>
+</div>
+
+<h3><span class="step">5</span>Print the weigh-out sheet</h3>
+<p>The weigh-out sheet is the dispensing list for the load: each ingredient, how it is given, the quantity to weigh, the lot to take it from, and columns to sign off weighed and by whom. It is printed from the load.</p>
+<figure><img src="dyeing-guide-images/15-weigh-out.jpg"><figcaption>Figure 13. Weigh-out sheet for PB-00005: 12 kg dye, 192 kg salt, 3,200 L medium. "None in stock" appears because no dye stock was received in this test.</figcaption></figure>
+
+<h3 class="pb"><span class="step">6</span>Run the loads and finish them</h3>
+<p>Start a load with the play icon, then finish it with the tick: enter what actually went in and what came out, and optionally the operator and a note. The loss is shown before you save, with a note if it is within the customer's tolerance. Start and finish times are taken automatically.</p>
+<div class="note"><strong>One machine, one load at a time.</strong> A machine runs no more loads together than it has identical machines. Starting a second load on a one-machine winch is refused with the message "Winch 1 is already running PB-00004. Finish that load first." Finish the first load, then start the next. For a centre with several identical machines the limit is that number.</div>
+<div class="two">
+<figure><img src="dyeing-guide-images/08-machine-busy.jpg"><figcaption>Figure 14. PB-00004 is running, so PB-00005 stayed Planned.</figcaption></figure>
+<figure><img src="dyeing-guide-images/09-finish-load.jpg"><figcaption>Figure 15. Finishing a load with actual kg in and out.</figcaption></figure>
+</div>
+<p>If a load has to be run again, use <em>Re-run</em> from the load's detail with a reason. A re-run is linked to the original and does not hold the lot a second time. Quality checks (pass, fail, hold) can be recorded per load; a load on hold or that failed a check cannot be delivered.</p>
+
+<h3 class="pb"><span class="step">7</span>Hand the goods back</h3>
+<p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
+<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 16. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
+
+<h3 class="pb"><span class="step">8</span>Invoice the work</h3>
+<p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 17. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
+<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 18. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+</div>
+
+<h3><span class="step">9</span>Check the position</h3>
+<p>The <em>Customer stock statement</em> shows, for any customer and period, what each lot did while with you: held at start, received, handed back, process loss, held at end. In the run, lot TT-1001 showed 1,100 received, 1,035 handed back, 65 process loss and nothing held at the end. Goods in process shows what is awaiting, planned, running and finished. If a loss goes above the customer's tolerance, raise a <em>loss claim</em> from Loss claims and, if agreed, issue the credit note from it.</p>
+
+<h2 class="pb">4. Reports</h2>
+<p>Load Reports covers loads finished in a chosen period, by machine, by formula and by customer: loads, re-runs, kg in and out, loss, load factor (how full the loads were against the machine's largest load), hours run and output per hour, and re-runs by reason.</p>
+<figure><img src="dyeing-guide-images/19-load-reports.jpg"><figcaption>Figure 19. Load Reports for MSQ: 5 loads, 1,900 kg in, 1,789 kg out, loss 5.84%. The formula row shows FM-0001 with a 5.5% loss.</figcaption></figure>
+<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. The figures in Figure 19 were taken before this was corrected; output per hour is now measured only over timed loads.</div>
+
+<h2>5. Controls for a large organisation</h2>
+<ul>
+  <li><strong>Roles.</strong> Settings, then Roles: each role gets none, view or edit access per module and a people scope. Customer-owned stock and the machine screens follow the Manufacturing module.</li>
+  <li><strong>Who can change what.</strong> Creating formulas, service rates and loss claims is for administrators. Planning and running loads, recording trials and delivering need inventory permission.</li>
+  <li><strong>Lot identity and traceability.</strong> Every customer lot keeps your lot number and the customer's number. Every load names the lots it was made from, and each lot's quantity reconciles on the statement.</li>
+  <li><strong>Nothing silent.</strong> Loss above tolerance, a lot held by a load, a machine already running, an unapproved formula and a delivery of goods that failed a check are all refused or flagged with a reason.</li>
+</ul>
+
+<h2>6. What this does not do yet</h2>
+<p>Stated plainly so a large dyehouse can judge the fit before it commits.</p>
+<table>
+  <tr><th style="width:34%">Gap</th><th>What it means today</th></tr>
+  <tr><td>Dye and chemical stock is not used up</td><td>A formula works out and prints what to weigh, but it does not reserve or consume the dye and chemical stock, and the cost of the chemicals is not posted to the books. Margin per customer cannot yet be worked out from the system.</td></tr>
+  <tr><td>One step per load</td><td>A load is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
+  <tr><td>No date-based load board</td><td>Loads are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>
+  <tr><td>Lot level, not roll level</td><td>Quantity is tracked by lot. Individual roll numbers, per-roll weights and roll scanning are not built.</td></tr>
+  <tr><td>Colour measurements</td><td>A quality check records pass, fail or hold with a free-text value. Colour difference and fastness values are not stored as numbers with limits.</td></tr>
+  <tr><td>Machine type is free text</td><td>"winch" and "Winch" are different values, and a machine cannot be marked as a pre-treat, dye or finishing machine.</td></tr>
+  <tr><td>Fabric offered as an ingredient</td><td>The ingredient list offers every stocked item, including the customer's fabric. Choose only dyes and chemicals.</td></tr>
+  <tr><td>No undo for a merge or re-lot</td><td>Combining or splitting lots cannot be reversed from the screen.</td></tr>
+  <tr><td>Gate pass, local tax formats</td><td>The delivery note shows lots and quantities. A local gate-pass format and country tax or withholding rules have not been designed with a real customer.</td></tr>
+  <tr><td>Machine interfaces</td><td>No connection to machine controllers or spectrophotometers.</td></tr>
+</table>
+
+<h2>7. Quick reference</h2>
+<table>
+  <tr><th style="width:34%">Task</th><th>Screen (under the Supply Chain workspace)</th></tr>
+  <tr><td>Machines and capacity</td><td>Work Centres, <code>/supply-chain/work-centres</code></td></tr>
+  <tr><td>Receive, merge, re-lot customer goods</td><td>Customer-owned stock, <code>/supply-chain/customer-stock</code></td></tr>
+  <tr><td>Plan, start, finish, re-run loads; loss tolerance</td><td>Machine Loads, <code>/supply-chain/loads</code></td></tr>
+  <tr><td>Recipes, trials, approval, versions</td><td>Formulas, <code>/supply-chain/formulas</code></td></tr>
+  <tr><td>Hand back goods; service rates; invoice the work</td><td>Customer deliveries, <code>/supply-chain/customer-deliveries</code></td></tr>
+  <tr><td>Loss claims and credit notes</td><td>Loss claims, <code>/supply-chain/loss-claims</code></td></tr>
+  <tr><td>Statement and goods in process</td><td>Customer stock statement, <code>/supply-chain/customer-statement</code></td></tr>
+  <tr><td>Performance by machine, formula, customer</td><td>Load Reports, <code>/supply-chain/load-reports</code></td></tr>
+</table>
+<p>Number series: customer receipts <code>CRN-</code>, loads <code>PB-</code>, formulas <code>FM-</code>, deliveries <code>CD-</code>, loss claims <code>LCL-</code>, lots <code>LOT-</code>.</p>
+<div class="ok"><strong>The order to remember:</strong> receive, plan loads, add the formula, weigh out, run and finish, deliver, invoice, check the statement.</div>
+
+</body>
+</html>
