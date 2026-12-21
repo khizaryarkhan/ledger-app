@@ -338,6 +338,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/work-centres", label: "Work Centres", icon: Factory },
         // Planned machine loads: a lot split by what each machine takes at once.
         { href: "/supply-chain/loads", label: "Machine Loads", icon: Layers },
+        // How finished loads performed: by machine, formula, customer, and re-runs by reason.
+        { href: "/supply-chain/load-reports", label: "Load Reports", icon: Gauge },
         // Ingredient formulas (versioned, customer-approved) a load is treated with.
         { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
       ],

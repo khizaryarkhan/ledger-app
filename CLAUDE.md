@@ -1741,6 +1741,28 @@ and **existing functionality must not be disturbed**. So a delivery is its **own
 - **Not built yet**: Excel export of the statement, per-metre/per-load bases, foreign-currency service invoices and claim credits, booking an absorbed loss
   as a cost.
 
+## Load reports (2026-12-21; Phase 6 slice 1 of `docs/prd-toll-dyeing.md`, NO migration)
+
+READ-ONLY, quantity-only reports on machine loads that FINISHED in a period. Pure `lib/dyeing/reports.ts` (`summarise` by machine / formula /
+customer, `rerunByReason`, `overall`, `hoursBetween`), db `reports-server.ts` (`loadReports`), route `GET /api/production/load-reports` (module
+`manufacturing`, where machine loads live), page `/supply-chain/load-reports`. Distinct from `lib/inventory/production-performance.ts`, which reports
+manufacturing orders and job work (planned vs actual) and never reads `process_batches`.
+
+- **Loss is weighted** (total lost / total in), never a mean of percentages. **Throughput = quantity out / hours the machine ran**; a load with no
+  recorded run time adds its quantity but NO hours, so an instant load cannot inflate throughput (proven). Load factor = in / the machine's `max_load`.
+- **Everything is grouped per unit of measure**: kg and metres are never summed. A re-run is a load (it used the machine and made its own loss) but its rate
+  is measured against FIRST-TIME loads ("how many first-time loads had to be run again, and why"); a re-run with no reason code counts as `other`.
+- A load counts in the period it finished in (`ended_at`, read in UTC). A finished load with no recorded actuals (older than 0162) is COUNTED and shown in
+  a notice (`withoutFigures`), not silently dropped. Capped at 5,000 loads with a `truncated` flag. Downtime reuses `loadExtras` (stoppage minutes of the
+  machine that overlapped each load).
+- Proven by `tests/load-reports.test.ts` (19) and `scripts/_e2e_load_reports.ts` (19 checks on the dev database: exact per-machine and per-customer
+  figures from real loads, a stoppage, a re-run, an instant load, a load with no figures, period and organisation boundaries, reading wrote nothing).
+  **Not clicked through in a browser.**
+- **Not built from the PRD (each needs a decision first)**: **on-time delivery against promised dates** (no promised date exists on a load, delivery or
+  customer lot, so it needs a new field), **cost per kg and margin per customer** (service cost is not posted: the cost-of-service role from Phase 3 slice
+  3 was never built, so a cost can only be an ESTIMATE from work-centre rates and formula quantities, and margin would be service revenue less that
+  estimate), and the **customer portal** (a new public, token-protected access path).
+
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
 
 Neutral terms again (multi-tenant): **finish a load** with actual quantity **in / out**, **process loss**, **tolerance**, **checks**

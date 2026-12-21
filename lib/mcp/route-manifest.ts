@@ -471,6 +471,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/production/formulas/[id]/trials", methods: ["POST"] },
   { path: "/api/production/formulas/[id]/version", methods: ["POST"] },
   { path: "/api/production/load-checks/[checkId]", methods: ["DELETE"] },
+  { path: "/api/production/load-reports", methods: ["GET"], params: ["from","to"] },
   { path: "/api/production/loss-tolerances", methods: ["GET","PUT"], body: ["partyId","pct"] },
   { path: "/api/production/mos", methods: ["GET","POST"] },
   { path: "/api/production/mos/[id]", methods: ["DELETE","GET","PATCH"] },
