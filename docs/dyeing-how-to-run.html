@@ -120,6 +120,7 @@
 
 <h3 class="pb"><span class="step">7</span>Dyes and chemicals are used up and costed</h3>
 <p>When a load that carries a formula is finished, the system uses up its dyes and chemicals by itself: the quantities frozen on the load are taken from <em>your own</em> stock at lot cost, and the cost is booked. It debits each item's cost account (for raw material, <em>Cost of Sales – Materials &amp; Surplus</em>) and credits its stock account (<em>Raw Materials Inventory</em>), as one entry per load. A customer's lot of the same item is never touched.</p>
+<p><strong>Record what was actually weighed.</strong> Open the load (planned, running or finished) and use the <em>Dyes and chemicals</em> section. Each ingredient lists your own lots with what is free and when they expire. Type what was taken from each lot, or choose <em>Suggest from plan</em> to fill the earliest-expiry lots. The screen shows the weighed total against the plan and flags a difference of more than 10%; it never blocks, because the goods are already in the bath. Choose <em>Save weights</em>. When the load is finished, exactly those lots and quantities are used up. An ingredient left blank is used at the plan, from the oldest lot. A customer's lot, another item's lot, or more than a lot has free are refused.</p>
 <ul>
   <li><strong>Stock must be in first.</strong> Receive the dyes and chemicals before the load finishes: a goods receipt, or opening stock from Stock Adjustments.</li>
   <li><strong>A shortage never blocks the finish.</strong> If stock is short, the load still finishes and the screen says so. Receive the stock, open the load, and choose <em>Use up ingredients now</em>.</li>
@@ -130,15 +131,20 @@
 <figure><img src="dyeing-guide-images/21-ingredients-used.jpg"><figcaption>Figure 17. After use: cost 960.00 (12 × 40 + 192 × 2.50), entry BUILD-0001, stock down to 8 kg and 108 kg.</figcaption></figure>
 </div>
 
+<div class="two">
+<figure><img src="dyeing-guide-images/23-weigh-lots.jpg"><figcaption>Figure 18. Weighing for PB-00006: dye 8 kg + 1 kg from two lots (the suggestion), salt 100 kg + 40 kg typed by hand, 4 kg under plan.</figcaption></figure>
+<figure><img src="dyeing-guide-images/24-used-planned-vs-actual.jpg"><figcaption>Figure 19. After the finish: planned 144 kg of salt, used 140 kg (−4), cost 765.00 (8 × 40 + 1 × 45 + 100 × 3.00 + 40 × 2.50), entry BUILD-0002.</figcaption></figure>
+</div>
+
 <h3 class="pb"><span class="step">8</span>Hand the goods back</h3>
 <p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
-<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 18. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
+<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 20. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
 
 <h3 class="pb"><span class="step">9</span>Invoice the work</h3>
 <p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
 <div class="two">
-<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 19. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
-<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 20. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 21. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
+<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 22. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
 </div>
 
 <h3><span class="step">10</span>Check the position</h3>
@@ -146,9 +152,9 @@
 
 <h2 class="pb">4. Reports</h2>
 <p>Load Reports covers loads finished in a chosen period, by machine, by formula and by customer: loads, re-runs, kg in and out, loss, load factor (how full the loads were against the machine's largest load), hours run and output per hour, and re-runs by reason.</p>
-<figure><img src="dyeing-guide-images/22-load-reports-cost.jpg"><figcaption>Figure 21. Load Reports for MSQ: 5 loads, 1,900 kg in, 1,789 kg out, loss 5.84%. The formula row shows FM-0001 with a 5.5% loss, ingredient cost 960.00 and 2.5397 per kg out.</figcaption></figure>
+<figure><img src="dyeing-guide-images/22-load-reports-cost.jpg"><figcaption>Figure 23. Load Reports for MSQ: 5 loads, 1,900 kg in, 1,789 kg out, loss 5.84%. The formula row shows FM-0001 with a 5.5% loss, ingredient cost 960.00 and 2.5397 per kg out.</figcaption></figure>
 <p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those loads cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the loads whose cost is known, so a load with no formula does not dilute it.</p>
-<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 21 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
+<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 23 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
 <h2>5. Controls for a large organisation</h2>
 <ul>
@@ -162,7 +168,8 @@
 <p>Stated plainly so a large dyehouse can judge the fit before it commits.</p>
 <table>
   <tr><th style="width:34%">Gap</th><th>What it means today</th></tr>
-  <tr><td>Chemical use is the plan, not the weighing</td><td>Dyes and chemicals are used up at the quantities the formula worked out for the load, not at what the operator actually weighed, and from the oldest lot first rather than the lot the weigh-out sheet suggested. Labour, power, steam, water and effluent are not costed, so a full margin per customer still needs those.</td></tr>
+  <tr><td>Weights are typed, not read from a scale</td><td>What was weighed is entered on the load's screen. There is no connection to a dispensing scale or dye-kitchen controller.</td></tr>
+  <tr><td>Utilities and labour are not costed</td><td>Dyes and chemicals are costed at lot cost. Labour, power, steam, water and effluent are not, so a full margin per customer still needs those.</td></tr>
   <tr><td>One step per load</td><td>A load is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
   <tr><td>No date-based load board</td><td>Loads are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>
   <tr><td>Lot level, not roll level</td><td>Quantity is tracked by lot. Individual roll numbers, per-roll weights and roll scanning are not built.</td></tr>
