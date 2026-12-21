@@ -50,7 +50,8 @@ export async function ingredientsFor(orgId: string, batchId: string) {
   const blocker = consumeBlocker({ status: b.status, consumedAt: b.consumedAt, formulaId: b.formulaId, usageCount: usage.length });
   return {
     hasFormula: !!b.formulaId, formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
-    lines: usage.map(u => ({ ...u, onHand: onHand.get(u.itemId) ?? 0, short: Math.max(0, roundQty(u.qty - (onHand.get(u.itemId) ?? 0))) })),
+    // Once used up there is nothing short: today's stock says nothing about a load that has already taken its share.
+    lines: usage.map(u => ({ ...u, onHand: onHand.get(u.itemId) ?? 0, short: b.consumedAt ? 0 : Math.max(0, roundQty(u.qty - (onHand.get(u.itemId) ?? 0))) })),
     consumed: !!b.consumedAt, consumedAt: b.consumedAt, cost: b.cost == null ? null : num(b.cost), entryId: b.entryId, docNumber,
     canConsume: blocker == null, blocker: b.consumedAt ? null : blocker,
   };

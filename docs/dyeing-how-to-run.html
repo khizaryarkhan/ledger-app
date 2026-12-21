@@ -43,7 +43,7 @@
   <tr><td>Receive the customer's fabric</td><td>Customer-owned stock lot, <code>CRN-</code></td><td>Records quantity by lot. Cost nothing, never appears on your balance sheet, no journal entry. Each lot gets your own lot number and keeps the customer's number beside it.</td></tr>
   <tr><td>Plan machine loads</td><td>Load, <code>PB-</code></td><td>Splits the lot by each machine's capacity. A plan only <em>holds</em> the quantity so it cannot be planned twice. Nothing moves, nothing posts.</td></tr>
   <tr><td>Recipe (formula)</td><td>Formula, <code>FM-</code></td><td>Dyes and chemicals as a percentage of fabric weight or an amount per litre. A customer approves a sample first. Quantities are worked out for the load and frozen on it.</td></tr>
-  <tr><td>Run and finish the load</td><td>Load figures</td><td>Records what actually went in and came out. Process loss is worked out per customer lot.</td></tr>
+  <tr><td>Run and finish the load</td><td>Load figures</td><td>Records what actually went in and came out. Process loss is worked out per customer lot. If the load has a formula, its dyes and chemicals are used up from your own stock at lot cost and the cost is booked (Dr cost of sales, Cr raw materials inventory).</td></tr>
   <tr><td>Hand the goods back</td><td>Customer delivery, <code>CD-</code></td><td>Frees the customer's lot by what went out plus its share of the loss. No journal entry, your own stock is unchanged.</td></tr>
   <tr><td>Invoice the work</td><td>Ordinary invoice</td><td>The only step that posts money: receivable and service income. It bills the service, never the goods.</td></tr>
   <tr><td>Loss above tolerance</td><td>Loss claim, <code>LCL-</code></td><td>Reported first. If agreed, it becomes a credit note through the normal credit note path.</td></tr>
@@ -54,7 +54,7 @@
 <ol>
   <li><strong>Switch the module on.</strong> In the Admin Portal, open the organisation and tick <em>Customer-owned stock</em> in the Modules card. It also needs <em>Manufacturing &amp; Production</em>.</li>
   <li><strong>Create the machines (Work Centres).</strong> One work centre per machine type, with its largest load, smallest load, unit, hours per load and number of identical machines.</li>
-  <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a stocked <em>Raw Material</em> (unit kg); each dye and chemical as a stocked <em>Raw Material</em>; and a <em>Service</em> item with an income account for the processing charge.</li>
+  <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a stocked <em>Raw Material</em> (unit kg); each dye and chemical as a stocked <em>Raw Material</em>, with stock received (goods receipt, or opening stock from Stock Adjustments) so there is something to use up; and a <em>Service</em> item with an income account for the processing charge.</li>
   <li><strong>Create the customers</strong> in the normal Customers list.</li>
   <li><strong>Set service rates</strong> (Customer deliveries, then Service rates): a rate per kg, per customer or for everyone, with an optional minimum charge.</li>
   <li><strong>Set a loss tolerance</strong> (Machine Loads, then Loss tolerance): a percentage per customer, or one default for the organisation. With none set, loss is only reported.</li>
@@ -118,24 +118,37 @@
 </div>
 <p>If a load has to be run again, use <em>Re-run</em> from the load's detail with a reason. A re-run is linked to the original and does not hold the lot a second time. Quality checks (pass, fail, hold) can be recorded per load; a load on hold or that failed a check cannot be delivered.</p>
 
-<h3 class="pb"><span class="step">7</span>Hand the goods back</h3>
-<p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
-<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 16. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
-
-<h3 class="pb"><span class="step">8</span>Invoice the work</h3>
-<p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
+<h3 class="pb"><span class="step">7</span>Dyes and chemicals are used up and costed</h3>
+<p>When a load that carries a formula is finished, the system uses up its dyes and chemicals by itself: the quantities frozen on the load are taken from <em>your own</em> stock at lot cost, and the cost is booked. It debits each item's cost account (for raw material, <em>Cost of Sales – Materials &amp; Surplus</em>) and credits its stock account (<em>Raw Materials Inventory</em>), as one entry per load. A customer's lot of the same item is never touched.</p>
+<ul>
+  <li><strong>Stock must be in first.</strong> Receive the dyes and chemicals before the load finishes: a goods receipt, or opening stock from Stock Adjustments.</li>
+  <li><strong>A shortage never blocks the finish.</strong> If stock is short, the load still finishes and the screen says so. Receive the stock, open the load, and choose <em>Use up ingredients now</em>.</li>
+  <li><strong>Once only.</strong> A load's ingredients can be used up one time. The load's screen shows what was used, the stock left, the cost and the entry number.</li>
+</ul>
 <div class="two">
-<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 17. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
-<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 18. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+<figure><img src="dyeing-guide-images/20-ingredients-before.jpg"><figcaption>Figure 16. A finished load with a formula, before use: 12 kg dye and 192 kg salt against 20 kg and 300 kg on hand.</figcaption></figure>
+<figure><img src="dyeing-guide-images/21-ingredients-used.jpg"><figcaption>Figure 17. After use: cost 960.00 (12 × 40 + 192 × 2.50), entry BUILD-0001, stock down to 8 kg and 108 kg.</figcaption></figure>
 </div>
 
-<h3><span class="step">9</span>Check the position</h3>
+<h3 class="pb"><span class="step">8</span>Hand the goods back</h3>
+<p>Open Customer deliveries and choose <em>New delivery</em>. Pick the customer; the finished loads ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
+<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 18. Three finished loads ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
+
+<h3 class="pb"><span class="step">9</span>Invoice the work</h3>
+<p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
+<div class="two">
+<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 19. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
+<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 20. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+</div>
+
+<h3><span class="step">10</span>Check the position</h3>
 <p>The <em>Customer stock statement</em> shows, for any customer and period, what each lot did while with you: held at start, received, handed back, process loss, held at end. In the run, lot TT-1001 showed 1,100 received, 1,035 handed back, 65 process loss and nothing held at the end. Goods in process shows what is awaiting, planned, running and finished. If a loss goes above the customer's tolerance, raise a <em>loss claim</em> from Loss claims and, if agreed, issue the credit note from it.</p>
 
 <h2 class="pb">4. Reports</h2>
 <p>Load Reports covers loads finished in a chosen period, by machine, by formula and by customer: loads, re-runs, kg in and out, loss, load factor (how full the loads were against the machine's largest load), hours run and output per hour, and re-runs by reason.</p>
-<figure><img src="dyeing-guide-images/19-load-reports.jpg"><figcaption>Figure 19. Load Reports for MSQ: 5 loads, 1,900 kg in, 1,789 kg out, loss 5.84%. The formula row shows FM-0001 with a 5.5% loss.</figcaption></figure>
-<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. The figures in Figure 19 were taken before this was corrected; output per hour is now measured only over timed loads.</div>
+<figure><img src="dyeing-guide-images/22-load-reports-cost.jpg"><figcaption>Figure 21. Load Reports for MSQ: 5 loads, 1,900 kg in, 1,789 kg out, loss 5.84%. The formula row shows FM-0001 with a 5.5% loss, ingredient cost 960.00 and 2.5397 per kg out.</figcaption></figure>
+<p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those loads cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the loads whose cost is known, so a load with no formula does not dilute it.</p>
+<div class="note"><strong>Reading the hours.</strong> A load run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over loads that have a run time. In Figure 21 the hours come from the two loads that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
 <h2>5. Controls for a large organisation</h2>
 <ul>
@@ -149,7 +162,7 @@
 <p>Stated plainly so a large dyehouse can judge the fit before it commits.</p>
 <table>
   <tr><th style="width:34%">Gap</th><th>What it means today</th></tr>
-  <tr><td>Dye and chemical stock is not used up</td><td>A formula works out and prints what to weigh, but it does not reserve or consume the dye and chemical stock, and the cost of the chemicals is not posted to the books. Margin per customer cannot yet be worked out from the system.</td></tr>
+  <tr><td>Chemical use is the plan, not the weighing</td><td>Dyes and chemicals are used up at the quantities the formula worked out for the load, not at what the operator actually weighed, and from the oldest lot first rather than the lot the weigh-out sheet suggested. Labour, power, steam, water and effluent are not costed, so a full margin per customer still needs those.</td></tr>
   <tr><td>One step per load</td><td>A load is a single machine step. There is no multi-stage route per order (pre-treat, dye, wash, soften, dry, stenter) with a different machine at each stage.</td></tr>
   <tr><td>No date-based load board</td><td>Loads are a list. There is no calendar of machines by day, promised delivery dates, priorities or clash detection.</td></tr>
   <tr><td>Lot level, not roll level</td><td>Quantity is tracked by lot. Individual roll numbers, per-roll weights and roll scanning are not built.</td></tr>
@@ -174,7 +187,7 @@
   <tr><td>Performance by machine, formula, customer</td><td>Load Reports, <code>/supply-chain/load-reports</code></td></tr>
 </table>
 <p>Number series: customer receipts <code>CRN-</code>, loads <code>PB-</code>, formulas <code>FM-</code>, deliveries <code>CD-</code>, loss claims <code>LCL-</code>, lots <code>LOT-</code>.</p>
-<div class="ok"><strong>The order to remember:</strong> receive, plan loads, add the formula, weigh out, run and finish, deliver, invoice, check the statement.</div>
+<div class="ok"><strong>The order to remember:</strong> receive the customer's goods and your own dyes, plan loads, add the formula, weigh out, run and finish (ingredients are used up), deliver, invoice, check the statement.</div>
 
 </body>
 </html>
