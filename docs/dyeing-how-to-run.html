@@ -73,17 +73,17 @@
 <h2 class="pb">3. Day to day: from fabric in to invoice out</h2>
 
 <h3><span class="step">1</span>Receive the customer's goods</h3>
-<p>Open Customer-Owned Stock and choose <em>Receive goods</em>. Pick the customer, the item, the customer's own lot number and the quantity in kg. Packages, gross weight and a second measure (such as metres) are optional and descriptive. The system gives the lot your own number (here <code>LOT-S-000002</code>).</p>
+<p>Open Customer-Owned Stock and choose <em>Receive goods</em>. Pick the customer, the item, the customer's own lot number and the quantity in kg. Packages, gross weight and a second measure (such as metres) are optional and descriptive. The system gives the lot your own number (here <code>LOT-S-000009</code>).</p>
 <div class="two">
 <figure><img src="dyeing-guide-images/04-receive-form.jpg"><figcaption>Figure 4. Receive customer goods.</figcaption></figure>
-<figure><img src="dyeing-guide-images/05-received.jpg"><figcaption>Figure 5. 1,100 kg held as CRN-0001, customer lot TT-1001.</figcaption></figure>
+<figure><img src="dyeing-guide-images/05-received.jpg"><figcaption>Figure 5. 1,100 kg held as CRN-0004, customer lot TT-3001 (our lot LOT-S-000009), 12 packages.</figcaption></figure>
 </div>
 
 <h3><span class="step">2</span>Plan machine batches</h3>
 <p>Tick the lot and choose <em>Plan machine batches</em>. The system reads the machine's capacity and suggests the fewest even batches: 1,100 kg on a 500 kg winch becomes three batches of 366.67 kg, not 500 + 500 + 100. You may change any batch. When two or more lots are ticked you can combine them to fill a machine, fill full batches first, or keep each lot apart.</p>
 <div class="two">
 <figure><img src="dyeing-guide-images/06-plan-batches.jpg"><figcaption>Figure 6. Suggested split.</figcaption></figure>
-<figure><img src="dyeing-guide-images/07-batches-planned.jpg"><figcaption>Figure 7. Three batches planned, each 73% of the winch.</figcaption></figure>
+<figure><img src="dyeing-guide-images/07-batches-planned.jpg"><figcaption>Figure 7. Three new batches planned (PB-00007 to PB-00009), each 73% of the winch.</figcaption></figure>
 </div>
 
 <h3 class="pb"><span class="step">3</span>Add the recipe</h3>
@@ -94,27 +94,27 @@
 </ul>
 <div class="two">
 <figure><img src="dyeing-guide-images/10-formula-new.jpg"><figcaption>Figure 8. New formula.</figcaption></figure>
-<figure><img src="dyeing-guide-images/11-formula-filled.jpg"><figcaption>Figure 9. Navy Blue: dye at 3%, salt per litre.</figcaption></figure>
+<figure><img src="dyeing-guide-images/11-formula-filled.jpg"><figcaption>Figure 9. Sky Blue: dye at 2%, salt per litre.</figcaption></figure>
 </div>
 <p>A customer approves a small sample before the formula can be used. Record the sample (for example <code>LD-01</code>), mark it <em>Approved</em> when the customer agrees, then choose <em>Approve</em> on the formula. Only an approved formula can go on a batch, and an approved formula is never edited: a change is a new version.</p>
-<figure><img src="dyeing-guide-images/12-formula-trial.jpg"><figcaption>Figure 10. Sample LD-01 recorded; the formula moves to Trial. Approve is at the bottom.</figcaption></figure>
+<figure><img src="dyeing-guide-images/12-formula-trial.jpg"><figcaption>Figure 10. Sample LD-01 marked Approved by the customer. The formula stays on Trial until Approve is chosen at the bottom.</figcaption></figure>
 
 <h3 class="pb"><span class="step">4</span>Put the formula on a batch</h3>
 <p>On Machine Batches, choose <em>Choose formula</em> on a planned batch. Only approved formulas are offered. The ingredient quantities for that batch are worked out and frozen at that moment, so retiring or versioning the formula later never changes a batch already set up.</p>
 <div class="two">
-<figure><img src="dyeing-guide-images/13-formula-on-batch.jpg"><figcaption>Figure 11. Choosing the approved formula for PB-00005.</figcaption></figure>
-<figure><img src="dyeing-guide-images/14-batch-with-formula.jpg"><figcaption>Figure 12. FM-0001 v1 now shows on the batch.</figcaption></figure>
+<figure><img src="dyeing-guide-images/13-formula-on-batch.jpg"><figcaption>Figure 11. Choosing the approved formula for PB-00007.</figcaption></figure>
+<figure><img src="dyeing-guide-images/14-batch-with-formula.jpg"><figcaption>Figure 12. FM-0002 v1 now shows on PB-00007.</figcaption></figure>
 </div>
 
 <h3><span class="step">5</span>Print the weigh-out sheet</h3>
 <p>The weigh-out sheet is the dispensing list for the batch: each ingredient, how it is given, the quantity to weigh, the lot to take it from, and columns to sign off weighed and by whom. It is printed from the batch.</p>
-<figure><img src="dyeing-guide-images/15-weigh-out.jpg"><figcaption>Figure 13. Weigh-out sheet for PB-00005: 12 kg dye, 192 kg salt, 3,200 L medium. "None in stock" appears because no dye stock was received in this test.</figcaption></figure>
+<figure><img src="dyeing-guide-images/15-weigh-out.jpg"><figcaption>Figure 13. Weigh-out sheet for PB-00007: 7.33333 kg dye, 176 kg salt, 2,933.33334 L medium, with the free lots to take each from.</figcaption></figure>
 
 <h3 class="pb"><span class="step">6</span>Run the batches and finish them</h3>
 <p>Start a batch with the play icon, then finish it with the tick: enter what actually went in and what came out, and optionally the operator and a note. The loss is shown before you save, with a note if it is within the customer's tolerance. Start and finish times are taken automatically.</p>
-<div class="note"><strong>One machine, one batch at a time.</strong> A machine runs no more batches together than it has identical machines. Starting a second batch on a one-machine winch is refused with the message "Winch 1 is already running PB-00004. Finish that batch first." Finish the first batch, then start the next. For a centre with several identical machines the limit is that number.</div>
+<div class="note"><strong>One machine, one batch at a time.</strong> A machine runs no more batches together than it has identical machines. Starting a second batch on a one-machine winch is refused with the message "Winch 1 is already running PB-00008. Finish that batch first." Finish the first batch, then start the next. For a centre with several identical machines the limit is that number.</div>
 <div class="two">
-<figure><img src="dyeing-guide-images/08-machine-busy.jpg"><figcaption>Figure 14. PB-00004 is running, so PB-00005 stayed Planned.</figcaption></figure>
+<figure><img src="dyeing-guide-images/08-machine-busy.jpg"><figcaption>Figure 14. PB-00008 is running, so PB-00007 stayed Planned.</figcaption></figure>
 <figure><img src="dyeing-guide-images/09-finish-batch.jpg"><figcaption>Figure 15. Finishing a batch with actual kg in and out.</figcaption></figure>
 </div>
 <p>If a batch has to be run again, use <em>Re-run</em> from the batch's detail with a reason. A re-run is linked to the original and does not hold the lot a second time. Quality checks (pass, fail, hold) can be recorded per batch; a batch on hold or that failed a check cannot be delivered.</p>
@@ -128,13 +128,12 @@
   <li><strong>Once only.</strong> A batch's ingredients can be used up one time. The batch's screen shows what was used, the stock left, the cost and the entry number.</li>
 </ul>
 <div class="two">
-<figure><img src="dyeing-guide-images/20-ingredients-before.jpg"><figcaption>Figure 16. A finished batch with a formula, before use: 12 kg dye and 192 kg salt against 20 kg and 300 kg on hand.</figcaption></figure>
-<figure><img src="dyeing-guide-images/21-ingredients-used.jpg"><figcaption>Figure 17. After use: cost 960.00 (12 × 40 + 192 × 2.50), entry BUILD-0001, stock down to 8 kg and 108 kg.</figcaption></figure>
+<figure><img src="dyeing-guide-images/20-ingredients-before.jpg"><figcaption>Figure 16. Before weighing: PB-00007 plans 7.33333 kg dye and 176 kg salt. The dye lot has 19 kg free, the two salt lots 200 kg and 68 kg.</figcaption></figure>
+<figure><img src="dyeing-guide-images/21-ingredients-used.jpg"><figcaption>Figure 17. After the finish: planned 176 kg of salt, used 172 kg (−4); cost 835.00, entry BUILD-0003, stock down to 11.66667 kg of dye and 96 kg of salt.</figcaption></figure>
 </div>
 
 <div class="two">
-<figure><img src="dyeing-guide-images/23-weigh-lots.jpg"><figcaption>Figure 18. Weighing for PB-00006: dye 8 kg + 1 kg from two lots (the suggestion), salt 100 kg + 40 kg typed by hand, 4 kg under plan.</figcaption></figure>
-<figure><img src="dyeing-guide-images/24-used-planned-vs-actual.jpg"><figcaption>Figure 19. After the finish: planned 144 kg of salt, used 140 kg (−4), cost 765.00 (8 × 40 + 1 × 45 + 100 × 3.00 + 40 × 2.50), entry BUILD-0002.</figcaption></figure>
+<figure><img src="dyeing-guide-images/23-weigh-lots.jpg"><figcaption>Figure 18. Weighing for PB-00007: dye 7.33333 kg from one lot (the suggestion), salt 150 kg + 22 kg typed by hand from two lots, 4 kg under plan.</figcaption></figure>
 </div>
 
 <h3 class="pb"><span class="step">8</span>What the batch cost to run</h3>
@@ -148,33 +147,33 @@
 </ul>
 <div class="note"><strong>This is a costing figure only.</strong> Nothing is posted to your books from it. Labour is already booked through payroll and overhead through the expenses behind it, so posting it again would count it twice. It is there so you can see what a kilo really costs.</div>
 <div class="two">
-<figure><img src="dyeing-guide-images/25-utility-rates.jpg"><figcaption>Figure 20. Utility rates: power 0.20 per kWh and steam 30 per tonne.</figcaption></figure>
-<figure><img src="dyeing-guide-images/26-cost-to-run.jpg"><figcaption>Figure 21. PB-00006: 6 h standard × (8 + 12) = 120.00, plus 150 kWh (30.00) and 2 t of steam (60.00) = 210.00.</figcaption></figure>
+<figure><img src="dyeing-guide-images/25-utility-rates.jpg"><figcaption>Figure 19. Utility rates: power 0.20 per kWh and steam 30 per tonne.</figcaption></figure>
+<figure><img src="dyeing-guide-images/26-cost-to-run.jpg"><figcaption>Figure 20. PB-00007 before it finished: 6 h standard × (8 + 12) = 120.00, plus 150 kWh (30.00) and 2 t of steam (60.00) = 210.00.</figcaption></figure>
 </div>
 
 <h3 class="pb"><span class="step">9</span>Hand the goods back</h3>
 <p>Open Customer Deliveries and choose <em>New delivery</em>. Pick the customer; the finished batches ready to go back are listed with how much of each is left to deliver. Tick them and post. The customer's lot gives up what went out plus its share of the process loss, so a lot handed back in full is emptied. You can void a delivery until it has been invoiced. A printable delivery note is available from each row.</p>
-<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 22. Three finished batches ready to hand back to Test Textiles: 345, 346 and 344 kg.</figcaption></figure>
+<figure><img src="dyeing-guide-images/16-delivery.jpg"><figcaption>Figure 21. Two finished batches ticked to hand back to Test Textiles: PB-00007 and PB-00008, 345 kg each, 690 kg in all.</figcaption></figure>
 
 <h3 class="pb"><span class="step">10</span>Invoice the work</h3>
 <p>Set the rate once: choose the service item, the rate and what it is charged on (quantity delivered or quantity received). The most specific rule wins: this customer and these goods, then this customer, then everyone. Then tick the delivery and choose <em>Invoice the work done</em>. The preview shows exactly what will be billed; creating it posts an ordinary invoice that can be edited or deleted like any other. It bills the service, never the customer's goods, and deleting the invoice frees the delivery to be invoiced again.</p>
 <div class="two">
-<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 23. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
-<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 24. Invoice preview: 1,035 kg at 2.50 = 2,587.50.</figcaption></figure>
+<figure><img src="dyeing-guide-images/17-rates.jpg"><figcaption>Figure 22. Service rate: Dyeing service at 2.50 per kg delivered.</figcaption></figure>
+<figure><img src="dyeing-guide-images/18-invoice.jpg"><figcaption>Figure 23. Invoice preview: 690 kg at 2.50 = 1,725.00.</figcaption></figure>
 </div>
 
 <h3><span class="step">11</span>Check the position</h3>
-<p>The <em>Customer stock statement</em> shows, for any customer and period, what each lot did while with you: held at start, received, handed back, process loss, held at end. In the run, lot TT-1001 showed 1,100 received, 1,035 handed back, 65 process loss and nothing held at the end. Goods in process shows what is awaiting, planned, running and finished. If a loss goes above the customer's tolerance, raise a <em>loss claim</em> from Loss claims and, if agreed, issue the credit note from it.</p>
+<p>The <em>Customer stock statement</em> shows, for any customer and period, what each lot did while with you: held at start, received, handed back, process loss, held at end. In the run, an earlier lot on MSQ, TT-1001, showed 1,100 received, 1,035 handed back, 65 process loss and nothing held at the end. Goods in process shows what is awaiting, planned, running and finished. If a loss goes above the customer's tolerance, raise a <em>loss claim</em> from Loss claims and, if agreed, issue the credit note from it.</p>
 
 <h2 class="pb">4. Reports</h2>
 <p>Batch Reports covers batches finished in a chosen period, by machine, by formula and by customer: batches, re-runs, kg in and out, loss, fill (how full the batches were against the machine's largest batch), hours run and output per hour, and re-runs by reason.</p>
-<figure><img src="dyeing-guide-images/27-batch-reports-total.jpg"><figcaption>Figure 25. Batch Reports for MSQ (Processing workspace): 6 batches, 2,200 kg in, 2,072 kg out, loss 5.82%. The formula row shows ingredient cost 1,725.00 (2.6097 per kg out), cost to run 210.00 and a total of 3.4452 per kg out.</figcaption></figure>
+<figure><img src="dyeing-guide-images/27-batch-reports-total.jpg"><figcaption>Figure 24. Batch Reports for MSQ (Processing workspace): 8 batches, 2,933.33 kg in, 2,762 kg out, loss 5.84%, right first time 100% (8 of 8). The FM-0002 row shows ingredient cost 835.00 (2.4203 per kg out), cost to run 210.00 and a total of 3.029 per kg out.</figcaption></figure>
 <p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those batches cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the batches whose cost is known, so a batch with no formula does not dilute it. <strong>Cost to run</strong> is machine labour, overhead and utilities. <strong>Total per unit out</strong> adds the two and is measured only over batches whose cost to run is known, with the ingredients those same batches used (here 765.00 + 210.00 over the 283 kg of PB-00006 = 3.4452).</p>
-<div class="note"><strong>Reading the hours.</strong> A batch run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over batches that have a run time. In Figure 25 the hours come from the two batches that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
+<div class="note"><strong>Reading the hours.</strong> A batch run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over batches that have a run time. In Figure 24 the hours come from the two batches that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
 <h3>Margin by customer</h3>
 <p><strong>Customer Margin</strong> (administrators) puts revenue beside cost for each customer, for batches that finished in the period: what was <strong>invoiced</strong> on their deliveries (before tax), less any <strong>loss credits</strong>, less the <strong>cost of the work billed</strong> (ingredients plus cost to run). The result is the margin and the margin %.</p>
-<figure><img src="dyeing-guide-images/28-customer-margin.jpg"><figcaption>Figure 26. Customer Margin for MSQ: 3,295.00 invoiced, 975.00 cost of work billed, margin 2,320.00 (70.41%). 960.00 of cost is not yet invoiced, and a banner flags 4 early batches with no cost recorded.</figcaption></figure>
+<figure><img src="dyeing-guide-images/28-customer-margin.jpg"><figcaption>Figure 25. Customer Margin for MSQ: 5,020.00 invoiced, 2,140.00 cost of work billed, margin 2,880.00 (57.37%). 960.00 of cost is not yet invoiced, and a banner flags 4 early batches with no cost recorded.</figcaption></figure>
 <ul>
   <li><strong>Cost follows what has been invoiced.</strong> If only part of a batch's output has been billed, only that share of its cost is counted. The rest is shown as <em>Cost not yet invoiced</em> and is not in the margin, so work still to be billed does not read as a loss.</li>
   <li><strong>A re-run is not billed again</strong>, so its cost is charged to the original job: the margin carries the cost of doing it twice.</li>
