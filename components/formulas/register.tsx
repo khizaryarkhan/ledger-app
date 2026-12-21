@@ -49,14 +49,14 @@ export function FormulaRegister() {
     { key: "reference", label: "Reference", sort: r => r.reference ?? "", filter: { kind: "text", value: r => r.reference ?? "" } },
     { key: "lines", label: "Ingredients", align: "right", sort: r => r.lineCount },
     { key: "trial", label: "Latest trial", sort: r => r.latestTrial ?? "", filter: { kind: "multi", value: r => r.latestTrial ?? "None" } },
-    { key: "loads", label: "On loads", align: "right", sort: r => r.loadCount },
+    { key: "loads", label: "On batches", align: "right", sort: r => r.loadCount },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
   const lv = useListView(list, COLS, { storageKey: "formulas", defaultSort: "code" });
 
   return (
     <ListPage>
-      <ListPageHeader title="Formulas" subtitle="The ingredient lists a load is treated with, as a % of its weight or an amount per litre of medium. A customer approves a trial sample first; only an approved formula can go on a machine load.">
+      <ListPageHeader title="Formulas" subtitle="The ingredient lists a batch is treated with, as a % of its weight or an amount per litre of medium. A customer approves a trial sample first; only an approved formula can go on a machine batch.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
         <Button icon={Plus} onClick={() => setOpen("new")}>New formula</Button>
       </ListPageHeader>

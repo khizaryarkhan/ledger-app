@@ -104,7 +104,7 @@ function RaiseDrawer({ onClose, onDone }: { onClose: () => void; onDone: (messag
     <Drawer title="Raise a claim" size="2xl" onClose={onClose} subtitle="Customer lots whose process loss is above the tolerance and that have no claim yet."
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       {cands === null ? <p className="text-[13px] text-stone-500">Loading…</p> : cands.length === 0 ? (
-        <p className={t.secondary}>No lot is above its tolerance. Loss counts once a load is finished, and a customer needs a loss tolerance (Machine loads, Loss tolerance).</p>
+        <p className={t.secondary}>No lot is above its tolerance. Loss counts once a batch is finished, and a customer needs a loss tolerance (Machine batches, Loss tolerance).</p>
       ) : (
         <div className="rounded-lg border border-stone-800 overflow-hidden">
           <table className="w-full text-[12px]">

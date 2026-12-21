@@ -17,9 +17,9 @@ type Machine = { id: string; name: string; status: string; maxLoad: number | nul
 type Row = { qty: string; workCentreId: string; plannedStart: string; lotId: string | null };
 type Mode = "even" | "fill" | "apart";
 const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: "even", label: "Even loads", hint: "Combine the lots and split into the fewest, evenly sized loads." },
-  { id: "fill", label: "Full loads first", hint: "Fill the machine to its largest load, then one remainder." },
-  { id: "apart", label: "Keep each lot apart", hint: "Each lot runs on its own loads and never shares one." },
+  { id: "even", label: "Even batches", hint: "Combine the lots and split into the fewest, evenly sized batches." },
+  { id: "fill", label: "Full batches first", hint: "Fill the machine to its largest batch, then one remainder." },
+  { id: "apart", label: "Keep each lot apart", hint: "Each lot runs on its own batches and never shares one." },
 ];
 
 export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClose: () => void; onDone: (summary: string) => void }) {
@@ -69,7 +69,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
 
   const check = useMemo(() => checkLoads(planned, rows.map((r, i) => {
     const m = byId.get(r.workCentreId);
-    return { qty: Number(r.qty) || 0, limits: { max: m?.maxLoad ?? null, min: m?.minLoad ?? null }, label: `Load ${i + 1}${m ? ` (${m.name})` : ""}` };
+    return { qty: Number(r.qty) || 0, limits: { max: m?.maxLoad ?? null, min: m?.minLoad ?? null }, label: `Batch ${i + 1}${m ? ` (${m.name})` : ""}` };
   })), [rows, byId, planned]);
 
   async function save() {
@@ -81,18 +81,18 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
       const res = await fetch("/api/production/batches", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lotIds: ids, loads: rows.map(r => ({ workCentreId: r.workCentreId, qty: Number(r.qty), plannedStart: r.plannedStart || null, lotId: r.lotId })) }) });
       const d = await res.json();
-      if (!res.ok) throw new Error(d?.error || "Could not plan the loads");
-      onDone(`${d.loads.length} load${d.loads.length === 1 ? "" : "s"} planned: ${d.loads.map((l: any) => l.batchNo).join(", ")}.`);
+      if (!res.ok) throw new Error(d?.error || "Could not plan the batches");
+      onDone(`${d.loads.length} batch${d.loads.length === 1 ? "" : "s"} planned: ${d.loads.map((l: any) => l.batchNo).join(", ")}.`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
 
-  const title = lots.length === 1 ? `Plan loads for lot ${lots[0].lotNo ?? ""}` : `Plan loads for ${lots.length} lots`;
+  const title = lots.length === 1 ? `Plan batches for lot ${lots[0].lotNo ?? ""}` : `Plan batches for ${lots.length} lots`;
   return (
     <Drawer title={title} size="lg" onClose={onClose}
       subtitle={`${lots.map(l => `${l.itemName} ${l.lotNo ?? ""}`).join(" · ")}${free != null ? ` · ${fmt.qty(free)} ${uom} free` : ""}. Planning holds the quantity; nothing is moved or posted.`}
-      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Plan loads" err={err} saveDisabled={!rows.length || busy} />}>
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Plan batches" err={err} saveDisabled={!rows.length || busy} />}>
       <div className="space-y-5">
-        <Field label="Machine" hint="The suggestion respects this machine's largest and smallest load. You can change any load below.">
+        <Field label="Machine" hint="The suggestion respects this machine's largest and smallest batch. You can change any batch below.">
           <SelectField inset value={machineId} disabled={!machines?.length} onChange={e => { setMachineId(e.target.value); void suggest(e.target.value); }}>
             {(machines ?? []).map(m => (
               <option key={m.id} value={m.id}>{m.name}{m.maxLoad ? ` · up to ${fmt.qty(m.maxLoad)} ${m.loadUom ?? uom}` : " · no limit set"}</option>
@@ -120,7 +120,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
           {busy && <p className="text-[12px] text-stone-500">Working out the split…</p>}
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_1.4fr_1fr_auto] gap-3 items-end">
-              <Field label={i === 0 ? `Load ${uom ? `(${uom})` : ""}` : undefined} hint={r.lotId ? `Lot ${lots.find(l => l.id === r.lotId)?.lotNo ?? ""} only` : undefined}>
+              <Field label={i === 0 ? `Batch ${uom ? `(${uom})` : ""}` : undefined} hint={r.lotId ? `Lot ${lots.find(l => l.id === r.lotId)?.lotNo ?? ""} only` : undefined}>
                 <input inputMode="decimal" className={controlInset} value={r.qty} onChange={e => set(i, { qty: e.target.value })} />
               </Field>
               <Field label={i === 0 ? "Machine" : undefined}>
@@ -131,12 +131,12 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
               <Field label={i === 0 ? "Planned day" : undefined}>
                 <input type="date" className={controlInset} value={r.plannedStart} onChange={e => set(i, { plannedStart: e.target.value })} />
               </Field>
-              <button type="button" onClick={() => setRows(rs => rs.filter((_, k) => k !== i))} className="p-2 text-stone-500 hover:text-rose-400" aria-label="Remove this load"><Trash2 size={14} /></button>
+              <button type="button" onClick={() => setRows(rs => rs.filter((_, k) => k !== i))} className="p-2 text-stone-500 hover:text-rose-400" aria-label="Remove this batch"><Trash2 size={14} /></button>
             </div>
           ))}
           {!busy && machineId && (
             <button type="button" onClick={() => setRows(rs => [...rs, { qty: unplanned > 0 ? String(unplanned) : "", workCentreId: machineId, plannedStart: "", lotId: null }])}
-              className="flex items-center gap-1.5 text-[13px] text-stone-300 hover:text-white"><Plus size={14} /> Add a load</button>
+              className="flex items-center gap-1.5 text-[13px] text-stone-300 hover:text-white"><Plus size={14} /> Add a batch</button>
           )}
         </div>
 

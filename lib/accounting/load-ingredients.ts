@@ -25,13 +25,13 @@ const num = (v: unknown) => Number(v ?? 0);
 const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function loadBatch(orgId: string, id: string) {
-  if (!uuidRe.test(id)) fail("Load not found.");
+  if (!uuidRe.test(id)) fail("Batch not found.");
   const [b] = await db.select({
     id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, endedAt: processBatches.endedAt,
     formulaId: processBatches.formulaId, snapshot: processBatches.formulaSnapshot, consumedAt: processBatches.consumedAt,
     cost: processBatches.ingredientCost, entryId: processBatches.consumptionEntryId, actuals: processBatches.ingredientActuals,
   }).from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
+  if (!b) return fail("Batch not found.");
   return b!;
 }
 
@@ -121,7 +121,7 @@ export async function consumeLoadIngredients(orgId: string, batchId: string, act
   const claimed = await db.update(processBatches).set({ consumedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), isNull(processBatches.consumedAt)))
     .returning({ id: processBatches.id });
-  if (!claimed.length) fail("This load's ingredients were just used up by someone else.");
+  if (!claimed.length) fail("This batch's ingredients were just used up by someone else.");
   const release = () => db.update(processBatches).set({ consumedAt: null, updatedAt: new Date() }).where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId)));
 
   const date = (b.endedAt ? new Date(b.endedAt) : new Date()).toISOString().slice(0, 10);
@@ -129,7 +129,7 @@ export async function consumeLoadIngredients(orgId: string, batchId: string, act
   try {
     if (lines.length) {
       const entry = await postJournalEntry({
-        orgId, entryDate: date, memo: `${b.batchNo ?? "Load"} dyes and chemicals used`, series: "Production", sourceType: "ProcessLoad", createdBy: actorId, lines: lines as any,
+        orgId, entryDate: date, memo: `${b.batchNo ?? "Batch"} dyes and chemicals used`, series: "Production", sourceType: "ProcessLoad", createdBy: actorId, lines: lines as any,
       });
       entryId = entry.id;
     }
@@ -137,13 +137,13 @@ export async function consumeLoadIngredients(orgId: string, batchId: string, act
 
   try {
     for (const p of plans) {
-      await commitIssue(orgId, { itemId: p.usage.itemId, plan: p.plan, movementType: "issue_production", refType: "ProcessLoad", refId: batchId, entryId, date, createdBy: actorId, note: `${b.batchNo ?? "Load"} ingredients` });
+      await commitIssue(orgId, { itemId: p.usage.itemId, plan: p.plan, movementType: "issue_production", refType: "ProcessLoad", refId: batchId, entryId, date, createdBy: actorId, note: `${b.batchNo ?? "Batch"} ingredients` });
     }
   } catch (e) {
     // Part of the stock may have left: put it back, take the entry away, and free the claim so it can be retried.
-    console.error(`[load-ingredients] issue failed after posting for load ${batchId}; compensating`, e);
+    console.error(`[load-ingredients] issue failed after posting for batch ${batchId}; compensating`, e);
     try { await reverseInventoryByEntry(orgId, entryId ?? batchId); if (entryId) await deleteEntry(orgId, entryId); }
-    catch (c) { console.error(`[load-ingredients] COMPENSATION FAILED for load ${batchId} (entry ${entryId}): check stock against the ledger`, c); }
+    catch (c) { console.error(`[load-ingredients] COMPENSATION FAILED for batch ${batchId} (entry ${entryId}): check stock against the ledger`, c); }
     await release();
     fail("The dyes and chemicals could not be used up, and nothing was changed. Try again.");
   }
@@ -160,14 +160,14 @@ export async function consumeLoadIngredients(orgId: string, batchId: string, act
  */
 export async function saveWeighing(orgId: string, batchId: string, input: unknown) {
   const b = await loadBatch(orgId, batchId);
-  if (b.consumedAt) fail("This load's ingredients have already been used up, so what was weighed can no longer change.");
-  if (b.status === "Cancelled") fail("A cancelled load takes no weighings.");
-  if (!b.formulaId) fail("This load has no formula, so there is nothing to weigh.");
+  if (b.consumedAt) fail("This batch's ingredients have already been used up, so what was weighed can no longer change.");
+  if (b.status === "Cancelled") fail("A cancelled batch takes no weighings.");
+  if (!b.formulaId) fail("This batch has no formula, so there is nothing to weigh.");
   const usage = usageFromSnapshot(b.snapshot as any);
   const clean = cleanWeighing(input);
   if ("error" in clean) return fail(clean.error);
   const known = new Map(usage.map(u => [u.itemId, u]));
-  for (const w of clean.lines) if (!known.has(w.itemId)) fail("One of the ingredients is not on this load's formula.");
+  for (const w of clean.lines) if (!known.has(w.itemId)) fail("One of the ingredients is not on this batch's formula.");
 
   const lotIds = clean.lines.flatMap(w => w.picks.map(p => p.lotId));
   const lots = lotIds.length ? await db.select().from(inventoryLots).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, lotIds))) : [];
@@ -202,7 +202,7 @@ export async function consumeOnFinish(orgId: string, batchId: string, actorId: s
     return { posted: true, cost: r.cost };
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return { posted: false, reason: e.message };
-    console.error(`[load-ingredients] consume on finish failed for load ${batchId}:`, e);
-    return { posted: false, reason: "The dyes and chemicals could not be used up. Open the load to try again." };
+    console.error(`[load-ingredients] consume on finish failed for batch ${batchId}:`, e);
+    return { posted: false, reason: "The dyes and chemicals could not be used up. Open the batch to try again." };
   }
 }

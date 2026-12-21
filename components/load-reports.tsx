@@ -56,12 +56,12 @@ export function LoadReportsPage() {
   return (
     <div className="flex flex-col h-[calc(100vh-44px)]">
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0">
-        <h1 className="text-[20px] font-semibold text-white tracking-tight">Load reports</h1>
-        <p className="text-[13px] text-stone-400 mt-0.5">How machine loads that finished in the period performed: what went in and came out, loss, how full the loads were, running time, throughput, stoppages and re-runs.</p>
+        <h1 className="text-[20px] font-semibold text-white tracking-tight">Batch reports</h1>
+        <p className="text-[13px] text-stone-400 mt-0.5">How machine batches that finished in the period performed: what went in and came out, loss, how full the batches were, running time, throughput, stoppages and re-runs.</p>
         <div className="flex flex-wrap items-end gap-4 mt-3">
           <div className="w-40"><Field label="Finished from"><input type="date" className={controlInset} value={from} onChange={e => setFrom(e.target.value)} /></Field></div>
           <div className="w-40"><Field label="to"><input type="date" className={controlInset} value={to} onChange={e => setTo(e.target.value)} /></Field></div>
-          {rep && <p className="text-[13px] text-stone-300 pb-1.5"><b className="tabular-nums">{rep.overall.loads}</b> load{rep.overall.loads === 1 ? "" : "s"}{rep.overall.reruns > 0 ? ` (${rep.overall.reruns} re-run${rep.overall.reruns === 1 ? "" : "s"}${rep.overall.rerunPct != null ? `, ${fmt.qty(rep.overall.rerunPct)} % of first-time loads` : ""})` : ""}
+          {rep && <p className="text-[13px] text-stone-300 pb-1.5"><b className="tabular-nums">{rep.overall.loads}</b> batch{rep.overall.loads === 1 ? "" : "s"}{rep.overall.reruns > 0 ? ` (${rep.overall.reruns} re-run${rep.overall.reruns === 1 ? "" : "s"}${rep.overall.rerunPct != null ? `, ${fmt.qty(rep.overall.rerunPct)} % of first-time batches` : ""})` : ""}
             {rep.overall.perUnit.map(u => <span key={u.uom} className="text-stone-400"> · {fmt.qty(u.inQty)} in, {fmt.qty(u.outQty)} out {u.uom}{u.lossPct != null ? `, loss ${fmt.qty(u.lossPct)} %` : ""}</span>)}</p>}
         </div>
       </div>
@@ -69,21 +69,21 @@ export function LoadReportsPage() {
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
         {err ? <p className="text-[13px] text-rose-400">{err}</p> : !rep ? <p className="text-[13px] text-stone-500">Preparing…</p> : (
           <>
-            {rep.withoutFigures > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.withoutFigures} finished load{rep.withoutFigures === 1 ? "" : "s"} in this period never recorded what went in and came out, so {rep.withoutFigures === 1 ? "it is" : "they are"} not in the figures below.</div>}
-            {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} loads. Only the earliest are shown: choose a shorter period.</div>}
-            {rep.loads === 0 ? <p className={t.secondary}>No machine load finished with recorded figures in this period.</p> : (
+            {rep.withoutFigures > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.withoutFigures} finished batch{rep.withoutFigures === 1 ? "" : "s"} in this period never recorded what went in and came out, so {rep.withoutFigures === 1 ? "it is" : "they are"} not in the figures below.</div>}
+            {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} batches. Only the earliest are shown: choose a shorter period.</div>}
+            {rep.loads === 0 ? <p className={t.secondary}>No machine batch finished with recorded figures in this period.</p> : (
               <>
                 {rep.rft && <RightFirstTime rft={rep.rft} />}
-                <Group title="By machine" desc="Load factor is how full the loads were against the machine's largest load. Throughput is the quantity that came out per hour the machine ran." rows={rep.machines} machine />
-                <Group title="By formula" desc="Loads made with each formula (and loads made with none)." rows={rep.formulas} />
-                <Group title="By customer" desc="Loads for each customer's goods (and for your own stock)." rows={rep.customers} />
+                <Group title="By machine" desc="Fill is how full the batches were against the machine's largest batch. Throughput is the quantity that came out per hour the machine ran." rows={rep.machines} machine />
+                <Group title="By formula" desc="Batches made with each formula (and batches made with none)." rows={rep.formulas} />
+                <Group title="By customer" desc="Batches for each customer's goods (and for your own stock)." rows={rep.customers} />
                 <div>
                   <h2 className="text-[15px] font-semibold text-stone-100">Re-runs by reason</h2>
-                  <p className={`${t.hint} mb-2`}>First-time loads that had to be run again, and why. The share is measured against all first-time loads in the period.</p>
+                  <p className={`${t.hint} mb-2`}>First-time batches that had to be run again, and why. The share is measured against all first-time batches in the period.</p>
                   {rep.reasons.length === 0 ? <p className={t.secondary}>Nothing was run again in this period.</p> : (
                     <div className="rounded-lg border border-stone-800 overflow-x-auto">
                       <table className="w-full text-[12px]">
-                        <thead><tr className="border-b border-stone-800"><th className={th}>Reason</th><th className={`${th} text-right`}>Re-run loads</th><th className={`${th} text-right`}>Quantity run again</th><th className={`${th} text-right`}>Share of first-time loads</th></tr></thead>
+                        <thead><tr className="border-b border-stone-800"><th className={th}>Reason</th><th className={`${th} text-right`}>Re-run batches</th><th className={`${th} text-right`}>Quantity run again</th><th className={`${th} text-right`}>Share of first-time batches</th></tr></thead>
                         <tbody>{rep.reasons.map(r => (
                           <tr key={r.reason} className="border-b border-stone-800/60 last:border-0">
                             <td className="px-2.5 py-1.5 text-stone-200">{r.label}</td><td className={`${num} text-stone-300`}>{r.loads}</td>
@@ -114,20 +114,20 @@ function RightFirstTime({ rft }: { rft: Rft }) {
   const [by, setBy] = useState<"machines" | "formulas" | "customers">("machines");
   const o = rft.overall;
   if (o.firstTime === 0) return (
-    <div><h2 className="text-[15px] font-semibold text-stone-100">Right first time</h2><p className={t.secondary}>No first-time load finished in this period.</p></div>
+    <div><h2 className="text-[15px] font-semibold text-stone-100">Right first time</h2><p className={t.secondary}>No first-time batch finished in this period.</p></div>
   );
   const rows = rft[by];
   return (
     <div className="space-y-3">
       <div>
         <h2 className="text-[15px] font-semibold text-stone-100">Right first time</h2>
-        <p className={`${t.hint} max-w-3xl`}>First-time loads that finished in the period and did not need doing again. A load is not right if it was run again, or if any check on it ever failed (even if it passed a re-test). Loads only on hold are left out until decided. A re-run counts against the load it re-ran, so the figure for a past period can fall if a load in it is run again later.</p>
+        <p className={`${t.hint} max-w-3xl`}>First-time batches that finished in the period and did not need doing again. A batch is not right if it was run again, or if any check on it ever failed (even if it passed a re-test). Batches only on hold are left out until decided. A re-run counts against the batch it re-ran, so the figure for a past period can fall if a batch in it is run again later.</p>
       </div>
-      {rft.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rft.limit.toLocaleString()} first-time loads. Only the earliest are counted: choose a shorter period.</div>}
+      {rft.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rft.limit.toLocaleString()} first-time batches. Only the earliest are counted: choose a shorter period.</div>}
       <div className="grid gap-4 lg:grid-cols-[minmax(240px,300px)_1fr]">
         <div className="rounded-lg border border-stone-800 px-4 py-3">
           <div className="text-[34px] leading-none font-semibold text-stone-100 tabular-nums">{o.rftPct == null ? dash : `${fmt.qty(o.rftPct)} %`}</div>
-          <p className="text-[13px] text-stone-300 mt-2"><b className="tabular-nums">{o.right}</b> of <b className="tabular-nums">{o.judged}</b> first-time load{o.judged === 1 ? "" : "s"} right first time</p>
+          <p className="text-[13px] text-stone-300 mt-2"><b className="tabular-nums">{o.right}</b> of <b className="tabular-nums">{o.judged}</b> first-time batch{o.judged === 1 ? "" : "s"} right first time</p>
           {o.misses > 0 && <p className="text-[12px] text-amber-400 mt-0.5">{o.misses} had to be done again or failed a check</p>}
           {o.pending > 0 && <p className="text-[12px] text-stone-400 mt-0.5">{o.pending} on hold, not counted yet</p>}
           {o.perUnit.map(u => <p key={u.uom} className="text-[12px] text-stone-400 mt-1">By quantity: {fmt.qty(u.rightQty)} of {fmt.qty(u.judgedQty)} {u.uom} ({u.rftPct == null ? "—" : `${fmt.qty(u.rftPct)} %`})</p>)}
@@ -137,7 +137,7 @@ function RightFirstTime({ rft }: { rft: Rft }) {
           {rft.causes.length === 0 ? <p className={t.secondary}>Nothing needed doing again in this period.</p> : (
             <div className="rounded-lg border border-stone-800 overflow-x-auto">
               <table className="w-full text-[12px]">
-                <thead><tr className="border-b border-stone-800"><th className={th}>Cause</th><th className={`${th} text-right`}>Loads</th><th className={`${th} text-right`}>Share of misses</th></tr></thead>
+                <thead><tr className="border-b border-stone-800"><th className={th}>Cause</th><th className={`${th} text-right`}>Batches</th><th className={`${th} text-right`}>Share of misses</th></tr></thead>
                 <tbody>{rft.causes.map(c => (
                   <tr key={c.cause} className="border-b border-stone-800/60 last:border-0">
                     <td className="px-2.5 py-1.5 text-stone-200">{c.label}{c.group === "goods" ? <span className="text-stone-500"> · the goods as received</span> : null}</td>
@@ -162,7 +162,7 @@ function RightFirstTime({ rft }: { rft: Rft }) {
         </div>
         <div className="rounded-lg border border-stone-800 overflow-x-auto">
           <table className="w-full text-[12px]">
-            <thead><tr className="border-b border-stone-800"><th className={th}>{by === "machines" ? "Machine" : by === "formulas" ? "Formula" : "Customer"}</th><th className={`${th} text-right`}>First-time loads</th><th className={`${th} text-right`}>Right first time</th><th className={`${th} text-right`}>Not right</th><th className={`${th} text-right`}>On hold</th><th className={`${th} text-right`}>RFT</th></tr></thead>
+            <thead><tr className="border-b border-stone-800"><th className={th}>{by === "machines" ? "Machine" : by === "formulas" ? "Formula" : "Customer"}</th><th className={`${th} text-right`}>First-time batches</th><th className={`${th} text-right`}>Right first time</th><th className={`${th} text-right`}>Not right</th><th className={`${th} text-right`}>On hold</th><th className={`${th} text-right`}>RFT</th></tr></thead>
             <tbody>{rows.map(r => (
               <tr key={`${r.key}|${r.label}`} className="border-b border-stone-800/60 last:border-0">
                 <td className="px-2.5 py-1.5 text-stone-200">{r.label}{r.sub ? <div className="text-[11px] text-stone-500">{r.sub}</div> : null}</td>
@@ -177,7 +177,7 @@ function RightFirstTime({ rft }: { rft: Rft }) {
 
       {rft.trend.length > 1 && (
         <div>
-          <h3 className="text-[13px] font-semibold text-stone-200 mb-1">By month the load finished</h3>
+          <h3 className="text-[13px] font-semibold text-stone-200 mb-1">By month the batch finished</h3>
           <div className="rounded-lg border border-stone-800 overflow-x-auto">
             <table className="w-full text-[12px]">
               <thead><tr className="border-b border-stone-800"><th className={th}>Month</th><th className={`${th} text-right`}>Judged</th><th className={`${th} text-right`}>Right first time</th><th className={`${th} text-right`}>Not right</th><th className={`${th} text-right`}>RFT</th></tr></thead>
@@ -204,8 +204,8 @@ function Group({ title, desc, rows, machine }: { title: string; desc: string; ro
       <div className="rounded-lg border border-stone-800 overflow-x-auto">
         <table className="w-full text-[12px]">
           <thead><tr className="border-b border-stone-800">
-            <th className={th}>{first[0].toUpperCase() + first.slice(1)}</th><th className={`${th} text-right`}>Loads</th><th className={`${th} text-right`}>Re-runs</th><th className={`${th} text-right`}>Went in</th><th className={`${th} text-right`}>Came out</th>
-            <th className={`${th} text-right`}>Loss</th>{machine && <th className={`${th} text-right`}>Load factor</th>}<th className={`${th} text-right`}>Hours run</th><th className={`${th} text-right`}>Out per hour</th><th className={`${th} text-right`}>Ingredient cost</th><th className={`${th} text-right`}>Cost per unit out</th><th className={`${th} text-right`}>Cost to run</th><th className={`${th} text-right`}>Total per unit out</th>{machine && <th className={`${th} text-right`}>Stopped (min)</th>}
+            <th className={th}>{first[0].toUpperCase() + first.slice(1)}</th><th className={`${th} text-right`}>Batches</th><th className={`${th} text-right`}>Re-runs</th><th className={`${th} text-right`}>Went in</th><th className={`${th} text-right`}>Came out</th>
+            <th className={`${th} text-right`}>Loss</th>{machine && <th className={`${th} text-right`}>Fill</th>}<th className={`${th} text-right`}>Hours run</th><th className={`${th} text-right`}>Out per hour</th><th className={`${th} text-right`}>Ingredient cost</th><th className={`${th} text-right`}>Cost per unit out</th><th className={`${th} text-right`}>Cost to run</th><th className={`${th} text-right`}>Total per unit out</th>{machine && <th className={`${th} text-right`}>Stopped (min)</th>}
           </tr></thead>
           <tbody>
             {rows.map(r => (

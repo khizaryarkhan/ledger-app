@@ -91,7 +91,7 @@ export function mergeError(lots: readonly MergeLot[], input: MergeInput): string
     if (!(q > 0) || !Number.isFinite(q) || roundQty(q) <= 0) return `Lot ${i + 1}: enter a quantity to take, more than zero.`;
     const free = roundQty(Number(l.remaining) - Number(l.allocated ?? 0));
     if (q > free + QTY_EPSILON) {
-      return `Lot ${i + 1}: only ${free} is free (${roundQty(Number(l.allocated ?? 0))} is held by orders or machine loads); you asked for ${roundQty(q)}.`;
+      return `Lot ${i + 1}: only ${free} is free (${roundQty(Number(l.allocated ?? 0))} is held by orders or machine batches); you asked for ${roundQty(q)}.`;
     }
   }
   if (input.lotNo && input.lotNo.trim().length > 64) return "The lot number is longer than 64 characters.";

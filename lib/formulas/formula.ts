@@ -19,7 +19,7 @@ export const TRIAL_DECISIONS = ["Pending", "Approved", "Adjust", "Rejected"] as 
 export type TrialDecision = (typeof TRIAL_DECISIONS)[number];
 export const BASES = ["pct_weight", "per_litre"] as const;
 export type Basis = (typeof BASES)[number];
-export const BASIS_LABEL: Record<Basis, string> = { pct_weight: "% of load weight", per_litre: "per litre of medium" };
+export const BASIS_LABEL: Record<Basis, string> = { pct_weight: "% of batch weight", per_litre: "per litre of medium" };
 
 /** A typo guard, not a business rule: no real ingredient is a thousand percent of the load. */
 export const MAX_PCT = 1000;
@@ -59,7 +59,7 @@ export function lineErrors(lines: FormulaLineInput[], opts: { mediumRatio: numbe
     if (!l.itemId) errs.push(`Line ${n}: choose an item.`);
     if (!(BASES as readonly string[]).includes(l.basis)) { errs.push(`Line ${n}: choose how the amount is given.`); return; }
     if (!(Number.isFinite(l.amount) && l.amount > 0)) errs.push(`Line ${n}: the amount must be more than zero.`);
-    else if (l.basis === "pct_weight" && l.amount > MAX_PCT) errs.push(`Line ${n}: ${l.amount} % of the load weight looks like a typing slip.`);
+    else if (l.basis === "pct_weight" && l.amount > MAX_PCT) errs.push(`Line ${n}: ${l.amount} % of the batch weight looks like a typing slip.`);
     if (l.basis === "per_litre" && !(opts.mediumRatio && opts.mediumRatio > 0)) errs.push(`Line ${n}: an amount per litre needs the formula's medium ratio.`);
     const key = `${l.itemId}|${(l.step ?? "").trim().toLowerCase()}|${l.basis}`;
     if (seen.has(key)) errs.push(`Line ${n}: that item is already listed in the same step.`);
@@ -83,7 +83,7 @@ export function scaleFormula(
   ctx: { loadQty: number; loadUom: string | null; mediumRatio: number | null },
   items: Map<string, ItemFacts>,
 ): { lines: ScaledLine[]; mediumLitres: number | null } | { error: string } {
-  if (!(ctx.loadQty > 0)) return { error: "The load has no quantity." };
+  if (!(ctx.loadQty > 0)) return { error: "The batch has no quantity." };
   const litres = ctx.mediumRatio && ctx.mediumRatio > 0 ? roundQty(ctx.loadQty * ctx.mediumRatio) : null;
   const out: ScaledLine[] = [];
   for (const [i, l] of lines.entries()) {
@@ -91,7 +91,7 @@ export function scaleFormula(
     if (!it) return { error: `Line ${i + 1}: that item no longer exists.` };
     let raw: number, rawUom: string | null;
     if (l.basis === "pct_weight") {
-      if (!ctx.loadUom) return { error: "The load's unit is not known, so a percentage of its weight cannot be turned into a quantity. Set a load unit on the machine." };
+      if (!ctx.loadUom) return { error: "The batch's unit is not known, so a percentage of its weight cannot be turned into a quantity. Set a batch unit on the machine." };
       raw = (l.amount / 100) * ctx.loadQty; rawUom = ctx.loadUom;
     } else if (l.basis === "per_litre") {
       if (litres == null) return { error: `${it.name}: an amount per litre needs the formula's medium ratio.` };
@@ -133,8 +133,8 @@ export const nextVersion = (versions: number[]) => (versions.length ? Math.max(.
 
 /** Why a formula cannot go on a load (status, customer), or null. */
 export function attachError(f: { status: string; partyId: string | null; code: string; version: number }, load: { status: string; ownerPartyId: string | null }): string | null {
-  if (f.status !== "Approved") return `${f.code} v${f.version} is ${f.status.toLowerCase()}; only an approved formula can be used on a load.`;
-  if (load.status !== "Planned") return "A formula can only be set on a load that has not started.";
-  if (f.partyId && load.ownerPartyId !== f.partyId) return `${f.code} v${f.version} belongs to a different customer than this load.`;
+  if (f.status !== "Approved") return `${f.code} v${f.version} is ${f.status.toLowerCase()}; only an approved formula can be used on a batch.`;
+  if (load.status !== "Planned") return "A formula can only be set on a batch that has not started.";
+  if (f.partyId && load.ownerPartyId !== f.partyId) return `${f.code} v${f.version} belongs to a different customer than this batch.`;
   return null;
 }

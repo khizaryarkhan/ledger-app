@@ -56,7 +56,7 @@ export function MarginReportPage() {
     <div className="flex flex-col h-[calc(100vh-44px)]">
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0">
         <h1 className="text-[20px] font-semibold text-white tracking-tight">Margin by customer</h1>
-        <p className="text-[13px] text-stone-400 mt-0.5">What the work for each customer earned after what it cost, for loads that finished in the period.</p>
+        <p className="text-[13px] text-stone-400 mt-0.5">What the work for each customer earned after what it cost, for batches that finished in the period.</p>
         <div className="flex flex-wrap items-end gap-4 mt-3">
           <div className="w-40"><Field label="Finished from"><input type="date" className={controlInset} value={from} onChange={e => setFrom(e.target.value)} /></Field></div>
           <div className="w-40"><Field label="to"><input type="date" className={controlInset} value={to} onChange={e => setTo(e.target.value)} /></Field></div>
@@ -66,15 +66,15 @@ export function MarginReportPage() {
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
         {err ? <p className="text-[13px] text-rose-400">{err}</p> : !rep ? <p className="text-[13px] text-stone-500">Preparing…</p> : (
           <>
-            {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} loads. Only the earliest are shown: choose a shorter period.</div>}
-            {rep.total.uncostedLoads > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.total.uncostedLoads} load{rep.total.uncostedLoads === 1 ? " has" : "s have"} no cost recorded (no formula and no cost to run), so the margin below is overstated by what {rep.total.uncostedLoads === 1 ? "it" : "they"} cost.</div>}
-            {rep.rows.length === 0 ? <p className={t.secondary}>No customer load finished in this period.</p> : (
+            {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} batches. Only the earliest are shown: choose a shorter period.</div>}
+            {rep.total.uncostedLoads > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.total.uncostedLoads} batch{rep.total.uncostedLoads === 1 ? " has" : "s have"} no cost recorded (no formula and no cost to run), so the margin below is overstated by what {rep.total.uncostedLoads === 1 ? "it" : "they"} cost.</div>}
+            {rep.rows.length === 0 ? <p className={t.secondary}>No customer batch finished in this period.</p> : (
               <div className="rounded-lg border border-stone-800 overflow-x-auto">
                 <table className="w-full text-[12px]">
                   <thead><tr className="border-b border-stone-800">
-                    <th className={th}>Customer</th><th className={`${th} text-right`}>Loads</th><th className={`${th} text-right`}>Invoiced</th><th className={`${th} text-right`}>Loss credits</th>
+                    <th className={th}>Customer</th><th className={`${th} text-right`}>Batches</th><th className={`${th} text-right`}>Invoiced</th><th className={`${th} text-right`}>Loss credits</th>
                     <th className={`${th} text-right`}>Cost of work billed</th><th className={`${th} text-right`}>Margin</th><th className={`${th} text-right`}>Margin %</th>
-                    <th className={`${th} text-right`}>Cost not yet invoiced</th><th className={`${th} text-right`}>Loads with no cost</th>
+                    <th className={`${th} text-right`}>Cost not yet invoiced</th><th className={`${th} text-right`}>Batches with no cost</th>
                   </tr></thead>
                   <tbody>
                     {rep.rows.map(r => <tr key={r.customerId} className="border-b border-stone-800/60"><td className="px-2.5 py-1.5 text-stone-200">{r.customerName}</td><Cells r={r} /></tr>)}
@@ -83,7 +83,7 @@ export function MarginReportPage() {
                 </table>
               </div>
             )}
-            <p className={t.hint}>Amounts are net of tax. Cost is recognised in proportion to how much of a load's output has been invoiced; a re-run is not billed again, so its cost lands on the original job. Cost not yet invoiced is work done but not yet billed, and is not in the margin.</p>
+            <p className={t.hint}>Amounts are net of tax. Cost is recognised in proportion to how much of a batch's output has been invoiced; a re-run is not billed again, so its cost lands on the original job. Cost not yet invoiced is work done but not yet billed, and is not in the margin.</p>
           </>
         )}
       </div>

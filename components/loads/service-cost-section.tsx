@@ -51,7 +51,7 @@ export function ServiceCostSection({ id, call, onChanged }: { id: string; call: 
     setNote(null);
     const items = kinds.map(k => ({ kind: k.kind, qty: Number(qty[k.kind] ?? 0) })).filter(i => i.qty > 0);
     const r = await call(`/api/production/batches/${id}/service-cost`, "PUT", { hours: hours === "" ? null : Number(hours), items });
-    if (r) { setNote(done ? "Saved, and the cost worked out again." : "Saved. The cost is worked out when the load is finished."); await load(); onChanged(); }
+    if (r) { setNote(done ? "Saved, and the cost worked out again." : "Saved. The cost is worked out when the batch is finished."); await load(); onChanged(); }
   }
   async function recalc() {
     setNote(null);
@@ -97,7 +97,7 @@ export function ServiceCostSection({ id, call, onChanged }: { id: string; call: 
       <div className="flex items-center gap-3">
         <Button onClick={save}>Save usage</Button>
         {done && <Button variant="ghost" onClick={recalc}>Recalculate</Button>}
-        <span className="text-[12px] text-stone-400">{note ?? (s.frozen ? `Costed at finish: ${fmt.num2(s.frozen.total)}.` : done ? "Not costed yet." : "Worked out when the load is finished.")}</span>
+        <span className="text-[12px] text-stone-400">{note ?? (s.frozen ? `Costed at finish: ${fmt.num2(s.frozen.total)}.` : done ? "Not costed yet." : "Worked out when the batch is finished.")}</span>
       </div>
     </Section>
   );

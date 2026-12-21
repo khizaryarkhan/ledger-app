@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  return run("load service cost", () => serviceCostFor(orgId!, params.id));
+  return run("batch service cost", () => serviceCostFor(orgId!, params.id));
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
@@ -27,9 +27,9 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to record what a load used", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to record what a batch used", 403);
   const body = await readJson(req);
-  return run("record load usage", () => saveUsage(orgId!, params.id, body));
+  return run("record batch usage", () => saveUsage(orgId!, params.id, body));
 }
 
 export async function POST(_req: Request, { params }: { params: { id: string } }) {
@@ -37,6 +37,6 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to cost a load", 403);
-  return run("cost load", () => costLoad(orgId!, params.id));
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to cost a batch", 403);
+  return run("cost batch", () => costLoad(orgId!, params.id));
 }

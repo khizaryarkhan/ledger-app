@@ -58,7 +58,7 @@ export function MergeDrawer({ lots, onClose, onDone }: { lots: MergeCandidate[];
           <Field label="Date" required><input type="date" className={controlInset} value={date} onChange={e => setDate(e.target.value)} /></Field>
           <Field label="New lot no." hint="Leave blank to assign automatically"><input className={controlInset} value={lotNo} onChange={e => setLotNo(e.target.value)} /></Field>
         </div>
-        <Field label="Reason" hint="e.g. Combine to fill a full load"><input className={controlInset} value={reason} onChange={e => setReason(e.target.value)} /></Field>
+        <Field label="Reason" hint="e.g. Combine to fill a full batch"><input className={controlInset} value={reason} onChange={e => setReason(e.target.value)} /></Field>
 
         <div className="space-y-2">
           {lots.map((l, i) => (

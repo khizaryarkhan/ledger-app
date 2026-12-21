@@ -107,14 +107,14 @@ export interface CreateLoadsInput {
 export async function createLoads(orgId: string, input: CreateLoadsInput, actorId: string | null) {
   const ids = idList(input.lotIds);
   if (!ids.length) fail("Choose at least one lot.");
-  if (!Array.isArray(input.loads) || !input.loads.length) fail("Add at least one load.");
+  if (!Array.isArray(input.loads) || !input.loads.length) fail("Add at least one batch.");
   const reqs = input.loads!;
-  if (reqs.length > 200) fail("That is too many loads at once.");
+  if (reqs.length > 200) fail("That is too many batches at once.");
   reqs.forEach((r, i) => {
-    if (!r || typeof r !== "object") fail(`Load ${i + 1} is not valid.`);
-    if (!isUuid(r.workCentreId)) fail(`Load ${i + 1}: choose a machine.`);
-    if (!Number.isFinite(Number(r.qty)) || Number(r.qty) > 1e12) fail(`Load ${i + 1}: enter a quantity.`);
-    if (r.lotId != null && r.lotId !== "" && (!isUuid(r.lotId) || !ids.includes(r.lotId))) fail(`Load ${i + 1}: that lot is not one of the lots being planned.`);
+    if (!r || typeof r !== "object") fail(`Batch ${i + 1} is not valid.`);
+    if (!isUuid(r.workCentreId)) fail(`Batch ${i + 1}: choose a machine.`);
+    if (!Number.isFinite(Number(r.qty)) || Number(r.qty) > 1e12) fail(`Batch ${i + 1}: enter a quantity.`);
+    if (r.lotId != null && r.lotId !== "" && (!isUuid(r.lotId) || !ids.includes(r.lotId))) fail(`Batch ${i + 1}: that lot is not one of the lots being planned.`);
   });
   if (input.moId && !isUuid(input.moId)) fail("That production order is not valid.");
 
@@ -123,7 +123,7 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
   const empty = lots.find(l => l.status !== "Open");
   if (empty) fail(`Lot ${empty.lotNo ?? ""} is empty.`);
   const owners = new Set(lots.map(l => l.ownerPartyId ?? "own"));
-  if (owners.size > 1) fail("These lots belong to different owners. A load cannot mix our own stock with a customer's, or two customers'.");
+  if (owners.size > 1) fail("These lots belong to different owners. A batch cannot mix our own stock with a customer's, or two customers'.");
   const ownerPartyId = lots[0].ownerPartyId ?? null;
 
   const wcIds = [...new Set(reqs.map(r => String(r.workCentreId)))];
@@ -131,10 +131,10 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
   const wcById = new Map(wcs.map(w => [w.id, w]));
   reqs.forEach((r, i) => {
     const w = wcById.get(String(r.workCentreId));
-    if (!w) fail(`Load ${i + 1}: choose a machine.`);
-    if (w!.status !== "Active") fail(`Load ${i + 1}: ${w!.name} is inactive.`);
-    if (r.plannedStart && !isDay(r.plannedStart)) fail(`Load ${i + 1}: the planned date must be a real day (YYYY-MM-DD).`);
-    if (r.note && String(r.note).length > 255) fail(`Load ${i + 1}: the note is too long.`);
+    if (!w) fail(`Batch ${i + 1}: choose a machine.`);
+    if (w!.status !== "Active") fail(`Batch ${i + 1}: ${w!.name} is inactive.`);
+    if (r.plannedStart && !isDay(r.plannedStart)) fail(`Batch ${i + 1}: the planned date must be a real day (YYYY-MM-DD).`);
+    if (r.note && String(r.note).length > 255) fail(`Batch ${i + 1}: the note is too long.`);
   });
   if (input.moId) {
     const mo = await db.execute(sql`select 1 from manufacturing_orders where id = ${String(input.moId)} and org_id = ${orgId} limit 1`);
@@ -143,13 +143,13 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
 
   const qtys = reqs.map(r => roundQty(Number(r.qty)));
   const chk = checkLoads(roundQty(qtys.reduce((s, q) => s + (Number.isFinite(q) ? q : 0), 0)),
-    reqs.map((r, i) => ({ qty: qtys[i], limits: limitsOf(wcById.get(String(r.workCentreId))!), label: `Load ${i + 1} (${wcById.get(String(r.workCentreId))!.name})` })));
+    reqs.map((r, i) => ({ qty: qtys[i], limits: limitsOf(wcById.get(String(r.workCentreId))!), label: `Batch ${i + 1} (${wcById.get(String(r.workCentreId))!.name})` })));
   if (chk.errors.length) fail(chk.errors[0]);
 
   const filled = assignSources(reqs.map((r, i) => ({ qty: qtys[i], lotId: r.lotId ? String(r.lotId) : null })), lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) })));
   if (!filled) {
     const avail = roundQty(lots.reduce((s, l) => s + Math.max(l.free, 0), 0));
-    fail(`The loads need ${roundQty(qtys.reduce((s, q) => s + q, 0))} but only ${avail} of these lots is free. The rest is allocated to orders or already planned in other loads.`);
+    fail(`The batches need ${roundQty(qtys.reduce((s, q) => s + q, 0))} but only ${avail} of these lots is free. The rest is allocated to orders or already planned in other batches.`);
   }
 
   const batchNos: string[] = [];
@@ -175,9 +175,9 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
     const over = check.find(l => l.free < -QTY_EPSILON && (before.get(l.id) ?? 0) >= -QTY_EPSILON);
     if (over) fail(`Lot ${over.lotNo ?? ""} was planned by someone else at the same time and no longer has enough free. Nothing was planned; try again.`);
   } catch (e) {
-    console.error("[loads] planning failed; removing the loads this call created", e);
+    console.error("[batches] planning failed; removing the batches this call created", e);
     try { await db.delete(processBatches).where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, batchIds))); }
-    catch (cleanup) { console.error("[loads] COULD NOT remove the loads after a failed plan; delete these batches:", batchIds, cleanup); }
+    catch (cleanup) { console.error("[batches] COULD NOT remove the batches after a failed plan; delete these batches:", batchIds, cleanup); }
     throw e;
   }
   return { loads: batches.map((b, i) => ({ id: b.id, batchNo: b.batchNo, qty: qtys[i], sources: filled![i] })) };
@@ -235,10 +235,10 @@ const NEXT: Record<string, string[]> = { Planned: ["Running", "Cancelled"], Runn
 
 /** Move a load along: Planned -> Running -> Done, or cancel it (which frees its lots). A finished load is final. */
 export async function setLoadStatus(orgId: string, id: string, to: string) {
-  if (!isUuid(id)) fail("Load not found.");
+  if (!isUuid(id)) fail("Batch not found.");
   const [b] = await db.select().from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) fail("Load not found.");
-  if (!(NEXT[b!.status] ?? []).includes(to)) fail(`A ${b!.status.toLowerCase()} load cannot become ${to.toLowerCase()}.`);
+  if (!b) fail("Batch not found.");
+  if (!(NEXT[b!.status] ?? []).includes(to)) fail(`A ${b!.status.toLowerCase()} batch cannot become ${to.toLowerCase()}.`);
   const set: Record<string, unknown> = { status: to, updatedAt: new Date() };
   if (to === "Running") set.startedAt = new Date();
   if (to === "Done") set.endedAt = new Date();
@@ -248,7 +248,7 @@ export async function setLoadStatus(orgId: string, id: string, to: string) {
   // Claim the transition in the statement itself, so two clicks cannot both move it.
   const done = await db.update(processBatches).set(set as any)
     .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, b!.status))).returning({ id: processBatches.id });
-  if (!done.length) fail("That load was changed by someone else. Reload and try again.");
+  if (!done.length) fail("That batch was changed by someone else. Reload and try again.");
   if (to === "Running") {
     // neon-http has no transactions: two starts at the same instant can both pass the check above. Whoever finds the
     // machine over-booked puts their own load back to Planned, so at most `units` ever stay running.
@@ -268,8 +268,8 @@ async function machineRun(orgId: string, workCentreId: string, exceptId: string)
     .where(and(eq(workCentres.id, workCentreId), eq(workCentres.orgId, orgId))).limit(1);
   const others = await db.select({ batchNo: processBatches.batchNo }).from(processBatches)
     .where(and(eq(processBatches.orgId, orgId), eq(processBatches.workCentreId, workCentreId), eq(processBatches.status, "Running"), sql`${processBatches.id} <> ${exceptId}`));
-  return { name: wc?.name ?? "This machine", units: num(wc?.units) || 1, others: others.map(o => o.batchNo ?? "another load") };
+  return { name: wc?.name ?? "This machine", units: num(wc?.units) || 1, others: others.map(o => o.batchNo ?? "another batch") };
 }
 
 const busyMessage = (m: { name: string; units: number; others: string[] }) =>
-  `${m.name} is already running ${m.others.join(", ")}${m.units > 1 ? ` (all ${m.units} units are busy)` : ""}. Finish that load first.`;
+  `${m.name} is already running ${m.others.join(", ")}${m.units > 1 ? ` (all ${m.units} units are busy)` : ""}. Finish that batch first.`;

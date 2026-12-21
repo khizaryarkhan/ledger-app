@@ -101,7 +101,7 @@ export function CustomerStockRegister() {
           {sel.count > 0 && (
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
               <Button icon={Cog} disabled={!pickedOk} onClick={() => setPlanning(toPlan(picked))}
-                title={pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan machine loads</Button>
+                title={pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan machine batches</Button>
               <Button icon={Tag} onClick={() => window.open(`/print/lot-labels?lotIds=${picked.map(p => p.id).join(",")}`, "_blank", "noopener")}
                 title="Print a barcode label for each selected lot">Print lot labels</Button>
               <Button icon={Merge} disabled={!mergeOk} onClick={() => setMerging(toMerge(picked))}
@@ -130,7 +130,7 @@ export function CustomerStockRegister() {
                     <td className="px-2 py-2">
                       <div className="flex justify-end">
                         {r.status === "Open" && (
-                          <button title="Plan machine loads" onClick={() => setPlanning(toPlan([r]))}
+                          <button title="Plan machine batches" onClick={() => setPlanning(toPlan([r]))}
                             className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Cog size={14} /></button>
                         )}
                         {r.status === "Open" && (

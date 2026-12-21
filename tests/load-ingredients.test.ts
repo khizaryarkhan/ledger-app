@@ -33,8 +33,8 @@ describe("consumeBlocker", () => {
   });
   it("needs a formula, a finished load and something to use", () => {
     expect(consumeBlocker({ ...ok, formulaId: null })).toMatch(/no formula/);
-    expect(consumeBlocker({ ...ok, status: "Running" })).toMatch(/Finish the load first/);
-    expect(consumeBlocker({ ...ok, status: "Planned" })).toMatch(/Finish the load first/);
+    expect(consumeBlocker({ ...ok, status: "Running" })).toMatch(/Finish the batch first/);
+    expect(consumeBlocker({ ...ok, status: "Planned" })).toMatch(/Finish the batch first/);
     expect(consumeBlocker({ ...ok, usageCount: 0 })).toMatch(/no ingredient quantities/);
   });
 });

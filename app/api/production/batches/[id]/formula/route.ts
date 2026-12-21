@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change loads", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change batches", 403);
   const body = await readJson(req);
   return run("attach", () => attachFormula(orgId!, params.id, String(body?.formulaId ?? "")));
 }
@@ -24,6 +24,6 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change loads", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change batches", 403);
   return run("detach", () => detachFormula(orgId!, params.id));
 }

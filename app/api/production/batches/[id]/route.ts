@@ -22,8 +22,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   try { return ok(await loadDetail(orgId!, params.id)); }
   catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message, 404);
-    console.error("[loads] detail failed:", e);
-    return bad("Failed to load this load", 500);
+    console.error("[batches] detail failed:", e);
+    return bad("Failed to load this batch", 500);
   }
 }
 
@@ -32,17 +32,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change loads", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change batches", 403);
   const body = await req.json().catch(() => ({}));
   const to = String(body?.status ?? "");
   // A load is finished with what actually went in and came out (POST .../complete), never by a bare status change.
-  if (to === "Done") return bad("Finish a load with the quantities that went in and came out (Finish on Machine loads).");
+  if (to === "Done") return bad("Finish a batch with the quantities that went in and came out (Finish on Machine batches).");
   if (!["Running", "Cancelled"].includes(to)) return bad("Choose Running or Cancelled.");
   try {
     return ok(await setLoadStatus(orgId!, params.id, to));
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);
-    console.error("[loads] status failed:", e);
-    return bad("Failed to update the load", 500);
+    console.error("[batches] status failed:", e);
+    return bad("Failed to update the batch", 500);
   }
 }

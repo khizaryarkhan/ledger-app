@@ -40,13 +40,13 @@ describe("suggestSplit", () => {
     const r = suggestSplit(40, { max: 500, min: 100 });
     expect(r.loads).toEqual([40]);
     expect(r.warnings.length).toBe(1);
-    expect(r.warnings[0]).toMatch(/below this machine's smallest load/);
+    expect(r.warnings[0]).toMatch(/below this machine's smallest batch/);
   });
 
   it("warns when even loads still fall under the minimum", () => {
     const r = suggestSplit(600, { max: 500, min: 400 });   // 2 x 300
     expect(r.loads).toEqual([300, 300]);
-    expect(r.warnings[0]).toMatch(/2 of the 2 loads/);
+    expect(r.warnings[0]).toMatch(/2 of the 2 batches/);
   });
 
   it("refuses a machine whose smallest load is above its largest", () => {
@@ -68,7 +68,7 @@ describe("checkLoads", () => {
   });
   it("refuses a load over the machine's largest", () => {
     const r = checkLoads(1000, [{ qty: 600, limits: lim }, { qty: 400, limits: lim }]);
-    expect(r.errors.some(e => /over this machine's largest load of 500/.test(e))).toBe(true);
+    expect(r.errors.some(e => /over this machine's largest batch of 500/.test(e))).toBe(true);
   });
   it("refuses loads that do not add up to the lot, in either direction", () => {
     expect(checkLoads(1000, [{ qty: 500, limits: lim }, { qty: 400, limits: lim }]).errors.join()).toMatch(/add up to 900 but 1000/);
@@ -81,7 +81,7 @@ describe("checkLoads", () => {
   });
   it("refuses a zero or negative load and an empty plan", () => {
     expect(checkLoads(100, [{ qty: 0, limits: lim }, { qty: 100, limits: lim }]).errors.length).toBeGreaterThan(0);
-    expect(checkLoads(100, []).errors).toEqual(["Add at least one load."]);
+    expect(checkLoads(100, []).errors).toEqual(["Add at least one batch."]);
   });
   it("tolerates rounding at the 6th decimal only", () => {
     expect(checkLoads(100, [{ qty: 33.333333, limits: lim }, { qty: 33.333333, limits: lim }, { qty: 33.333334, limits: lim }]).errors).toEqual([]);
@@ -123,7 +123,7 @@ describe("capacityFrom (a machine's optional capacity)", () => {
     expect("error" in capacityFrom({ cycleHours: 0 })).toBe(true);
   });
   it("refuses a smallest load above the largest", () => {
-    expect(capacityFrom({ maxLoad: 100, minLoad: 500 })).toEqual({ error: "The smallest load cannot be larger than the largest load." });
+    expect(capacityFrom({ maxLoad: 100, minLoad: 500 })).toEqual({ error: "The smallest batch cannot be larger than the largest batch." });
     expect("error" in capacityFrom({ maxLoad: 500, minLoad: 100 })).toBe(false);
   });
   it("identical machines must be a whole number from 1 to 99", () => {

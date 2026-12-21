@@ -1574,6 +1574,18 @@ writes `part-numbers-server.ts`, tests `tests/part-numbers.test.ts`.
   and unit-tested, the customer path exercised against the dev database. Part numbers are not yet printed on the PO PDF
   or the new-document form, and nothing reads customer part numbers yet (no inbound EDI).
 
+## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
+
+Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,
+the delivery note, the weigh-out sheet, the bible) now says **batch** / **machine batch**: "Machine Batches", "Batch Reports", "Plan machine
+batches", "Finish a batch". **"Load factor" is shown as "Fill"** (how full the batches were against the machine's largest). Deliberately NOT changed,
+so nothing breaks: web addresses (`/supply-chain/loads`, `/supply-chain/load-reports`), code and file names (`loads-drawer.tsx`, `loadReports`),
+database names (`process_batches` already said batch), the `PB-` numbers, comments, and the sections of this file below, which keep the older word.
+A "batch" is one run of goods on one machine: it is NOT a supplier's batch number on a received lot, a BOM's batch size, or a lot (stock on hand);
+keep those apart on any screen that shows more than one. The rename was done with the TypeScript parser over string literals and JSX text only
+(a blunt find-and-replace turned "Could not load the report" into "Could not batch the report" in the dry run), skipping verbs; **when adding text,
+write "batch"**. Pallet/Unit Load in `lib/inventory/uom.ts` is the official X12 code name and stays.
+
 ## Customer-owned stock and re-lotting (2026-12-21, dev branch; Phase 1 of `docs/prd-toll-dyeing.md`)
 
 Built for a prospective toll dyehouse but **industry-neutral on purpose** (product owner: "it fits other users as

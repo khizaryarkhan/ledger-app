@@ -85,7 +85,7 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
         batchId: ld.id, batchNo: ld.batchNo, lotId: part.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, uom: s.uom,
         outQty: part.outQty, delivered: done, rerunTaken, remaining: a.remaining, available: a.available, blocked: a.blocked,
         blockedText: a.blocked ? BLOCKED_TEXT[a.blocked] : null, quality, endedAt: ld.endedAt,
-        label: `Lot ${s.lotNo ?? ""} (load ${ld.batchNo ?? ""})`,
+        label: `Lot ${s.lotNo ?? ""} (batch ${ld.batchNo ?? ""})`,
       });
     }
   }

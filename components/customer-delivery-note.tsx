@@ -51,7 +51,7 @@ export function CustomerDeliveryNote({ data }: { data: DeliveryNoteData }) {
           {data.note && <div style={{ gridColumn: "span 2" }}><b>Note</b>{data.note}</div>}
         </div>
         <table>
-          <thead><tr><th>Your lot</th><th>Our lot</th><th>Item</th><th>Load</th><th className="r">Delivered</th><th className="r">Process loss</th><th>Checks</th></tr></thead>
+          <thead><tr><th>Your lot</th><th>Our lot</th><th>Item</th><th>Batch</th><th className="r">Delivered</th><th className="r">Process loss</th><th>Checks</th></tr></thead>
           <tbody>
             {data.lines.map(l => (
               <tr key={l.id}>

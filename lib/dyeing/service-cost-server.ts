@@ -56,14 +56,14 @@ async function ratesMap(orgId: string): Promise<Map<string, UtilityRate>> {
 /* ───────────────────────────── the load's cost ───────────────────────────── */
 
 async function loadFacts(orgId: string, batchId: string) {
-  if (!uuidRe.test(batchId)) fail("Load not found.");
+  if (!uuidRe.test(batchId)) fail("Batch not found.");
   const [b] = await db.select({
     id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, startedAt: processBatches.startedAt, endedAt: processBatches.endedAt,
     usage: processBatches.utilityUsage, cost: processBatches.serviceCost, detail: processBatches.serviceCostDetail,
     machine: workCentres.name, labourRate: workCentres.labourRate, overheadRate: workCentres.overheadRate, cycleHours: workCentres.cycleHours,
   }).from(processBatches).innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
+  if (!b) return fail("Batch not found.");
   return b!;
 }
 
@@ -96,7 +96,7 @@ export async function serviceCostFor(orgId: string, batchId: string) {
 /** Work the cost out and store it on the load (a finished load only). Recalculating overwrites it with today's rates; nothing posts. */
 export async function costLoad(orgId: string, batchId: string) {
   const b = await loadFacts(orgId, batchId);
-  if (b.status !== "Done") fail("A load is costed when it is finished.");
+  if (b.status !== "Done") fail("A batch is costed when it is finished.");
   const c = compute(b, await ratesMap(orgId));
   await db.update(processBatches).set({ serviceCost: c.total.toFixed(4), serviceCostDetail: { ...c, at: new Date().toISOString() } as any, updatedAt: new Date() })
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId)));
@@ -109,7 +109,7 @@ export async function costLoad(orgId: string, batchId: string) {
  */
 export async function saveUsage(orgId: string, batchId: string, input: unknown) {
   const b = await loadFacts(orgId, batchId);
-  if (b.status === "Cancelled") fail("A cancelled load takes no usage.");
+  if (b.status === "Cancelled") fail("A cancelled batch takes no usage.");
   const clean = cleanUsage(input);
   if ("error" in clean) return fail(clean.error);
   await db.update(processBatches).set({ utilityUsage: clean.usage as any, updatedAt: new Date() }).where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId)));
@@ -122,7 +122,7 @@ export async function costOnFinish(orgId: string, batchId: string): Promise<{ co
   try { const c = await costLoad(orgId, batchId); return { costed: true, total: c.total, basis: c.basis }; }
   catch (e: any) {
     if (e instanceof LedgerValidationError) return { costed: false, reason: e.message };
-    console.error(`[service-cost] costing failed for load ${batchId}:`, e);
-    return { costed: false, reason: "The cost of running the load could not be worked out. Open the load to try again." };
+    console.error(`[service-cost] costing failed for batch ${batchId}:`, e);
+    return { costed: false, reason: "The cost of running the batch could not be worked out. Open the batch to try again." };
   }
 }

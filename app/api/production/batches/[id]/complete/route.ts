@@ -16,9 +16,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to finish loads", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to finish batches", 403);
   const body = await readJson(req);
-  return run("complete load", async () => {
+  return run("complete batch", async () => {
     const done = await completeLoad(orgId!, params.id, body);
     // A load with a formula uses its dyes and chemicals up now. It never fails the finish: the answer says whether it worked.
     const ingredients = await consumeOnFinish(orgId!, params.id, (session?.user as any)?.id ?? null);

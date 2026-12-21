@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to plan loads", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to plan batches", 403);
   const body = await readJson(req);
   return run("rerun", () => createRerun(orgId!, { ...body, fromId: params.id }, (session?.user as any)?.id ?? null));
 }

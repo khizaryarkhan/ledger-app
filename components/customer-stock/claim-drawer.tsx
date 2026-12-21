@@ -73,7 +73,7 @@ export function ClaimDrawer({ claim, onClose, onChanged }: { claim: Claim; onClo
             <Fact label="Raised" value={formatDate(String(claim.createdAt).slice(0, 10))} />
             {claim.drift === "more" || claim.drift === "less" ? <Fact label="Since then" value={<span className="text-amber-400">now {fmt.qty(claim.nowAbnormalQty ?? 0)} {unit} ({claim.drift === "more" ? "more loss" : "less loss"})</span>} /> : null}
           </div>
-          {claim.drift === "more" || claim.drift === "less" ? <p className={t.hint}>More loads have finished on this lot since the claim was raised. The claim keeps the figures it was raised with.</p> : null}
+          {claim.drift === "more" || claim.drift === "less" ? <p className={t.hint}>More batches have finished on this lot since the claim was raised. The claim keeps the figures it was raised with.</p> : null}
         </Section>
 
         {claim.status === "Credited" ? (

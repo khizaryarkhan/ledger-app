@@ -47,7 +47,7 @@ export function LossView({ refreshKey }: { refreshKey: number }) {
     <>
       <ListToolbar lv={lv} noun="lot" />
       <ListChips lv={lv} />
-      <ListScroll lv={lv} empty={list.length === 0 ? "No finished loads yet. Loss appears here once a load is finished with what went in and came out." : "No lots match the current filters."}>
+      <ListScroll lv={lv} empty={list.length === 0 ? "No finished batches yet. Loss appears here once a batch is finished with what went in and came out." : "No lots match the current filters."}>
         <table className={listTable}>
           <ListHead lv={lv} />
           <tbody>
@@ -111,7 +111,7 @@ export function ToleranceDrawer({ onClose, onChanged }: { onClose: () => void; o
     <Drawer title="Loss tolerance" subtitle="How much process loss is acceptable, as a % of the quantity put in." onClose={onClose}
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       <div className="space-y-5">
-        <p className={t.hint}>A loss above the tolerance is flagged as abnormal and shown on the load and in the loss report. It never stops a load being finished. With no tolerance a loss is only reported.</p>
+        <p className={t.hint}>A loss above the tolerance is flagged as abnormal and shown on the batch and in the loss report. It never stops a batch being finished. With no tolerance a loss is only reported.</p>
         <Field label="Default for every customer" hint="Used when a customer has no tolerance of their own.">
           <div className="flex gap-2">
             <input inputMode="decimal" className={controlInset} value={def} onChange={e => setDef(e.target.value)} placeholder="no default" />

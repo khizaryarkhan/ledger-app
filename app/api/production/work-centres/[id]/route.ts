@@ -53,7 +53,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       .where(and(eq(workCentres.id, params.id), eq(workCentres.orgId, g.orgId))).limit(1);
     const max = cap.fields.maxLoad !== undefined ? cap.fields.maxLoad : cur?.maxLoad;
     const min = cap.fields.minLoad !== undefined ? cap.fields.minLoad : cur?.minLoad;
-    if (max != null && min != null && Number(min) > Number(max)) return bad("The smallest load cannot be larger than the largest load.");
+    if (max != null && min != null && Number(min) > Number(max)) return bad("The smallest batch cannot be larger than the largest batch.");
   }
   if (b.status !== undefined) set.status = b.status === "Inactive" ? "Inactive" : "Active";
   const [row] = await db.update(workCentres).set(set).where(and(eq(workCentres.id, params.id), eq(workCentres.orgId, g.orgId))).returning();
@@ -69,7 +69,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   if (Number(used?.n ?? 0) > 0) return bad(`${used!.n} BOM operation${Number(used!.n) === 1 ? " uses" : "s use"} this work centre — remove ${Number(used!.n) === 1 ? "it" : "them"} first, or make it inactive.`, 409);
   const [loads] = await db.select({ n: sql<number>`count(*)::int` }).from(processBatches)
     .where(and(eq(processBatches.orgId, g.orgId), eq(processBatches.workCentreId, params.id)));
-  if (Number(loads?.n ?? 0) > 0) return bad(`${loads!.n} machine load${Number(loads!.n) === 1 ? " uses" : "s use"} this work centre. Make it inactive instead.`, 409);
+  if (Number(loads?.n ?? 0) > 0) return bad(`${loads!.n} machine batch${Number(loads!.n) === 1 ? " uses" : "s use"} this work centre. Make it inactive instead.`, 409);
   await db.delete(workCentres).where(and(eq(workCentres.id, params.id), eq(workCentres.orgId, g.orgId)));
   return ok({ id: params.id, deleted: true });
 }

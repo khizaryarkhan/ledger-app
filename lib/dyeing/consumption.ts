@@ -28,10 +28,10 @@ export function usageFromSnapshot(snap: { lines?: SnapLine[] } | null | undefine
 
 /** Why a load's ingredients cannot be used up now, or null. */
 export function consumeBlocker(b: { status: string; consumedAt: unknown; formulaId: string | null; usageCount: number }): string | null {
-  if (b.consumedAt) return "This load's ingredients have already been used up.";
-  if (!b.formulaId) return "This load has no formula, so there are no ingredients to use up.";
-  if (b.status !== "Done") return "Finish the load first: its ingredients are used up when it is finished.";
-  if (b.usageCount === 0) return "The formula on this load has no ingredient quantities to use up.";
+  if (b.consumedAt) return "This batch's ingredients have already been used up.";
+  if (!b.formulaId) return "This batch has no formula, so there are no ingredients to use up.";
+  if (b.status !== "Done") return "Finish the batch first: its ingredients are used up when it is finished.";
+  if (b.usageCount === 0) return "The formula on this batch has no ingredient quantities to use up.";
   return null;
 }
 
@@ -47,7 +47,7 @@ export function ingredientEntryLines(rows: CostLine[], batchNo: string | null): 
   for (const r of rows) {
     const amount = round2(r.cost);
     if (!(amount >= 0.005)) continue;
-    const description = `${batchNo ?? "Load"} ingredients: ${r.itemName}`;
+    const description = `${batchNo ?? "Batch"} ingredients: ${r.itemName}`;
     out.push({ accountId: r.costAccountId, debit: amount, description });
     out.push({ accountId: r.stockAccountId, credit: amount, description });
   }

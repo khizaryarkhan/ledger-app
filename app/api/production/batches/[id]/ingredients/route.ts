@@ -18,7 +18,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  return run("load ingredients", () => ingredientsFor(orgId!, params.id));
+  return run("batch ingredients", () => ingredientsFor(orgId!, params.id));
 }
 
 /** PUT { lines: [{ itemId, picks: [{ lotId, qty }] }] } records what was actually weighed, lot by lot. An empty list clears it. */
@@ -37,6 +37,6 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to use up a load's ingredients", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to use up a batch's ingredients", 403);
   return run("use up ingredients", () => consumeLoadIngredients(orgId!, params.id, (session?.user as any)?.id ?? null));
 }

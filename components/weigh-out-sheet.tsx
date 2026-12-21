@@ -49,11 +49,11 @@ export function WeighOutSheet({ data }: { data: WeighOutData }) {
       <div className="page">
         <h1>Weigh-out sheet</h1>
         <div className="meta">
-          <div><b>Load</b>{load.batchNo ?? "—"}</div>
+          <div><b>Batch</b>{load.batchNo ?? "—"}</div>
           <div><b>Machine</b>{load.machine}</div>
           <div><b>Planned day</b>{load.plannedStart ? formatDate(load.plannedStart) : "—"}</div>
           <div><b>Formula</b>{formula.code} v{formula.version} · {formula.name}</div>
-          <div><b>Load</b>{fmt.qty(formula.loadQty)} {formula.loadUom ?? ""}</div>
+          <div><b>Batch</b>{fmt.qty(formula.loadQty)} {formula.loadUom ?? ""}</div>
           <div><b>Customer</b>{load.customer ?? "Own stock"}</div>
           {formula.mediumLitres != null && <div><b>Medium</b>{fmt.qty(formula.mediumLitres)} L</div>}
           <div><b>Quantities fixed on</b>{formatDate(formula.takenAt.slice(0, 10))}</div>

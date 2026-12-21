@@ -244,7 +244,7 @@ export async function deleteFormula(orgId: string, id: string) {
   if (cur.status !== "Draft") fail("Only a draft can be deleted. Retire a formula that has been used.");
   if (cur.trials.length) fail("This formula has trials recorded; retire it instead of deleting it.");
   const [used] = await db.select({ id: processBatches.id }).from(processBatches).where(and(eq(processBatches.orgId, orgId), eq(processBatches.formulaId, id))).limit(1);
-  if (used) fail("A load uses this formula; retire it instead of deleting it.");
+  if (used) fail("A batch uses this formula; retire it instead of deleting it.");
   await db.delete(formulas).where(and(eq(formulas.id, id), eq(formulas.orgId, orgId), eq(formulas.status, "Draft")));
   return { id };
 }
@@ -296,12 +296,12 @@ async function loadUomOf(wcUom: string | null, batchId: string, orgId: string): 
 
 /** Put an approved formula on a planned load, freezing the quantities for that load's size. Replaces an earlier choice. */
 export async function attachFormula(orgId: string, batchId: string, formulaId: string) {
-  if (!isUuid(batchId)) fail("Load not found.");
+  if (!isUuid(batchId)) fail("Batch not found.");
   if (!isUuid(formulaId)) fail("Formula not found.");
   const [b] = await db.select({ b: processBatches, uom: workCentres.loadUom }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
+  if (!b) return fail("Batch not found.");
   const f = await getFormula(orgId, formulaId);
   const err = attachError(f, { status: b!.b.status, ownerPartyId: b!.b.ownerPartyId });
   if (err) fail(err);
@@ -318,29 +318,29 @@ export async function attachFormula(orgId: string, batchId: string, formulaId: s
   // Claim: the load must still be planned, so a start racing this cannot be given a changed snapshot.
   const done = await db.update(processBatches).set({ formulaId: f.id, formulaSnapshot: snapshot as any, updatedAt: new Date() })
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId), eq(processBatches.status, "Planned"))).returning({ id: processBatches.id });
-  if (!done.length) fail("That load started or changed while you were choosing. Reload it.");
+  if (!done.length) fail("That batch started or changed while you were choosing. Reload it.");
   return { id: batchId, snapshot };
 }
 
 export async function detachFormula(orgId: string, batchId: string) {
-  if (!isUuid(batchId)) fail("Load not found.");
+  if (!isUuid(batchId)) fail("Batch not found.");
   const done = await db.update(processBatches).set({ formulaId: null, formulaSnapshot: null, updatedAt: new Date() })
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId), eq(processBatches.status, "Planned"))).returning({ id: processBatches.id });
-  if (!done.length) fail("Only a load that has not started can have its formula removed.");
+  if (!done.length) fail("Only a batch that has not started can have its formula removed.");
   return { id: batchId };
 }
 
 /** The dispensing list of a load: the frozen quantities, with what own stock can cover and the lots to take first. */
 export async function weighOutSheet(orgId: string, batchId: string) {
-  if (!isUuid(batchId)) fail("Load not found.");
+  if (!isUuid(batchId)) fail("Batch not found.");
   const [b] = await db.select({
     id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, plannedQty: processBatches.plannedQty,
     snapshot: processBatches.formulaSnapshot, machine: workCentres.name, ownerName: parties.name, plannedStart: processBatches.plannedStart,
   }).from(processBatches).innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId)).leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
     .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
+  if (!b) return fail("Batch not found.");
   const snap = b!.snapshot as FormulaSnapshot | null;
-  if (!snap) return fail("This load has no formula yet. Choose an approved formula for it first.");
+  if (!snap) return fail("This batch has no formula yet. Choose an approved formula for it first.");
   const itemIds = [...new Set(snap!.lines.map(l => l.itemId))];
   // Our own open stock only: a customer's lots are never an ingredient source.
   const lots = itemIds.length ? await db.select({

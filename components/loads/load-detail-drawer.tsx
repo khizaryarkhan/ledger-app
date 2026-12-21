@@ -50,13 +50,13 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
   async function load() {
     const r = await fetch(`/api/production/batches/${id}`);
     const j = await r.json().catch(() => null);
-    if (!r.ok || !j) { setErr(j?.error || "Could not open that load."); return; }
+    if (!r.ok || !j) { setErr(j?.error || "Could not open that batch."); return; }
     setD(j);
     fetch(`/api/production/batches/${id}/ingredients`).then(x => (x.ok ? x.json() : null)).then(setIng).catch(() => {});
   }
   async function useUp() {
     const j = await call(`/api/production/batches/${id}/ingredients`, "POST");
-    if (j) { onChanged(`${d?.batchNo ?? "Load"} ingredients used up, cost ${fmt.num2(j.cost)}`); load(); }
+    if (j) { onChanged(`${d?.batchNo ?? "Batch"} ingredients used up, cost ${fmt.num2(j.cost)}`); load(); }
   }
   useEffect(() => { load(); }, [id]);
 
@@ -81,7 +81,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
 
   const unit = d?.loadUom ?? "";
   return (
-    <Drawer title={d ? `${d.batchNo ?? "Load"} · ${d.machine}` : "Load"} size="2xl" onClose={onClose}
+    <Drawer title={d ? `${d.batchNo ?? "Batch"} · ${d.machine}` : "Batch"} size="2xl" onClose={onClose}
       subtitle={d ? `${d.status}${d.ownerName ? ` · ${d.ownerName}` : ""}${d.rerunOfNo ? ` · re-run of ${d.rerunOfNo}${d.rerunReason ? ` (${d.rerunReason.toLowerCase()})` : ""}` : ""}` : undefined}
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       {!d ? <p className="text-[13px] text-stone-500">{err ?? "Loading…"}</p> : (
@@ -102,7 +102,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
           </Section>
 
           {ing?.hasFormula && (
-            <Section title="Dyes and chemicals" desc={`${ing.formula ? `${ing.formula.code} v${ing.formula.version} · ` : ""}Record what was actually weighed and from which lots; it is used up from your own stock at lot cost when the load is finished, and anything left blank is used at the plan. The cost is booked against each item's cost account.`}>
+            <Section title="Dyes and chemicals" desc={`${ing.formula ? `${ing.formula.code} v${ing.formula.version} · ` : ""}Record what was actually weighed and from which lots; it is used up from your own stock at lot cost when the batch is finished, and anything left blank is used at the plan. The cost is booked against each item's cost account.`}>
               {ing.consumed ? (
                 <div className="rounded-lg border border-stone-800 overflow-hidden">
                   <table className="w-full text-[12px]">
@@ -135,7 +135,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
 
           {d.status !== "Cancelled" && <ServiceCostSection id={id} call={call} onChanged={load} />}
 
-          <Section title="Source lots and loss" desc="Loss is shared back to each lot by how much of it the load took, and judged over every finished load the lot went through.">
+          <Section title="Source lots and loss" desc="Loss is shared back to each lot by how much of it the batch took, and judged over every finished batch the lot went through.">
             <div className="rounded-lg border border-stone-800 overflow-hidden">
               <table className="w-full text-[12px]">
                 <thead><tr className="border-b border-stone-800"><th className={th}>Lot</th><th className={`${th} text-right`}>Took</th><th className={`${th} text-right`}>In</th><th className={`${th} text-right`}>Out</th><th className={`${th} text-right`}>Lot loss</th><th className={th}>Against tolerance</th></tr></thead>
@@ -158,7 +158,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
             </div>
           </Section>
 
-          <Section title="Checks" desc="Record each check as Pass, Fail or Hold. The load's quality is the latest result of every check: any Hold holds it, any Fail fails it. A failed check is cleared by recording a new Pass for it.">
+          <Section title="Checks" desc="Record each check as Pass, Fail or Hold. The batch's quality is the latest result of every check: any Hold holds it, any Fail fails it. A failed check is cleared by recording a new Pass for it.">
             <div className="space-y-2">
               {d.checks.length === 0 && <p className={t.secondary}>No check recorded.</p>}
               {d.checks.map(c => (
@@ -185,7 +185,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
           </Section>
 
           {(d.canRerun || d.reruns.length > 0) && (
-            <Section title="Run again" desc="A re-run is a new load linked to this one, drawing from the same lots in the same proportions. Its own loss adds to each lot's loss; the quantity is not counted as new material.">
+            <Section title="Run again" desc="A re-run is a new batch linked to this one, drawing from the same lots in the same proportions. Its own loss adds to each lot's loss; the quantity is not counted as new material.">
               {d.reruns.length > 0 && <p className={t.secondary}>Re-runs: {d.reruns.map((r, i) => <span key={r.id}>{i ? " · " : ""}{r.batchNo} ({fmt.qty(r.qty)}, {r.status.toLowerCase()}{r.reason ? `, ${(RERUN_REASONS as Record<string, string>)[r.reason]?.toLowerCase() ?? r.reason}` : ""})</span>)}</p>}
               {d.canRerun && (
                 <div className="grid grid-cols-[1.4fr_1fr_1fr_auto] gap-2 items-end">

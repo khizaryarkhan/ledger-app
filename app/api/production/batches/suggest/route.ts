@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     return ok(await suggestLoads(orgId!, { lotIds: Array.isArray(body?.lotIds) ? body.lotIds : [], workCentreId: body?.workCentreId ?? null, mode: typeof body?.mode === "string" ? body.mode : null }));
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);
-    console.error("[loads] suggest failed:", e);
+    console.error("[batches] suggest failed:", e);
     return bad("Failed to work out the split", 500);
   }
 }

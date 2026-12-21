@@ -35,7 +35,7 @@ export function suggestSplit(total: number, limits: LoadLimits): SuggestedSplit 
   const warnings: string[] = [];
   if (!(t > QTY_EPSILON)) return { loads: [], warnings: ["Nothing to split."] };
   const max = lim(limits.max), min = lim(limits.min);
-  if (max != null && min != null && min > max) return { loads: [], warnings: ["The smallest load is larger than the largest load on this machine. Fix the machine first."] };
+  if (max != null && min != null && min > max) return { loads: [], warnings: ["The smallest batch is larger than the largest batch on this machine. Fix the machine first."] };
 
   const n = max == null ? 1 : Math.max(1, Math.ceil(roundQty(t / max) - QTY_EPSILON));
   const even = roundQty(t / n);
@@ -46,8 +46,8 @@ export function suggestSplit(total: number, limits: LoadLimits): SuggestedSplit 
     const short = loads.filter(q => q + QTY_EPSILON < min).length;
     if (short) {
       warnings.push(n === 1
-        ? `${t} is below this machine's smallest load of ${min}. It can still run as a short load, or be combined with another lot.`
-        : `${short} of the ${n} loads fall below the smallest load of ${min}. Combine this with another lot of the same kind, or accept short loads.`);
+        ? `${t} is below this machine's smallest batch of ${min}. It can still run as a short batch, or be combined with another lot.`
+        : `${short} of the ${n} batches fall below the smallest batch of ${min}. Combine this with another lot of the same kind, or accept short batches.`);
     }
   }
   return { loads, warnings };
@@ -61,19 +61,19 @@ export interface LoadCheck {
 /** Check a planner's own loads against the lot total and the machine's limits (the planner may edit the suggestion). */
 export function checkLoads(total: number, loads: { qty: number; limits: LoadLimits; label?: string }[]): LoadCheck {
   const errors: string[] = [], warnings: string[] = [];
-  if (!loads.length) return { errors: ["Add at least one load."], warnings };
+  if (!loads.length) return { errors: ["Add at least one batch."], warnings };
   let sum = 0;
   loads.forEach((l, i) => {
-    const name = l.label || `Load ${i + 1}`;
+    const name = l.label || `Batch ${i + 1}`;
     const q = roundQty(l.qty);
     if (!(q > QTY_EPSILON)) { errors.push(`${name}: the quantity must be more than zero.`); return; }
     sum = roundQty(sum + q);
     const max = lim(l.limits.max), min = lim(l.limits.min);
-    if (max != null && q > max + QTY_EPSILON) errors.push(`${name}: ${q} is over this machine's largest load of ${max}.`);
-    if (min != null && q + QTY_EPSILON < min) warnings.push(`${name}: ${q} is below the smallest load of ${min} (a short load).`);
+    if (max != null && q > max + QTY_EPSILON) errors.push(`${name}: ${q} is over this machine's largest batch of ${max}.`);
+    if (min != null && q + QTY_EPSILON < min) warnings.push(`${name}: ${q} is below the smallest batch of ${min} (a short batch).`);
   });
   if (Math.abs(sum - roundQty(total)) > QTY_EPSILON) {
-    errors.push(`The loads add up to ${sum} but ${roundQty(total)} is being split. They must match exactly.`);
+    errors.push(`The batches add up to ${sum} but ${roundQty(total)} is being split. They must match exactly.`);
   }
   return { errors, warnings };
 }
@@ -129,7 +129,7 @@ export function suggestFill(total: number, limits: LoadLimits): SuggestedSplit {
   }
   if (min != null) {
     const short = loads.filter(q => q + QTY_EPSILON < min).length;
-    if (short) warnings.push(`${short} load${short === 1 ? " falls" : "s fall"} below the smallest load of ${min}. Combine with another lot of the same kind, or accept a short load.`);
+    if (short) warnings.push(`${short} batch${short === 1 ? " falls" : "s fall"} below the smallest batch of ${min}. Combine with another lot of the same kind, or accept a short batch.`);
   }
   return { loads, warnings };
 }

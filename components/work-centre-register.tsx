@@ -41,7 +41,7 @@ export function WorkCentreRegister() {
   const WC_COLS = useMemo<ListColumn<WC>[]>(() => [
     { key: "name", label: "Work centre", sort: r => r.name, filter: { kind: "text", value: r => r.name } },
     { key: "code", label: "Code", sort: r => r.code, filter: { kind: "text", value: r => r.code } },
-    { key: "capacity", label: "Load capacity", align: "right", sort: r => r.maxLoad ?? 0 },
+    { key: "capacity", label: "Batch capacity", align: "right", sort: r => r.maxLoad ?? 0 },
     { key: "labourRate", label: "Labour / hour", align: "right", sort: r => r.labourRate },
     { key: "overheadRate", label: "Overhead / hour", align: "right", sort: r => r.overheadRate },
     { key: "totalRate", label: "Total / hour", align: "right", sort: r => r.labourRate + r.overheadRate, descFirst: true },
@@ -140,15 +140,15 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
           </Field>
         </div>
         <div className="pt-1">
-          <p className="text-[13px] font-medium text-stone-200">Load capacity <span className="text-stone-500 font-normal">(optional)</span></p>
-          <p className={`${t.hint} mb-3`}>For machines that run in batches. A lot bigger than the largest load is split into several loads. Leave empty for no limit.</p>
+          <p className="text-[13px] font-medium text-stone-200">Batch capacity <span className="text-stone-500 font-normal">(optional)</span></p>
+          <p className={`${t.hint} mb-3`}>For machines that run in batches. A lot bigger than the largest batch is split into several batches. Leave empty for no limit.</p>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Largest load" hint="Most the machine takes at once."><input inputMode="decimal" className={controlInset} value={f.maxLoad} onChange={e => set("maxLoad", e.target.value)} /></Field>
-            <Field label="Smallest load" hint="Below this is a short load."><input inputMode="decimal" className={controlInset} value={f.minLoad} onChange={e => set("minLoad", e.target.value)} /></Field>
+            <Field label="Largest batch" hint="Most the machine takes at once."><input inputMode="decimal" className={controlInset} value={f.maxLoad} onChange={e => set("maxLoad", e.target.value)} /></Field>
+            <Field label="Smallest batch" hint="Below this is a short batch."><input inputMode="decimal" className={controlInset} value={f.minLoad} onChange={e => set("minLoad", e.target.value)} /></Field>
             <Field label="Unit" hint="kg, l, pcs…"><input className={controlInset} value={f.loadUom} onChange={e => set("loadUom", e.target.value)} /></Field>
             <Field label="Machine type" hint="e.g. winch, jet, press"><input className={controlInset} value={f.kind} onChange={e => set("kind", e.target.value)} /></Field>
-            <Field label="Hours per load" hint="Typical time of one load."><input inputMode="decimal" className={controlInset} value={f.cycleHours} onChange={e => set("cycleHours", e.target.value)} /></Field>
-            <Field label="Identical machines" hint="Run loads side by side."><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
+            <Field label="Hours per batch" hint="Typical time of one batch."><input inputMode="decimal" className={controlInset} value={f.cycleHours} onChange={e => set("cycleHours", e.target.value)} /></Field>
+            <Field label="Identical machines" hint="Run batches side by side."><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
           </div>
         </div>
         {wc && (

@@ -53,17 +53,17 @@ export function MachineLoads() {
     try {
       const res = await fetch("/api/production/batches");
       const d = await res.json();
-      if (!res.ok) throw new Error(d?.error || "Could not load the loads");
+      if (!res.ok) throw new Error(d?.error || "Could not load the batches");
       setRows(Array.isArray(d) ? d : []);
     } catch (e: any) { say(e.message, "error"); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
 
   async function move(l: Load, status: "Running" | "Cancelled") {
-    if (status === "Cancelled" && !await askConfirm(`Cancel ${l.batchNo ?? "this load"}? Its quantity becomes free to plan again.`)) return;
+    if (status === "Cancelled" && !await askConfirm(`Cancel ${l.batchNo ?? "this batch"}? Its quantity becomes free to plan again.`)) return;
     const res = await fetch(`/api/production/batches/${l.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
     const d = await res.json();
-    if (!res.ok) { say(d?.error || "Could not update the load", "error"); return; }
+    if (!res.ok) { say(d?.error || "Could not update the batch", "error"); return; }
     load();
   }
 
@@ -71,7 +71,7 @@ export function MachineLoads() {
     { key: "no", label: "Run lot", sort: r => r.batchNo, filter: { kind: "text", value: r => r.batchNo ?? "" } },
     { key: "machine", label: "Machine", sort: r => r.machine, filter: { kind: "multi", value: r => r.machine } },
     { key: "day", label: "Planned day", sort: r => r.plannedStart ?? "9999" },
-    { key: "qty", label: "Load", align: "right", sort: r => r.plannedQty, descFirst: true, sum: r => r.plannedQty },
+    { key: "qty", label: "Batch", align: "right", sort: r => r.plannedQty, descFirst: true, sum: r => r.plannedQty },
     { key: "factor", label: "Full", align: "right", sort: r => r.loadFactor ?? 0 },
     { key: "owner", label: "Customer", sort: r => r.ownerName ?? "", filter: { kind: "multi", value: r => r.ownerName ?? "Our own stock" } },
     { key: "lots", label: "From lots" },
@@ -84,9 +84,9 @@ export function MachineLoads() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Machine loads" subtitle="What is planned on each machine. Plan loads from a lot; a lot bigger than a machine's largest load is split, and several lots can share a load. Finish a load with what actually went in and came out to track process loss. Nothing here moves stock or posts to the books.">
+      <ListPageHeader title="Machine batches" subtitle="What is planned on each machine. Plan batches from a lot; a lot bigger than a machine's largest batch is split, and several lots can share a batch. Finish a batch with what actually went in and came out to track process loss. Nothing here moves stock or posts to the books.">
         <div className="flex rounded-lg border border-stone-800 overflow-hidden text-[12px]">
-          <button onClick={() => setView("loads")} className={`px-3 py-1.5 ${view === "loads" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loads</button>
+          <button onClick={() => setView("loads")} className={`px-3 py-1.5 ${view === "loads" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Batches</button>
           <button onClick={() => setView("loss")} className={`px-3 py-1.5 ${view === "loss" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loss by lot</button>
         </div>
         <Button variant="ghost" icon={Zap} onClick={() => setRatesOpen(true)}>Utility rates</Button>
@@ -96,14 +96,14 @@ export function MachineLoads() {
         <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
       ) : rows.length === 0 ? (
         <div className="p-6">
-          <EmptyState icon={Layers} title="No loads planned yet"
-            description="Set a machine's largest and smallest load on Work Centres, then plan loads from a lot: tick lots on Customer-owned stock and choose Plan machine loads." />
+          <EmptyState icon={Layers} title="No batches planned yet"
+            description="Set a machine's largest and smallest batch on Work Centres, then plan batches from a lot: tick lots on Customer-owned stock and choose Plan machine batches." />
         </div>
       ) : (
         <>
           <ListToolbar lv={lv} noun="load" />
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty="No loads match the current filters.">
+          <ListScroll lv={lv} empty="No batches match the current filters.">
             <table className={listTable}>
               <ListHead lv={lv} trailing={1} />
               <tbody>
@@ -134,7 +134,7 @@ export function MachineLoads() {
                     <td className={`px-2 py-2 ${STATUS_STYLE[r.status] ?? "text-stone-300"}`}>{r.status}{r.downtimeMinutes ? <div className="text-[11px] text-amber-400">stopped {fmt.qty(r.downtimeMinutes)} min</div> : null}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end gap-1">
-                        <button title="Details, checks and re-run" aria-label="Load details" onClick={() => setDetailFor(r.id)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardCheck size={14} /></button>
+                        <button title="Details, checks and re-run" aria-label="Batch details" onClick={() => setDetailFor(r.id)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardCheck size={14} /></button>
                         {r.formula && <a href={`/print/weigh-out/${r.id}`} target="_blank" rel="noopener noreferrer" title="Weigh-out sheet" aria-label="Weigh-out sheet" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></a>}
                         {r.formula && r.status === "Planned" && <button title="Change formula" onClick={() => setFormulaFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><FlaskConical size={14} /></button>}
                         {r.status === "Planned" && <button title="Start" onClick={() => move(r, "Running")} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Play size={14} /></button>}
@@ -182,7 +182,7 @@ function ChooseFormulaDrawer({ load, onClose, onDone }: { load: Load; onClose: (
     const d = await r.json().catch(() => ({}));
     setSaving(false);
     if (!r.ok) { setErr(d?.error || "Could not set the formula."); return; }
-    onDone(`Formula set on ${load.batchNo ?? "the load"}; quantities worked out for ${fmt.qty(load.plannedQty)} ${load.loadUom ?? ""}`.trim());
+    onDone(`Formula set on ${load.batchNo ?? "the batch"}; quantities worked out for ${fmt.qty(load.plannedQty)} ${load.loadUom ?? ""}`.trim());
   }
   async function clear() {
     const r = await fetch(`/api/production/batches/${load.id}/formula`, { method: "DELETE" });
@@ -191,13 +191,13 @@ function ChooseFormulaDrawer({ load, onClose, onDone }: { load: Load; onClose: (
     onDone("Formula removed");
   }
   return (
-    <Drawer title={`Formula for ${load.batchNo ?? "this load"}`} subtitle={`${fmt.qty(load.plannedQty)} ${load.loadUom ?? ""} on ${load.machine}${load.ownerName ? ` · ${load.ownerName}` : ""}`} onClose={onClose}
+    <Drawer title={`Formula for ${load.batchNo ?? "this batch"}`} subtitle={`${fmt.qty(load.plannedQty)} ${load.loadUom ?? ""} on ${load.machine}${load.ownerName ? ` · ${load.ownerName}` : ""}`} onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Use this formula" err={err} saveDisabled={!pick}
         extra={load.formula ? <button onClick={clear} className="text-[12px] text-stone-500 hover:text-rose-400">Remove formula</button> : undefined} />}>
       <div className="space-y-4">
-        <Field label="Approved formula" hint="Only approved formulas are offered. The ingredient quantities are worked out for this load now and kept: a later change to the formula never alters them.">
+        <Field label="Approved formula" hint="Only approved formulas are offered. The ingredient quantities are worked out for this batch now and kept: a later change to the formula never alters them.">
           <SelectField inset value={pick} onChange={e => setPick(e.target.value)}>
-            <option value="">{list === null ? "Loading…" : list.length ? "Choose a formula…" : "No approved formula for this load"}</option>
+            <option value="">{list === null ? "Loading…" : list.length ? "Choose a formula…" : "No approved formula for this batch"}</option>
             {(list ?? []).map(f => <option key={f.id} value={f.id}>{f.code} v{f.version} · {f.name}{f.reference ? ` · ${f.reference}` : ""}</option>)}
           </SelectField>
         </Field>

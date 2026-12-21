@@ -136,6 +136,6 @@ export function overlapMinutes(winStart: Date, winEnd: Date, dStart: Date, dEnd:
 /** Why a re-run of this size cannot be planned, or null. `alreadyRerun` is what live re-runs of the same load already cover. */
 export function rerunQtyError(qty: number, originalOut: number, alreadyRerun: number): string | null {
   if (!(Number.isFinite(qty) && qty > 0)) return "Enter the quantity to run again.";
-  if (qty > roundQty(originalOut - alreadyRerun) + 1e-9) return `Only ${roundQty(Math.max(0, originalOut - alreadyRerun))} of what came out of that load is left to run again.`;
+  if (qty > roundQty(originalOut - alreadyRerun) + 1e-9) return `Only ${roundQty(Math.max(0, originalOut - alreadyRerun))} of what came out of that batch is left to run again.`;
   return null;
 }

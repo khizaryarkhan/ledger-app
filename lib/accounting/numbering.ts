@@ -70,7 +70,7 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "ClientReceipt", label: "Customer Stock Receipts", prefix: "CRN-", padding: 4 },
   { type: "Relot",         label: "Lot Conversions",   prefix: "RLT-",  padding: 4 },
   // A planned machine load: its number is the internal run-lot number.
-  { type: "ProcessBatch",  label: "Machine Loads",     prefix: "PB-",   padding: 5 },
+  { type: "ProcessBatch",  label: "Machine Batches",     prefix: "PB-",   padding: 5 },
   // Ingredient formulas (all versions of one formula share its code).
   { type: "Formula",       label: "Formulas",          prefix: "FM-",   padding: 4 },
   // Goods handed back to the customer who owns them (moves quantity only, never money).

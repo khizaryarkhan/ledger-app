@@ -17,5 +17,5 @@ export async function GET(req: Request) {
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
   const q = new URL(req.url).searchParams;
-  return run("load reports", () => loadReports(orgId!, q.get("from"), q.get("to")));
+  return run("batch reports", () => loadReports(orgId!, q.get("from"), q.get("to")));
 }

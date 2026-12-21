@@ -143,7 +143,7 @@ export function CustomerStatementPage() {
                 </tbody>
               </table>
             </div>
-            <p className={t.hint}>Right now, not as at a date. Finished goods include their share of the process loss until they are handed back. A lot with a load planned or running is held for it, so it cannot be used for anything else.</p>
+            <p className={t.hint}>Right now, not as at a date. Finished goods include their share of the process loss until they are handed back. A lot with a batch planned or running is held for it, so it cannot be used for anything else.</p>
           </div>
         )}
       </div>

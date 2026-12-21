@@ -21,7 +21,7 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
   for (const k of ["maxLoad", "minLoad", "cycleHours"] as const) {
     if (b?.[k] === undefined) continue;
     const v = qty(b[k]);
-    if (v === undefined) return { error: `${k === "maxLoad" ? "The largest load" : k === "minLoad" ? "The smallest load" : "The cycle time"} must be more than zero, or left empty.` };
+    if (v === undefined) return { error: `${k === "maxLoad" ? "The largest batch" : k === "minLoad" ? "The smallest batch" : "The cycle time"} must be more than zero, or left empty.` };
     f[k] = v;
   }
   for (const [k, n] of [["kind", 16], ["loadUom", 16]] as const) {
@@ -34,7 +34,7 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
     f.parallelUnits = n;
   }
   const max = f.maxLoad != null ? Number(f.maxLoad) : null, min = f.minLoad != null ? Number(f.minLoad) : null;
-  if (max != null && min != null && min > max) return { error: "The smallest load cannot be larger than the largest load." };
+  if (max != null && min != null && min > max) return { error: "The smallest batch cannot be larger than the largest batch." };
   return { fields: f };
 }
 

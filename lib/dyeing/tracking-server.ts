@@ -131,19 +131,19 @@ export async function lossReport(orgId: string, f: { partyId?: string | null } =
  * refused: the goods already went through the machine.
  */
 export async function completeLoad(orgId: string, id: string, input: { inQty?: unknown; outQty?: unknown; operator?: unknown; note?: unknown }) {
-  if (!isUuid(id)) fail("Load not found.");
+  if (!isUuid(id)) fail("Batch not found.");
   const inQty = roundQty(Number(input.inQty)), outQty = roundQty(Number(input.outQty));
   const err = completionError({ inQty, outQty });
   if (err) fail(err);
   const [b] = await db.select({ id: processBatches.id, status: processBatches.status }).from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
-  if (b!.status !== "Running") fail(b!.status === "Planned" ? "Start the load before finishing it." : `A ${b!.status.toLowerCase()} load cannot be finished.`);
+  if (!b) return fail("Batch not found.");
+  if (b!.status !== "Running") fail(b!.status === "Planned" ? "Start the batch before finishing it." : `A ${b!.status.toLowerCase()} batch cannot be finished.`);
   // Claim the finish in the statement itself, so two clicks cannot both record it.
   const done = await db.update(processBatches).set({
     status: "Done", endedAt: new Date(), updatedAt: new Date(), actualInQty: inQty.toFixed(6), actualOutQty: outQty.toFixed(6),
     operator: str(input.operator, 128), completionNote: str(input.note, 255),
   }).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, "Running"))).returning({ id: processBatches.id });
-  if (!done.length) fail("That load was changed by someone else. Reload it.");
+  if (!done.length) fail("That batch was changed by someone else. Reload it.");
   const lossQty = roundQty(inQty - outQty);
   const lotIds = (await db.select({ lotId: processBatchLots.lotId }).from(processBatchLots).where(and(eq(processBatchLots.batchId, id), eq(processBatchLots.orgId, orgId)))).map(r => r.lotId);
   const lots = await lossRowsFor(orgId, lotIds);
@@ -156,13 +156,13 @@ export async function completeLoad(orgId: string, id: string, input: { inQty?: u
 /* ───────────────────────────── checks and quality ───────────────────────────── */
 
 export async function addCheck(orgId: string, batchId: string, input: { name?: unknown; result?: unknown; value?: unknown; note?: unknown }, actorId: string | null) {
-  if (!isUuid(batchId)) fail("Load not found.");
+  if (!isUuid(batchId)) fail("Batch not found.");
   const name = str(input.name, 64);
   if (!name) fail("Name the check.");
   if (!isCheckResult(input.result)) fail("Choose Pass, Fail or Hold.");
   const [b] = await db.select({ status: processBatches.status }).from(processBatches).where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
-  if (b!.status === "Cancelled") fail("A cancelled load takes no checks.");
+  if (!b) return fail("Batch not found.");
+  if (b!.status === "Cancelled") fail("A cancelled batch takes no checks.");
   const [row] = await db.insert(loadChecks).values({ orgId, batchId, name: name!, result: input.result as string, value: str(input.value, 64), note: str(input.note, 255), checkedBy: actorId }).returning();
   return row;
 }
@@ -182,11 +182,11 @@ export async function deleteCheck(orgId: string, checkId: string) {
  * allocatedByLot), so a re-run can never be refused for quantity the goods already account for.
  */
 export async function createRerun(orgId: string, input: { fromId?: unknown; reason?: unknown; qty?: unknown; workCentreId?: unknown; plannedStart?: unknown; note?: unknown }, actorId: string | null) {
-  if (!isUuid(input.fromId)) fail("Load not found.");
+  if (!isUuid(input.fromId)) fail("Batch not found.");
   if (!isRerunReason(input.reason)) fail("Choose why it is being run again.");
   const [o] = await db.select().from(processBatches).where(and(eq(processBatches.id, input.fromId as string), eq(processBatches.orgId, orgId))).limit(1);
-  if (!o) return fail("Load not found.");
-  if (o!.status !== "Done" || o!.actualOutQty == null) fail("Only a finished load can be run again.");
+  if (!o) return fail("Batch not found.");
+  if (o!.status !== "Done" || o!.actualOutQty == null) fail("Only a finished batch can be run again.");
   const out = num(o!.actualOutQty);
   const live = await db.select({ qty: processBatches.plannedQty }).from(processBatches)
     .where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, o!.id), inArray(processBatches.status, ["Planned", "Running", "Done"])));
@@ -204,7 +204,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
 
   const srcs = await db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty }).from(processBatchLots).where(and(eq(processBatchLots.batchId, o!.id), eq(processBatchLots.orgId, orgId)));
   const shares = apportion(qty, 0, srcs.map(s => ({ lotId: s.lotId, qty: num(s.qty) }))).filter(s => s.inQty > 0);
-  if (!shares.length) fail("That load has no source lots to run again.");
+  if (!shares.length) fail("That batch has no source lots to run again.");
 
   const batchNo = await nextDocNumber(orgId, "ProcessBatch");
   const now = new Date();
@@ -215,7 +215,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   try {
     await db.insert(processBatchLots).values(shares.map(s => ({ orgId, batchId: nb.id, lotId: s.lotId, qty: s.inQty.toFixed(6) })) as any);
   } catch (e) {
-    await db.delete(processBatches).where(eq(processBatches.id, nb.id)).catch(c => console.error("[loads] COULD NOT remove the re-run after a failed plan:", nb.id, c));
+    await db.delete(processBatches).where(eq(processBatches.id, nb.id)).catch(c => console.error("[batches] COULD NOT remove the re-run after a failed plan:", nb.id, c));
     throw e;
   }
   return { id: nb.id, batchNo: nb.batchNo, qty, reason: RERUN_REASONS[input.reason as keyof typeof RERUN_REASONS] };
@@ -267,11 +267,11 @@ export async function loadExtras(orgId: string, rows: { id: string; status: stri
 
 /** One load in full: its figures, checks and derived quality, how its loss splits over its lots, and its re-runs. */
 export async function loadDetail(orgId: string, id: string) {
-  if (!isUuid(id)) fail("Load not found.");
+  if (!isUuid(id)) fail("Batch not found.");
   const [b] = await db.select({ b: processBatches, machine: workCentres.name, loadUom: workCentres.loadUom, ownerName: parties.name })
     .from(processBatches).innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId)).leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
     .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
-  if (!b) return fail("Load not found.");
+  if (!b) return fail("Batch not found.");
   const [sources, checks, reruns] = await Promise.all([
     db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name })
       .from(processBatchLots).innerJoin(inventoryLots, eq(inventoryLots.id, processBatchLots.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))

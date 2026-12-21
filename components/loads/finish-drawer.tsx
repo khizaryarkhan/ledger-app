@@ -35,18 +35,18 @@ export function FinishLoadDrawer({ load, onClose, onDone }: { load: FinishLoad; 
     const r = await fetch(`/api/production/batches/${load.id}/complete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ inQty, outQty, operator: f.operator, note: f.note }) });
     const d = await r.json().catch(() => ({}));
     setSaving(false);
-    if (!r.ok) { setErr(d?.error || "Could not finish the load."); return; }
+    if (!r.ok) { setErr(d?.error || "Could not finish the batch."); return; }
     const bad = (d.abnormal ?? []).length;
     const ing = d.ingredients as { posted: boolean; cost?: number; reason?: string } | null | undefined;
     const sc = d.serviceCost as { costed: boolean; total?: number } | null | undefined;
     const scText = sc?.costed ? ` · cost to run ${fmt.num2(sc.total ?? 0)}` : "";
-    const ingText = !ing ? "" : ing.posted ? ` · ingredients used up, cost ${fmt.num2(ing.cost ?? 0)}` : ` · ingredients NOT used up: ${ing.reason ?? "see the load"}`;
-    onDone(`${load.batchNo ?? "Load"} finished · ${d.lossPct == null ? "" : `loss ${fmt.qty(d.lossPct)}%`}${bad ? ` · above tolerance on ${bad} lot${bad === 1 ? "" : "s"}` : ""}${ingText}${scText}`, bad > 0 || (!!ing && !ing.posted));
+    const ingText = !ing ? "" : ing.posted ? ` · ingredients used up, cost ${fmt.num2(ing.cost ?? 0)}` : ` · ingredients NOT used up: ${ing.reason ?? "see the batch"}`;
+    onDone(`${load.batchNo ?? "Batch"} finished · ${d.lossPct == null ? "" : `loss ${fmt.qty(d.lossPct)}%`}${bad ? ` · above tolerance on ${bad} lot${bad === 1 ? "" : "s"}` : ""}${ingText}${scText}`, bad > 0 || (!!ing && !ing.posted));
   }
 
   return (
     <Drawer title={`Finish ${load.batchNo ?? "load"}`} subtitle={`${load.machine}${load.ownerName ? ` · ${load.ownerName}` : ""} · planned ${fmt.qty(load.plannedQty)} ${unit}`.trim()} onClose={onClose}
-      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Finish load" err={err} saveDisabled={!!problem} />}>
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Finish batch" err={err} saveDisabled={!!problem} />}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <Field label={`Went in${unit ? ` (${unit})` : ""}`} required hint="What was actually loaded."><input inputMode="decimal" className={controlInset} value={f.inQty} onChange={e => set("inQty", e.target.value)} /></Field>
@@ -61,7 +61,7 @@ export function FinishLoadDrawer({ load, onClose, onDone }: { load: FinishLoad; 
         )}
         <Field label="Operator" hint="Who ran it."><input className={controlInset} value={f.operator} onChange={e => set("operator", e.target.value)} /></Field>
         <Field label="Note"><input className={controlInset} value={f.note} maxLength={255} onChange={e => set("note", e.target.value)} /></Field>
-        <p className={t.hint}>Start and finish times are taken from when the load was started and finished here.</p>
+        <p className={t.hint}>Start and finish times are taken from when the batch was started and finished here.</p>
       </div>
     </Drawer>
   );

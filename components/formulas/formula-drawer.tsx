@@ -82,7 +82,7 @@ export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
   }
   async function status(to: string, label: string) {
     if (!full) return;
-    if (to === "Retired" && !await askConfirm(`Retire ${full.code} v${full.version}? It can no longer be put on a load.`)) return;
+    if (to === "Retired" && !await askConfirm(`Retire ${full.code} v${full.version}? It can no longer be put on a batch.`)) return;
     if (await call(`/api/production/formulas/${full.id}/status`, "POST", { status: to })) onChanged(`${full.code} v${full.version} ${label}`, full.id);
   }
   async function version() {
@@ -110,7 +110,7 @@ export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
   return (
     <Drawer
       title={full ? `${full.code} · version ${full.version}` : "New formula"} size="2xl" onClose={onClose}
-      subtitle={full ? <span className={STATUS_TONE[full.status]}>{full.status}{full.approvedAt ? ` · approved ${formatDate(full.approvedAt.slice(0, 10))}` : ""}</span> : "An ingredient list for treating one load: a % of its weight or an amount per litre of medium."}
+      subtitle={full ? <span className={STATUS_TONE[full.status]}>{full.status}{full.approvedAt ? ` · approved ${formatDate(full.approvedAt.slice(0, 10))}` : ""}</span> : "An ingredient list for treating one batch: a % of its weight or an amount per litre of medium."}
       footer={editable ? <DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={full ? "Save" : "Create"} err={err}
         saveDisabled={!f.name.trim() || loading}
         extra={full?.status === "Draft" ? <button onClick={remove} className="text-[12px] text-stone-500 hover:text-rose-400">Delete</button> : undefined} />
@@ -133,11 +133,11 @@ export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
               </Field>
               <Field label="Reference" hint="A colour, finish or standard code."><input className={controlInset} value={f.reference} disabled={!editable} onChange={e => set("reference", e.target.value)} /></Field>
               <Field label="Base material" hint="What it is applied to (fabric type, substrate…)."><input className={controlInset} value={f.baseMaterial} disabled={!editable} onChange={e => set("baseMaterial", e.target.value)} /></Field>
-              <Field label="Medium ratio" hint="Litres of medium per one unit of load. Needed for “per litre” ingredients."><input inputMode="decimal" className={controlInset} value={f.mediumRatio} disabled={!editable} onChange={e => set("mediumRatio", e.target.value)} placeholder="e.g. 10" /></Field>
+              <Field label="Medium ratio" hint="Litres of medium per one unit of batch. Needed for “per litre” ingredients."><input inputMode="decimal" className={controlInset} value={f.mediumRatio} disabled={!editable} onChange={e => set("mediumRatio", e.target.value)} placeholder="e.g. 10" /></Field>
             </div>
           </Section>
 
-          <Section title="Ingredients" desc="Quantities are worked out for each load when a formula is put on it."
+          <Section title="Ingredients" desc="Quantities are worked out for each batch when a formula is put on it."
             right={editable ? <Button variant="ghost" size="sm" icon={Plus} onClick={() => setLines(ls => [...ls, blank()])}>Add ingredient</Button> : undefined}>
             <div className="rounded-lg border border-stone-800 overflow-hidden">
               <table className="w-full text-[12px]">

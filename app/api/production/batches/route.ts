@@ -31,13 +31,13 @@ export async function POST(req: Request) {
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to plan loads", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to plan batches", 403);
   const body = (await req.json().catch(() => ({}))) as CreateLoadsInput;
   try {
     return ok(await createLoads(orgId!, body, (session?.user as any)?.id ?? null));
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);
-    console.error("[loads] plan failed:", e);
-    return bad("Failed to plan the loads", 500);
+    console.error("[batches] plan failed:", e);
+    return bad("Failed to plan the batches", 500);
   }
 }

@@ -87,7 +87,7 @@ export function DeliveryRegister() {
                 : <span className="text-[12px] text-stone-400">{!oneCustomer ? "Choose deliveries of one customer to invoice them." : "Only posted deliveries that are not invoiced yet can be invoiced."}</span>}
             </ListSelectionBar>
           )}
-          <ListScroll lv={lv} empty={list.length === 0 ? "No deliveries yet. Finish a load for a customer's goods, then hand them back here." : "No deliveries match the current filters."}>
+          <ListScroll lv={lv} empty={list.length === 0 ? "No deliveries yet. Finish a batch for a customer's goods, then hand them back here." : "No deliveries match the current filters."}>
             <table className={listTable}>
               <ListHead lv={lv} selection={sel.selection} trailing={1} />
               <tbody>
@@ -177,11 +177,11 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
           <div>
             <p className="text-[13px] font-medium text-stone-200 mb-2">Goods ready to hand back</p>
             {shares === null ? <p className="text-[13px] text-stone-500">Loading…</p> : shares.length === 0 ? (
-              <p className={t.secondary}>Nothing is ready for this customer. Goods are ready once the load they were in is finished.</p>
+              <p className={t.secondary}>Nothing is ready for this customer. Goods are ready once the batch they were in is finished.</p>
             ) : (
               <div className="rounded-lg border border-stone-800 overflow-hidden">
                 <table className="w-full text-[12px]">
-                  <thead><tr className="border-b border-stone-800"><th className="w-8" /><th className={th}>Lot</th><th className={th}>Load</th><th className={th}>Item</th><th className={`${th} text-right`}>Came out</th><th className={`${th} text-right`}>Left to deliver</th><th className={`${th} text-right w-32`}>Deliver</th></tr></thead>
+                  <thead><tr className="border-b border-stone-800"><th className="w-8" /><th className={th}>Lot</th><th className={th}>Batch</th><th className={th}>Item</th><th className={`${th} text-right`}>Came out</th><th className={`${th} text-right`}>Left to deliver</th><th className={`${th} text-right w-32`}>Deliver</th></tr></thead>
                   <tbody>
                     {shares.map(s => {
                       const on = qty[key(s)] !== undefined, bad = on ? problem(s) : null;

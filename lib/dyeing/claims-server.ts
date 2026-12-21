@@ -47,7 +47,7 @@ export async function raiseClaim(orgId: string, input: { lotId?: unknown; note?:
   if (!isUuid(input.lotId)) fail("Choose the lot to claim for.");
   const lotId = String(input.lotId);
   const [row] = await lossRowsFor(orgId, [lotId]);
-  if (!row) return fail("That lot has no finished loads yet, so it has no loss to claim.");
+  if (!row) return fail("That lot has no finished batches yet, so it has no loss to claim.");
   const why = raiseError({ ownerPartyId: row.ownerPartyId, verdict: row.verdict, abnormalQty: row.abnormalQty, tolerancePct: row.tolerancePct });
   if (why) fail(why);
   // Checked before a number is taken, so a refused duplicate does not leave a gap in the series. The unique index still guards a true race.
