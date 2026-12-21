@@ -1725,8 +1725,21 @@ and **existing functionality must not be disturbed**. So a delivery is its **own
   - Proven by `tests/loss-claims.test.ts` (15) and `scripts/_e2e_loss_claims.ts` (46 checks on the dev database, including a real credit note that balances
     and debits the service's income account, no stock or on-hand change, delete frees the claim, the race, waive / reopen / withdraw / re-raise, and the
     journal entry count back to its start). **Not clicked through in a browser; migration 0165 not on production yet.**
-- **Not built yet**: the customer stock statement and a work-in-progress-at-the-processor view, per-metre/per-load bases, foreign-currency service
-  invoices and claim credits, booking an absorbed loss as a cost.
+- **Slice 4 (2026-12-21, NO migration): the customer stock statement and goods in process.** READ-ONLY and quantity-only: nothing is written, no ledger,
+  no value. Pure `lib/dyeing/statement.ts` (`statementRow`, `totalsByUom`, `inProcess`), db `statement-server.ts`, routes `GET /api/customer-stock/statement`
+  and `/wip` (module `customer_stock`), page `/supply-chain/customer-statement`, print `/print/customer-stock-statement`.
+  - **Closing = opening + received + converted + other − released**, where `released` is what delivered goods took off the lot (`deliver_owned`
+    movements) and is split into handed back (the delivery lines' `qty_out`) and process loss (the rest: the loss share released with them). One SQL pass
+    over the movements of the customer's lots, dated by `coalesce(movement_date, created_at::date)`.
+  - **Each row is checked against what the lot actually holds on the end date** (`remaining_qty` less anything that moved after it), so any past period is
+    verified, not just "now"; a row that does not add up is flagged `balances: false` and the page and the printout say so instead of presenting it as right.
+  - Totals are per unit of measure (never kg + metres). Goods in process uses the same hold rule as machine loads (first-time loads only; finished =
+    loaded in finished loads less what deliveries already freed) and reports any surplus as `unexplained` rather than hiding it.
+  - Proven by `tests/customer-statement.test.ts` (15) and `scripts/_e2e_customer_statement.ts` (26 checks on the dev database: four periods incl. before
+    the goods arrived and after everything, every closing equal to the lot's real holding, reading wrote nothing, other customer / organisation see none of
+    it, awaiting / planned / running / finished split). **Not clicked through in a browser.**
+- **Not built yet**: Excel export of the statement, per-metre/per-load bases, foreign-currency service invoices and claim credits, booking an absorbed loss
+  as a cost.
 
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
 

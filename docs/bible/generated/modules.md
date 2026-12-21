@@ -73,7 +73,7 @@ A module is a unit an organisation buys or has switched on. An organisation's `e
 - Opt-in module (an admin switches it on per organisation)
 - Hold goods a customer owns (tolling, contract processing, co-packing, consignment): tracked by lot, never on your books
 - Home screen: `/supply-chain/customer-stock`
-- Pages owned: `/supply-chain/customer-stock`, `/supply-chain/customer-deliveries`, `/supply-chain/loss-claims`
+- Pages owned: `/supply-chain/customer-stock`, `/supply-chain/customer-deliveries`, `/supply-chain/loss-claims`, `/supply-chain/customer-statement`
 - API routes owned: `/api/customer-stock`
 
 ## shared — never gated

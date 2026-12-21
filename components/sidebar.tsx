@@ -381,6 +381,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
           { href: "/supply-chain/customer-stock", label: "Customer-Owned Stock", icon: Package },
           { href: "/supply-chain/customer-deliveries", label: "Customer Deliveries", icon: Truck },
           { href: "/supply-chain/loss-claims", label: "Loss Claims", icon: Scale },
+          { href: "/supply-chain/customer-statement", label: "Customer Stock Statement", icon: ScrollText },
         ] : []),
         // "Products & Services", matching Accounting — this is literally the
         // same screen, and it was appearing under two different names.
