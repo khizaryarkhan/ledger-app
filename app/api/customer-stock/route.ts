@@ -13,6 +13,9 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { LocationError } from "@/lib/inventory/locations";
 import { listClientReceipts, listOwnedStock, postClientReceipt, type ClientReceiptCommand } from "@/lib/dyeing/owned-stock-server";
 
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
 export async function GET(req: Request) {
   const { error, orgId } = await requireOrg();
   if (error) return error;

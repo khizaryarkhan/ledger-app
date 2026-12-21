@@ -16,6 +16,9 @@ describe("hoursBetween", () => {
     expect(hoursBetween(null, "2026-12-21T10:00:00Z")).toBeNull();
     expect(hoursBetween("2026-12-21T10:00:00Z", "2026-12-21T08:00:00Z")).toBeNull();
     expect(hoursBetween("2026-12-21T10:00:00Z", "2026-12-21T10:00:00Z")).toBeNull();
+    // seconds apart is a Start then Finish clicked in a row (the MSQ run reported 66,346 kg an hour from 19 seconds)
+    expect(hoursBetween("2026-12-21T10:00:00Z", "2026-12-21T10:00:19Z")).toBeNull();
+    expect(hoursBetween("2026-12-21T10:00:00Z", "2026-12-21T10:01:00Z")).toBeCloseTo(1 / 60, 10);
     expect(hoursBetween("nope", "2026-12-21T10:00:00Z")).toBeNull();
   });
 });

@@ -8,6 +8,9 @@ import { requireModule } from "@/lib/modules-server";
 import { weighOutSheet } from "@/lib/formulas/formula-server";
 import { run } from "@/lib/formulas/route-helpers";
 
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const { error, orgId } = await requireOrg();
   if (error) return error;

@@ -11,6 +11,9 @@ import { requireModule } from "@/lib/modules-server";
 import { createRate, listRates } from "@/lib/dyeing/rates-server";
 import { isAdminRole, readJson, run } from "@/lib/formulas/route-helpers";
 
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
 export async function GET() {
   const { error, orgId } = await requireOrg();
   if (error) return error;

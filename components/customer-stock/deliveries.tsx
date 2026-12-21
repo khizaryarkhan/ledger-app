@@ -186,7 +186,7 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
                     {shares.map(s => {
                       const on = qty[key(s)] !== undefined, bad = on ? problem(s) : null;
                       return (
-                        <tr key={key(s)} className={`border-b border-stone-800/60 last:border-0 ${s.blocked ? "opacity-60" : ""}`}>
+                        <tr key={key(s)} className={`h-11 border-b border-stone-800/60 last:border-0 ${s.blocked ? "opacity-60" : ""}`}>
                           <td className="px-2"><input type="checkbox" disabled={!!s.blocked || s.available <= 0} checked={on} aria-label={`Deliver ${s.label}`}
                             onChange={e => setQty(q => { const n = { ...q }; if (e.target.checked) n[key(s)] = String(s.available); else delete n[key(s)]; return n; })} /></td>
                           <td className="px-2.5 py-1.5"><span className="font-mono text-stone-200">{s.lotNo}</span>{s.sourceLotNo ? <span className="text-stone-500"> ({s.sourceLotNo})</span> : null}</td>

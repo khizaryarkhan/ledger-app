@@ -183,3 +183,12 @@ export function loadFactor(qty: number, max: number | null): number | null {
   const m = lim(max);
   return m == null ? null : Math.round((qty / m) * 10000) / 10000;
 }
+
+/**
+ * Whether a machine already has every one of its identical units running. A centre runs at most `units` loads
+ * at once (a missing or non-positive count is one machine), so starting another would book one winch twice.
+ */
+export function machineIsFull(running: number, units: number | null | undefined): boolean {
+  const u = Number.isFinite(Number(units)) && Number(units) >= 1 ? Math.floor(Number(units)) : 1;
+  return running >= u;
+}

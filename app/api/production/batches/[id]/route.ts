@@ -11,6 +11,9 @@ import { setLoadStatus } from "@/lib/dyeing/batches-server";
 import { loadDetail } from "@/lib/dyeing/tracking-server";
 
 /** GET → one load in full: figures, checks and derived quality, loss per source lot, re-runs. Read-only. */
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const { error, orgId } = await requireOrg();
   if (error) return error;

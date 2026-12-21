@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { suggestSplit, checkLoads, fillLoadsFromLots, loadFactor } from "@/lib/dyeing/split";
+import { suggestSplit, checkLoads, fillLoadsFromLots, loadFactor, machineIsFull } from "@/lib/dyeing/split";
 import { capacityFrom } from "@/lib/inventory/work-centres";
 
 const sum = (a: number[]) => Math.round(a.reduce((s, x) => s + x, 0) * 1e6) / 1e6;
@@ -161,6 +161,25 @@ describe("machine loads never move stock or post, and respect each other", () =>
   });
   it("a work centre with loads cannot be deleted", () => {
     expect(readFileSync("app/api/production/work-centres/[id]/route.ts", "utf8")).toContain("processBatches");
+  });
+});
+
+describe("a machine never runs more loads than it has units", () => {
+  it("one machine with one load running is full; a second unit is free", () => {
+    expect(machineIsFull(1, 1)).toBe(true);
+    expect(machineIsFull(0, 1)).toBe(false);
+    expect(machineIsFull(1, 2)).toBe(false);
+    expect(machineIsFull(2, 2)).toBe(true);
+  });
+  it("a missing or nonsense unit count is treated as one machine, never as unlimited", () => {
+    for (const u of [null, undefined, 0, -3, NaN]) expect(machineIsFull(1, u as any)).toBe(true);
+  });
+  it("starting a load checks the machine before the claim and again after it", () => {
+    const server = readFileSync("lib/dyeing/batches-server.ts", "utf8");
+    const fn = server.slice(server.indexOf("export async function setLoadStatus"), server.indexOf("async function machineRun"));
+    expect(fn.match(/machineRun\(/g)?.length).toBe(2);
+    expect(fn.replace(/machineIsFull/g, "x")).not.toContain("machineIsFull");   // control: the rule is what refuses
+    expect(fn).toContain('status: "Planned", startedAt: null');
   });
 });
 

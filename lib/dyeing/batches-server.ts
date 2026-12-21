@@ -16,7 +16,7 @@ import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
-import { assignSources, checkLoads, loadFactor, planByMode, type LoadLimits, type PlanMode } from "@/lib/dyeing/split";
+import { assignSources, checkLoads, loadFactor, machineIsFull, planByMode, type LoadLimits, type PlanMode } from "@/lib/dyeing/split";
 
 const num = (v: unknown) => Number(v ?? 0);
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -242,9 +242,34 @@ export async function setLoadStatus(orgId: string, id: string, to: string) {
   const set: Record<string, unknown> = { status: to, updatedAt: new Date() };
   if (to === "Running") set.startedAt = new Date();
   if (to === "Done") set.endedAt = new Date();
+  // A machine runs no more loads at once than it has identical units. Checked before the claim, then again after it.
+  const machine = to === "Running" ? await machineRun(orgId, b!.workCentreId, id) : null;
+  if (machine && machineIsFull(machine.others.length, machine.units)) fail(busyMessage(machine));
   // Claim the transition in the statement itself, so two clicks cannot both move it.
   const done = await db.update(processBatches).set(set as any)
     .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, b!.status))).returning({ id: processBatches.id });
   if (!done.length) fail("That load was changed by someone else. Reload and try again.");
+  if (to === "Running") {
+    // neon-http has no transactions: two starts at the same instant can both pass the check above. Whoever finds the
+    // machine over-booked puts their own load back to Planned, so at most `units` ever stay running.
+    const after = await machineRun(orgId, b!.workCentreId, id);
+    if (after && after.others.length + 1 > after.units) {
+      await db.update(processBatches).set({ status: "Planned", startedAt: null, updatedAt: new Date() } as any)
+        .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, "Running")));
+      fail(busyMessage(after));
+    }
+  }
   return { id, status: to };
 }
+
+/** The other loads running on this load's machine, and how many identical units it has. */
+async function machineRun(orgId: string, workCentreId: string, exceptId: string) {
+  const [wc] = await db.select({ name: workCentres.name, units: workCentres.parallelUnits }).from(workCentres)
+    .where(and(eq(workCentres.id, workCentreId), eq(workCentres.orgId, orgId))).limit(1);
+  const others = await db.select({ batchNo: processBatches.batchNo }).from(processBatches)
+    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.workCentreId, workCentreId), eq(processBatches.status, "Running"), sql`${processBatches.id} <> ${exceptId}`));
+  return { name: wc?.name ?? "This machine", units: num(wc?.units) || 1, others: others.map(o => o.batchNo ?? "another load") };
+}
+
+const busyMessage = (m: { name: string; units: number; others: string[] }) =>
+  `${m.name} is already running ${m.others.join(", ")}${m.units > 1 ? ` (all ${m.units} units are busy)` : ""}. Finish that load first.`;

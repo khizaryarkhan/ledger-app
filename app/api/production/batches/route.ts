@@ -12,6 +12,9 @@ import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
 import { createLoads, listLoads, type CreateLoadsInput } from "@/lib/dyeing/batches-server";
 
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
 export async function GET(req: Request) {
   const { error, orgId } = await requireOrg();
   if (error) return error;

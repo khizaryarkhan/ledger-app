@@ -42,11 +42,17 @@ const keyOf: Record<Dimension, (f: LoadFact) => { key: string; label: string; su
   customer: f => (f.customerId ? { key: f.customerId, label: f.customerName ?? "Customer", sub: null } : { key: "", label: "Our own stock", sub: null }),
 };
 
-/** Hours between two instants when both are known and in order, else null. */
+/** A run shorter than this is a Start and Finish pressed one after the other, not a machine run. */
+export const MIN_RUN_MS = 60_000;
+
+/**
+ * Hours between two instants when both are known, in order and at least a minute apart, else null. A load with no
+ * believable run time adds its quantity but no hours, so a few seconds cannot report tens of thousands of kg an hour.
+ */
 export function hoursBetween(start: Date | string | null | undefined, end: Date | string | null | undefined): number | null {
   if (!start || !end) return null;
   const ms = new Date(end).getTime() - new Date(start).getTime();
-  return Number.isFinite(ms) && ms > 0 ? ms / 3_600_000 : null;
+  return Number.isFinite(ms) && ms >= MIN_RUN_MS ? ms / 3_600_000 : null;
 }
 
 /** Group loads by machine, formula or customer, one row per group and unit of measure, most quantity first. */

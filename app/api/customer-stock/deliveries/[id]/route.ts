@@ -9,6 +9,9 @@ import { deliveryNote, voidDelivery } from "@/lib/dyeing/delivery-server";
 import { invoiceNumbers } from "@/lib/accounting/delivery-invoice";
 import { run } from "@/lib/formulas/route-helpers";
 
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
+
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const { error, orgId } = await requireOrg();
   if (error) return error;
