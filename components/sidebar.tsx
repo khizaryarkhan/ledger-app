@@ -336,12 +336,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         // Where work is done and what an hour of it costs — the rates BOM
         // operations and MOs cost labour and overhead from.
         { href: "/supply-chain/work-centres", label: "Work Centres", icon: Factory },
-        // Planned machine loads: a lot split by what each machine takes at once.
-        { href: "/supply-chain/loads", label: "Machine Batches", icon: Layers },
-        // How finished loads performed: by machine, formula, customer, and re-runs by reason.
-        { href: "/supply-chain/load-reports", label: "Batch Reports", icon: Gauge },
-        // Ingredient formulas (versioned, customer-approved) a load is treated with.
-        { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
+        // Machine Batches, Batch Reports and Formulas are processing-only: they live in the Processing workspace.
       ],
     },
     {

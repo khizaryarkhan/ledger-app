@@ -19,8 +19,10 @@ const hrefs = (block: string) => [...block.matchAll(/href:\s*"([^"]+)"/g)].map(m
 const CUSTOMER_ONLY = [
   "/supply-chain/customer-stock", "/supply-chain/customer-deliveries", "/supply-chain/loss-claims",
   "/supply-chain/customer-statement", "/supply-chain/margin",
+  // Machine batches, formulas and batch reports exist only for processing work, so Supply Chain no longer lists them.
+  "/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports",
 ];
-const SHARED = ["/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/work-centres", "/supply-chain/load-reports"];
+const SHARED = ["/supply-chain/work-centres"];
 // Links that belong to other workspaces' URL space and are named in the existing shared-screen rule, not pages under their own folder here.
 const BORROWED = ["/accounting/reports/stock-status", "/accounting/trade/purchase-orders"];
 
@@ -32,7 +34,7 @@ describe("Processing menu", () => {
     }
   });
 
-  it("shares loads, formulas, work centres and load reports with Supply Chain rather than moving them", () => {
+  it("shares only work centres with Supply Chain (BOM operations and manufacturing orders cost labour from it)", () => {
     for (const h of SHARED) {
       expect(hrefs(processing), h).toContain(h);
       expect(hrefs(supplyChain), h).toContain(h);
@@ -79,7 +81,9 @@ describe("Processing workspace visibility", () => {
 
 describe("Customer-only screens are gated by the module, not just hidden", () => {
   it("page and API owners are the customer-owned-stock module", () => {
-    for (const h of CUSTOMER_ONLY) expect(findRule(PAGE_OWNERS, h)?.owner, h).toBe("customer_stock");
+    for (const h of CUSTOMER_ONLY.filter(x => !["/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports"].includes(x))) {
+      expect(findRule(PAGE_OWNERS, h)?.owner, h).toBe("customer_stock");
+    }
     expect(findRule(API_OWNERS, "/api/production/margin")?.owner).toBe("customer_stock");
     expect(findRule(API_OWNERS, "/api/customer-stock/statement")?.owner).toBe("customer_stock");
   });

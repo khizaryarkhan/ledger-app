@@ -44,12 +44,12 @@ export function useWorkspaces() {
   const isProcessing =
     pathname.startsWith("/supply-chain/customer-stock") || pathname.startsWith("/supply-chain/customer-deliveries") ||
     pathname.startsWith("/supply-chain/loss-claims") || pathname.startsWith("/supply-chain/customer-statement") ||
-    pathname.startsWith("/supply-chain/margin");
-  // Machine Loads, Formulas, Work Centres and Load Reports serve BOTH workspaces (a manufacturer processing its own stock uses them
-  // too), so landing on one keeps whichever of the two the user came from; with neither remembered it is Supply Chain, as it was.
-  const isProcessingShared =
+    pathname.startsWith("/supply-chain/margin") ||
     pathname.startsWith("/supply-chain/loads") || pathname.startsWith("/supply-chain/load-reports") ||
-    pathname.startsWith("/supply-chain/formulas") || pathname.startsWith("/supply-chain/work-centres");
+    pathname.startsWith("/supply-chain/formulas");
+  // Work Centres alone serves BOTH workspaces (BOM operations and manufacturing orders cost labour from it), so landing on it keeps
+  // whichever of the two the user came from; with neither remembered it is Supply Chain.
+  const isProcessingShared = pathname.startsWith("/supply-chain/work-centres");
   // Cross-cutting pages (Settings, Help) belong to no module. Landing on one
   // must NOT snap the sidebar back to Receivable — keep the module the user was
   // in so "click Settings → go back" stays in context.
