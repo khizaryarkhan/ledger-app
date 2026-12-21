@@ -2574,6 +2574,9 @@ export const processBatches = pgTable("process_batches", {
   status:       varchar("status", { length: 12 }).notNull().default("Planned"),   // Planned | Running | Done | Cancelled
   plannedStart: date("planned_start"),
   ownerPartyId: uuid("owner_party_id"),                       // set when the lots belong to a customer
+  // 0161: the approved formula used on this load and the quantities frozen at that moment (lib/formulas/formula.ts).
+  formulaId:    uuid("formula_id"),
+  formulaSnapshot: jsonb("formula_snapshot"),
   note:         varchar("note", { length: 255 }),
   startedAt:    timestamp("started_at"),
   endedAt:      timestamp("ended_at"),
@@ -2595,6 +2598,63 @@ export const processBatchLots = pgTable("process_batch_lots", {
 }, (t) => ({
   process_batch_lots_batch_idx: index("process_batch_lots_batch_idx").on(t.batchId),
   process_batch_lots_lot_idx: index("process_batch_lots_lot_idx").on(t.orgId, t.lotId),
+}));
+
+// Formulas (0161): an ingredient list for treating one load, as a % of its weight or per litre of medium. Versioned (all
+// versions share `code`), optionally for one customer, approved before a load may use it. The unique index on
+// (org_id, lower(code), version) lives in the SQL migration (an expression index drizzle cannot declare).
+export const formulas = pgTable("formulas", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  code:         varchar("code", { length: 32 }).notNull(),
+  version:      integer("version").notNull().default(1),
+  name:         varchar("name", { length: 128 }).notNull(),
+  partyId:      uuid("party_id"),                              // the customer it is for; null = anyone
+  itemId:       uuid("item_id"),                               // the product / material it is for, optional
+  baseMaterial: varchar("base_material", { length: 128 }),
+  reference:    varchar("reference", { length: 64 }),          // a colour, finish or standard code
+  status:       varchar("status", { length: 12 }).notNull().default("Draft"),   // Draft | Trial | Approved | Retired
+  mediumRatio:  numeric("medium_ratio", { precision: 12, scale: 6 }),           // litres of medium per one load unit
+  processNotes: text("process_notes"),
+  parentId:     uuid("parent_id"),                             // the version this one was copied from
+  approvedBy:   uuid("approved_by"),
+  approvedAt:   timestamp("approved_at"),
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  formulas_org_status_idx: index("formulas_org_status_idx").on(t.orgId, t.status),
+}));
+
+export const formulaLines = pgTable("formula_lines", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  formulaId: uuid("formula_id").notNull().references(() => formulas.id, { onDelete: "cascade" }),
+  itemId:    uuid("item_id").notNull(),
+  basis:     varchar("basis", { length: 10 }).notNull(),      // pct_weight | per_litre
+  amount:    numeric("amount", { precision: 20, scale: 6 }).notNull(),
+  unit:      varchar("unit", { length: 16 }),                  // the amount's unit for per_litre (null = the item's stock unit)
+  step:      varchar("step", { length: 64 }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  note:      varchar("note", { length: 255 }),
+}, (t) => ({
+  formula_lines_formula_idx: index("formula_lines_formula_idx").on(t.formulaId),
+}));
+
+// A trial: a small sample sent to the customer for approval (a lab dip, a sample batch).
+export const formulaTrials = pgTable("formula_trials", {
+  id:          uuid("id").defaultRandom().primaryKey(),
+  orgId:       uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  formulaId:   uuid("formula_id").notNull().references(() => formulas.id, { onDelete: "cascade" }),
+  sampleRef:   varchar("sample_ref", { length: 64 }),
+  sentDate:    date("sent_date"),
+  decision:    varchar("decision", { length: 12 }).notNull().default("Pending"),   // Pending | Approved | Adjust | Rejected
+  decidedDate: date("decided_date"),
+  notes:       text("notes"),
+  createdBy:   uuid("created_by"),
+  createdAt:   timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  formula_trials_formula_idx: index("formula_trials_formula_idx").on(t.formulaId),
 }));
 
 // The TIME a recipe takes at a work centre, per batch (0099).

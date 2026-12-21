@@ -1203,6 +1203,57 @@ FORECAST SNAPSHOTS — a daily point-in-time capture of pipeline & funnel metric
 - by_stage: jsonb
 - created_at: timestamp NN
 
+### formula_lines
+- id: uuid pk NN
+- org_id: uuid NN
+- formula_id: uuid NN
+- item_id: uuid NN
+- basis: varchar(10) NN — pct_weight | per_litre
+- amount: numeric(20, 6) NN
+- unit: varchar(16) — the amount's unit for per_litre (null = the item's stock unit)
+- step: varchar(64)
+- sort_order: integer NN =0
+- note: varchar(255)
+- fk org_id → organisations.id
+- fk formula_id → formulas.id
+
+### formula_trials
+A trial: a small sample sent to the customer for approval (a lab dip, a sample batch).
+- id: uuid pk NN
+- org_id: uuid NN
+- formula_id: uuid NN
+- sample_ref: varchar(64)
+- sent_date: date
+- decision: varchar(12) NN =Pending — Pending | Approved | Adjust | Rejected
+- decided_date: date
+- notes: text
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk formula_id → formulas.id
+
+### formulas
+Formulas (0161): an ingredient list for treating one load, as a % of its weight or per litre of medium. Versioned (all versions share `code`), optionally for one customer, approved before a load may use it. The unique index on (org_id, lower(code), version) lives in the SQL migration (an expression…
+- id: uuid pk NN
+- org_id: uuid NN
+- code: varchar(32) NN
+- version: integer NN =1
+- name: varchar(128) NN
+- party_id: uuid — the customer it is for; null = anyone
+- item_id: uuid — the product / material it is for, optional
+- base_material: varchar(128)
+- reference: varchar(64) — a colour, finish or standard code
+- status: varchar(12) NN =Draft — Draft | Trial | Approved | Retired
+- medium_ratio: numeric(12, 6) — litres of medium per one load unit
+- process_notes: text
+- parent_id: uuid — the version this one was copied from
+- approved_by: uuid
+- approved_at: timestamp
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
 ### gmail_tokens
 GMAIL / GOOGLE SHEETS / MICROSOFT TOKENS — DEPRECATED, PENDING REMOVAL. Replaced by `oauthConnections` below (2026-10, audited for schema hygiene before onboarding new orgs: these three were byte-for-byte identical in shape, differing only by which provider they stored a token for). No application …
 - id: uuid pk NN
@@ -2682,6 +2733,8 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - status: varchar(12) NN =Planned — Planned | Running | Done | Cancelled
 - planned_start: date
 - owner_party_id: uuid — set when the lots belong to a customer
+- formula_id: uuid — 0161: the approved formula used on this load and the quantities frozen at that moment (lib/formulas/formula.ts).
+- formula_snapshot: jsonb
 - note: varchar(255)
 - started_at: timestamp
 - ended_at: timestamp

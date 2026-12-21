@@ -200,6 +200,7 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
     startedAt: processBatches.startedAt, endedAt: processBatches.endedAt,
     workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, cycleHours: workCentres.cycleHours, loadUom: workCentres.loadUom,
     ownerPartyId: processBatches.ownerPartyId, ownerName: parties.name,
+    formulaId: processBatches.formulaId, formulaSnapshot: processBatches.formulaSnapshot,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
@@ -216,10 +217,12 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
   const by = new Map<string, typeof srcs>();
   for (const s of srcs) by.set(s.batchId, [...(by.get(s.batchId) ?? []), s]);
 
-  return rows.map(r => {
+  return rows.map(({ formulaSnapshot, ...r }) => {
     const max = r.maxLoad == null ? null : num(r.maxLoad);
+    const snap = formulaSnapshot as { code?: string; version?: number; name?: string } | null;
     return {
-      ...r, plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
+      ...r, formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
+      plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
       loadFactor: loadFactor(num(r.plannedQty), max),
       sources: (by.get(r.id) ?? []).map(s => ({ lotId: s.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, qty: num(s.qty) })),
     };

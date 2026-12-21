@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-228 screens, grouped by the module that owns them.
+230 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -34,12 +34,13 @@
 
 - `/supply-chain/edi`
 
-## manufacturing (11)
+## manufacturing (12)
 
 - `/supply-chain`
 - `/supply-chain/adjustments`
 - `/supply-chain/bom`
 - `/supply-chain/dashboard`
+- `/supply-chain/formulas`
 - `/supply-chain/loads`
 - `/supply-chain/locations`
 - `/supply-chain/receiving`
@@ -121,7 +122,7 @@
 - `/resources/timesheets`
 - `/resources/utilization`
 
-## shared / unowned (127)
+## shared / unowned (128)
 
 - `/`
 - `/accounting/[list]`
@@ -213,6 +214,7 @@
 - `/print/lot-trace/[id]`
 - `/print/shipment-labels/[id]`
 - `/print/trade/[kind]/[id]`
+- `/print/weigh-out/[id]`
 - `/privacy`
 - `/projects`
 - `/projects/[id]`

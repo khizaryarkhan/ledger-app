@@ -9,7 +9,7 @@ import {
   CheckSquare, BarChart3, Zap, LogOut, Shield, TrendingUp, X,
   MessageSquare, ShoppingCart, Receipt, Building2, CreditCard, FileCode2,
   ChevronDown, ArrowLeftRight, Bell, Workflow, Package, BookOpen,
-  Layers, History, Clock, GitBranch, ListTree, Check, Database, ChevronRight, Contact,
+  Layers, FlaskConical, History, Clock, GitBranch, ListTree, Check, Database, ChevronRight, Contact,
   Scale, ClipboardList, PackageCheck, Truck, Landmark, Factory, ShieldCheck, Gauge, ScrollText,
   CalendarClock, Wrench, MapPin, Percent, Repeat, Sparkles
 } from "lucide-react";
@@ -338,6 +338,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/work-centres", label: "Work Centres", icon: Factory },
         // Planned machine loads: a lot split by what each machine takes at once.
         { href: "/supply-chain/loads", label: "Machine Loads", icon: Layers },
+        // Ingredient formulas (versioned, customer-approved) a load is treated with.
+        { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
       ],
     },
     {

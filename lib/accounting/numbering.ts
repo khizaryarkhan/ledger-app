@@ -23,7 +23,7 @@ export type DocType =
   | "Estimate" | "Bill" | "Expense" | "BillPayment" | "VendorCredit" | "Deposit" | "Transfer"
   | "PurchaseOrder" | "Production" | "GoodsReceipt" | "SalesOrder" | "Shipment"
   | "Opening" | "Adjustment" | "Reconciliation" | "MO" | "JobWork" | "StockTransfer"
-  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch";
+  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula";
 
 // Reserved, NON-editable system series: the global per-org backend Transaction
 // ID counter. Every transaction (any type) draws its immutable TXN number here,
@@ -71,6 +71,8 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "Relot",         label: "Lot Conversions",   prefix: "RLT-",  padding: 4 },
   // A planned machine load: its number is the internal run-lot number.
   { type: "ProcessBatch",  label: "Machine Loads",     prefix: "PB-",   padding: 5 },
+  // Ingredient formulas (all versions of one formula share its code).
+  { type: "Formula",       label: "Formulas",          prefix: "FM-",   padding: 4 },
 ];
 
 const DEFAULTS = new Map(DOC_TYPES.map(d => [d.type, d]));

@@ -7,8 +7,9 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Play, Check, X, Layers } from "lucide-react";
+import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList } from "lucide-react";
 import { EmptyState, Toast } from "@/components/ui";
+import { Drawer, DrawerFooter, Field, SelectField } from "@/components/form-kit";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, type ListColumn,
@@ -18,7 +19,8 @@ import { fmt } from "@/lib/format";
 
 type Load = {
   id: string; batchNo: string | null; status: string; plannedQty: number; plannedStart: string | null; workCentreId: string; machine: string;
-  maxLoad: number | null; loadUom: string | null; loadFactor: number | null; ownerName: string | null;
+  maxLoad: number | null; loadUom: string | null; loadFactor: number | null; ownerName: string | null; ownerPartyId: string | null;
+  formula: { code: string; version: number; name: string } | null;
   sources: { lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; qty: number }[];
 };
 
@@ -30,6 +32,7 @@ export function MachineLoads() {
   const [rows, setRows] = useState<Load[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<any>(null);
+  const [formulaFor, setFormulaFor] = useState<Load | null>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
   async function load() {
@@ -59,6 +62,7 @@ export function MachineLoads() {
     { key: "factor", label: "Full", align: "right", sort: r => r.loadFactor ?? 0 },
     { key: "owner", label: "Customer", sort: r => r.ownerName ?? "", filter: { kind: "multi", value: r => r.ownerName ?? "Our own stock" } },
     { key: "lots", label: "From lots" },
+    { key: "formula", label: "Formula", sort: r => r.formula?.code ?? "", filter: { kind: "multi", value: r => r.formula ? `${r.formula.code} v${r.formula.version}` : "None" } },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
   const lv = useListView(rows, COLS, { storageKey: "machine-loads", defaultSort: "day" });
@@ -94,9 +98,16 @@ export function MachineLoads() {
                     <td className="px-2 py-2 text-[12px] text-stone-400">
                       {r.sources.map(s => `${s.lotNo ?? ""}${s.sourceLotNo ? ` (${s.sourceLotNo})` : ""} ${fmt.qty(s.qty)}`).join(" · ")}
                     </td>
+                    <td className="px-2 py-2 text-[12px]">
+                      {r.formula
+                        ? <span className="text-stone-200"><span className="font-mono">{r.formula.code}</span> v{r.formula.version}</span>
+                        : r.status === "Planned" ? <button onClick={() => setFormulaFor(r)} className="text-sky-400 hover:underline">Choose formula</button> : <span className="text-stone-600">—</span>}
+                    </td>
                     <td className={`px-2 py-2 ${STATUS_STYLE[r.status] ?? "text-stone-300"}`}>{r.status}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end gap-1">
+                        {r.formula && <a href={`/print/weigh-out/${r.id}`} target="_blank" rel="noopener noreferrer" title="Weigh-out sheet" aria-label="Weigh-out sheet" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></a>}
+                        {r.formula && r.status === "Planned" && <button title="Change formula" onClick={() => setFormulaFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><FlaskConical size={14} /></button>}
                         {r.status === "Planned" && <button title="Start" onClick={() => move(r, "Running")} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Play size={14} /></button>}
                         {r.status === "Running" && <button title="Finish" onClick={() => move(r, "Done")} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Check size={14} /></button>}
                         {(r.status === "Planned" || r.status === "Running") && <button title="Cancel" onClick={() => move(r, "Cancelled")} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><X size={14} /></button>}
@@ -110,7 +121,55 @@ export function MachineLoads() {
           </ListScroll>
         </>
       )}
+      {formulaFor && <ChooseFormulaDrawer load={formulaFor} onClose={() => setFormulaFor(null)} onDone={msg => { setFormulaFor(null); say(msg); load(); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </ListPage>
+  );
+}
+
+type ApprovedFormula = { id: string; code: string; version: number; name: string; partyId: string | null; partyName: string | null; reference: string | null };
+
+/** Pick an approved formula for a planned load. Its quantities are scaled to the load and frozen at that moment. */
+function ChooseFormulaDrawer({ load, onClose, onDone }: { load: Load; onClose: () => void; onDone: (msg: string) => void }) {
+  const [list, setList] = useState<ApprovedFormula[] | null>(null);
+  const [pick, setPick] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/production/formulas?status=Approved").then(r => r.json()).then(d => {
+      // A formula for one customer is offered only on that customer's loads; one for "any customer" on every load.
+      const all: ApprovedFormula[] = Array.isArray(d) ? d : [];
+      setList(all.filter(f => !f.partyId || f.partyId === load.ownerPartyId));
+    }).catch(() => setList([]));
+  }, [load.ownerPartyId]);
+
+  async function save() {
+    setSaving(true); setErr(null);
+    const r = await fetch(`/api/production/batches/${load.id}/formula`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ formulaId: pick }) });
+    const d = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) { setErr(d?.error || "Could not set the formula."); return; }
+    onDone(`Formula set on ${load.batchNo ?? "the load"}; quantities worked out for ${fmt.qty(load.plannedQty)} ${load.loadUom ?? ""}`.trim());
+  }
+  async function clear() {
+    const r = await fetch(`/api/production/batches/${load.id}/formula`, { method: "DELETE" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setErr(d?.error || "Could not remove the formula."); return; }
+    onDone("Formula removed");
+  }
+  return (
+    <Drawer title={`Formula for ${load.batchNo ?? "this load"}`} subtitle={`${fmt.qty(load.plannedQty)} ${load.loadUom ?? ""} on ${load.machine}${load.ownerName ? ` · ${load.ownerName}` : ""}`} onClose={onClose}
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Use this formula" err={err} saveDisabled={!pick}
+        extra={load.formula ? <button onClick={clear} className="text-[12px] text-stone-500 hover:text-rose-400">Remove formula</button> : undefined} />}>
+      <div className="space-y-4">
+        <Field label="Approved formula" hint="Only approved formulas are offered. The ingredient quantities are worked out for this load now and kept: a later change to the formula never alters them.">
+          <SelectField inset value={pick} onChange={e => setPick(e.target.value)}>
+            <option value="">{list === null ? "Loading…" : list.length ? "Choose a formula…" : "No approved formula for this load"}</option>
+            {(list ?? []).map(f => <option key={f.id} value={f.id}>{f.code} v{f.version} · {f.name}{f.reference ? ` · ${f.reference}` : ""}</option>)}
+          </SelectField>
+        </Field>
+        {load.formula && <p className="text-[12px] text-stone-400">Now: {load.formula.code} v{load.formula.version} · {load.formula.name}. Choosing another replaces it.</p>}
+      </div>
+    </Drawer>
   );
 }

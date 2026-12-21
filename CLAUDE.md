@@ -1666,6 +1666,38 @@ things, both industry-neutral (a co-packer blending supplier lots, a processor c
   lineage, owners, held quantity, a simultaneous race, cleanup), plus planner-mode checks in
   `scripts/_e2e_machine_loads.ts`. **Not clicked through in a browser.**
 
+## Formulas, trials and a formula on a load (2026-12-21; Phase 3 slices 1-2 of `docs/prd-toll-dyeing.md`)
+
+Built for a toll dyehouse but **named neutrally on purpose** (multi-tenant product; owner's rule): the UI and API say
+**Formula** (a dye recipe, coating mix, seasoning blend, plating bath), **Trial** (a lab dip, a sample batch), **medium**
+(the bath / carrier), **steps**, **% of load weight**. The PRD's "shade recipe / lab dip / % owf" words stay in the PRD only.
+Migration `0161` (additive: `formulas`, `formula_lines`, `formula_trials`, and `process_batches.formula_id` / `formula_snapshot`;
+**applied to the dev branch only**). Rules pure in `lib/formulas/formula.ts`, db half `formula-server.ts`, routes under
+`/api/production/formulas*` and `/formula-trials`, screens Supply Chain → Formulas and a Formula column on Machine Loads.
+
+- **Not the BOM**: a BOM is a quantity per batch for one output item; a formula is percentages of the *load* and amounts per
+  litre of medium, versioned, per customer. Forcing it into the BOM tables would corrupt BOM semantics.
+- **Versions share a code** (`FM-0001`, auto from the `Formula` series or typed); unique `(org, lower(code), version)` is a SQL-only
+  index. Statuses Draft → Trial → Approved → Retired. **An approved formula is never edited** (new version = a Draft copy).
+  A trial is a sample the customer answers (Pending / Approved / Adjust / Rejected); recording one puts a Draft on Trial, and
+  **if any trial exists the latest must be Approved before the formula can be**. Writes are admin-only (master data, like items
+  and BOMs); trials and putting a formula on a load need inventory permission. Ingredients must be stocked items.
+- **Scaling** (`scaleFormula`): `% of load weight` = amount/100 x the load quantity in the load's unit; `per litre` = amount x
+  (load quantity x the formula's medium ratio) in the line's own unit; each result is converted into the item's base unit, and a
+  unit that cannot be converted is an **error, never a guess**. The load's unit is the machine's `load_uom`, else the unit of the
+  stock it is made from.
+- **Using it**: only an Approved formula, only on a **Planned** load, and a customer-specific formula only on that customer's
+  load. The scaled quantities are **frozen** in `process_batches.formula_snapshot` (claimed with `status = 'Planned'` in the UPDATE, so a
+  start racing it cannot get a changed snapshot); retiring or versioning the formula never moves a load's figures.
+- **Weigh-out sheet** (`/print/weigh-out/[id]`): the frozen quantities by step with earliest-expiry free OWN lots (a customer's lots are
+  never an ingredient source). **It reserves and consumes nothing.**
+- Proven by `tests/formulas.test.ts` (20: scaling, units, validation, status rules, attach rules) and `scripts/_e2e_formulas.ts`
+  (32 checks on the dev database: trial/approval gating, immutability, snapshot figures, versioning, cross-organisation, cleanup).
+  **Not clicked through in a browser; migration 0161 not yet on production** (it runs in `vercel-build` on push).
+- **Not built from the PRD**: allocating and consuming the ingredient lots (needs the MO allocation engine or slice 3), the cost of the
+  service and `COGS_SERVICE` posting (slice 3), re-run of a load linked to the original with a reason code, a trial attachment
+  (photo / swatch card), an org-level label override (e.g. show "Recipe" / "Lab dip"), `g/l` is expressed as a per-litre line with a unit.
+
 ## Lot labels and "scan a lot" (2026-12-21, dev branch; no migration)
 
 Asked for after "internal lot numbers could also be assigned to supplier items … it helps to barcode the received items for

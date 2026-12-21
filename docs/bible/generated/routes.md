@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-592 routes.
+600 routes.
 
 ## accounting (29)
 
@@ -57,7 +57,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (65)
+## manufacturing (73)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -113,9 +113,17 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/inventory/transfers/[id]`
 - `GET,POST /api/production/batches` — query: lotId, status, workCentreId
 - `PATCH /api/production/batches/[id]`
+- `DELETE,POST /api/production/batches/[id]/formula`
+- `GET /api/production/batches/[id]/weigh-out`
 - `POST /api/production/batches/suggest` — body: lotIds, mode
 - `GET,POST /api/production/downtime` — query: from, moId, to
 - `DELETE,PATCH /api/production/downtime/[id]`
+- `DELETE,PATCH /api/production/formula-trials/[trialId]`
+- `GET,POST /api/production/formulas` — query: partyId, q, status
+- `DELETE,GET,PUT /api/production/formulas/[id]`
+- `POST /api/production/formulas/[id]/status`
+- `POST /api/production/formulas/[id]/trials`
+- `POST /api/production/formulas/[id]/version`
 - `GET,POST /api/production/mos`
 - `DELETE,GET,PATCH /api/production/mos/[id]`
 - `DELETE,GET,PUT /api/production/mos/[id]/allocations` — body: itemId, picks
