@@ -2003,6 +2003,26 @@ A check recorded against a machine load (0162). The load's quality status is DER
 - fk org_id → organisations.id
 - fk batch_id → process_batches.id
 
+### loss_claims
+A claim for process loss above tolerance on ONE customer lot (0165): the quantity lost above the tolerance, the amount agreed with the customer, and what became of it. Stored statuses Open | Agreed | Waived | Withdrawn; "credited" is derived from a link to the credit note (relation loss_claim_credi…
+- id: uuid pk NN
+- org_id: uuid NN
+- claim_no: varchar(32)
+- party_id: uuid NN
+- lot_id: uuid NN
+- loaded_qty: numeric(20, 6) NN
+- lost_qty: numeric(20, 6) NN
+- tolerance_pct: numeric(8, 4) NN
+- abnormal_qty: numeric(20, 6) NN
+- amount: numeric(18, 2)
+- status: varchar(10) NN =Open
+- note: varchar(255)
+- decided_at: timestamp
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
 ### loss_tolerances
 Acceptable process loss, in % of the quantity put in: one row per customer, and one with party_id NULL as the organisation default. No row = report only (no loss is called abnormal). The unique index on coalesce(party_id) is SQL-only.
 - id: uuid pk NN

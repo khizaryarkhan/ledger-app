@@ -23,7 +23,7 @@ export type DocType =
   | "Estimate" | "Bill" | "Expense" | "BillPayment" | "VendorCredit" | "Deposit" | "Transfer"
   | "PurchaseOrder" | "Production" | "GoodsReceipt" | "SalesOrder" | "Shipment"
   | "Opening" | "Adjustment" | "Reconciliation" | "MO" | "JobWork" | "StockTransfer"
-  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery";
+  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim";
 
 // Reserved, NON-editable system series: the global per-org backend Transaction
 // ID counter. Every transaction (any type) draws its immutable TXN number here,
@@ -75,6 +75,8 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "Formula",       label: "Formulas",          prefix: "FM-",   padding: 4 },
   // Goods handed back to the customer who owns them (moves quantity only, never money).
   { type: "CustomerDelivery", label: "Customer Deliveries", prefix: "CD-", padding: 4 },
+  // A customer's claim for process loss above the agreed tolerance.
+  { type: "LossClaim", label: "Loss Claims", prefix: "LCL-", padding: 4 },
 ];
 
 const DEFAULTS = new Map(DOC_TYPES.map(d => [d.type, d]));

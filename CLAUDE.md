@@ -1708,7 +1708,25 @@ and **existing functionality must not be disturbed**. So a delivery is its **own
   - Proven by `tests/service-rates.test.ts` (13) and `scripts/_e2e_delivery_invoice.ts` (27 checks on the dev database, including a real invoice
     that balances and posts revenue to the service's income account, no stock or on-hand change, delete frees the delivery, journal entries back to
     the starting count). **Not clicked through in a browser; migration 0164 not on production yet.**
-- **Not built yet (slice 3+)**: loss claims and credit notes, the customer stock statement, per-metre/per-load bases, foreign-currency service invoices.
+- **Slice 3 (2026-12-21, migration `0165`, dev branch only): loss claims and the credit note.** `loss_claims`: ONE customer lot, a snapshot of
+  loaded / lost / tolerance / quantity above tolerance, an agreed amount, stored status Open | Agreed | Waived | Withdrawn. Only a loss ABOVE tolerance
+  on a customer's lot can be claimed (`raiseError`, re-checked by the server from `lossRowsFor`); one live claim per lot by the partial unique index
+  `loss_claims_lot_unique` (`status <> 'Withdrawn'`; SQL-only), checked before a number is taken so a refused duplicate leaves no gap in `LCL-`.
+  Pure `lib/dyeing/claims.ts`, db `claims-server.ts` (never touches the ledger), credit in `lib/accounting/loss-claim-credit.ts`, routes
+  `/api/customer-stock/claims*` (all writes admin), page `/supply-chain/loss-claims`.
+  - **"Credited" is DERIVED** from the link (`loss_claim_credit`, from `LossClaim` to the credit note), never stored: deleting the credit note with the
+    ordinary `deleteDocument` frees the claim (back to Agreed) with no change to that function. A credited claim cannot be changed.
+  - **The credit note is an ordinary CreditNote through `postDocument`**: one service line for the agreed amount, `goodsReturned: false` (a price credit,
+    so it moves no stock), debiting the income account of the service item chosen (a non-stock item; the user picks it, as the spec says), reason `other`.
+    One live credit per claim by the unique index `transaction_links_loss_claim_credit_unique`; if linking fails (two credits at once) the just-posted credit
+    note is deleted again. Proven with two simultaneous credits: exactly one stands, none left behind.
+  - A claim never posts by itself; waiving records that the customer accepts the loss (no cost is booked: nothing was ever ours). A foreign-currency
+    customer is refused with the reason (shared `foreignCurrencyProblem`, now also used by the service invoice).
+  - Proven by `tests/loss-claims.test.ts` (15) and `scripts/_e2e_loss_claims.ts` (46 checks on the dev database, including a real credit note that balances
+    and debits the service's income account, no stock or on-hand change, delete frees the claim, the race, waive / reopen / withdraw / re-raise, and the
+    journal entry count back to its start). **Not clicked through in a browser; migration 0165 not on production yet.**
+- **Not built yet**: the customer stock statement and a work-in-progress-at-the-processor view, per-metre/per-load bases, foreign-currency service
+  invoices and claim credits, booking an absorbed loss as a cost.
 
 ## Process tracking and loss (2026-12-21; Phase 4 of `docs/prd-toll-dyeing.md`)
 

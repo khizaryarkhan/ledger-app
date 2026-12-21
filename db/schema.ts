@@ -2660,6 +2660,30 @@ export const serviceRates = pgTable("service_rates", {
   updatedAt:     timestamp("updated_at").notNull().defaultNow(),
 });
 
+// A claim for process loss above tolerance on ONE customer lot (0165): the quantity lost above the tolerance, the amount agreed with the
+// customer, and what became of it. Stored statuses Open | Agreed | Waived | Withdrawn; "credited" is derived from a link to the credit
+// note (relation loss_claim_credit). One live claim per lot (partial unique index, SQL-only: status <> 'Withdrawn').
+export const lossClaims = pgTable("loss_claims", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  claimNo:      varchar("claim_no", { length: 32 }),
+  partyId:      uuid("party_id").notNull(),
+  lotId:        uuid("lot_id").notNull(),
+  loadedQty:    numeric("loaded_qty", { precision: 20, scale: 6 }).notNull(),
+  lostQty:      numeric("lost_qty", { precision: 20, scale: 6 }).notNull(),
+  tolerancePct: numeric("tolerance_pct", { precision: 8, scale: 4 }).notNull(),
+  abnormalQty:  numeric("abnormal_qty", { precision: 20, scale: 6 }).notNull(),
+  amount:       numeric("amount", { precision: 18, scale: 2 }),
+  status:       varchar("status", { length: 10 }).notNull().default("Open"),
+  note:         varchar("note", { length: 255 }),
+  decidedAt:    timestamp("decided_at"),
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  loss_claims_org_idx: index("loss_claims_org_idx").on(t.orgId, t.partyId, t.status),
+}));
+
 // A check recorded against a machine load (0162). The load's quality status is DERIVED from these (latest result per check
 // name wins): any Hold holds the load, else any Fail fails it, else all Pass passes it.
 export const loadChecks = pgTable("load_checks", {

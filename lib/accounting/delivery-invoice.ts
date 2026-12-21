@@ -37,6 +37,19 @@ const isDay = (v: unknown): v is string => {
   return mo >= 1 && mo <= 12 && d >= 1 && d <= dim;
 };
 
+/**
+ * Why a customer cannot be invoiced or credited from here, or null. One document, one currency: a customer whose currency is not the
+ * books' own is handled from the ordinary New Invoice / New Credit Note form for now. Shared by the invoice and the loss-claim credit.
+ */
+export async function foreignCurrencyProblem(orgId: string, partyId: string, partyName: string): Promise<string | null> {
+  const [org] = await db.select({ home: organisations.currency, multi: organisations.multicurrencyEnabled }).from(organisations).where(eq(organisations.id, orgId)).limit(1);
+  const [cust] = await db.select({ ccy: customersTable.currency }).from(customersTable).where(and(eq(customersTable.id, partyId), eq(customersTable.orgId, orgId))).limit(1);
+  if (org?.multi && cust?.ccy && org.home && cust.ccy.toUpperCase() !== org.home.toUpperCase()) {
+    return `${partyName} is invoiced in ${cust.ccy}. Create this document from the ordinary form for now.`;
+  }
+  return null;
+}
+
 /** Document numbers of invoices by entry id, for showing "invoiced on INV-0042" beside a delivery. Read-only. */
 export async function invoiceNumbers(orgId: string, entryIds: (string | null | undefined)[]): Promise<Map<string, string | null>> {
   const ids = [...new Set(entryIds.filter((x): x is string => !!x))];
@@ -117,11 +130,9 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   }
 
   // One invoice, one currency: a customer whose currency is not the books' own is invoiced from the New Invoice form instead.
-  const [org] = await db.select({ home: organisations.currency, multi: organisations.multicurrencyEnabled }).from(organisations).where(eq(organisations.id, orgId)).limit(1);
-  const [cust] = await db.select({ ccy: customersTable.currency, terms: customersTable.paymentTerms }).from(customersTable).where(and(eq(customersTable.id, partyId), eq(customersTable.orgId, orgId))).limit(1);
-  if (org?.multi && cust?.ccy && org.home && cust.ccy.toUpperCase() !== org.home.toUpperCase()) {
-    problems.push(`${party.name} is invoiced in ${cust.ccy}. Invoice these deliveries from the New Invoice form for now.`);
-  }
+  const [cust] = await db.select({ terms: customersTable.paymentTerms }).from(customersTable).where(and(eq(customersTable.id, partyId), eq(customersTable.orgId, orgId))).limit(1);
+  const ccy = await foreignCurrencyProblem(orgId, partyId, party.name);
+  if (ccy) problems.push(ccy);
 
   const nosByLine = new Map(facts.map(f => [f.lineId, f.deliveryNo]));
   const lines: InvoicePlanLine[] = plan.lines.map(pl => {

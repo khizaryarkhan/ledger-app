@@ -36,7 +36,7 @@ const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits
 // 404s. SalesOrder is the one trade-doc kind that DOES have a real page.
 // Render the rest as plain, non-clickable rows, the same "viewHref: null"
 // rule the Supplier/Customer transaction feeds already use for these types.
-const NO_DETAIL_PAGE = new Set(["GoodsReceipt", "PurchaseOrder", "Estimate", "CustomerDelivery"]);
+const NO_DETAIL_PAGE = new Set(["GoodsReceipt", "PurchaseOrder", "Estimate", "CustomerDelivery", "LossClaim"]);
 
 // Plain words for the link kinds the ledger stores as codes.
 const RELATION_LABEL: Record<string, string> = {

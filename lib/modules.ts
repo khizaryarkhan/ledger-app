@@ -133,6 +133,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/supply-chain/edi", owner: "edi" },                // EDI partners & files: its own module, inside Supply Chain
   { path: "/supply-chain/customer-stock", owner: "customer_stock" },   // goods a customer owns; opt-in, inside Supply Chain
   { path: "/supply-chain/customer-deliveries", owner: "customer_stock" },   // handing those goods back after processing
+  { path: "/supply-chain/loss-claims", owner: "customer_stock" },           // compensation for process loss above tolerance
   { path: "/supply-chain", owner: "manufacturing" },
   { path: "/resources", owner: "resources" },
   { path: "/my-time", owner: "resources" },                    // employee self-service timesheet + reports
