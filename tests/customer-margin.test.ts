@@ -94,7 +94,7 @@ describe("source guards", () => {
   });
   it("the route is admin-only, module-gated and never cached", () => {
     expect(route).toMatch(/isAdminRole\(role\)/);
-    expect(route).toMatch(/requireModule\(orgId!, "manufacturing"\)/);
+    expect(route).toMatch(/requireModule\(orgId!, "customer_stock"\)/);
     expect(route).toMatch(/fetchCache = "force-no-store"/);
   });
   it("revenue comes from the delivery-invoice links and credits from the loss-claim credit links", () => {

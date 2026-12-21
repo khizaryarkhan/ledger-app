@@ -17,7 +17,7 @@ export const revalidate = 0;
 export async function GET(req: Request) {
   const { error, orgId, role } = await requireOrg();
   if (error) return error;
-  const { error: modErr } = await requireModule(orgId!, "manufacturing");
+  const { error: modErr } = await requireModule(orgId!, "customer_stock");
   if (modErr) return modErr;
   if (!isAdminRole(role)) return NextResponse.json({ error: "Only an administrator can see margin." }, { status: 403 });
   const q = new URL(req.url).searchParams;

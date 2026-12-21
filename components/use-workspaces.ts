@@ -8,13 +8,13 @@
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import {
-  ArrowLeftRight, Package, Workflow, BookOpen, CalendarClock, Sparkles, Layers, Shield,
+  ArrowLeftRight, Package, Workflow, BookOpen, CalendarClock, Sparkles, Layers, Shield, Boxes,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useData } from "./data-provider";
 import { hasModule, type ModuleKey } from "@/lib/modules";
 
-export type Department = "ar" | "ap" | "reporting" | "batch" | "accounting" | "supplychain" | "resources" | "pax";
+export type Department = "ar" | "ap" | "reporting" | "batch" | "accounting" | "supplychain" | "processing" | "resources" | "pax";
 
 export interface Workspace {
   key: string;
@@ -39,6 +39,17 @@ export function useWorkspaces() {
   const isAccounting  = pathname.startsWith("/accounting");
   const isResources   = pathname.startsWith("/resources");
   const isPax         = pathname.startsWith("/pax-console");
+  // Processing (toll and contract processing) owns the screens that only make sense for goods a customer owns. Their URLs stay under
+  // /supply-chain so no bookmark or link moves; they are named here, and checked before isSupplyChain.
+  const isProcessing =
+    pathname.startsWith("/supply-chain/customer-stock") || pathname.startsWith("/supply-chain/customer-deliveries") ||
+    pathname.startsWith("/supply-chain/loss-claims") || pathname.startsWith("/supply-chain/customer-statement") ||
+    pathname.startsWith("/supply-chain/margin");
+  // Machine Loads, Formulas, Work Centres and Load Reports serve BOTH workspaces (a manufacturer processing its own stock uses them
+  // too), so landing on one keeps whichever of the two the user came from; with neither remembered it is Supply Chain, as it was.
+  const isProcessingShared =
+    pathname.startsWith("/supply-chain/loads") || pathname.startsWith("/supply-chain/load-reports") ||
+    pathname.startsWith("/supply-chain/formulas") || pathname.startsWith("/supply-chain/work-centres");
   // Cross-cutting pages (Settings, Help) belong to no module. Landing on one
   // must NOT snap the sidebar back to Receivable — keep the module the user was
   // in so "click Settings → go back" stays in context.
@@ -89,9 +100,10 @@ export function useWorkspaces() {
   // Accounting") — checking prefixes before the shared/chrome flags looks
   // reasonable until you notice every listed shared URL matches one of them.
   const pathDepartment: Department | null =
-    (isChrome || isSharedEntity) ? null
+    (isChrome || isSharedEntity || isProcessingShared) ? null
     : isPax ? "pax"
     : isResources ? "resources"
+    : isProcessing ? "processing"
     : isSupplyChain ? "supplychain" : isAccounting ? "accounting" : isBatch ? "batch" : isReporting ? "reporting"
     : isPayables ? "ap"
     : "ar";
@@ -108,7 +120,7 @@ export function useWorkspaces() {
   const on = (k: ModuleKey) => hasModule(orgSettings?.enabledModules, k);
   const deptVisible: Record<Department, boolean> = {
     ar: on("receivables"), ap: on("payables"), accounting: on("accounting"), batch: on("studio"),
-    supplychain: on("manufacturing"), resources: on("resources"), pax: on("pax_console"),
+    supplychain: on("manufacturing"), processing: on("customer_stock"), resources: on("resources"), pax: on("pax_console"),
     // Reporting is no longer a workspace (removed 2026-12-19, see CLAUDE.md).
     // Kept false so a stale remembered `pa:lastDept` of "reporting" falls
     // back to the first real workspace instead of drawing the old menu.
@@ -117,9 +129,10 @@ export function useWorkspaces() {
   // A module the org doesn't have never supplies the nav — not from the URL
   // (the page itself shows ModuleGate's notice) and not from a remembered
   // lastDept. Fall back to the first workspace the org does have.
-  const wanted: Department = pathDepartment ?? lastDept;
+  const wanted: Department = pathDepartment
+    ?? (isProcessingShared ? (lastDept === "processing" && deptVisible.processing ? "processing" : "supplychain") : lastDept);
   const department: Department = deptVisible[wanted] ? wanted
-    : (["ar", "ap", "supplychain", "accounting", "resources", "pax", "reporting", "batch"] as Department[]).find(d => deptVisible[d]) ?? wanted;
+    : (["ar", "ap", "supplychain", "processing", "accounting", "resources", "pax", "reporting", "batch"] as Department[]).find(d => deptVisible[d]) ?? wanted;
 
   const manufacturingEnabled = on("manufacturing");
   const resourcesEnabled = on("resources");
@@ -130,6 +143,8 @@ export function useWorkspaces() {
     ...(on("receivables") ? [{ key: "ar", label: "Receivables", Icon: ArrowLeftRight, href: "/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("payables") ? [{ key: "ap", label: "Payables", Icon: Package, href: "/payables/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(manufacturingEnabled ? [{ key: "supplychain", label: "Supply Chain", Icon: Workflow, href: "/supply-chain/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
+    // Owned by the customer-owned-stock module (which a tolling org already has); its screens are listed in the sidebar.
+    ...(on("customer_stock") ? [{ key: "processing", label: "Processing", Icon: Boxes, href: "/supply-chain/customer-stock", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("accounting") ? [{ key: "accounting", label: "Accounting", Icon: BookOpen, href: "/accounting/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(resourcesEnabled ? [{ key: "resources", label: "Resources", Icon: CalendarClock, href: "/resources/my-dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("pax_console") ? [{ key: "pax", label: "PAX Intelligence", Icon: Sparkles, href: "/pax-console", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),

@@ -135,6 +135,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/supply-chain/customer-deliveries", owner: "customer_stock" },   // handing those goods back after processing
   { path: "/supply-chain/loss-claims", owner: "customer_stock" },           // compensation for process loss above tolerance
   { path: "/supply-chain/customer-statement", owner: "customer_stock" },    // what a customer's goods did while with us, and where they are in the work
+  { path: "/supply-chain/margin", owner: "customer_stock" },                // margin on work done for customers' goods; meaningless without them
   { path: "/supply-chain", owner: "manufacturing" },
   { path: "/resources", owner: "resources" },
   { path: "/my-time", owner: "resources" },                    // employee self-service timesheet + reports
@@ -194,6 +195,7 @@ export const API_OWNERS: readonly PathRule[] = [
   // Supply Chain / Resources — every route here already called
   // requireModule() independently before it was registered; see the header
   // comment above.
+  { path: "/api/production/margin", owner: "customer_stock" },   // listed ABOVE /api/production: first match wins
   { path: "/api/production", owner: "manufacturing" },
   { path: "/api/inventory", owner: "manufacturing" },
   { path: "/api/resources", owner: "resources" },
