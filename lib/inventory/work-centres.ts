@@ -1,3 +1,43 @@
+export interface CapacityFields {
+  kind?: string | null; maxLoad?: string | null; minLoad?: string | null; loadUom?: string | null;
+  cycleHours?: string | null; parallelUnits?: number;
+}
+
+/**
+ * The optional capacity of a machine from a request body. Only fields the body names are returned, so an
+ * edit form that omits them leaves them alone; "" or null clears one. Returns an error message when invalid.
+ */
+export function capacityFrom(b: any): { fields: CapacityFields } | { error: string } {
+  const f: CapacityFields = {};
+  const clear = (v: any) => v === "" || v === null;
+  const qty = (v: any): string | null | undefined => {
+    if (v === undefined) return undefined;
+    if (clear(v)) return null;
+    if (typeof v === "boolean") return undefined;
+    // Rounded to the column's 6 places BEFORE the test, so 0.0000001 cannot be stored as "0" (which reads as no limit).
+    const n = Math.round(Number(v) * 1e6) / 1e6;
+    return Number.isFinite(n) && n > 0 && n < 1e9 ? n.toString() : undefined;
+  };
+  for (const k of ["maxLoad", "minLoad", "cycleHours"] as const) {
+    if (b?.[k] === undefined) continue;
+    const v = qty(b[k]);
+    if (v === undefined) return { error: `${k === "maxLoad" ? "The largest load" : k === "minLoad" ? "The smallest load" : "The cycle time"} must be more than zero, or left empty.` };
+    f[k] = v;
+  }
+  for (const [k, n] of [["kind", 16], ["loadUom", 16]] as const) {
+    if (b?.[k] === undefined) continue;
+    f[k] = clear(b[k]) || String(b[k]).trim() === "" ? null : String(b[k]).trim().slice(0, n);
+  }
+  if (b?.parallelUnits !== undefined) {
+    const n = Number(b.parallelUnits);
+    if (!Number.isInteger(n) || n < 1 || n > 99) return { error: "Identical machines must be a whole number from 1 to 99." };
+    f.parallelUnits = n;
+  }
+  const max = f.maxLoad != null ? Number(f.maxLoad) : null, min = f.minLoad != null ? Number(f.minLoad) : null;
+  if (max != null && min != null && min > max) return { error: "The smallest load cannot be larger than the largest load." };
+  return { fields: f };
+}
+
 /** A non-negative hourly rate as the numeric(18,6) string it is stored as, or null if invalid. */
 export const rate = (v: any): string | null => {
   const n = Number(v);

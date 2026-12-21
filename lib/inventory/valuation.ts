@@ -15,7 +15,7 @@ import { roundQty, QTY_EPSILON } from "@/lib/inventory/round";
 import { lotsForIssue } from "@/lib/dyeing/ownership";
 import { LedgerValidationError } from "@/lib/ledger";
 import { db } from "@/db";
-import { apItems, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus } from "@/db/schema";
+import { apItems, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus, processBatches, processBatchLots } from "@/db/schema";
 import { and, eq, asc, sql, inArray, or } from "drizzle-orm";
 import { kindOf, itemCanBeSold, itemCanBePurchased } from "@/lib/inventory/item-kinds";
 import { resolveItemAccounts, unmappedMessage, AccountMappingError, type ResolvedItemAccounts } from "@/lib/accounting/account-roles-server";
@@ -167,7 +167,11 @@ export type IssueOptions = {
   forOwnerId?: string | null;
 };
 
-/** Quantity of each lot reserved for manufacturing orders other than `exceptMoId`. */
+/**
+ * Quantity of each lot HELD: reserved for manufacturing orders other than `exceptMoId`, plus planned in machine
+ * loads that have not been cancelled (0160). Both mean "on hand but spoken for", so one function answers it for
+ * every reader (issue planning, MO allocation, counts, write-downs, re-lots, receipt voids).
+ */
 export async function allocatedByLot(orgId: string, lotIds: string[], exceptMoId?: string | null): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!lotIds.length) return out;
@@ -177,6 +181,10 @@ export async function allocatedByLot(orgId: string, lotIds: string[], exceptMoId
     if (exceptMoId && r.moId === exceptMoId) continue;
     out.set(r.lotId, (out.get(r.lotId) ?? 0) + num(r.qty));
   }
+  const planned = await db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty })
+    .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ["Planned", "Running", "Done"])));
+  for (const r of planned) out.set(r.lotId, (out.get(r.lotId) ?? 0) + num(r.qty));
   return out;
 }
 

@@ -84,6 +84,14 @@ Each phase is shippable on its own and ends with a verified checkpoint.
 
 ### Phase 2: Machine capacity and lot splitting (the core ask)
 
+> **Built 2026-12-21 (dev branch only), first slice.** Migration is **0160**. Neutral names: capacity lives on
+> `work_centres` as `max_load`/`min_load`/`load_uom`/`cycle_hours`/`parallel_units`/`kind`; a load is
+> `process_batches` + `process_batch_lots` (run-lot number series `PB-`). Rules in `lib/dyeing/split.ts`, screens
+> Work Centres and Machine Loads (`/supply-chain/loads`), planned from Customer-owned stock. A load only plans: it
+> holds the quantity (a Done load keeps holding) and moves no stock. **Still to build in this phase:** the date-axis
+> load board with clash detection, loads linked to a Production Order in its drawer, kg throughput and load factor in
+> the utilisation report, and multi-stage routing (gap #6). `recipe_snapshot` and actual in/out kg wait for Phases 3-4.
+
 **Data (migration 0159):**
 - `work_centres`: `kind` (winch, jet, jigger, stenter, dryer, other), `max_load_kg`, `min_load_kg`, `cycle_hours_default`, `parallel_units` (identical machines in one centre, default 1). Existing rows stay null = no capacity limit.
 - `process_batches` (a machine load): `mo_id`, `operation_id`, `work_centre_id`, `seq`, `planned_kg`, `actual_in_kg`, `actual_out_kg`, `status` (Planned, Loaded, Running, Done, Rework, Cancelled), `planned_start`, `started_at`, `ended_at`, `recipe_snapshot jsonb`.

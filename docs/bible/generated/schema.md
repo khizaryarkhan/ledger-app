@@ -2660,6 +2660,37 @@ What the supplier said. kind: confirm | revise | decline. A revision NEVER touch
 - fk account_id → accounts.id
 - unique indexes: posting_group_accounts_role_unique
 
+### process_batch_lots
+- id: uuid pk NN
+- org_id: uuid NN
+- batch_id: uuid NN
+- lot_id: uuid NN
+- qty: numeric(20, 6) NN
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk batch_id → process_batches.id
+
+### process_batches
+A machine load (0160): a planned quantity run on one work centre. It may mix pieces of several lots (the lots' own balances are untouched; a load only plans), and a lot may feed several loads. Optional link to an MO.
+- id: uuid pk NN
+- org_id: uuid NN
+- batch_no: varchar(32) — the internal run-lot number (PB- series)
+- work_centre_id: uuid NN
+- mo_id: uuid
+- seq: integer NN =1
+- planned_qty: numeric(20, 6) NN
+- status: varchar(12) NN =Planned — Planned | Running | Done | Cancelled
+- planned_start: date
+- owner_party_id: uuid — set when the lots belong to a customer
+- note: varchar(255)
+- started_at: timestamp
+- ended_at: timestamp
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+- fk work_centre_id → work_centres.id
+
 ### production_consumptions
 - id: uuid pk NN
 - org_id: uuid NN
@@ -3759,6 +3790,12 @@ Where work is done, and what an hour of it costs (0099). The RATE lives here, no
 - labour_rate: numeric(18, 6) NN =0 — per hour
 - overhead_rate: numeric(18, 6) NN =0 — per hour
 - status: varchar(16) NN =Active
+- kind: varchar(16) — 0160: capacity. All optional: null max = no limit, so a centre with none behaves exactly as before. free label: winch, jet, press, mixer…
+- max_load: numeric(20, 6) — largest load, in loadUom
+- min_load: numeric(20, 6) — smallest worthwhile load
+- load_uom: varchar(16) — display label for the load (kg, l, pcs)
+- cycle_hours: numeric(16, 6) — typical time of one load
+- parallel_units: integer NN =1 — identical machines in this centre
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id

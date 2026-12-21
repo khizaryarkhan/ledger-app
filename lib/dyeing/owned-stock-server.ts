@@ -159,6 +159,7 @@ export async function relotLot(orgId: string, input: RelotCommand, actorId: stri
     .where(and(eq(inventoryLots.id, String(input.lotId)), eq(inventoryLots.orgId, orgId))).limit(1);
   if (!lot) fail("Lot not found.");
   if (lot!.status !== "Open") fail("That lot is empty.");
+  // Held = allocated to orders + planned in machine loads (allocatedByLot answers both): neither may be converted out from under its user.
   const allocated = (await allocatedByLot(orgId, [lot!.id], null)).get(lot!.id) ?? 0;
   const why = relotError({ lotId: lot!.id, remaining: num(lot!.remainingQty), allocated, ownerPartyId: lot!.ownerPartyId }, input);
   if (why) fail(why);

@@ -2549,10 +2549,53 @@ export const workCentres = pgTable("work_centres", {
   labourRate:   numeric("labour_rate", { precision: 18, scale: 6 }).notNull().default("0"),    // per hour
   overheadRate: numeric("overhead_rate", { precision: 18, scale: 6 }).notNull().default("0"),  // per hour
   status:       varchar("status", { length: 16 }).notNull().default("Active"),
+  // 0160: capacity. All optional: null max = no limit, so a centre with none behaves exactly as before.
+  kind:          varchar("kind", { length: 16 }),                         // free label: winch, jet, press, mixer…
+  maxLoad:       numeric("max_load", { precision: 20, scale: 6 }),        // largest load, in loadUom
+  minLoad:       numeric("min_load", { precision: 20, scale: 6 }),        // smallest worthwhile load
+  loadUom:       varchar("load_uom", { length: 16 }),                     // display label for the load (kg, l, pcs)
+  cycleHours:    numeric("cycle_hours", { precision: 16, scale: 6 }),     // typical time of one load
+  parallelUnits: integer("parallel_units").notNull().default(1),          // identical machines in this centre
   createdAt:    timestamp("created_at").notNull().defaultNow(),
   updatedAt:    timestamp("updated_at").notNull().defaultNow(),
 });
 export type WorkCentre = typeof workCentres.$inferSelect;
+
+// A machine load (0160): a planned quantity run on one work centre. It may mix pieces of several lots (the
+// lots' own balances are untouched; a load only plans), and a lot may feed several loads. Optional link to an MO.
+export const processBatches = pgTable("process_batches", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  batchNo:      varchar("batch_no", { length: 32 }),          // the internal run-lot number (PB- series)
+  workCentreId: uuid("work_centre_id").notNull().references(() => workCentres.id),
+  moId:         uuid("mo_id"),
+  seq:          integer("seq").notNull().default(1),
+  plannedQty:   numeric("planned_qty", { precision: 20, scale: 6 }).notNull(),
+  status:       varchar("status", { length: 12 }).notNull().default("Planned"),   // Planned | Running | Done | Cancelled
+  plannedStart: date("planned_start"),
+  ownerPartyId: uuid("owner_party_id"),                       // set when the lots belong to a customer
+  note:         varchar("note", { length: 255 }),
+  startedAt:    timestamp("started_at"),
+  endedAt:      timestamp("ended_at"),
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  process_batches_org_idx: index("process_batches_org_idx").on(t.orgId, t.workCentreId, t.status),
+  process_batches_mo_idx: index("process_batches_mo_idx").on(t.orgId, t.moId),
+}));
+
+export const processBatchLots = pgTable("process_batch_lots", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  batchId:   uuid("batch_id").notNull().references(() => processBatches.id, { onDelete: "cascade" }),
+  lotId:     uuid("lot_id").notNull(),
+  qty:       numeric("qty", { precision: 20, scale: 6 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  process_batch_lots_batch_idx: index("process_batch_lots_batch_idx").on(t.batchId),
+  process_batch_lots_lot_idx: index("process_batch_lots_lot_idx").on(t.orgId, t.lotId),
+}));
 
 // The TIME a recipe takes at a work centre, per batch (0099).
 export const bomOperations = pgTable("bom_operations", {

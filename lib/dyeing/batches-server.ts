@@ -1,0 +1,241 @@
+/**
+ * Machine loads — the database half (rules are pure, in split.ts).
+ *
+ * A load PLANS a quantity on a work centre, taken from one or more lots. It moves no stock and posts nothing:
+ * the lots' balances are untouched. What it does is HOLD the quantity: a lot's free quantity for another load
+ * (or a re-lot) is remaining - allocated to orders - planned in other loads. neon-http has no transactions, so
+ * everything is validated before the first write, the write is two multi-row inserts, and after them the
+ * lots' headroom is re-checked: a concurrent plan that over-booked a lot is undone rather than left standing.
+ */
+
+import { db } from "@/db";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { apItems, inventoryLots, parties, processBatches, processBatchLots, workCentres } from "@/db/schema";
+import { LedgerValidationError } from "@/lib/ledger";
+import { nextDocNumber } from "@/lib/accounting/numbering";
+import { allocatedByLot } from "@/lib/inventory/valuation";
+import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
+import { checkLoads, fillLoadsFromLots, loadFactor, suggestSplit, type LoadLimits } from "@/lib/dyeing/split";
+
+const num = (v: unknown) => Number(v ?? 0);
+const fail = (m: string): never => { throw new LedgerValidationError(m); };
+// A load holds its quantity until it is cancelled. A DONE load keeps holding: the lot's balance is not reduced
+// by planning, so releasing the hold on completion would let the same quantity be planned and processed twice.
+const ACTIVE = ["Planned", "Running", "Done"];
+const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (v: unknown): v is string => typeof v === "string" && uuidRe.test(v);
+/** A real calendar day, read from its parts (never through Date, which would shift it by timezone). */
+function isDay(v: unknown): boolean {
+  const m = typeof v === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null;
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dim = [31, y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= dim;
+}
+const idList = (v: unknown): string[] => {
+  if (!Array.isArray(v)) return fail("Choose at least one lot.");
+  const ids = [...new Set(v.map(x => String(x)))];
+  if (ids.length > 200) fail("That is too many lots at once.");
+  if (ids.some(x => !isUuid(x))) fail("One of the lots is not valid.");
+  return ids;
+};
+
+export const limitsOf = (wc: { maxLoad: unknown; minLoad: unknown }): LoadLimits => ({
+  max: wc.maxLoad == null ? null : num(wc.maxLoad),
+  min: wc.minLoad == null ? null : num(wc.minLoad),
+});
+
+/** Quantity of each lot held by loads that are still planned or running. */
+export async function plannedByLot(orgId: string, lotIds: string[], exceptBatchIds: string[] = []): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!lotIds.length) return out;
+  const rows = await db.select({ lotId: processBatchLots.lotId, qty: sql<string>`sum(${processBatchLots.qty})`, batchId: processBatchLots.batchId })
+    .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ACTIVE)))
+    .groupBy(processBatchLots.lotId, processBatchLots.batchId);
+  for (const r of rows) if (!exceptBatchIds.includes(r.batchId)) out.set(r.lotId, roundQty((out.get(r.lotId) ?? 0) + num(r.qty)));
+  return out;
+}
+
+async function lotsWithFree(orgId: string, lotIds: string[]) {
+  const lots = lotIds.length ? await db.select().from(inventoryLots).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, lotIds))) : [];
+  // allocatedByLot already includes quantity planned in loads, so it is the whole "held" figure.
+  const held = await allocatedByLot(orgId, lots.map(l => l.id), null);
+  return lots.map(l => ({ ...l, free: roundQty(num(l.remainingQty) - (held.get(l.id) ?? 0)) }));
+}
+
+const byAge = <T extends { receivedDate: unknown; createdAt: unknown }>(a: T, b: T) =>
+  String(a.receivedDate ?? "").localeCompare(String(b.receivedDate ?? "")) || String(a.createdAt).localeCompare(String(b.createdAt));
+
+/** What would a split look like? Read-only: the suggestion for these lots on one machine. */
+export async function suggestLoads(orgId: string, input: { lotIds?: string[]; workCentreId?: string | null }) {
+  const ids = idList(input.lotIds);
+  if (!ids.length) fail("Choose at least one lot.");
+  if (input.workCentreId && !isUuid(input.workCentreId)) fail("That machine is not valid.");
+  const lots = (await lotsWithFree(orgId, ids)).filter(l => l.status === "Open").sort(byAge);
+  if (lots.length !== ids.length) fail("One of the lots was not found or is already empty.");
+  const total = roundQty(lots.reduce((s, l) => s + Math.max(l.free, 0), 0));
+  let machine: { id: string; name: string; limits: LoadLimits; uom: string | null } | null = null;
+  if (input.workCentreId) {
+    const [wc] = await db.select().from(workCentres).where(and(eq(workCentres.id, String(input.workCentreId)), eq(workCentres.orgId, orgId))).limit(1);
+    if (!wc) fail("That machine was not found.");
+    machine = { id: wc!.id, name: wc!.name, limits: limitsOf(wc!), uom: wc!.loadUom };
+  }
+  const split = suggestSplit(total, machine?.limits ?? { max: null, min: null });
+  const filled = fillLoadsFromLots(split.loads, lots.map(l => ({ lotId: l.id, free: l.free })));
+  return {
+    total, machine, loads: split.loads, warnings: split.warnings,
+    sources: filled ?? [],
+    lots: lots.map(l => ({ id: l.id, lotNo: l.lotNo, sourceLotNo: l.sourceLotNo, free: l.free, remaining: num(l.remainingQty) })),
+  };
+}
+
+export interface CreateLoadsInput {
+  lotIds?: string[];
+  moId?: string | null;
+  loads?: { workCentreId?: string; qty?: number; plannedStart?: string | null; note?: string | null }[];
+}
+
+/**
+ * Plan loads for lots. Lots are consumed oldest first, a load taking pieces of several lots when it needs to.
+ * All lots must be held by the same party (or all be ours): a load never mixes owners.
+ */
+export async function createLoads(orgId: string, input: CreateLoadsInput, actorId: string | null) {
+  const ids = idList(input.lotIds);
+  if (!ids.length) fail("Choose at least one lot.");
+  if (!Array.isArray(input.loads) || !input.loads.length) fail("Add at least one load.");
+  const reqs = input.loads!;
+  if (reqs.length > 200) fail("That is too many loads at once.");
+  reqs.forEach((r, i) => {
+    if (!r || typeof r !== "object") fail(`Load ${i + 1} is not valid.`);
+    if (!isUuid(r.workCentreId)) fail(`Load ${i + 1}: choose a machine.`);
+    if (!Number.isFinite(Number(r.qty)) || Number(r.qty) > 1e12) fail(`Load ${i + 1}: enter a quantity.`);
+  });
+  if (input.moId && !isUuid(input.moId)) fail("That production order is not valid.");
+
+  const lots = (await lotsWithFree(orgId, ids)).sort(byAge);
+  if (lots.length !== ids.length) fail("One of the lots was not found.");
+  const empty = lots.find(l => l.status !== "Open");
+  if (empty) fail(`Lot ${empty.lotNo ?? ""} is empty.`);
+  const owners = new Set(lots.map(l => l.ownerPartyId ?? "own"));
+  if (owners.size > 1) fail("These lots belong to different owners. A load cannot mix our own stock with a customer's, or two customers'.");
+  const ownerPartyId = lots[0].ownerPartyId ?? null;
+
+  const wcIds = [...new Set(reqs.map(r => String(r.workCentreId)))];
+  const wcs = await db.select().from(workCentres).where(and(eq(workCentres.orgId, orgId), inArray(workCentres.id, wcIds)));
+  const wcById = new Map(wcs.map(w => [w.id, w]));
+  reqs.forEach((r, i) => {
+    const w = wcById.get(String(r.workCentreId));
+    if (!w) fail(`Load ${i + 1}: choose a machine.`);
+    if (w!.status !== "Active") fail(`Load ${i + 1}: ${w!.name} is inactive.`);
+    if (r.plannedStart && !isDay(r.plannedStart)) fail(`Load ${i + 1}: the planned date must be a real day (YYYY-MM-DD).`);
+    if (r.note && String(r.note).length > 255) fail(`Load ${i + 1}: the note is too long.`);
+  });
+  if (input.moId) {
+    const mo = await db.execute(sql`select 1 from manufacturing_orders where id = ${String(input.moId)} and org_id = ${orgId} limit 1`);
+    if (!((mo as any).rows ?? mo).length) fail("That production order was not found.");
+  }
+
+  const qtys = reqs.map(r => roundQty(Number(r.qty)));
+  const chk = checkLoads(roundQty(qtys.reduce((s, q) => s + (Number.isFinite(q) ? q : 0), 0)),
+    reqs.map((r, i) => ({ qty: qtys[i], limits: limitsOf(wcById.get(String(r.workCentreId))!), label: `Load ${i + 1} (${wcById.get(String(r.workCentreId))!.name})` })));
+  if (chk.errors.length) fail(chk.errors[0]);
+
+  const filled = fillLoadsFromLots(qtys, lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) })));
+  if (!filled) {
+    const avail = roundQty(lots.reduce((s, l) => s + Math.max(l.free, 0), 0));
+    fail(`The loads need ${roundQty(qtys.reduce((s, q) => s + q, 0))} but only ${avail} of these lots is free. The rest is allocated to orders or already planned in other loads.`);
+  }
+
+  const batchNos: string[] = [];
+  for (let i = 0; i < reqs.length; i++) batchNos.push(await nextDocNumber(orgId, "ProcessBatch"));
+  const now = new Date();
+  const batches = await db.insert(processBatches).values(reqs.map((r, i) => ({
+    orgId, batchNo: batchNos[i], workCentreId: String(r.workCentreId), moId: input.moId ?? null, seq: i + 1,
+    plannedQty: qtys[i].toFixed(6), status: "Planned", plannedStart: r.plannedStart || null, ownerPartyId,
+    note: r.note?.toString().trim() || null, createdBy: actorId, createdAt: now, updatedAt: now,
+  })) as any).returning({ id: processBatches.id, batchNo: processBatches.batchNo });
+
+  const batchIds = batches.map(b => b.id);
+  try {
+    await db.insert(processBatchLots).values(batches.flatMap((b, i) => filled![i].map(s => ({
+      orgId, batchId: b.id, lotId: s.lotId, qty: s.qty.toFixed(6),
+    }))) as any);
+    // A plan made at the same moment may have booked the same quantity: undo ours rather than stand over-booked.
+    // Only lots this plan drew from, and only if they were fine before it: a lot that was already negative for
+    // another reason must not make a plan from other lots fail.
+    const touched = new Set(filled!.flat().map(s => s.lotId));
+    const before = new Map(lots.map(l => [l.id, l.free]));
+    const check = await lotsWithFree(orgId, [...touched]);
+    const over = check.find(l => l.free < -QTY_EPSILON && (before.get(l.id) ?? 0) >= -QTY_EPSILON);
+    if (over) fail(`Lot ${over.lotNo ?? ""} was planned by someone else at the same time and no longer has enough free. Nothing was planned; try again.`);
+  } catch (e) {
+    console.error("[loads] planning failed; removing the loads this call created", e);
+    try { await db.delete(processBatches).where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, batchIds))); }
+    catch (cleanup) { console.error("[loads] COULD NOT remove the loads after a failed plan; delete these batches:", batchIds, cleanup); }
+    throw e;
+  }
+  return { loads: batches.map((b, i) => ({ id: b.id, batchNo: b.batchNo, qty: qtys[i], sources: filled![i] })) };
+}
+
+export interface LoadFilter { status?: string | null; workCentreId?: string | null; lotId?: string | null }
+
+/** Loads with their machine, owner and the lots each draws from. */
+export async function listLoads(orgId: string, f: LoadFilter = {}) {
+  const conds = [eq(processBatches.orgId, orgId)];
+  if (f.status) conds.push(eq(processBatches.status, f.status));
+  if (f.workCentreId) { if (!isUuid(f.workCentreId)) fail("That machine is not valid."); conds.push(eq(processBatches.workCentreId, f.workCentreId)); }
+  // Filtered in SQL, before the cap, so a lot's loads are never lost behind the newest 1,000 of others.
+  if (f.lotId) {
+    if (!isUuid(f.lotId)) fail("That lot is not valid.");
+    conds.push(sql`exists (select 1 from process_batch_lots pl where pl.batch_id = ${processBatches.id} and pl.lot_id = ${f.lotId})`);
+  }
+  const rows = await db.select({
+    id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, plannedQty: processBatches.plannedQty,
+    plannedStart: processBatches.plannedStart, note: processBatches.note, seq: processBatches.seq, moId: processBatches.moId,
+    startedAt: processBatches.startedAt, endedAt: processBatches.endedAt,
+    workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, cycleHours: workCentres.cycleHours, loadUom: workCentres.loadUom,
+    ownerPartyId: processBatches.ownerPartyId, ownerName: parties.name,
+  }).from(processBatches)
+    .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
+    .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
+    .where(and(...conds)).orderBy(desc(processBatches.createdAt), asc(processBatches.seq)).limit(1000);
+
+  const ids = rows.map(r => r.id);
+  const srcs = ids.length ? await db.select({
+    batchId: processBatchLots.batchId, lotId: processBatchLots.lotId, qty: processBatchLots.qty,
+    lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name,
+  }).from(processBatchLots)
+    .innerJoin(inventoryLots, eq(inventoryLots.id, processBatchLots.lotId))
+    .innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.batchId, ids))) : [];
+  const by = new Map<string, typeof srcs>();
+  for (const s of srcs) by.set(s.batchId, [...(by.get(s.batchId) ?? []), s]);
+
+  return rows.map(r => {
+    const max = r.maxLoad == null ? null : num(r.maxLoad);
+    return {
+      ...r, plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
+      loadFactor: loadFactor(num(r.plannedQty), max),
+      sources: (by.get(r.id) ?? []).map(s => ({ lotId: s.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, qty: num(s.qty) })),
+    };
+  });
+}
+
+const NEXT: Record<string, string[]> = { Planned: ["Running", "Cancelled"], Running: ["Done", "Cancelled"], Done: [], Cancelled: [] };
+
+/** Move a load along: Planned -> Running -> Done, or cancel it (which frees its lots). A finished load is final. */
+export async function setLoadStatus(orgId: string, id: string, to: string) {
+  if (!isUuid(id)) fail("Load not found.");
+  const [b] = await db.select().from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
+  if (!b) fail("Load not found.");
+  if (!(NEXT[b!.status] ?? []).includes(to)) fail(`A ${b!.status.toLowerCase()} load cannot become ${to.toLowerCase()}.`);
+  const set: Record<string, unknown> = { status: to, updatedAt: new Date() };
+  if (to === "Running") set.startedAt = new Date();
+  if (to === "Done") set.endedAt = new Date();
+  // Claim the transition in the statement itself, so two clicks cannot both move it.
+  const done = await db.update(processBatches).set(set as any)
+    .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, b!.status))).returning({ id: processBatches.id });
+  if (!done.length) fail("That load was changed by someone else. Reload and try again.");
+  return { id, status: to };
+}

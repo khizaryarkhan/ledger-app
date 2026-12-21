@@ -6,11 +6,13 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, PackagePlus, Split, Undo2, Boxes } from "lucide-react";
+import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog } from "lucide-react";
+import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
+import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
-  listTable, listRow, listNumCell, type ListColumn,
+  listTable, listRow, listNumCell, listCheckCell, listCheckbox, type ListColumn,
 } from "@/components/list-view";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt } from "@/lib/format";
@@ -30,6 +32,7 @@ export function CustomerStockRegister() {
   const [loading, setLoading] = useState(true);
   const [receiving, setReceiving] = useState(false);
   const [relotting, setRelotting] = useState<RelotSource | null>(null);
+  const [planning, setPlanning] = useState<PlanLot[] | null>(null);   // lots being planned into machine loads
   const [toast, setToast] = useState<any>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -63,6 +66,11 @@ export function CustomerStockRegister() {
     { key: "pk", label: "Packages", align: "right", sort: r => r.packageCount ?? 0 },
   ], []);
   const lv = useListView(lots, COLS, { storageKey: "customer-stock", defaultSort: "owner" });
+  const sel = useRowSelection(lv.rows);
+  const picked = lv.rows.filter(r => sel.isSelected(r.id) && r.status === "Open");
+  // A load never mixes owners or items, so the action is offered only for a selection of one customer and one item.
+  const pickedOk = picked.length > 0 && new Set(picked.map(p => p.ownerPartyId)).size === 1 && new Set(picked.map(p => p.itemId)).size === 1;
+  const toPlan = (rs: Lot[]): PlanLot[] => rs.map(r => ({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName }));
 
   return (
     <ListPage>
@@ -82,12 +90,21 @@ export function CustomerStockRegister() {
         <>
           <ListToolbar lv={lv} noun="lot" />
           <ListChips lv={lv} />
+          {sel.count > 0 && (
+            <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
+              <Button icon={Cog} disabled={!pickedOk} onClick={() => setPlanning(toPlan(picked))}
+                title={pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan machine loads</Button>
+            </ListSelectionBar>
+          )}
           <ListScroll lv={lv} empty="No lots match the current filters.">
             <table className={listTable}>
-              <ListHead lv={lv} trailing={1} />
+              <ListHead lv={lv} selection={sel.selection} trailing={1} />
               <tbody>
                 {lv.rows.map(r => (
-                  <tr key={r.id} className={listRow()}>
+                  <tr key={r.id} className={listRow(sel.isSelected(r.id))}>
+                    <td className={listCheckCell}>
+                      <input type="checkbox" checked={sel.isSelected(r.id)} onChange={() => sel.toggleOne(r.id)} className={listCheckbox} aria-label={`Select lot ${r.lotNo ?? ""}`} />
+                    </td>
                     <td className="px-2 py-2 text-stone-200">{r.ownerName}</td>
                     <td className="px-2 py-2 text-stone-300">
                       {r.itemName}{r.descriptor ? <span className="text-stone-500"> · {r.descriptor}</span> : null}
@@ -100,6 +117,10 @@ export function CustomerStockRegister() {
                     <td className={`${listNumCell} text-stone-500`}>{r.packageCount ?? "—"}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end">
+                        {r.status === "Open" && (
+                          <button title="Plan machine loads" onClick={() => setPlanning(toPlan([r]))}
+                            className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Cog size={14} /></button>
+                        )}
                         {r.status === "Open" && (
                           <button title="Convert into internal lots" onClick={() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })}
                             className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Split size={14} /></button>
@@ -134,6 +155,7 @@ export function CustomerStockRegister() {
       )}
 
       {receiving && <ReceiveDrawer onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
+      {planning && <LoadsDrawer lots={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); sel.clear(); say(m); load(); }} />}
       {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={m => { setRelotting(null); say(m); load(); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </ListPage>

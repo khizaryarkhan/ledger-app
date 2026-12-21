@@ -8,11 +8,11 @@
  */
 
 import { db } from "@/db";
-import { workCentres, bomOperations } from "@/db/schema";
+import { workCentres, bomOperations, processBatches } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { and, eq, ne, sql } from "drizzle-orm";
-import { rate } from "@/lib/inventory/work-centres";
+import { rate, capacityFrom } from "@/lib/inventory/work-centres";
 
 const s = (v: any, n = 255) => (v == null || String(v).trim() === "" ? null : String(v).trim().slice(0, n));
 
@@ -44,6 +44,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (v == null) return bad("Rates must be zero or more.");
     set[k] = v;
   }
+  const cap = capacityFrom(b);
+  if ("error" in cap) return bad(cap.error);
+  Object.assign(set, cap.fields);
+  if (cap.fields.maxLoad !== undefined || cap.fields.minLoad !== undefined) {
+    // The pair is only valid together: check the edit against the value it does not touch.
+    const [cur] = await db.select({ maxLoad: workCentres.maxLoad, minLoad: workCentres.minLoad }).from(workCentres)
+      .where(and(eq(workCentres.id, params.id), eq(workCentres.orgId, g.orgId))).limit(1);
+    const max = cap.fields.maxLoad !== undefined ? cap.fields.maxLoad : cur?.maxLoad;
+    const min = cap.fields.minLoad !== undefined ? cap.fields.minLoad : cur?.minLoad;
+    if (max != null && min != null && Number(min) > Number(max)) return bad("The smallest load cannot be larger than the largest load.");
+  }
   if (b.status !== undefined) set.status = b.status === "Inactive" ? "Inactive" : "Active";
   const [row] = await db.update(workCentres).set(set).where(and(eq(workCentres.id, params.id), eq(workCentres.orgId, g.orgId))).returning();
   if (!row) return bad("Work centre not found", 404);
@@ -56,6 +67,9 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   const [used] = await db.select({ n: sql<number>`count(*)::int` }).from(bomOperations)
     .where(and(eq(bomOperations.orgId, g.orgId), eq(bomOperations.workCentreId, params.id)));
   if (Number(used?.n ?? 0) > 0) return bad(`${used!.n} BOM operation${Number(used!.n) === 1 ? " uses" : "s use"} this work centre — remove ${Number(used!.n) === 1 ? "it" : "them"} first, or make it inactive.`, 409);
+  const [loads] = await db.select({ n: sql<number>`count(*)::int` }).from(processBatches)
+    .where(and(eq(processBatches.orgId, g.orgId), eq(processBatches.workCentreId, params.id)));
+  if (Number(loads?.n ?? 0) > 0) return bad(`${loads!.n} machine load${Number(loads!.n) === 1 ? " uses" : "s use"} this work centre. Make it inactive instead.`, 409);
   await db.delete(workCentres).where(and(eq(workCentres.id, params.id), eq(workCentres.orgId, g.orgId)));
   return ok({ id: params.id, deleted: true });
 }

@@ -1604,6 +1604,35 @@ Migration `0159` (additive; applied to the dev branch only). Opt-in module `cust
   **Not clicked through in a browser.** Not yet built from the PRD: roll-by-roll records, labels, customer stock
   statement, machine capacity and batch splitting (Phase 2), recipes (3), loss tracking (4), delivery and invoice (5).
 
+## Machine capacity and load splitting (2026-12-21, dev branch; Phase 2 of `docs/prd-toll-dyeing.md`)
+
+Industry-neutral (dyehouse winches, blenders, presses). Migration `0160` (additive; applied to the dev branch only).
+Rules pure in `lib/dyeing/split.ts` (`suggestSplit`, `checkLoads`, `fillLoadsFromLots`, `loadFactor`), db half
+`lib/dyeing/batches-server.ts`, routes `/api/production/batches[/suggest|/[id]]`, screens Work Centres (capacity
+fields) and `/supply-chain/loads`; planned from Customer-owned stock (tick lots → Plan machine loads).
+
+- **Capacity is optional and on the work centre**: `max_load`, `min_load`, `load_uom`, `cycle_hours`,
+  `parallel_units`, `kind`. Null max = no limit, so every existing centre behaves as before. `capacityFrom`
+  (`lib/inventory/work-centres.ts`) returns only the fields a body names, so an edit form that omits them cannot clear them.
+- **A load PLANS, it does not move stock and never posts.** `process_batches` (one machine, a planned quantity, a
+  `PB-` run-lot number) and `process_batch_lots` (which lots, how much). A load may take pieces of several lots of
+  ONE owner (own stock and a customer's, or two customers', are refused) and a lot may feed several loads.
+- **A load HOLDS its quantity**: a lot's free quantity = remaining − allocated to MOs − planned in loads that are
+  Planned, Running **or Done**. Done keeps holding on purpose: planning never reduces the lot, so releasing on
+  completion would let the same quantity be planned and processed twice (found by the dev e2e, not by reading).
+  Only Cancelled frees. `relotLot` counts planned quantity as held, so a lot cannot be converted out from under its loads.
+- Concurrency: neon-http has no transactions, so `createLoads` inserts, then re-checks every lot's headroom and
+  deletes its own batches if over-booked. Two simultaneous plans of one lot can BOTH be rejected (safe, strict);
+  they can never both stand.
+- **Split rule**: fewest loads that respect the largest load, then as even as possible (a 1,100 lot on a 500
+  machine is 3 × 366.67, not 500 + 500 + 100); a load under the smallest is returned with a warning, never dropped.
+- A work centre with loads cannot be deleted (make it inactive). Status: Planned → Running → Done, or Cancelled; Done is final.
+- Proven by `tests/dyeing-split.test.ts` (rules, `capacityFrom`, source guards) and `scripts/_e2e_machine_loads.ts`
+  (against the dev database, cleans up). **Not clicked through in a browser.**
+- **Not built from the PRD**: MO link in the UI (the column exists, `moId` is accepted by the API), the date-axis
+  load board with clash detection, kg throughput and load factor in the machine utilisation report, multi-stage
+  routing per order, and planning from Stock Valuation by lot (own stock).
+
 ## Item Ledger — the stock card (2026-11-17)
 
 Asked after the General Ledger showed one Raw Materials line per document: "if you are not crediting Raw Materials

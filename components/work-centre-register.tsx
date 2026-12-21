@@ -19,7 +19,10 @@ import { fmt } from "@/lib/format";
 import { useData } from "@/components/data-provider";
 import { askConfirm } from "@/lib/dialogs";
 
-type WC = { id: string; code: string | null; name: string; labourRate: number; overheadRate: number; status: string };
+type WC = {
+  id: string; code: string | null; name: string; labourRate: number; overheadRate: number; status: string;
+  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number;
+};
 
 export function WorkCentreRegister() {
   const { orgSettings } = useData() as any;
@@ -38,6 +41,7 @@ export function WorkCentreRegister() {
   const WC_COLS = useMemo<ListColumn<WC>[]>(() => [
     { key: "name", label: "Work centre", sort: r => r.name, filter: { kind: "text", value: r => r.name } },
     { key: "code", label: "Code", sort: r => r.code, filter: { kind: "text", value: r => r.code } },
+    { key: "capacity", label: "Load capacity", align: "right", sort: r => r.maxLoad ?? 0 },
     { key: "labourRate", label: "Labour / hour", align: "right", sort: r => r.labourRate },
     { key: "overheadRate", label: "Overhead / hour", align: "right", sort: r => r.overheadRate },
     { key: "totalRate", label: "Total / hour", align: "right", sort: r => r.labourRate + r.overheadRate, descFirst: true },
@@ -68,6 +72,9 @@ export function WorkCentreRegister() {
                   <tr key={r.id} onClick={() => setEdit(r)} className={`${listRow()} cursor-pointer`}>
                     <td className="px-2 py-2 text-stone-100 font-medium">{r.name}</td>
                     <td className="px-2 py-2 font-mono text-[12px] text-stone-400">{r.code || "—"}</td>
+                    <td className={`${listNumCell} text-stone-300`}>
+                      {r.maxLoad ? <>{fmt.qty(r.maxLoad)} {r.loadUom ?? ""}{r.parallelUnits > 1 ? <span className="text-stone-500"> × {r.parallelUnits}</span> : null}</> : <span className="text-stone-600">no limit</span>}
+                    </td>
                     <td className={`${listNumCell} text-stone-300`}>{fmt.money(r.labourRate, ccy)}</td>
                     <td className={`${listNumCell} text-stone-300`}>{fmt.money(r.overheadRate, ccy)}</td>
                     <td className={`${listNumCell} text-stone-100`}>{fmt.money(r.labourRate + r.overheadRate, ccy)}</td>
@@ -89,7 +96,11 @@ export function WorkCentreRegister() {
 }
 
 function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: () => void; onSaved: (msg: string) => void }) {
-  const [f, setF] = useState({ name: wc?.name ?? "", code: wc?.code ?? "", labourRate: String(wc?.labourRate ?? ""), overheadRate: String(wc?.overheadRate ?? ""), status: wc?.status ?? "Active" });
+  const [f, setF] = useState({
+    name: wc?.name ?? "", code: wc?.code ?? "", labourRate: String(wc?.labourRate ?? ""), overheadRate: String(wc?.overheadRate ?? ""), status: wc?.status ?? "Active",
+    kind: wc?.kind ?? "", maxLoad: wc?.maxLoad != null ? String(wc.maxLoad) : "", minLoad: wc?.minLoad != null ? String(wc.minLoad) : "",
+    loadUom: wc?.loadUom ?? "", cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1),
+  });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f, v: string) => setF(p => ({ ...p, [k]: v }));
@@ -127,6 +138,18 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
           <Field label="Overhead rate per hour" hint="Power, rent, depreciation of the line.">
             <input type="number" min="0" step="any" className={controlInset} value={f.overheadRate} onChange={e => set("overheadRate", e.target.value)} />
           </Field>
+        </div>
+        <div className="pt-1">
+          <p className="text-[13px] font-medium text-stone-200">Load capacity <span className="text-stone-500 font-normal">(optional)</span></p>
+          <p className={`${t.hint} mb-3`}>For machines that run in batches. A lot bigger than the largest load is split into several loads. Leave empty for no limit.</p>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Largest load" hint="Most the machine takes at once."><input inputMode="decimal" className={controlInset} value={f.maxLoad} onChange={e => set("maxLoad", e.target.value)} /></Field>
+            <Field label="Smallest load" hint="Below this is a short load."><input inputMode="decimal" className={controlInset} value={f.minLoad} onChange={e => set("minLoad", e.target.value)} /></Field>
+            <Field label="Unit" hint="kg, l, pcs…"><input className={controlInset} value={f.loadUom} onChange={e => set("loadUom", e.target.value)} /></Field>
+            <Field label="Machine type" hint="e.g. winch, jet, press"><input className={controlInset} value={f.kind} onChange={e => set("kind", e.target.value)} /></Field>
+            <Field label="Hours per load" hint="Typical time of one load."><input inputMode="decimal" className={controlInset} value={f.cycleHours} onChange={e => set("cycleHours", e.target.value)} /></Field>
+            <Field label="Identical machines" hint="Run loads side by side."><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
+          </div>
         </div>
         {wc && (
           <Field label="Status" hint="Inactive centres can't be added to a BOM.">

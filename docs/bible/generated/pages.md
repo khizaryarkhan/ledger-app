@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-226 screens, grouped by the module that owns them.
+227 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -34,12 +34,13 @@
 
 - `/supply-chain/edi`
 
-## manufacturing (10)
+## manufacturing (11)
 
 - `/supply-chain`
 - `/supply-chain/adjustments`
 - `/supply-chain/bom`
 - `/supply-chain/dashboard`
+- `/supply-chain/loads`
 - `/supply-chain/locations`
 - `/supply-chain/receiving`
 - `/supply-chain/reorder`
