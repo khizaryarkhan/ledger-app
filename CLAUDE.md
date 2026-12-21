@@ -1666,6 +1666,38 @@ things, both industry-neutral (a co-packer blending supplier lots, a processor c
   lineage, owners, held quantity, a simultaneous race, cleanup), plus planner-mode checks in
   `scripts/_e2e_machine_loads.ts`. **Not clicked through in a browser.**
 
+## Lot labels and "scan a lot" (2026-12-21, dev branch; no migration)
+
+Asked for after "internal lot numbers could also be assigned to supplier items … it helps to barcode the received items for
+scanning". Every received lot ALREADY has an internal number (`inventory_lots.lot_no`, `LOT-S-`/`LOT-F-` series, unique
+org-wide, kept apart from the supplier's batch in `supplier_batch_no`); what was missing was a label that carries it and a
+scan that resolves it. Industry-neutral (any goods-in, any re-lotted or merged lot).
+
+- **The barcode is the internal lot number as plain Code 128 subset B** (`code128BValues`, `lib/barcode/code128.ts`), so any
+  scanner or phone app reads back exactly that text. The supplier's batch and the customer's own lot number are printed as
+  TEXT only: two suppliers may print the same batch, so it can never be the key. A lot number with a character outside
+  printable ASCII is refused with a message on the label, never drawn as something else.
+- **Print**: `/print/lot-labels?receiptId=<id>` or `?lotIds=<id>,<id>` (`components/lot-label-sheet.tsx`, 4x2, 3x2 or 4x6
+  in, chosen on the page; copies per lot, or one label per pack of N with the last carrying the remainder). Reachable from the
+  Receiving list (tag icon, one receipt), Customer stock and Stock Valuation → by lot (tick lots → Print lot labels), so merged and
+  re-lotted lots print like any other. Data: `GET /api/inventory/lot-labels` (read-only; a label shows the lot's size as received).
+- **Scan lookup**: `GET /api/inventory/lot-lookup?code=` (`lookupLot`). The internal number names exactly one lot; only when no lot
+  carries it does it try the supplier batch and then the customer's lot number, which may name several, so the field offers them
+  as buttons and **never guesses**. A scanner's `]C0` prefix, control characters and case are normalised (`normaliseScan`).
+- **`components/scan-lot-input.tsx`** is the one field; each screen decides what a lot means there and may answer with a
+  reason it cannot use it: **Stock transfers** adds a line for that lot at the quantity it holds at the source (refuses with
+  where the lot IS when it is elsewhere), **Count stock** selects the item and puts the cursor in that lot's Counted box (refuses a
+  customer's lot, opening stock, a different item with entries already typed), **Manufacturing order lot picking** takes the lot
+  like "Use this lot" (refuses a lot that is not offered for the material or has nothing free).
+- Proven by `tests/lot-labels.test.ts` (encode/decode round trip with the check value, normalising, pack expansion, source
+  guards that the server half never writes and both routes need login + Manufacturing) and a read-only dev-database check
+  (exact, prefixed/lower-case, other-organisation and unknown lookups; label data; a receipt's labels). **A printed label has
+  not been scanned** (same caveat as the SSCC label: print one at 100% and scan it before relying on it) and the screens were
+  not clicked through in a browser.
+- **Not built**: auto-opening the labels right after a receipt posts (it is an icon on the receipt row), printing straight to
+  a label printer (browser print dialog only), scanning in Receiving/Shipping/Production consumption, GS1-128 label content
+  (AI 10/17) beside the plain lot number, a phone-camera scanner (a keyboard-wedge or Bluetooth scanner types into the field).
+
 ## Item Ledger — the stock card (2026-11-17)
 
 Asked after the General Ledger showed one Raw Materials line per document: "if you are not crediting Raw Materials

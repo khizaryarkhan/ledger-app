@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStockLocations, LocationField, defaultLocationId } from "@/components/location-picker";
 import { useData } from "@/components/data-provider";
 import { suggestLot } from "@/lib/inventory/lot-suggestion-client";
-import { Plus, RefreshCw, X, Loader, Check, Trash2, FileText, ChevronLeft, ChevronRight, Truck, Package, Boxes, Pencil, Search, Clock } from "lucide-react";
+import { Plus, RefreshCw, X, Loader, Check, Trash2, FileText, ChevronLeft, ChevronRight, Truck, Package, Boxes, Pencil, Search, Clock, Tag } from "lucide-react";
 import { kindOf } from "@/lib/inventory/item-kinds";
 import { fmt, localToday } from "@/lib/format";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
@@ -168,6 +168,7 @@ export function ReceivingConsole() {
                         ) : (
                           <span className="p-1 text-stone-500 opacity-40" title="Already billed — reverse the bill first to edit"><Pencil size={13} /></span>
                         )}
+                        <a href={`/print/lot-labels?receiptId=${r.id}`} target="_blank" rel="noopener noreferrer" className="p-1 rounded hover:bg-stone-700 text-stone-600 hover:text-stone-200" title="Print lot labels (barcode of each internal lot number)" aria-label="Print lot labels"><Tag size={13} /></a>
                         <button onClick={() => setSsccFor(r)} className="p-1 rounded hover:bg-stone-700 text-stone-600 hover:text-stone-200" title="Pallet labels (SSCC)" aria-label="Pallet labels (SSCC)"><Boxes size={13} /></button>
                         <button onClick={() => voidRow(r.id, r.receiptNo || r.id.slice(0, 8))} className="p-1 rounded hover:bg-stone-700 text-stone-600 hover:text-rose-400" title="Delete receipt"><Trash2 size={13} /></button>
                       </td>

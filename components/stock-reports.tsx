@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { RefreshCw, Search, Boxes, ClipboardList, ArrowLeft, Split, Merge } from "lucide-react";
+import { RefreshCw, Search, Boxes, ClipboardList, ArrowLeft, Split, Merge, Tag } from "lucide-react";
 import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
 import { MergeDrawer, type MergeCandidate } from "@/components/customer-stock/merge-drawer";
 import { useRowSelection } from "@/components/list-chrome";
@@ -139,6 +139,9 @@ export function StockValuationReport() {
               unitCost: Number(l.unitCost) || 0, expiryDate: l.expiryDate ?? null, receivedDate: l.receivedDate ?? null,
             })))}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-800 text-stone-200 hover:bg-stone-700 disabled:opacity-40"><Merge size={14} /> Merge into one lot</button>
+          <button type="button" title="Print a barcode label for each selected lot"
+            onClick={() => window.open(`/print/lot-labels?lotIds=${pickedLots.map(l => l.id).join(",")}`, "_blank", "noopener")}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-800 text-stone-200 hover:bg-stone-700"><Tag size={14} /> Print lot labels</button>
           <button type="button" onClick={lotSel.clear} className="text-stone-500 hover:text-stone-300">Clear</button>
         </div>
       )}

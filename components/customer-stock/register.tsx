@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge } from "lucide-react";
+import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge, Tag } from "lucide-react";
 import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
 import { Button, EmptyState, Toast } from "@/components/ui";
@@ -102,6 +102,8 @@ export function CustomerStockRegister() {
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
               <Button icon={Cog} disabled={!pickedOk} onClick={() => setPlanning(toPlan(picked))}
                 title={pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan machine loads</Button>
+              <Button icon={Tag} onClick={() => window.open(`/print/lot-labels?lotIds=${picked.map(p => p.id).join(",")}`, "_blank", "noopener")}
+                title="Print a barcode label for each selected lot">Print lot labels</Button>
               <Button icon={Merge} disabled={!mergeOk} onClick={() => setMerging(toMerge(picked))}
                 title={mergeOk ? undefined : "Choose two or more open lots of one item for one customer"}>Merge into one lot</Button>
             </ListSelectionBar>

@@ -22,6 +22,7 @@ import {
 import { Button, Badge, Modal, EmptyState, Toast } from "@/components/ui";
 import { Field, SelectField, Section, control, cell, th } from "@/components/form-kit";
 import { useData } from "@/components/data-provider";
+import { ScanLotInput } from "@/components/scan-lot-input";
 import { fmt } from "@/lib/format";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
@@ -246,6 +247,25 @@ function TransferComposer({
   const setLine = (key: string, patch: Partial<Line>) =>
     setLines(ls => ls.map(l => (l.key === key ? { ...l, ...patch } : l)));
 
+  /**
+   * A scanned lot becomes a line: that item, that lot, the quantity the lot holds HERE. A lot that is not at the source is
+   * refused with where it is, so a mis-scan is explained rather than silently ignored.
+   */
+  function scanLot(lot: { id: string; lotNo: string | null; remainingQty: number; placements: { code: string; name: string; qty: number }[] }): string | void {
+    const s = stock.find(it => it.lots.some(l => l.lotId === lot.id));
+    const here = s?.lots.find(l => l.lotId === lot.id);
+    if (!s || !here) {
+      if (lot.remainingQty <= 0) return `${lot.lotNo ?? "That lot"} has no stock left.`;
+      const at = lot.placements.map(p => `${p.code} (${fmt.qty(p.qty)})`).join(", ");
+      return `${lot.lotNo ?? "That lot"} is not at the source location${at ? `; it is at ${at}` : ""}.`;
+    }
+    if (lines.some(l => l.lotIds.includes(lot.id))) return `${lot.lotNo ?? "That lot"} is already on this transfer.`;
+    const patch = { itemId: s.itemId, lotIds: [lot.id], qtyBase: String(here.qty) };
+    const empty = lines.find(l => !l.itemId);
+    if (empty) setLine(empty.key, patch);
+    else setLines(ls => [...ls, { ...newLine(), ...patch }]);
+  }
+
   async function post() {
     setSaving(true);
     setFormError(null);
@@ -350,6 +370,8 @@ function TransferComposer({
                 <PackageSearch size={14} /> Nothing is currently held at that location.
               </div>
             ) : (
+              <>
+              <div className="mb-3"><ScanLotInput onLot={scanLot} placeholder="Scan a lot label to add it to this transfer" /></div>
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-stone-800">
@@ -435,6 +457,7 @@ function TransferComposer({
                   })}
                 </tbody>
               </table>
+              </>
             )}
           </Section>
 

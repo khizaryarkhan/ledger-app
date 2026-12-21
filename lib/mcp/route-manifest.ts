@@ -285,6 +285,8 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/inventory/locations", methods: ["GET","POST"] },
   { path: "/api/inventory/locations/[id]", methods: ["DELETE","PATCH"] },
   { path: "/api/inventory/locations/[id]/stock", methods: ["GET"] },
+  { path: "/api/inventory/lot-labels", methods: ["GET"], params: ["lotIds","receiptId"] },
+  { path: "/api/inventory/lot-lookup", methods: ["GET"], params: ["code"] },
   { path: "/api/inventory/lot-suggestion", methods: ["GET"], params: ["skip"] },
   { path: "/api/inventory/lots", methods: ["GET"], params: ["itemId","items","q"] },
   { path: "/api/inventory/lots/[id]/genealogy", methods: ["GET"] },

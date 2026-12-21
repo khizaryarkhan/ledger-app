@@ -34,6 +34,24 @@ export function code128CValues(digits: string, opts: { fnc1?: boolean } = {}): n
   return [START_C, ...data, check, STOP];
 }
 
+export const START_B = 104;
+
+/**
+ * Values of a subset-B symbol (printable ASCII 32..126): start, one value per character (code - 32), the check value, stop.
+ * Used for an internal lot number such as "LOT-S-000123", which a scanner reads back as that exact text. Throws on any
+ * character outside the printable range rather than drawing a barcode that would scan as something else.
+ */
+export function code128BValues(text: string): number[] {
+  if (!text.length) throw new Error("Nothing to encode.");
+  const data = [...text].map(ch => {
+    const c = ch.charCodeAt(0);
+    if (c < 32 || c > 126) throw new Error(`"${ch}" cannot be drawn in a Code 128 barcode.`);
+    return c - 32;
+  });
+  const check = (START_B + data.reduce((s, v, i) => s + v * (i + 1), 0)) % 103;
+  return [START_B, ...data, check, STOP];
+}
+
 /** The GS1-128 values of an SSCC label barcode: FNC1, AI 00, the 18 digits. */
 export const ssccBarcodeValues = (sscc18: string) => {
   if (!/^\d{18}$/.test(sscc18)) throw new Error("An SSCC is 18 digits.");

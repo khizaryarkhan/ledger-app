@@ -19,6 +19,7 @@ import { fmt, localToday } from "@/lib/format";
 import { kindOf } from "@/lib/inventory/item-kinds";
 import { useData } from "@/components/data-provider";
 import { askConfirm } from "@/lib/dialogs";
+import { ScanLotInput } from "@/components/scan-lot-input";
 
 const REASONS = [
   ["NRV", "Net realisable value below cost"], ["Expiry", "Expired / near expiry"], ["Damage", "Damaged"], ["Recall", "Recalled"], ["Other", "Other"],
@@ -131,6 +132,22 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
   const [saving, setSaving] = useState(false); const [err, setErr] = useState<string | null>(null);
   const lots = useLots(itemId);
   const item = items.find(i => i.id === itemId);
+  // A scanned lot selects its item and, once that item's lots have loaded, puts the cursor in that lot's Counted box.
+  const [focusLot, setFocusLot] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusLot || !lots) return;
+    const el = document.getElementById(`count-${focusLot}`) as HTMLInputElement | null;
+    if (el) { el.focus(); el.scrollIntoView({ block: "center" }); setFocusLot(null); }
+    else if (!lots.some(l => l.id === focusLot)) setFocusLot(null);
+  }, [focusLot, lots]);
+  function scanLot(lot: { id: string; lotNo: string | null; itemId: string; itemName: string; remainingQty: number; ownerPartyId: string | null }): string | void {
+    if (lot.ownerPartyId) return `${lot.lotNo ?? "That lot"} belongs to a customer; a stock count covers your own stock only.`;
+    if (lot.remainingQty <= 0) return `${lot.lotNo ?? "That lot"} has no stock left to count.`;
+    if (opening) return "Opening stock creates new lots; turn that off to count an existing lot.";
+    if (itemId && itemId !== lot.itemId && Object.values(counted).some(v => v !== "")) return `${lot.lotNo ?? "That lot"} is ${lot.itemName}; you are counting another item. Post or clear this count first.`;
+    if (itemId !== lot.itemId) { setItemId(lot.itemId); setCounted({}); }
+    setFocusLot(lot.id);
+  }
   const diff = useMemo(() => (opening ? 0 : (lots ?? []).reduce((s, l) => counted[l.id] === undefined || counted[l.id] === "" ? s : s + (Number(counted[l.id]) - l.remaining) * l.unitCost, 0))
     + (Number(found.qty) || 0) * (Number(found.unitCost) || 0), [lots, counted, found, opening]);
   async function save() {
@@ -152,6 +169,7 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
           <ItemPicker items={items} value={itemId} onChange={v => { setItemId(v); setCounted({}); }} />
           <Field label="Count date"><input type="date" className={controlInset} value={date} onChange={e => setDate(e.target.value)} /></Field>
         </div>
+        {!opening && <ScanLotInput onLot={scanLot} placeholder="Scan a lot label to count it" />}
         <label className="flex items-start gap-2.5 text-[13px] text-stone-200 cursor-pointer">
           <input type="checkbox" className="mt-0.5" checked={opening} onChange={e => setOpening(e.target.checked)} />
           <span>
@@ -172,7 +190,7 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
                       <td className="px-3 py-1.5 font-mono text-[12px] text-stone-300">{l.lotNo || "—"}{l.allocated > 0 && <span className="block text-[10px] font-sans text-stone-500">{fmt.qty(l.allocated)} allocated to MOs</span>}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-stone-400">{fmt.qty(l.remaining)} {l.baseUom || ""}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-stone-400">{fmt.num2(l.unitCost)}</td>
-                      <td className="px-3 py-1"><input type="number" min="0" step="any" className={`${cell} text-right tabular-nums`} value={counted[l.id] ?? ""} placeholder={String(l.remaining)} onChange={e => setCounted(c => ({ ...c, [l.id]: e.target.value }))} /></td>
+                      <td className="px-3 py-1"><input id={`count-${l.id}`} type="number" min="0" step="any" className={`${cell} text-right tabular-nums`} value={counted[l.id] ?? ""} placeholder={String(l.remaining)} onChange={e => setCounted(c => ({ ...c, [l.id]: e.target.value }))} /></td>
                     </tr>
                   ))}
                 </tbody>

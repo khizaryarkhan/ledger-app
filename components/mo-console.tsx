@@ -15,6 +15,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Workflow, Loader, Check, Trash2, AlertTriangle, CircleDot, ChevronLeft, ChevronRight, PlayCircle, Package, MapPin, FileText, Download } from "lucide-react";
 import { Field, Section, SelectField, controlInset, cell, th, Drawer, DrawerFooter, QtyUnitField, CalcInput } from "@/components/form-kit";
+import { ScanLotInput } from "@/components/scan-lot-input";
 import { useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, listTable, listRow, listCell, listNumCell, type ListColumn } from "@/components/list-view";
 import { batchFromBase } from "@/lib/inventory/batch-unit";
 import { totalBase, batchesFromOutputs, scaleOutputsToBatches, batchWarnings, outputUnitOptions } from "@/lib/inventory/mo-batches";
@@ -1421,6 +1422,15 @@ function LotPicker({ line, m, editable, locked = false, onBack, onSave, onSaveAn
   const clearAll = () => setRows(Object.fromEntries(lots.map(l => [l.lotId, { v: "", u: rows[l.lotId]?.u ?? 0 }])));
 
   const matches = Math.abs(total - line.required) < 1e-6;
+
+  /** A scanned label takes that lot for the order (as much as it can give toward what is still needed), like "Use this lot". */
+  function scanLot(lot: { id: string; lotNo: string | null }): string | void {
+    const l = lots.find(x => x.lotId === lot.id);
+    if (!l) return `${lot.lotNo ?? "That lot"} is not offered for this material (another item, or not an allowed supplier SKU).`;
+    if (l.available <= 1e-6) return `${l.lotNo ?? "That lot"} has nothing free: it is held by other orders.`;
+    if (line.required - total <= 1e-6 && baseOf(l) <= 0) return `The order already has everything it needs (${qtyFmt(line.required)} ${baseUom}).`;
+    useLot(l);
+  }
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -1441,6 +1451,7 @@ function LotPicker({ line, m, editable, locked = false, onBack, onSave, onSaveAn
 
       {!editable && <p className="text-[12px] text-stone-400 rounded-lg border border-stone-800 px-3 py-2">Start production to allocate lots. Until then these are the lots it would pick from.</p>}
       {!lots.length && <p className="text-[12px] text-amber-400">No open lots of this material. Receive or produce it first.</p>}
+      {editable && !locked && lots.length > 0 && <ScanLotInput onLot={scanLot} placeholder="Scan a lot label to use it for this order" />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {lots.map(l => {

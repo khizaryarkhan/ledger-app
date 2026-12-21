@@ -133,7 +133,7 @@ Tables (columns in generated/schema.md): `ap_items`, `item_skus`, `item_supplier
 
 ## Screens and routes
 Pages: `/accounting/products` (Products & Services), `/supply-chain/adjustments`, `/supply-chain/transfers`, `/supply-chain/locations`, `/supply-chain/customer-stock` (Customer-owned stock: receive goods a customer owns, convert a lot into internal lots, plan machine loads), `/supply-chain/loads` (Machine loads: what is planned on each machine, start, finish or cancel a load), `/supply-chain/reorder`, `/supply-chain/dashboard`, `/accounting/reports/stock-status`, `/accounting/reports/stock-valuation`, `/accounting/reports/item-ledger`, `/accounting/reports/stock-vs-gl`, `/accounting/reports/lot-traceability`.
-Routes: `/api/inventory/items`, `/items/[id]`, `/skus`, `/supplier-skus`, `/lots`, `/lots/[id]/genealogy`, `/locations`, `/transfers`, `/adjustments`, `/item-ledger`, `/reports`, `/reorder-suggestions`, `/relot`, `/merge-lots`, `/api/customer-stock`, `/api/customer-stock/[id]`, `/api/production/batches`, `/batches/suggest`, `/batches/[id]`, `/api/accounting/stock-vs-gl`.
+Routes: `/api/inventory/items`, `/items/[id]`, `/skus`, `/supplier-skus`, `/lots`, `/lots/[id]/genealogy`, `/locations`, `/transfers`, `/adjustments`, `/item-ledger`, `/reports`, `/reorder-suggestions`, `/relot`, `/merge-lots`, `/lot-lookup`, `/lot-labels`, `/api/customer-stock`, `/api/customer-stock/[id]`, `/api/production/batches`, `/batches/suggest`, `/batches/[id]`, `/api/accounting/stock-vs-gl`.
 
 ## Ask the user when…
 - A line names an item that matches several items (names are unique per org, but SKU or supplier names can look alike): confirm which.
