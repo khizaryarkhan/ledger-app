@@ -23,6 +23,7 @@ type Board = { days: string[]; machines: Machine[]; batches: Batch[]; stoppages:
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const weekday = (d: string) => WEEKDAYS[new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)))).getUTCDay()];
+const at = (ms: number) => { const d = new Date(ms); return `${formatDateShort(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const reasonLabel = (code: string) => DOWNTIME_REASONS.find(r => r.code === code)?.label ?? code;
 
 export function BatchSchedule() {
@@ -33,6 +34,7 @@ export function BatchSchedule() {
   const [tick, setTick] = useState(0);
   const [drag, setDrag] = useState<string | null>(null);
   const [stopOpen, setStopOpen] = useState(false);
+  const [moving, setMoving] = useState<Batch | null>(null);
   const [toast, setToast] = useState<any>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
   const tz = new Date().getTimezoneOffset();
@@ -66,8 +68,8 @@ export function BatchSchedule() {
     send(d.moves.map((x: any) => ({ id: x.id, day: x.to })), `Plan for ${m.name} updated.`);
   }
 
-  function drop(machine: Machine, day: string) {
-    const b = board?.batches.find(x => x.id === drag);
+  function drop(machine: Machine, day: string, id: string) {
+    const b = board?.batches.find(x => x.id === id);
     setDrag(null);
     if (!b || (b.day === day && b.workCentreId === machine.id)) return;
     send([{ id: b.id, day, workCentreId: machine.id }], `${b.batchNo} moved to ${machine.name}, ${formatDateShort(day)}.`);
@@ -80,7 +82,8 @@ export function BatchSchedule() {
   const noHours = (board?.machines ?? []).filter(m => m.hoursPerDay == null || !m.cycleHours);
 
   const chip = (b: Batch) => (
-    <div key={b.id} draggable={b.status === "Planned"} onDragStart={() => setDrag(b.id)} onDragEnd={() => setDrag(null)}
+    <div key={b.id} draggable={b.status === "Planned"} onDragStart={e => { e.dataTransfer.setData("text/plain", b.id); setDrag(b.id); }} onDragEnd={() => setDrag(null)}
+      onClick={() => { if (b.status === "Planned") setMoving(b); }} title={b.status === "Planned" ? "Drag, or click to move" : undefined}
       className={`rounded-md ring-1 ring-stone-700 bg-stone-800 px-2 py-1 text-left ${b.status === "Planned" ? "cursor-grab" : ""} ${b.status === "Done" ? "opacity-60" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[11px] text-stone-100">{b.batchNo}</span>
@@ -154,7 +157,7 @@ export function BatchSchedule() {
                         {m.hoursPerDay != null && m.cycleHours ? <button onClick={() => push(m)} className="mt-1 text-[11px] text-sky-400 hover:underline">Push plan forward</button> : null}
                       </td>
                       {m.cells.map(c => (
-                        <td key={c.day} onDragOver={e => { if (drag) e.preventDefault(); }} onDrop={() => drop(m, c.day)} className={`px-2 py-2 border-l border-stone-800/60 ${c.over ? "bg-rose-500/10" : ""}`}>
+                        <td key={c.day} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); drop(m, c.day, e.dataTransfer.getData("text/plain") || drag || ""); }} className={`px-2 py-2 border-l border-stone-800/60 ${c.over ? "bg-rose-500/10" : ""}`}>
                           {c.availableHours != null && (c.bookedHours > 0 || c.downHours > 0) && (
                             <div className="mb-1">
                               <div className="h-1.5 rounded-full bg-stone-800 overflow-hidden"><div className={`h-full ${c.over ? "bg-rose-500" : "bg-sky-500"}`} style={{ width: `${Math.min(100, c.usedPct ?? 100)}%` }} /></div>
@@ -175,7 +178,7 @@ export function BatchSchedule() {
                 <h2 className="text-[15px] font-semibold text-stone-100">Stoppages in these days</h2>
                 <ul className="mt-1 space-y-0.5">{board.stoppages.map(s => (
                   <li key={s.id} className="text-[12px] text-stone-400">
-                    <span className="text-stone-200">{board.machines.find(m => m.id === s.workCentreId)?.name}</span> · {reasonLabel(s.reason)} · from {new Date(s.start).toLocaleString()} {s.open ? "· still stopped" : `to ${new Date(s.end).toLocaleString()}`}{s.notes ? ` · ${s.notes}` : ""}
+                    <span className="text-stone-200">{board.machines.find(m => m.id === s.workCentreId)?.name}</span> · {reasonLabel(s.reason)} · from {at(s.start)} {s.open ? "· still stopped" : `to ${at(s.end)}`}{s.notes ? ` · ${s.notes}` : ""}
                   </li>
                 ))}</ul>
               </div>
@@ -183,6 +186,8 @@ export function BatchSchedule() {
           </>
         )}
       </div>
+      {moving && board && <MoveDrawer batch={moving} machines={board.machines} today={today} onClose={() => setMoving(null)}
+        onMove={(day, workCentreId) => { setMoving(null); send([{ id: moving.id, day, workCentreId }], `${moving.batchNo} moved.`); }} />}
       {stopOpen && board && <StoppageDrawer machines={board.machines} onClose={() => setStopOpen(false)} onDone={() => { setStopOpen(false); setTick(x => x + 1); say("Stoppage recorded. Use Push plan forward on that machine to re-plan it."); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
@@ -220,6 +225,21 @@ function StoppageDrawer({ machines, onClose, onDone }: { machines: Machine[]; on
         <Field label="Stopped from"><input type="datetime-local" className={controlInset} value={start} onChange={e => setStart(e.target.value)} /></Field>
         <Field label="Until" hint="Leave empty if it is still stopped."><input type="datetime-local" className={controlInset} value={end} onChange={e => setEnd(e.target.value)} /></Field>
         <Field label="Note"><input className={controlInset} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
+      </div>
+    </Drawer>
+  );
+}
+
+/** Moving a batch without dragging: a tablet on the floor has no drag and drop. */
+function MoveDrawer({ batch, machines, today, onClose, onMove }: { batch: Batch; machines: Machine[]; today: string; onClose: () => void; onMove: (day: string | null, workCentreId: string) => void }) {
+  const [day, setDay] = useState(batch.day ?? today);
+  const [workCentreId, setWc] = useState(batch.workCentreId);
+  return (
+    <Drawer title={`Move ${batch.batchNo}`} subtitle={`${batch.customer ?? "Our own stock"} · ${fmt.qty(batch.qty)} ${batch.uom ?? ""}`} onClose={onClose}
+      footer={<DrawerFooter saving={false} onClose={onClose} onSave={() => onMove(day || null, workCentreId)} saveLabel="Move batch" />}>
+      <div className="space-y-4">
+        <Field label="Machine"><SelectField inset value={workCentreId} onChange={e => setWc(e.target.value)}>{machines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField></Field>
+        <Field label="Planned day" hint="Leave empty to take it off the calendar."><input type="date" className={controlInset} value={day} onChange={e => setDay(e.target.value)} /></Field>
       </div>
     </Drawer>
   );
