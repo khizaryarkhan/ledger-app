@@ -1607,6 +1607,14 @@ lot add up to what is free in it (within 0.01). **A listed lot is batched only i
 Convert and merge refuse a lot with free rolls (remove the list first). Nothing moves or posts. Check: `scripts/_e2e_rolls.ts` (dev).
 Not built: finished-roll weights after dyeing, roll barcodes, rolls on the delivery note, choosing rolls one by one in the drawer.
 
+## Floor station (2026-12-22, no migration)
+
+`/supply-chain/station` (Co-Manufacturer > Production): one touch screen with three stations — **Dye kitchen** (weigh), **Machine** (start,
+finish, log a stoppage), **Inspection** (Pass / Hold / Fail on finished batches with no passing check) — filtered by machine, remembered per
+device, and a scan box that matches batch or lot numbers. It has NO rules or routes of its own: every action is the same API the Machine
+Batches screen uses, so permissions are unchanged. The gate station is Receive goods. Not built: a restricted floor-only login, timed
+dosing steps, printed batch QR, shade gate before draining.
+
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 
 Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,

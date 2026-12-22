@@ -200,7 +200,7 @@ export function BatchSchedule() {
   );
 }
 
-function StoppageDrawer({ machines, onClose, onDone }: { machines: Machine[]; onClose: () => void; onDone: () => void }) {
+export function StoppageDrawer({ machines, onClose, onDone }: { machines: Pick<Machine, "id" | "name">[]; onClose: () => void; onDone: () => void }) {
   const [workCentreId, setWc] = useState("");
   const [reason, setReason] = useState("breakdown");
   const [start, setStart] = useState("");

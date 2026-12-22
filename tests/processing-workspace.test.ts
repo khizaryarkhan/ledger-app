@@ -21,7 +21,7 @@ const CUSTOMER_ONLY = [
   "/supply-chain/customer-statement", "/supply-chain/margin", "/supply-chain/customer-materials",
   // Machine batches, formulas and batch reports exist only for processing work, so Supply Chain no longer lists them.
   "/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports",
-  "/supply-chain/schedule", "/supply-chain/dyehouse",
+  "/supply-chain/schedule", "/supply-chain/dyehouse", "/supply-chain/station",
 ];
 const SHARED = ["/supply-chain/work-centres"];
 // Links that belong to other workspaces' URL space and are named in the existing shared-screen rule, not pages under their own folder here.
@@ -82,7 +82,7 @@ describe("Processing workspace visibility", () => {
 
 describe("Customer-only screens are gated by the module, not just hidden", () => {
   it("page and API owners are the customer-owned-stock module", () => {
-    for (const h of CUSTOMER_ONLY.filter(x => !["/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports", "/supply-chain/schedule"].includes(x))) {
+    for (const h of CUSTOMER_ONLY.filter(x => !["/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports", "/supply-chain/schedule", "/supply-chain/station"].includes(x))) {
       expect(findRule(PAGE_OWNERS, h)?.owner, h).toBe("customer_stock");
     }
     expect(findRule(API_OWNERS, "/api/production/margin")?.owner).toBe("customer_stock");
