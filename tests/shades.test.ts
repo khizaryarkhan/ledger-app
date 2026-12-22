@@ -1,0 +1,34 @@
+import { describe, it, expect } from "vitest";
+import { shadeKey, shadeError, nearShades, parseShadeList, readShade } from "@/lib/dyeing/shades";
+
+describe("shade records", () => {
+  it("treats capitals and spaces as the same name", () => {
+    expect(shadeKey("  Camp Fire  Smoke ")).toBe(shadeKey("campfiresmoke"));
+  });
+
+  it("needs a name and a depth", () => {
+    expect(shadeError(readShade({ name: "", depth: "light" }))).toMatch(/name/i);
+    expect(shadeError(readShade({ name: "Navy", depth: "" }))).toMatch(/depth/i);
+    expect(shadeError(readShade({ name: "Navy", depth: "Dark" }))).toBeNull();
+  });
+
+  it("checks the Pantone code shape and suffix", () => {
+    expect(shadeError(readShade({ name: "Navy", depth: "dark", pantoneCode: "19-4024", pantoneSuffix: "tcx" }))).toBeNull();
+    expect(shadeError(readShade({ name: "Navy", depth: "dark", pantoneCode: "194024" }))).toMatch(/NN-NNNN/);
+    expect(shadeError(readShade({ name: "Navy", depth: "dark", pantoneCode: "19-4024", pantoneSuffix: "ABC" }))).toMatch(/TCX/);
+  });
+
+  it("asks about near spellings but not different colours", () => {
+    const all = [{ name: "Camp Fire Smoke" }, { name: "Navy" }];
+    expect(nearShades("Camphire Smoke", all).map(s => s.name)).toEqual(["Camp Fire Smoke"]);
+    expect(nearShades("camp fire smoke", all)).toEqual([]);   // the same name is refused, not asked about
+    expect(nearShades("Red", all)).toEqual([]);
+  });
+
+  it("reads rows pasted from a spreadsheet", () => {
+    const r = parseShadeList("Name\tDepth\tCode\tSuffix\nNavy\tdark\t19-4024\tTCX\nSky\tL\n\nBad\tpurple\nnavy\tdark");
+    expect(r.rows.map(x => [x.line, x.shade.name, x.shade.depth, x.shade.pantoneCode, x.shade.pantoneSuffix]))
+      .toEqual([[2, "Navy", "dark", "19-4024", "TCX"], [3, "Sky", "light", null, null]]);
+    expect(r.problems.map(p => p.line)).toEqual([5, 6]);
+  });
+});

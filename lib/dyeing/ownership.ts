@@ -35,7 +35,7 @@ export function lotsForIssue<T extends OwnedLike>(lots: readonly T[], forOwnerId
 export type ClientReceiptLineInput = {
   itemId?: string | null;
   qty?: number | string | null;          // quantity of record, in the item's base unit
-  sourceLotNo?: string | null;           // the owner's own number for the lot
+  sourceLotNo?: string | null;           // the owner's own number for the lot (optional)
   packageCount?: number | string | null;
   grossQty?: number | string | null;
   altQty?: number | string | null;
@@ -83,10 +83,10 @@ export function clientReceiptError(input: ClientReceiptInput): string | null {
     if (!(qty > 0) || !Number.isFinite(qty)) return `${n}: enter the quantity (more than zero).`;
     if (roundQty(qty) <= 0) return `${n}: the quantity is too small to record.`;
     const lotNo = sourceLotKey(l.sourceLotNo);
-    if (!lotNo) return `${n}: enter the customer's own lot number — it is how they will refer to these goods.`;
     if (lotNo.length > 64) return `${n}: the customer lot number is longer than 64 characters.`;
-    const dupKey = `${l.itemId}|${lotNo}`;
-    if (seen.has(dupKey)) return `${n}: the customer lot ${l.sourceLotNo!.trim()} is listed twice for the same item. Enter it once, with its total quantity.`;
+    // One customer lot may arrive in two shades, so the shade is part of what makes a line a repeat.
+    const dupKey = `${l.itemId}|${lotNo}|${String(l.shade ?? "").trim().toLowerCase()}`;
+    if (lotNo && seen.has(dupKey)) return `${n}: the customer lot ${l.sourceLotNo!.trim()} is listed twice for the same item. Enter it once, with its total quantity.`;
     seen.add(dupKey);
     if (!isBlank(l.packageCount)) {
       const r = Number(l.packageCount);

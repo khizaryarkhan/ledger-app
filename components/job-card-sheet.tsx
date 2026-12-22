@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Printable job card: travels with a customer's lot through the dyehouse. Shade, wash and promised date large enough to
+ * Printable job card: travels with a customer's lot through the dyehouse. Shade, wash and Expected Completion Date large enough to
  * read at a machine, the lot number as a Code 128 barcode, and blank lines for the floor to write on. No prices.
  */
 
@@ -61,7 +61,7 @@ export function JobCardSheet({ data }: { data: JobCardData }) {
         <div className="big">
           <div><b className="k">Shade</b><span className="v">{data.card.shade ?? "—"}</span></div>
           <div><b className="k">Wash</b><span className="v">{data.card.wash ?? "—"}</span></div>
-          <div><b className="k">Promised date</b><span className="v">{data.card.promisedDate ? formatDate(data.card.promisedDate) : "—"}</span></div>
+          <div><b className="k">Expected Completion Date</b><span className="v">{data.card.promisedDate ? formatDate(data.card.promisedDate) : "—"}</span></div>
         </div>
         <div className="meta">
           <div><b className="k">Goods</b>{data.itemName}{data.descriptor ? ` · ${data.descriptor}` : ""}</div>

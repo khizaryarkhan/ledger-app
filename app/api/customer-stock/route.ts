@@ -1,6 +1,6 @@
 /**
  * GET  /api/customer-stock  → lots held for customers (+ recent receipts)      ?partyId= &includeEmpty=1
- * POST /api/customer-stock  → receive goods a customer owns (no ledger entry, no cost)
+ * POST /api/customer-stock  → receive an exporter's gate pass (lib/dyeing/receiving.ts; no ledger entry, no cost)
  *
  * Receiving goods is a FLOOR operation (same permission as goods receipts and transfers). Nothing here posts
  * money: customer-owned goods are not our asset. Module `customer_stock` is enforced centrally by
@@ -11,7 +11,9 @@ import { requireOrg, ok, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
 import { LocationError } from "@/lib/inventory/locations";
-import { listClientReceipts, listOwnedStock, postClientReceipt, type ClientReceiptCommand } from "@/lib/dyeing/owned-stock-server";
+import { listClientReceipts, listOwnedStock } from "@/lib/dyeing/owned-stock-server";
+import { receiveGatePass } from "@/lib/dyeing/receiving-server";
+import type { GatePassInput } from "@/lib/dyeing/receiving";
 
 export const fetchCache = "force-no-store";
 export const revalidate = 0;
@@ -36,9 +38,9 @@ export async function POST(req: Request) {
   if (modErr) return modErr;
   if (!canPostInventoryTxn(role)) return bad("You don't have permission to receive stock", 403);
 
-  const body = (await req.json().catch(() => ({}))) as ClientReceiptCommand;
+  const body = (await req.json().catch(() => ({}))) as GatePassInput;
   try {
-    return ok(await postClientReceipt(orgId!, body, (session?.user as any)?.id ?? null));
+    return ok(await receiveGatePass(orgId!, body, (session?.user as any)?.id ?? null));
   } catch (e: any) {
     if (e instanceof LedgerValidationError || e instanceof LocationError) return bad(e.message);
     console.error("[customer-stock] receipt failed:", e);

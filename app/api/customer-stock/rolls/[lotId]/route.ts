@@ -1,6 +1,7 @@
 /**
  * GET /api/customer-stock/rolls/[lotId]  → the lot's roll list and what is free
- * PUT /api/customer-stock/rolls/[lotId]  → replace the rolls not yet in a batch { rolls: "24.6 25.1 …" }
+ * PUT /api/customer-stock/rolls/[lotId]  → replace the rolls not yet in a batch { rolls: "24.6 25.1 …", reason? }
+ *      A reason lets a list that does not add up correct the received weight (old figure kept).
  *
  * A breakdown of quantity only: no stock moves and nothing posts. Module gating is by the /api/customer-stock prefix.
  */
@@ -28,15 +29,16 @@ export async function GET(_req: Request, { params }: { params: { lotId: string }
 }
 
 export async function PUT(req: Request, { params }: { params: { lotId: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, session } = await requireOrg();
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "customer_stock");
   if (modErr) return modErr;
   if (!canPostInventoryTxn(role)) return bad("You don't have permission to change a roll list", 403);
-  const body = (await req.json().catch(() => ({}))) as { rolls?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { rolls?: unknown; reason?: unknown };
   if (typeof body.rolls !== "string" || body.rolls.length > 60000) return bad("Send the roll weights as text.");
   try {
-    return ok(await setLotRolls(orgId!, params.lotId, body.rolls));
+    return ok(await setLotRolls(orgId!, params.lotId, body.rolls,
+      { reason: typeof body.reason === "string" ? body.reason : null, actorId: (session?.user as any)?.id ?? null }));
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);
     console.error("[rolls] save failed:", e);

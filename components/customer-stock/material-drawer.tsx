@@ -22,7 +22,7 @@ const ADD = "__add__";
 export type MaterialRow = { id: string; name: string; code?: string | null; status?: string; materialSpec?: MaterialSpec | null; aliases?: string[] };
 
 export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
-  item?: MaterialRow; others?: MaterialRow[]; onClose: () => void; onSaved: () => void;
+  item?: MaterialRow; others?: MaterialRow[]; onClose: () => void; onSaved: (id?: string) => void;
 }) {
   const was = item?.materialSpec ?? null;
   const [lists, setLists] = useState<Lists>(BUILT_IN);
@@ -101,7 +101,7 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
       return;
     }
     if (d.notices?.length) tell(d.notices.join("\n"));
-    onSaved();
+    onSaved(d.id);
   }
 
   async function save() {

@@ -2383,12 +2383,104 @@ export const clientReceipts = pgTable("client_receipts", {
   locationId:   uuid("location_id"),
   note:         text("note"),
   status:       varchar("status", { length: 12 }).notNull().default("Posted"),   // Posted | Void
+  // 0174: the gate pass. gatePassKey is clientRef without capitals or spaces, unique per customer among live receipts (SQL index).
+  gatePassKey:  varchar("gate_pass_key", { length: 64 }),
+  gatePassDate: date("gate_pass_date"),
+  receivedTime: varchar("received_time", { length: 5 }),
+  expectedDate: date("expected_date"),
+  vehicle:      varchar("vehicle", { length: 40 }),
+  driver:       varchar("driver", { length: 80 }),
+  photoUrl:     text("photo_url"),
+  photoName:    varchar("photo_name", { length: 255 }),
+  photoType:    varchar("photo_type", { length: 128 }),
   createdBy:    uuid("created_by"),
   createdAt:    timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
   client_receipts_org_idx: index("client_receipts_org_idx").on(t.orgId, t.partyId),
 }));
 export type ClientReceipt = typeof clientReceipts.$inferSelect;
+
+// Receiving (0174). Unique and partial indexes live in the SQL migration. Quantities only: nothing here carries a cost.
+export const shades = pgTable("shades", {
+  id:            uuid("id").defaultRandom().primaryKey(),
+  orgId:         uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:       uuid("party_id").notNull(),
+  name:          varchar("name", { length: 80 }).notNull(),
+  nameKey:       varchar("name_key", { length: 80 }).notNull(),
+  depth:         varchar("depth", { length: 8 }).notNull(),
+  pantoneCode:   varchar("pantone_code", { length: 7 }),
+  pantoneSuffix: varchar("pantone_suffix", { length: 3 }),
+  matchAgainst:  varchar("match_against", { length: 12 }),
+  createdBy:     uuid("created_by"),
+  createdAt:     timestamp("created_at").notNull().defaultNow(),
+});
+
+export const dyeLots = pgTable("dye_lots", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:   uuid("party_id").notNull(),
+  shadeId:   uuid("shade_id").notNull().references(() => shades.id),
+  dyeLotNo:  varchar("dye_lot_no", { length: 40 }).notNull(),
+  noKey:     varchar("no_key", { length: 40 }).notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const lotReceiving = pgTable("lot_receiving", {
+  lotId:          uuid("lot_id").primaryKey().references(() => inventoryLots.id, { onDelete: "cascade" }),
+  orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  receiptId:      uuid("receipt_id"),
+  shadeId:        uuid("shade_id").references(() => shades.id),
+  dyeLotId:       uuid("dye_lot_id").references(() => dyeLots.id, { onDelete: "set null" }),
+  process:        varchar("process", { length: 16 }),
+  finishes:       text("finishes").array(),
+  pdoNo:          varchar("pdo_no", { length: 64 }),
+  styleNo:        varchar("style_no", { length: 64 }),
+  exporterRef:    varchar("exporter_ref", { length: 64 }),
+  reqGsm:         numeric("req_gsm", { precision: 10, scale: 2 }),
+  reqWidth:       numeric("req_width", { precision: 10, scale: 3 }),
+  reqWidthForm:   varchar("req_width_form", { length: 4 }),
+  greyGsm:        numeric("grey_gsm", { precision: 10, scale: 2 }),
+  greyWidth:      numeric("grey_width", { precision: 10, scale: 3 }),
+  greyWidthForm:  varchar("grey_width_form", { length: 4 }),
+  rollsGate:      integer("rolls_gate"),
+  weightGate:     numeric("weight_gate", { precision: 20, scale: 6 }),
+  method:         varchar("method", { length: 6 }),
+  rollsReceived:  integer("rolls_received"),
+  weightReceived: numeric("weight_received", { precision: 20, scale: 6 }),
+  diffReason:     varchar("diff_reason", { length: 16 }),
+  diffNote:       varchar("diff_note", { length: 255 }),
+});
+
+export const lotWeightCorrections = pgTable("lot_weight_corrections", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  lotId:     uuid("lot_id").notNull().references(() => inventoryLots.id, { onDelete: "cascade" }),
+  oldWeight: numeric("old_weight", { precision: 20, scale: 6 }).notNull(),
+  newWeight: numeric("new_weight", { precision: 20, scale: 6 }).notNull(),
+  reason:    varchar("reason", { length: 255 }).notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const receivingSettings = pgTable("receiving_settings", {
+  orgId:          uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
+  weightLimitPct: numeric("weight_limit_pct", { precision: 6, scale: 2 }).notNull().default("1"),
+});
+
+export const processLimits = pgTable("process_limits", {
+  orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  process:        varchar("process", { length: 16 }).notNull(),
+  lossPct:        numeric("loss_pct", { precision: 6, scale: 2 }).notNull(),
+  maxShortenPct:  numeric("max_shorten_pct", { precision: 6, scale: 2 }).notNull(),
+  maxLengthenPct: numeric("max_lengthen_pct", { precision: 6, scale: 2 }).notNull(),
+}, (t) => ({ process_limits_pk: primaryKey({ columns: [t.orgId, t.process] }) }));
+
+export const exporterReceivingSettings = pgTable("exporter_receiving_settings", {
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:      uuid("party_id").notNull(),
+  wastageBasis: varchar("wastage_basis", { length: 8 }).notNull().default("received"),
+}, (t) => ({ exporter_receiving_settings_pk: primaryKey({ columns: [t.orgId, t.partyId] }) }));
 
 // Re-lotting (0159): stock moved out of one lot into another, with the link kept. A supplier's lot becomes
 // one or more of our own internal lots (or several lots merge into one) without changing what the stock is

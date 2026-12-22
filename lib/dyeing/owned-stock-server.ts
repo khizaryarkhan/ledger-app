@@ -9,7 +9,7 @@
 
 import { db } from "@/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, clientReceipts, inventoryLots, inventoryMovements, lotRelots, parties } from "@/db/schema";
+import { apItems, clientReceipts, inventoryLots, inventoryMovements, lotRelots, parties, lotReceiving } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -19,8 +19,11 @@ import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { clientReceiptError, relotError, type ClientReceiptInput, type RelotInput } from "@/lib/dyeing/ownership";
 import { jobCardError, readJobCard } from "@/lib/dyeing/job-card";
 import { parseRolls, rollTotal } from "@/lib/dyeing/rolls";
+import { dropUnusedDyeLot } from "@/lib/dyeing/receiving-server";
 import { assertNoFreeRolls, insertRolls, rollsByLot } from "@/lib/dyeing/rolls-server";
 import { carryCards, cardsByLot, insertCards } from "@/lib/dyeing/job-cards-server";
+import { gatePassKey } from "@/lib/dyeing/receiving";
+import { carryReceiving, receivingByLot } from "@/lib/dyeing/lot-receiving-server";
 
 const num = (v: unknown) => Number(v ?? 0);
 const nQty = (n: number) => (Math.round((Number(n) || 0) * 1e6) / 1e6).toFixed(6);
@@ -30,8 +33,14 @@ const fail = (m: string): never => { throw new LedgerValidationError(m); };
 
 export type ClientReceiptCommand = ClientReceiptInput & { locationId?: string | null; note?: string | null };
 
+/** What a gate pass adds to a receipt (receiving-server.ts). `afterLots` runs inside the compensation: if it throws, nothing stays. */
+export type ReceiptExtras = {
+  header?: { gatePassDate?: string | null; receivedTime?: string | null; expectedDate?: string | null; vehicle?: string | null; driver?: string | null };
+  afterLots?: (lotIds: string[], receiptId: string) => Promise<void>;
+};
+
 /** Receive goods a customer owns: one document, one owned lot per line, no journal entry, no cost. */
-export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand, actorId: string | null) {
+export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand, actorId: string | null, extras: ReceiptExtras = {}) {
   // A line weighed roll by roll takes its quantity (and, unless said, its package count) from the list.
   const rollLists = (Array.isArray(raw.lines) ? raw.lines : []).map((l, i) => {
     const { rolls, error } = parseRolls(typeof l?.rolls === "string" ? l.rolls : "");
@@ -67,20 +76,31 @@ export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand
   cards.forEach((c, i) => { const bad = jobCardError(c, input.receivedDate); if (bad) fail(`Lot ${i + 1}: ${bad}`); });
 
   const ref = input.clientRef?.trim() || null;
-  if (ref) {
+  const passKey = gatePassKey(ref);
+  const alreadyReceived = (no?: string | null) =>
+    `${party!.name}'s gate pass ${ref} was already received as ${no ?? "an earlier receipt"}. Check it is not a second entry of the same delivery.`;
+  if (passKey) {
+    // Receipts from before 0174 may have no key, so their reference is normalised here the same way.
     const [dup] = await db.select({ id: clientReceipts.id, no: clientReceipts.receiptNo }).from(clientReceipts)
       .where(and(eq(clientReceipts.orgId, orgId), eq(clientReceipts.partyId, party!.id), eq(clientReceipts.status, "Posted"),
-        sql`upper(${clientReceipts.clientRef}) = ${ref.toUpperCase()}`)).limit(1);
-    if (dup) fail(`${party!.name}'s reference ${ref} was already received as ${dup.no ?? "an earlier receipt"}. Check it is not a second entry of the same delivery.`);
+        sql`coalesce(${clientReceipts.gatePassKey}, upper(regexp_replace(${clientReceipts.clientRef}, '[[:space:]]+', '', 'g'))) = ${passKey}`)).limit(1);
+    if (dup) fail(alreadyReceived(dup.no));
   }
 
   // Resolved before anything is written: a location that is not this org's fails here, leaving nothing behind.
   const locationId = await resolveLocationId(orgId, input.locationId ?? null, { label: "Receiving location" });
   const receiptNo = await nextDocNumber(orgId, "ClientReceipt");
-  const [receipt] = await db.insert(clientReceipts).values({
-    orgId, receiptNo, partyId: party!.id, receivedDate: input.receivedDate!, clientRef: ref,
-    locationId, note: input.note?.trim() || null, createdBy: actorId,
-  } as any).returning({ id: clientReceipts.id });
+  let receipt: { id: string };
+  try {
+    [receipt] = await db.insert(clientReceipts).values({
+      orgId, receiptNo, partyId: party!.id, receivedDate: input.receivedDate!, clientRef: ref, gatePassKey: passKey,
+      ...extras.header, locationId, note: input.note?.trim() || null, createdBy: actorId,
+    } as any).returning({ id: clientReceipts.id });
+  } catch (e: any) {
+    // Two clerks entering the same gate pass at once: the unique index lets only one in.
+    if (e?.code === "23505" || /client_receipts_gate_pass_unique/.test(String(e?.message))) fail(alreadyReceived());
+    throw e;
+  }
 
   const created: string[] = [];
   try {
@@ -89,7 +109,7 @@ export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand
       const lotId = await commitReceipt(orgId, {
         itemId: it.id, qty: Number(l.qty), unitCost: 0, productType: it.productType,
         sourceType: "customer", ownerPartyId: party!.id,
-        sourceLotNo: String(l.sourceLotNo).trim(),
+        sourceLotNo: l.sourceLotNo == null ? null : String(l.sourceLotNo).trim() || null,
         packageCount: l.packageCount == null || l.packageCount === "" ? null : Number(l.packageCount),
         grossQty: l.grossQty == null || l.grossQty === "" ? null : Number(l.grossQty),
         altQty: l.altQty == null || l.altQty === "" ? null : Number(l.altQty),
@@ -102,6 +122,7 @@ export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand
     // `created` is in line order, so each card lands on its own lot.
     await insertCards(orgId, created.map((lotId, i) => ({ lotId, card: cards[i] })), actorId);
     for (let i = 0; i < created.length; i++) await insertRolls(orgId, created[i], rollLists[i] ?? []);
+    await extras.afterLots?.(created, receipt.id);
   } catch (e) {
     console.error(`[customer-stock] receipt ${receiptNo} failed part-way; removing what it created`, e);
     // By the receipt id, so a lot whose placement or movement failed inside commitReceipt is removed too.
@@ -135,9 +156,13 @@ export async function voidClientReceipt(orgId: string, receiptId: string) {
     const held = await allocatedByLot(orgId, ids, null);
     if (held.size) fail("Some of these goods are allocated to orders. Release them first.");
   }
+  // Read before the lots go: their receiving rows go with them.
+  const dyeLotIds = lots.length ? (await db.select({ id: lotReceiving.dyeLotId }).from(lotReceiving)
+    .where(and(eq(lotReceiving.orgId, orgId), inArray(lotReceiving.lotId, lots.map(l => l.id))))).map(x => x.id).filter(Boolean) as string[] : [];
   try { await reverseInventoryByEntry(orgId, receiptId); }
   catch (e: any) { fail(e?.message || "These goods have already been used, so the receipt cannot be voided."); }
   await db.update(clientReceipts).set({ status: "Void" }).where(eq(clientReceipts.id, receiptId));
+  for (const id of new Set(dyeLotIds)) await dropUnusedDyeLot(orgId, id);
   return { id: receiptId };
 }
 
@@ -148,7 +173,7 @@ export async function listOwnedStock(orgId: string, opts: { partyId?: string | n
     itemId: inventoryLots.itemId, itemName: apItems.name, baseUom: apItems.baseUom,
     ownerPartyId: inventoryLots.ownerPartyId, ownerName: parties.name,
     received: inventoryLots.origQty, remaining: inventoryLots.remainingQty, receivedDate: inventoryLots.receivedDate,
-    packageCount: inventoryLots.packageCount, grossQty: inventoryLots.grossQty, altQty: inventoryLots.altQty, altUom: inventoryLots.altUom,
+    packageCount: inventoryLots.packageCount, sourceId: inventoryLots.sourceId, grossQty: inventoryLots.grossQty, altQty: inventoryLots.altQty, altUom: inventoryLots.altUom,
     descriptor: inventoryLots.descriptor, sourceType: inventoryLots.sourceType,
     expiryDate: inventoryLots.expiryDate, unitCost: inventoryLots.unitCost,
   }).from(inventoryLots)
@@ -160,16 +185,18 @@ export async function listOwnedStock(orgId: string, opts: { partyId?: string | n
     .orderBy(parties.name, desc(inventoryLots.receivedDate)).limit(2000);
   const cards = await cardsByLot(orgId, rows.map(r => r.id));
   const rolls = await rollsByLot(orgId, rows.map(r => r.id));
+  const received = await receivingByLot(orgId, rows.map(r => r.id));
   return rows.map(r => ({ ...r, received: num(r.received), remaining: num(r.remaining), unitCost: num(r.unitCost),
     grossQty: r.grossQty == null ? null : num(r.grossQty), altQty: r.altQty == null ? null : num(r.altQty),
     card: cards.get(r.id) ?? null,
+    receiving: received.get(r.id) ?? null,
     rolls: rolls.has(r.id) ? { total: rolls.get(r.id)!.length, free: rolls.get(r.id)!.filter(x => x.free).length } : null }));
 }
 
 export async function listClientReceipts(orgId: string) {
   const rows = await db.select({
     id: clientReceipts.id, receiptNo: clientReceipts.receiptNo, receivedDate: clientReceipts.receivedDate,
-    clientRef: clientReceipts.clientRef, status: clientReceipts.status, partyId: clientReceipts.partyId, partyName: parties.name, note: clientReceipts.note,
+    clientRef: clientReceipts.clientRef, photoName: clientReceipts.photoName, status: clientReceipts.status, partyId: clientReceipts.partyId, partyName: parties.name, note: clientReceipts.note,
   }).from(clientReceipts).innerJoin(parties, eq(parties.id, clientReceipts.partyId))
     .where(eq(clientReceipts.orgId, orgId)).orderBy(desc(clientReceipts.receivedDate), desc(clientReceipts.createdAt)).limit(200);
   return rows;
@@ -262,6 +289,7 @@ export async function relotLot(orgId: string, input: RelotCommand, actorId: stri
       plan.push({ newLotId, qty: roundQty(Number(t.qty)), takes });
     }
     await carryCards(orgId, [lot!.id], created, actorId);
+    await carryReceiving(orgId, [lot!.id], created);
     // The new lots keep the source's age, so FIFO order is not disturbed by converting.
     await db.update(inventoryLots).set({ receivedDate: lot!.receivedDate }).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, created)));
   } catch (e) {

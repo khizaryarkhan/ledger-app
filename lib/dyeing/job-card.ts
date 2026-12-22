@@ -34,8 +34,8 @@ export function jobCardError(c: JobCard, receivedDate?: string | null): string |
   if ((c.shade?.length ?? 0) > MAX.shade) return `Keep the shade under ${MAX.shade} characters.`;
   if ((c.wash?.length ?? 0) > MAX.wash) return `Keep the wash under ${MAX.wash} characters.`;
   if ((c.note?.length ?? 0) > MAX.note) return `Keep the note under ${MAX.note} characters.`;
-  if (c.promisedDate && !isCalendarDay(c.promisedDate)) return "The promised date is not a valid date.";
-  if (c.promisedDate && receivedDate && c.promisedDate < receivedDate) return "The promised date is before the goods arrived.";
+  if (c.promisedDate && !isCalendarDay(c.promisedDate)) return "The Expected Completion Date is not a valid date.";
+  if (c.promisedDate && receivedDate && c.promisedDate < receivedDate) return "The Expected Completion Date is before the goods arrived.";
   return null;
 }
 

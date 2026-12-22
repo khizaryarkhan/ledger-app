@@ -7,10 +7,11 @@
 
 import { db } from "@/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { inventoryLots, lotRolls, processBatches } from "@/db/schema";
+import { inventoryLots, inventoryMovements, lotReceiving, lotRolls, lotWeightCorrections, processBatches } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
-import { roundQty } from "@/lib/inventory/round";
+import { ensureDefaultLocation, placementsForLots, placeQty, takeQty } from "@/lib/inventory/locations";
+import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { ROLL_TOLERANCE, parseRolls, rollTotal, type RollInput } from "@/lib/dyeing/rolls";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -57,25 +58,105 @@ async function customerLot(orgId: string, lotId: string) {
 
 export async function lotRollState(orgId: string, lotId: string) {
   const { lot, free: freeQty } = await customerLot(orgId, lotId);
-  return { lotId: lot.id, lotNo: lot.lotNo, free: freeQty, rolls: (await rollsByLot(orgId, [lot.id])).get(lot.id) ?? [] };
+  const [received] = await db.select().from(lotReceiving).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lot.id))).limit(1);
+  const corrections = await db.select().from(lotWeightCorrections)
+    .where(and(eq(lotWeightCorrections.orgId, orgId), eq(lotWeightCorrections.lotId, lot.id))).orderBy(asc(lotWeightCorrections.createdAt));
+  return {
+    lotId: lot.id, lotNo: lot.lotNo, free: freeQty, rolls: (await rollsByLot(orgId, [lot.id])).get(lot.id) ?? [],
+    gate: received?.rollsGate != null ? { rolls: received.rollsGate, weight: Number(received.weightGate), reasonGiven: !!received.diffReason } : null,
+    corrections: corrections.map(c => ({ oldWeight: Number(c.oldWeight), newWeight: Number(c.newWeight), reason: c.reason, at: c.createdAt })),
+  };
 }
 
 /**
  * Replace the lot's FREE rolls with this list. Rolls already in a batch stay as they are. An empty list removes
  * the free rolls, which puts the lot back to planning by quantity.
  */
-export async function setLotRolls(orgId: string, lotId: string, text: string) {
+export async function setLotRolls(orgId: string, lotId: string, text: string, opts: { reason?: string | null; actorId?: string | null } = {}) {
   const { lot, free: freeQty } = await customerLot(orgId, lotId);
   const { rolls, error } = parseRolls(text);
   if (error) fail(error);
-  if (rolls.length && Math.abs(rollTotal(rolls) - freeQty) > ROLL_TOLERANCE) {
-    fail(`These ${rolls.length} rolls add up to ${rollTotal(rolls)}, but ${freeQty} is free in this lot. The list must match.`);
+  const reason = String(opts.reason ?? "").trim().slice(0, 255);
+  const total = rollTotal(rolls);
+  const mismatch = rolls.length > 0 && Math.abs(total - freeQty) > ROLL_TOLERANCE;
+  if (mismatch && !reason) {
+    fail(`These ${rolls.length} rolls add up to ${total}, but ${freeQty} is free in this lot. The list must match, or give a reason to correct the received weight.`);
   }
   const all = (await rollsByLot(orgId, [lot.id])).get(lot.id) ?? [];
+  const received = Number(lot.origQty);
+  // "The whole lot": as received, nothing used, converted, delivered or in a batch.
+  const untouched = Math.abs(Number(lot.remainingQty) - received) <= QTY_EPSILON && Math.abs(freeQty - received) <= QTY_EPSILON && all.every(r => r.free);
+  const [gate] = await db.select().from(lotReceiving).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lot.id))).limit(1);
+  const countDiffers = untouched && rolls.length > 0 && gate?.rollsGate != null && gate.rollsGate !== rolls.length;
+  if (countDiffers && !gate!.diffReason && !reason) fail(`The gate pass said ${gate!.rollsGate} rolls and you listed ${rolls.length}. Give a reason.`);
+  if (mismatch) await correctWeight(orgId, lot, total, reason, untouched, opts.actorId ?? null);
   const startAt = all.filter(r => !r.free).reduce((n, r) => Math.max(n, r.rollNo), 0) + 1;
   await db.delete(lotRolls).where(and(eq(lotRolls.orgId, orgId), eq(lotRolls.lotId, lot.id), free));
   await insertRolls(orgId, lot.id, rolls, startAt);
+  if (untouched && rolls.length) {
+    if (gate) {
+      await db.update(lotReceiving).set({
+        method: "rolls", rollsReceived: rolls.length,
+        ...(reason && !gate.diffReason ? { diffReason: "other", diffNote: reason } : {}),
+      }).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lot.id)));
+      await db.update(inventoryLots).set({ packageCount: rolls.length }).where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.id, lot.id)));
+    }
+  }
   return lotRollState(orgId, lot.id);
+}
+
+/**
+ * Correct what was received, keeping the old figure. Only for a lot still exactly as received: the receipt's own
+ * quantity is restated (lot, movement and place together), so a void and the stock statement stay consistent.
+ */
+async function correctWeight(orgId: string, lot: typeof inventoryLots.$inferSelect, next: number, reason: string, untouched: boolean, actorId: string | null) {
+  if (lot.sourceType !== "customer" || !untouched) {
+    fail("The received weight can only be corrected while the lot is exactly as received: not batched, converted or delivered.");
+  }
+  const old = Number(lot.origQty);
+  const claimed = await db.update(inventoryLots).set({ origQty: next.toFixed(6), remainingQty: next.toFixed(6) })
+    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.id, lot.id),
+      sql`${inventoryLots.remainingQty} = ${old.toFixed(6)} and ${inventoryLots.origQty} = ${old.toFixed(6)}`)).returning({ id: inventoryLots.id });
+  if (!claimed.length) fail("That lot changed while you were correcting it. Reload and try again.");
+  const moved: { locationId: string; qty: number }[] = [];   // what this call put into (+) or took from (-) each place
+  try {
+    // The old figure is written first: it must never be lost once the lot says otherwise.
+    await db.insert(lotWeightCorrections).values({ orgId, lotId: lot.id, oldWeight: old.toFixed(6), newWeight: next.toFixed(6), reason, createdBy: actorId });
+    let delta = roundQty(next - old);
+    const placements = (await placementsForLots(orgId, [lot.id])).get(lot.id) ?? [];
+    if (delta > 0) {
+      const at = placements[0]?.locationId ?? await ensureDefaultLocation(orgId);
+      await placeQty(orgId, lot.id, at, delta);
+      moved.push({ locationId: at, qty: delta });
+    }
+    for (const p of placements) {
+      if (delta >= -QTY_EPSILON) break;
+      const took = await takeQty(orgId, lot.id, p.locationId, Math.min(-delta, Number(p.qty)));
+      moved.push({ locationId: p.locationId, qty: -took });
+      delta = roundQty(delta + took);
+    }
+    await db.update(inventoryMovements).set({ qty: next.toFixed(6) }).where(and(eq(inventoryMovements.orgId, orgId),
+      eq(inventoryMovements.lotId, lot.id), eq(inventoryMovements.movementType, "receipt")));
+    await db.update(lotReceiving).set({ weightReceived: next.toFixed(6) }).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lot.id)));
+  } catch (e) {
+    // Put back exactly what this call changed: there are no transactions to do it for us.
+    console.error(`[rolls] weight correction of lot ${lot.lotNo} from ${old} to ${next} failed; restoring`, e);
+    try {
+      for (const m of moved) {
+        if (m.qty > 0) await takeQty(orgId, lot.id, m.locationId, m.qty);
+        else await placeQty(orgId, lot.id, m.locationId, -m.qty);
+      }
+      await db.update(inventoryLots).set({ origQty: old.toFixed(6), remainingQty: old.toFixed(6) }).where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.id, lot.id)));
+      await db.update(inventoryMovements).set({ qty: old.toFixed(6) }).where(and(eq(inventoryMovements.orgId, orgId),
+        eq(inventoryMovements.lotId, lot.id), eq(inventoryMovements.movementType, "receipt")));
+      await db.update(lotReceiving).set({ weightReceived: old.toFixed(6) }).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lot.id)));
+      await db.delete(lotWeightCorrections).where(and(eq(lotWeightCorrections.orgId, orgId), eq(lotWeightCorrections.lotId, lot.id),
+        eq(lotWeightCorrections.newWeight, next.toFixed(6)), eq(lotWeightCorrections.oldWeight, old.toFixed(6))));
+    } catch (undo) {
+      console.error(`[rolls] lot ${lot.lotNo} could not be restored; check its quantity`, undo);
+    }
+    throw e;
+  }
 }
 
 /** The free rolls of these lots, in lot then roll order. */

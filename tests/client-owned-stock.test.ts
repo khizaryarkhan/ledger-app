@@ -33,8 +33,8 @@ describe("receipt of customer-owned goods", () => {
   it("refuses a lot with no quantity", () => {
     expect(clientReceiptError({ ...good, lines: [{ ...good.lines[0], qty: 0 }] })).toMatch(/quantity/i);
   });
-  it("requires the customer's own lot number", () => {
-    expect(clientReceiptError({ ...good, lines: [{ ...good.lines[0], sourceLotNo: "  " }] })).toMatch(/lot number/i);
+  it("does not require the customer's own lot number", () => {
+    expect(clientReceiptError({ ...good, lines: [{ ...good.lines[0], sourceLotNo: "  " }] })).toBeNull();
   });
   it("refuses the same customer lot listed twice, ignoring case and spacing", () => {
     const l = good.lines[0];

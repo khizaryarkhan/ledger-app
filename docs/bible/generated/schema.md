@@ -623,6 +623,15 @@ Goods a client sent to be processed (0159). A document of its own: it moves quan
 - location_id: uuid
 - note: text
 - status: varchar(12) NN =Posted — Posted | Void
+- gate_pass_key: varchar(64) — 0174: the gate pass. gatePassKey is clientRef without capitals or spaces, unique per customer among live receipts (SQL index).
+- gate_pass_date: date
+- received_time: varchar(5)
+- expected_date: date
+- vehicle: varchar(40)
+- driver: varchar(80)
+- photo_url: text
+- photo_name: varchar(255)
+- photo_type: varchar(128)
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id
@@ -989,6 +998,18 @@ DOCUMENT SEQUENCES — our own per-type transaction number series (QBO model). O
 - fk org_id → organisations.id
 - unique indexes: document_sequences_org_type_unique
 
+### dye_lots
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid NN
+- shade_id: uuid NN
+- dye_lot_no: varchar(40) NN
+- no_key: varchar(40) NN
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk shade_id → shades.id
+
 ### edi_gateways
 EDI gateway credentials (0153): ONE secret per organisation per gateway. The gateway (SFTP / AS2 server) calls /api/public/edi-gateway/* with it; the org comes from the credential, never from a request. Only a hash is kept.
 - id: uuid pk NN
@@ -1186,6 +1207,12 @@ EXPECTED DELIVERIES (0144): what a supplier says is coming, from an ASN (856 / D
 - fk org_id → organisations.id
 - fk expected_delivery_id → expected_deliveries.id
 - unique indexes: expected_delivery_packages_uq
+
+### exporter_receiving_settings
+- org_id: uuid NN
+- party_id: uuid NN
+- wastage_basis: varchar(8) NN =received
+- fk org_id → organisations.id
 
 ### fixed_asset_depreciation
 - id: uuid pk NN
@@ -2068,6 +2095,35 @@ Job card (0171): what a customer asked for on one lot of their goods. One per lo
 - fk lot_id → inventory_lots.id
 - fk org_id → organisations.id
 
+### lot_receiving
+- lot_id: uuid pk NN
+- org_id: uuid NN
+- receipt_id: uuid
+- shade_id: uuid
+- dye_lot_id: uuid
+- process: varchar(16)
+- finishes: text[]
+- pdo_no: varchar(64)
+- style_no: varchar(64)
+- exporter_ref: varchar(64)
+- req_gsm: numeric(10, 2)
+- req_width: numeric(10, 3)
+- req_width_form: varchar(4)
+- grey_gsm: numeric(10, 2)
+- grey_width: numeric(10, 3)
+- grey_width_form: varchar(4)
+- rolls_gate: integer
+- weight_gate: numeric(20, 6)
+- method: varchar(6)
+- rolls_received: integer
+- weight_received: numeric(20, 6)
+- diff_reason: varchar(16)
+- diff_note: varchar(255)
+- fk lot_id → inventory_lots.id
+- fk org_id → organisations.id
+- fk shade_id → shades.id
+- fk dye_lot_id → dye_lots.id
+
 ### lot_relots
 Re-lotting (0159): stock moved out of one lot into another, with the link kept. A supplier's lot becomes one or more of our own internal lots (or several lots merge into one) without changing what the stock is or what it cost. from_lot -> to_lot, qty in the item's base unit. One relot document = on…
 - id: uuid pk NN
@@ -2095,6 +2151,18 @@ Roll list (0172): a customer's lot weighed roll by roll. A roll is taken while i
 - fk org_id → organisations.id
 - fk lot_id → inventory_lots.id
 - unique indexes: lot_rolls_lot_no_unique
+
+### lot_weight_corrections
+- id: uuid pk NN
+- org_id: uuid NN
+- lot_id: uuid NN
+- old_weight: numeric(20, 6) NN
+- new_weight: numeric(20, 6) NN
+- reason: varchar(255) NN
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk lot_id → inventory_lots.id
 
 ### manufacturing_orders
 MANUFACTURING ORDERS — planned/scheduled production jobs (the Production module). An MO is planned & monitored through its lifecycle; completing it runs a production build (production_runs) that posts the GL & moves stock.
@@ -2866,6 +2934,14 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - fk org_id → organisations.id
 - fk work_centre_id → work_centres.id
 
+### process_limits
+- org_id: uuid NN
+- process: varchar(16) NN
+- loss_pct: numeric(6, 2) NN
+- max_shorten_pct: numeric(6, 2) NN
+- max_lengthen_pct: numeric(6, 2) NN
+- fk org_id → organisations.id
+
 ### production_consumptions
 - id: uuid pk NN
 - org_id: uuid NN
@@ -3129,6 +3205,11 @@ RATE LIMITS — fixed-window limiter backed by Postgres (see lib/rate-limit.ts)
 - key: text pk NN
 - count: integer NN =0
 - expires_at: timestamp with time zone NN
+
+### receiving_settings
+- org_id: uuid pk NN
+- weight_limit_pct: numeric(6, 2) NN =1
+- fk org_id → organisations.id
 
 ### recurring_templates
 - id: uuid pk NN
@@ -3475,6 +3556,21 @@ What a customer is charged for the work done on goods they own (0164): a rate pe
 - expires_at: timestamp NN
 - created_at: timestamp NN
 - fk user_id → users.id
+
+### shades
+Receiving (0174). Unique and partial indexes live in the SQL migration. Quantities only: nothing here carries a cost.
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid NN
+- name: varchar(80) NN
+- name_key: varchar(80) NN
+- depth: varchar(8) NN
+- pantone_code: varchar(7)
+- pantone_suffix: varchar(3)
+- match_against: varchar(12)
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
 
 ### shipment_lines
 - id: uuid pk NN

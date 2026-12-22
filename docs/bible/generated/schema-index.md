@@ -2,7 +2,7 @@
 
 # Tables at a glance
 
-218 tables. Declared foreign keys only; many links are documented in a column's note instead (see schema.md).
+225 tables. Declared foreign keys only; many links are documented in a column's note instead (see schema.md).
 
 | Table | Columns | Points at | Pointed at by |
 |---|---|---|---|
@@ -37,7 +37,7 @@
 | budgets | 7 | organisations, users | budget_lines |
 | cancellation_requests | 17 | organisations, users | billing_audit_logs |
 | catalog_items | 10 | users |  |
-| client_receipts | 11 | organisations |  |
+| client_receipts | 20 | organisations |  |
 | communications | 22 | contacts, customers, invoices, organisations, projects, users |  |
 | contacts | 16 | customers, organisations, projects | communications |
 | countries | 5 | organisations | customers, parties, projects |
@@ -58,6 +58,7 @@
 | deposits | 17 | customers, organisations |  |
 | document_attachments | 10 | organisations |  |
 | document_sequences | 8 | organisations |  |
+| dye_lots | 8 | organisations, shades | lot_receiving |
 | edi_gateways | 11 | organisations |  |
 | edi_messages | 32 | edi_partners, organisations, parties |  |
 | edi_partners | 25 | organisations, parties | edi_messages |
@@ -67,6 +68,7 @@
 | expected_deliveries | 16 | goods_receipts, organisations, parties, trade_documents | expected_delivery_lines, expected_delivery_packages |
 | expected_delivery_lines | 12 | ap_items, expected_deliveries, organisations, trade_document_lines |  |
 | expected_delivery_packages | 6 | expected_deliveries, organisations |  |
+| exporter_receiving_settings | 3 | organisations |  |
 | fixed_asset_depreciation | 7 | fixed_assets, organisations |  |
 | fixed_assets | 15 | accounts, organisations | fixed_asset_depreciation, resources |
 | forecast_snapshots | 11 |  |  |
@@ -82,7 +84,7 @@
 | holiday_calendars | 6 | organisations | public_holidays, resources |
 | hours_variance_enquiries | 18 | organisations, resources, users |  |
 | inventory_lot_locations | 7 | inventory_lots, organisations, stock_locations |  |
-| inventory_lots | 27 | ap_items, item_supplier_skus, organisations | inventory_lot_locations, lot_allocations, lot_job_cards, lot_rolls |
+| inventory_lots | 27 | ap_items, item_supplier_skus, organisations | inventory_lot_locations, lot_allocations, lot_job_cards, lot_receiving, lot_rolls, lot_weight_corrections |
 | inventory_movements | 18 | ap_items, organisations, stock_locations |  |
 | inventory_posting_groups | 8 | organisations | posting_group_accounts |
 | invoice_disputes | 16 | customer_portal_tokens, customers, invoices, organisations, users |  |
@@ -113,8 +115,10 @@
 | loss_tolerances | 5 | organisations |  |
 | lot_allocations | 12 | inventory_lots, manufacturing_orders, organisations |  |
 | lot_job_cards | 8 | inventory_lots, organisations |  |
+| lot_receiving | 23 | dye_lots, inventory_lots, organisations, shades |  |
 | lot_relots | 11 | organisations |  |
 | lot_rolls | 7 | inventory_lots, organisations |  |
+| lot_weight_corrections | 8 | inventory_lots, organisations |  |
 | manufacturing_orders | 26 | organisations | lot_allocations, mo_material_allowed_skus, mo_material_substitutes, mo_materials, mo_operations, mo_outputs, production_downtime |
 | material_list_values | 5 | organisations |  |
 | mcp_auth_codes | 11 | organisations, users |  |
@@ -134,7 +138,7 @@
 | org_groups | 7 |  |  |
 | org_roles | 8 | organisations | user_organisations |
 | org_smtp_settings | 12 | organisations |  |
-| organisations | 61 |  | accounts, announcements, ap_approval_tokens, ap_approvals, ap_bill_comments, ap_bill_lines, ap_bills, ap_dimensions, ap_items, ap_supplier_contacts, ap_supplier_queries, ap_suppliers, ap_tax_rates, ap_workflow_rules, approval_thresholds, audit_events, bank_reconciliations, batch_import_mappings, batch_jobs, billing_audit_logs, bom_line_allowed_skus, bom_line_substitutes, bom_lines, bom_operations, boms, budget_lines, budgets, cancellation_requests, client_receipts, communications, contacts, countries, crm_accounts, customer_deliveries, customer_delivery_lines, customer_portal_tokens, customers, data_point_mappings, data_point_settings, data_point_value_maps, deposits, document_attachments, document_sequences, edi_gateways, edi_messages, edi_partners, email_templates, employees, estimates, expected_deliveries, expected_delivery_lines, expected_delivery_packages, fixed_asset_depreciation, fixed_assets, formula_lines, formula_trials, formulas, gmail_tokens, goods_receipt_lines, goods_receipt_packages, goods_receipts, google_sheets_tokens, holiday_calendars, hours_variance_enquiries, inventory_lot_locations, inventory_lots, inventory_movements, inventory_posting_groups, invoice_disputes, invoice_promises, invoices, item_identifiers, item_part_numbers, item_skus, item_supplier_skus, job_work_orders, job_work_receipts, journal_entries, journal_entry_ar_lines, journal_lines, leave_balance_entries, leave_policies, load_checks, loss_claims, loss_tolerances, lot_allocations, lot_job_cards, lot_relots, lot_rolls, manufacturing_orders, material_list_values, mcp_auth_codes, mcp_tokens, microsoft_tokens, mo_material_allowed_skus, mo_material_substitutes, mo_materials, mo_operations, mo_outputs, notifications, oauth_connections, opportunities, org_email_settings, org_roles, org_smtp_settings, owner_portal_tokens, parties, party_contacts, party_ship_to, pax_consents, pax_conversations, pax_org_settings, pax_pending_actions, pax_saved_reports, payment_applications, payment_run_items, payment_runs, payments, pending_approvals, period_closes, person_details, po_line_revisions, po_stages, po_supplier_responses, posting_group_accounts, process_batch_lots, process_batches, production_consumptions, production_downtime, production_outputs, production_runs, projects, public_holidays, purchase_order_lines, purchase_orders, purchase_requests, qbo_sync_log, qbo_tokens, qbo_webhook_events, recurring_templates, refund_receipts, regions, report_views, reporting_dimension_values, reporting_dimensions, reporting_overrides, reporting_rules, reps, resource_assignments, resource_designations, resource_working_hours, resources, sage_intacct_credentials, sage_sync_log, sales_shipments, scheduled_imports, service_rates, shipment_lines, shipment_package_lines, shipment_packages, stock_locations, stock_transfer_lines, stock_transfers, subscriptions, supplier_portal_tokens, supply_chain_alerts, tasks, tax_agencies, tax_code_components, tax_codes, tax_components, temp_access_requests, time_entries, timesheet_batches, timesheet_returns, timesheet_types, trade_document_lines, trade_documents, transaction_links, user_organisations, users, utility_rates, work_centres, xero_sync_log, xero_tokens, xero_webhook_events |
+| organisations | 61 |  | accounts, announcements, ap_approval_tokens, ap_approvals, ap_bill_comments, ap_bill_lines, ap_bills, ap_dimensions, ap_items, ap_supplier_contacts, ap_supplier_queries, ap_suppliers, ap_tax_rates, ap_workflow_rules, approval_thresholds, audit_events, bank_reconciliations, batch_import_mappings, batch_jobs, billing_audit_logs, bom_line_allowed_skus, bom_line_substitutes, bom_lines, bom_operations, boms, budget_lines, budgets, cancellation_requests, client_receipts, communications, contacts, countries, crm_accounts, customer_deliveries, customer_delivery_lines, customer_portal_tokens, customers, data_point_mappings, data_point_settings, data_point_value_maps, deposits, document_attachments, document_sequences, dye_lots, edi_gateways, edi_messages, edi_partners, email_templates, employees, estimates, expected_deliveries, expected_delivery_lines, expected_delivery_packages, exporter_receiving_settings, fixed_asset_depreciation, fixed_assets, formula_lines, formula_trials, formulas, gmail_tokens, goods_receipt_lines, goods_receipt_packages, goods_receipts, google_sheets_tokens, holiday_calendars, hours_variance_enquiries, inventory_lot_locations, inventory_lots, inventory_movements, inventory_posting_groups, invoice_disputes, invoice_promises, invoices, item_identifiers, item_part_numbers, item_skus, item_supplier_skus, job_work_orders, job_work_receipts, journal_entries, journal_entry_ar_lines, journal_lines, leave_balance_entries, leave_policies, load_checks, loss_claims, loss_tolerances, lot_allocations, lot_job_cards, lot_receiving, lot_relots, lot_rolls, lot_weight_corrections, manufacturing_orders, material_list_values, mcp_auth_codes, mcp_tokens, microsoft_tokens, mo_material_allowed_skus, mo_material_substitutes, mo_materials, mo_operations, mo_outputs, notifications, oauth_connections, opportunities, org_email_settings, org_roles, org_smtp_settings, owner_portal_tokens, parties, party_contacts, party_ship_to, pax_consents, pax_conversations, pax_org_settings, pax_pending_actions, pax_saved_reports, payment_applications, payment_run_items, payment_runs, payments, pending_approvals, period_closes, person_details, po_line_revisions, po_stages, po_supplier_responses, posting_group_accounts, process_batch_lots, process_batches, process_limits, production_consumptions, production_downtime, production_outputs, production_runs, projects, public_holidays, purchase_order_lines, purchase_orders, purchase_requests, qbo_sync_log, qbo_tokens, qbo_webhook_events, receiving_settings, recurring_templates, refund_receipts, regions, report_views, reporting_dimension_values, reporting_dimensions, reporting_overrides, reporting_rules, reps, resource_assignments, resource_designations, resource_working_hours, resources, sage_intacct_credentials, sage_sync_log, sales_shipments, scheduled_imports, service_rates, shades, shipment_lines, shipment_package_lines, shipment_packages, stock_locations, stock_transfer_lines, stock_transfers, subscriptions, supplier_portal_tokens, supply_chain_alerts, tasks, tax_agencies, tax_code_components, tax_codes, tax_components, temp_access_requests, time_entries, timesheet_batches, timesheet_returns, timesheet_types, trade_document_lines, trade_documents, transaction_links, user_organisations, users, utility_rates, work_centres, xero_sync_log, xero_tokens, xero_webhook_events |
 | owner_portal_tokens | 12 | organisations, users |  |
 | parties | 49 | countries, organisations, regions, reps, users | edi_messages, edi_partners, expected_deliveries, item_part_numbers, party_contacts, party_ship_to |
 | party_contacts | 10 | organisations, parties |  |
@@ -159,6 +163,7 @@
 | posting_group_accounts | 6 | accounts, inventory_posting_groups, organisations |  |
 | process_batch_lots | 6 | organisations, process_batches |  |
 | process_batches | 31 | organisations, work_centres | load_checks, process_batch_lots |
+| process_limits | 5 | organisations |  |
 | production_consumptions | 10 | organisations, production_runs |  |
 | production_downtime | 10 | manufacturing_orders, organisations, work_centres |  |
 | production_outputs | 11 | organisations, production_runs |  |
@@ -173,6 +178,7 @@
 | qbo_tokens | 11 | organisations, users |  |
 | qbo_webhook_events | 9 | organisations |  |
 | rate_limits | 3 |  |  |
+| receiving_settings | 2 | organisations |  |
 | recurring_templates | 19 | organisations |  |
 | refund_receipts | 15 | customers, organisations |  |
 | regions | 4 | organisations | customers, parties, projects |
@@ -193,6 +199,7 @@
 | scheduled_imports | 14 | organisations, users |  |
 | service_rates | 12 | organisations |  |
 | sessions | 5 | users |  |
+| shades | 11 | organisations | dye_lots, lot_receiving |
 | shipment_lines | 16 | organisations, sales_shipments | shipment_package_lines |
 | shipment_package_lines | 5 | organisations, shipment_lines, shipment_packages |  |
 | shipment_packages | 9 | organisations, sales_shipments, shipment_packages | shipment_package_lines, shipment_packages |
