@@ -108,10 +108,12 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
   const widthField = (label: string, value: string, form: WidthForm, onValue: (v: string) => void, onForm: (f: WidthForm) => void) => (
     <Field label={label}>
       <div className="flex gap-1.5">
-        <input inputMode="decimal" className={controlInset} value={value} onChange={e => onValue(e.target.value)} />
-        <SelectField inset aria-label={`${label}: tube or open`} value={form} onChange={e => onForm(e.target.value as WidthForm)}>
-          <option value="open">Open</option><option value="tube">Tube</option>
-        </SelectField>
+        <input inputMode="decimal" className={`${controlInset} min-w-0 flex-1`} value={value} onChange={e => onValue(e.target.value)} />
+        <div className="w-24 shrink-0">
+          <SelectField inset aria-label={`${label}: tube or open`} value={form} onChange={e => onForm(e.target.value as WidthForm)}>
+            <option value="open">Open</option><option value="tube">Tube</option>
+          </SelectField>
+        </div>
       </div>
     </Field>
   );
