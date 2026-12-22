@@ -84,7 +84,7 @@ export function MachineLoads() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Machine batches" subtitle="What is planned on each machine. Plan batches from a lot; a lot bigger than a machine's largest batch is split, and several lots can share a batch. Finish a batch with what actually went in and came out to track process loss. Nothing here moves stock or posts to the books.">
+      <ListPageHeader title="Machine batches" subtitle="What is planned on each machine. Plan batches from a lot; a lot bigger than a machine's largest batch is split, and several lots can share a batch. Finish a batch with what actually went in and came out to track process loss. Planning moves nothing. Finishing a batch uses up and costs your own dyes and chemicals from its formula; customer goods never post to your books.">
         <div className="flex rounded-lg border border-stone-800 overflow-hidden text-[12px]">
           <button onClick={() => setView("loads")} className={`px-3 py-1.5 ${view === "loads" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Batches</button>
           <button onClick={() => setView("loss")} className={`px-3 py-1.5 ${view === "loss" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loss by lot</button>
@@ -101,7 +101,7 @@ export function MachineLoads() {
         </div>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="batch" />
+          <ListToolbar lv={lv} noun="batch" plural="batches" />
           <ListChips lv={lv} />
           <ListScroll lv={lv} empty="No batches match the current filters.">
             <table className={listTable}>
@@ -145,7 +145,7 @@ export function MachineLoads() {
                   </tr>
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="batch" trailing={1} />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="batch" plural="batches" trailing={1} />}
             </table>
           </ListScroll>
         </>

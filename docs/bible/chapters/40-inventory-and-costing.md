@@ -189,3 +189,6 @@ Routes: `/api/inventory/items`, `/items/[id]`, `/skus`, `/supplier-skus`, `/lots
 ## Discrepancies
 - CLAUDE.md says a count handles "one item per count". The code accepts several lots and several found-stock items in one count and sums per item (lib/inventory/adjustments.ts). Treat multi-item counts as allowed.
 - CLAUDE.md describes job-work wastage as posting to Inventory Adjustments in the job-work header comment; the code posts wastage to Scrap & yield loss and yield gain to Production variance (lib/inventory/jobwork.ts `closeJobWorkOrder`). See chapter 41.
+
+- **Batch Schedule** (`/supply-chain/schedule`, Co-Manufacturer): machines by day, hours planned against the machine's working hours less stoppages. Drag a planned batch to another day or machine; Log a stoppage, then Push plan forward to re-plan that machine. Set working hours a day on Work Centres. Planning only.
+- **Dyehouse Dashboard** (`/supply-chain/dyehouse`): what needs attention, in two groups: before it happens (capacity, dyes and chemicals short, past their day, no formula) and needs a decision (running long, held on quality, loss above tolerance, ready to deliver, delivered not invoiced).

@@ -217,7 +217,7 @@
 | user_organisations | 5 | org_roles, organisations, users |  |
 | users | 15 | organisations, reps | admin_email_accounts, announcement_reads, announcements, ap_approval_tokens, ap_approvals, ap_bill_comments, ap_bills, ap_supplier_queries, audit_events, batch_import_mappings, batch_jobs, billing_audit_logs, budgets, cancellation_requests, catalog_items, communications, crm_accounts, customer_portal_tokens, customers, data_point_mappings, gmail_tokens, google_sheets_tokens, guide_pages, hours_variance_enquiries, invoice_disputes, invoice_promises, invoices, journal_entries, landing_page_requests, lead_email_templates, lead_notes, lead_sequence_enrollments, lead_sequences, lead_tasks, leave_balance_entries, mcp_auth_codes, mcp_tokens, microsoft_tokens, notifications, oauth_connections, opportunities, owner_portal_tokens, parties, pax_consents, pax_conversations, pax_pending_actions, pax_saved_reports, payment_runs, person_details, projects, purchase_orders, purchase_requests, qbo_sync_log, qbo_tokens, report_views, reporting_overrides, reporting_rules, resource_assignments, resources, sage_intacct_credentials, sage_sync_log, scheduled_imports, sessions, subscriptions, tasks, temp_access_requests, time_entries, timesheet_batches, timesheet_returns, user_ai_models, user_organisations, xero_sync_log, xero_tokens |
 | utility_rates | 6 | organisations |  |
-| work_centres | 15 | organisations | bom_operations, process_batches, production_downtime, resources |
+| work_centres | 16 | organisations | bom_operations, process_batches, production_downtime, resources |
 | xero_sync_log | 12 | organisations, users |  |
 | xero_tokens | 11 | organisations, users |  |
 | xero_webhook_events | 9 | organisations |  |

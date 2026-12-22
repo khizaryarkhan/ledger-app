@@ -1579,6 +1579,16 @@ writes `part-numbers-server.ts`, tests `tests/part-numbers.test.ts`.
 The Processing workspace is now called **Co-Manufacturer** (the product owner's word: it covers toll processing and contract manufacturing both). Only the label changed: the module key stays `customer_stock`, no URL moved, and the admin Modules card reads "Co-manufacturing".
 A customer's goods are items too, but never yours to trade, so `ap_items.customer_material` (migration `0169`, additive, false for every existing item) marks them. **`GET /api/inventory/items` and `/api/accounting/items` leave them out unless a screen asks (`?customerMaterial=only`)**, and that one choke point keeps them out of Products & Services and every picker (documents, BOMs, formulas, receiving, shipping, adjustments); the stock reports, reorder suggestions and the inventory dashboard filter them too. A new reader of `apItems` that lists items for a person must make the same choice. They are created and listed under Co-Manufacturer > Customer Materials (`components/customer-stock/materials.tsx`); a created one is a stocked raw material with sell and buy switched off. An existing item can be moved there (admins) unless it holds stock of its own. `tests/customer-material-items.test.ts` guards the filters. Dev branch has 0169; production gets it on the next deploy.
 
+## Dyehouse dashboard and batch schedule (2026-12-22, migration `0170`)
+
+Product owner: the Co-Manufacturer module is now for DYEING; co-packers and knitters get their own module later.
+- **Batch schedule** (`/supply-chain/schedule`): machines by day, hours planned against `work_centres.hours_per_day x parallel_units`
+  less stoppages; drag a Planned batch to another day or machine; "Push plan forward" previews then moves what no longer fits.
+  Rules pure in `lib/dyeing/schedule.ts`. Every day is a working day; there is no time-of-day sequence within a day.
+- **Dyehouse dashboard** (`/supply-chain/dyehouse`): exceptions only, read-only, no money, built from the same server functions as the screens it links to.
+- **Not built** (from the same request): job card with shade and due date at receipt, roll-level weights, floor station views,
+  printed QR traveller, shade-check gate, process stages, shade-order sequencing and wash-outs, split-grade output.
+
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 
 Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,

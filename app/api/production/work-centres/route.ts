@@ -25,6 +25,7 @@ export async function GET() {
     ...r, labourRate: Number(r.labourRate), overheadRate: Number(r.overheadRate),
     maxLoad: r.maxLoad == null ? null : Number(r.maxLoad), minLoad: r.minLoad == null ? null : Number(r.minLoad),
     cycleHours: r.cycleHours == null ? null : Number(r.cycleHours),
+    hoursPerDay: r.hoursPerDay == null ? null : Number(r.hoursPerDay),
   })));
 }
 

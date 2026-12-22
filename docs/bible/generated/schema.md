@@ -3960,6 +3960,7 @@ Where work is done, and what an hour of it costs (0099). The RATE lives here, no
 - load_uom: varchar(16) — display label for the load (kg, l, pcs)
 - cycle_hours: numeric(16, 6) — typical time of one load
 - parallel_units: integer NN =1 — identical machines in this centre
+- hours_per_day: numeric(6, 2) — 0170: working hours of one machine in a day
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id

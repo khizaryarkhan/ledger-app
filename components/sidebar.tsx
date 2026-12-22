@@ -391,6 +391,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   // Work Centres and Load Reports are shared with Supply Chain (use-workspaces.ts keeps whichever workspace the user came from).
   // Every URL is unchanged, so no bookmark moves. Groups are named by what the person is doing, never "Other".
   const processingSections: { label?: string; items: NavItem[] }[] = [
+    // The exceptions page reads machine batches, so it needs Manufacturing too.
+    ...(on("manufacturing") ? [{ items: [{ href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard }] }] : []),
     {
       label: "Customer goods",
       items: [
@@ -405,6 +407,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
     ...(on("manufacturing") ? [{
       label: "Production",
       items: [
+        { href: "/supply-chain/schedule", label: "Batch Schedule", icon: CalendarClock },
         { href: "/supply-chain/loads", label: "Machine Batches", icon: Layers },
         { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
         { href: "/supply-chain/work-centres", label: "Work Centres", icon: Factory },

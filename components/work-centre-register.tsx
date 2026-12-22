@@ -21,7 +21,7 @@ import { askConfirm } from "@/lib/dialogs";
 
 type WC = {
   id: string; code: string | null; name: string; labourRate: number; overheadRate: number; status: string;
-  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number;
+  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number; hoursPerDay: number | null;
 };
 
 export function WorkCentreRegister() {
@@ -99,7 +99,7 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
   const [f, setF] = useState({
     name: wc?.name ?? "", code: wc?.code ?? "", labourRate: String(wc?.labourRate ?? ""), overheadRate: String(wc?.overheadRate ?? ""), status: wc?.status ?? "Active",
     kind: wc?.kind ?? "", maxLoad: wc?.maxLoad != null ? String(wc.maxLoad) : "", minLoad: wc?.minLoad != null ? String(wc.minLoad) : "",
-    loadUom: wc?.loadUom ?? "", cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1),
+    loadUom: wc?.loadUom ?? "", cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1), hoursPerDay: wc?.hoursPerDay != null ? String(wc.hoursPerDay) : "",
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -148,6 +148,7 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
             <Field label="Unit" hint="kg, l, pcs…"><input className={controlInset} value={f.loadUom} onChange={e => set("loadUom", e.target.value)} /></Field>
             <Field label="Machine type" hint="e.g. winch, jet, press"><input className={controlInset} value={f.kind} onChange={e => set("kind", e.target.value)} /></Field>
             <Field label="Hours per batch" hint="Typical time of one batch."><input inputMode="decimal" className={controlInset} value={f.cycleHours} onChange={e => set("cycleHours", e.target.value)} /></Field>
+            <Field label="Working hours a day" hint="Of one machine. Used by Batch schedule."><input inputMode="decimal" className={controlInset} value={f.hoursPerDay} onChange={e => set("hoursPerDay", e.target.value)} /></Field>
             <Field label="Identical machines" hint="Run batches side by side."><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
           </div>
         </div>

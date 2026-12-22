@@ -1,6 +1,6 @@
 export interface CapacityFields {
   kind?: string | null; maxLoad?: string | null; minLoad?: string | null; loadUom?: string | null;
-  cycleHours?: string | null; parallelUnits?: number;
+  cycleHours?: string | null; parallelUnits?: number; hoursPerDay?: string | null;
 }
 
 /**
@@ -27,6 +27,11 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
   for (const [k, n] of [["kind", 16], ["loadUom", 16]] as const) {
     if (b?.[k] === undefined) continue;
     f[k] = clear(b[k]) || String(b[k]).trim() === "" ? null : String(b[k]).trim().slice(0, n);
+  }
+  if (b?.hoursPerDay !== undefined) {
+    const v = qty(b.hoursPerDay);
+    if (v === undefined || (v !== null && Number(v) > 24)) return { error: "Working hours per day must be between 0 and 24, or left empty." };
+    f.hoursPerDay = v;
   }
   if (b?.parallelUnits !== undefined) {
     const n = Number(b.parallelUnits);

@@ -2559,6 +2559,7 @@ export const workCentres = pgTable("work_centres", {
   loadUom:       varchar("load_uom", { length: 16 }),                     // display label for the load (kg, l, pcs)
   cycleHours:    numeric("cycle_hours", { precision: 16, scale: 6 }),     // typical time of one load
   parallelUnits: integer("parallel_units").notNull().default(1),          // identical machines in this centre
+  hoursPerDay:   numeric("hours_per_day", { precision: 6, scale: 2 }),    // 0170: working hours of one machine in a day
   createdAt:    timestamp("created_at").notNull().defaultNow(),
   updatedAt:    timestamp("updated_at").notNull().defaultNow(),
 });
