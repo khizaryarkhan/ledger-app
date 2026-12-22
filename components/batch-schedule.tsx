@@ -93,7 +93,7 @@ export function BatchSchedule() {
       <div className="text-[11px] text-stone-500 truncate">{fmt.qty(b.qty)} {b.uom ?? ""}{b.formula ? ` · ${b.formula}` : ""}</div>
       {(b.shade || b.promisedDate) && (
         // Red once the planned day, or today for one with no day, is past what the customer was promised.
-        <div className={`text-[11px] truncate ${b.status !== "Done" && b.promisedDate && (b.day ?? today) > b.promisedDate ? "text-rose-400" : "text-stone-300"}`}>
+        <div className={`text-[11px] break-words ${b.status !== "Done" && b.promisedDate && (b.day ?? today) > b.promisedDate ? "text-rose-400" : "text-stone-300"}`}>
           {[b.shade, b.promisedDate ? `due ${formatDateShort(b.promisedDate)}` : null].filter(Boolean).join(" · ")}
         </div>
       )}
