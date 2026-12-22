@@ -23,7 +23,8 @@ export type DocType =
   | "Estimate" | "Bill" | "Expense" | "BillPayment" | "VendorCredit" | "Deposit" | "Transfer"
   | "PurchaseOrder" | "Production" | "GoodsReceipt" | "SalesOrder" | "Shipment"
   | "Opening" | "Adjustment" | "Reconciliation" | "MO" | "JobWork" | "StockTransfer"
-  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim";
+  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim"
+  | "FabricMaterial" | "TrimMaterial";
 
 // Reserved, NON-editable system series: the global per-org backend Transaction
 // ID counter. Every transaction (any type) draws its immutable TXN number here,
@@ -77,6 +78,9 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "CustomerDelivery", label: "Customer Deliveries", prefix: "CD-", padding: 4 },
   // A customer's claim for process loss above the agreed tolerance.
   { type: "LossClaim", label: "Loss Claims", prefix: "LCL-", padding: 4 },
+  // Customer material codes (their fabrics and trims).
+  { type: "FabricMaterial", label: "Customer Fabrics", prefix: "FAB-", padding: 4 },
+  { type: "TrimMaterial", label: "Customer Trims", prefix: "TRM-", padding: 4 },
 ];
 
 const DEFAULTS = new Map(DOC_TYPES.map(d => [d.type, d]));

@@ -241,6 +241,9 @@ AP — ITEMS / PRODUCTS / SERVICES (synced from QBO/Xero)
 - weight_per_unit_kg: numeric(18, 6) — 0135: kilograms in ONE base unit (a litre, a case, a bar) so a BOM's weight check can add up non-mass items; mass units need none. Allergens are a fixed picklist (bom-rules).
 - allergens: text[]
 - customer_material: boolean NN =false — 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of Products & Services and every item picker; listed under Co-Manufacturer > Customer Materials.
+- material_spec: jsonb — 0173: a customer material as picks (lib/dyeing/material-spec.ts); the name is built from them. NULL = typed before 0173.
+- material_spec_key: text
+- material_aliases: text[]
 - base_uom: varchar(16)
 - category: varchar(128)
 - min_oh_qty: numeric(16, 6) NN =0
@@ -2121,6 +2124,14 @@ MANUFACTURING ORDERS — planned/scheduled production jobs (the Production modul
 - created_by: uuid
 - created_at: timestamp NN
 - updated_at: timestamp NN
+- fk org_id → organisations.id
+
+### material_list_values
+- id: uuid pk NN
+- org_id: uuid NN
+- list: varchar(16) NN
+- value: varchar(40) NN
+- created_at: timestamp NN
 - fk org_id → organisations.id
 
 ### mcp_auth_codes

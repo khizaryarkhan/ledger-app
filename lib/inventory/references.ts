@@ -13,6 +13,7 @@ import {
   inventoryLots, inventoryMovements, bomLines, boms, tradeDocumentLines,
   goodsReceiptLines, shipmentLines, productionRuns,
   journalLines, tradeDocuments, invoices, goodsReceipts, salesShipments, expectedDeliveryLines,
+  formulas, formulaLines, serviceRates, jobWorkOrders,
 } from "@/db/schema";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 
@@ -29,7 +30,7 @@ const pack = (entries: [string, number][]): Blocker[] =>
 
 /** Dependents that block deleting an inventory item. */
 export async function itemReferences(orgId: string, itemId: string): Promise<Blocker[]> {
-  const [stock, orderLines, receipts, shipments, bomUse, bomOut, runs, expected] = await Promise.all([
+  const [stock, orderLines, receipts, shipments, bomUse, bomOut, runs, expected, formulaUse, ingredientUse, rates, jobs] = await Promise.all([
     count(inventoryLots, and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId))!),
     count(tradeDocumentLines, and(eq(tradeDocumentLines.orgId, orgId), eq(tradeDocumentLines.itemId, itemId))!),
     count(goodsReceiptLines, and(eq(goodsReceiptLines.orgId, orgId), eq(goodsReceiptLines.itemId, itemId))!),
@@ -38,6 +39,10 @@ export async function itemReferences(orgId: string, itemId: string): Promise<Blo
     count(boms, and(eq(boms.orgId, orgId), eq(boms.outputItemId, itemId))!),
     count(productionRuns, and(eq(productionRuns.orgId, orgId), eq(productionRuns.outputItemId, itemId))!),
     count(expectedDeliveryLines, and(eq(expectedDeliveryLines.orgId, orgId), eq(expectedDeliveryLines.itemId, itemId))!),
+    count(formulas, and(eq(formulas.orgId, orgId), eq(formulas.itemId, itemId))!),
+    count(formulaLines, and(eq(formulaLines.orgId, orgId), eq(formulaLines.itemId, itemId))!),
+    count(serviceRates, and(eq(serviceRates.orgId, orgId), or(eq(serviceRates.goodsItemId, itemId), eq(serviceRates.serviceItemId, itemId)))!),
+    count(jobWorkOrders, and(eq(jobWorkOrders.orgId, orgId), or(eq(jobWorkOrders.sentItemId, itemId), eq(jobWorkOrders.receivedItemId, itemId)))!),
   ]);
   return pack([
     ["cost lots / stock movements", stock],
@@ -47,6 +52,9 @@ export async function itemReferences(orgId: string, itemId: string): Promise<Blo
     ["bills of material", bomUse + bomOut],
     ["production runs", runs],
     ["expected deliveries", expected],
+    ["formulas", formulaUse + ingredientUse],
+    ["service rates", rates],
+    ["job work orders", jobs],
   ]);
 }
 

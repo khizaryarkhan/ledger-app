@@ -1205,6 +1205,13 @@
       "when": 1798000000000,
       "tag": "0172_lot_rolls",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "6",
+      "when": 1798100000000,
+      "tag": "0173_customer_material_specs",
+      "breakpoints": true
     }
   ]
 }

@@ -140,6 +140,11 @@ export async function PATCH(req: Request, { params }: { params: { entity: string
     return bad(`This record is synced from ${String(row.source).toUpperCase()} — edit it there, or only change its status here.`, 403);
   }
 
+  // A customer material is described by picks and edited on its own screen, which keeps its name, code and locks right.
+  if (params.entity === "items" && (row as any).customerMaterial && keys.some(k => k !== "status")) {
+    return bad("A customer material is edited under Co-Manufacturer > Customer Materials.", 409);
+  }
+
   const updated: any[] = await db.update(table)
     .set({ ...d, updatedAt: new Date() })
     .where(and(eq(table.id, params.id), eq(table.orgId, orgId!)))

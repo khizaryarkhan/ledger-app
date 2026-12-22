@@ -2050,6 +2050,10 @@ export const apItems = pgTable("ap_items", {
   // 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of
   // Products & Services and every item picker; listed under Co-Manufacturer > Customer Materials.
   customerMaterial:  boolean("customer_material").notNull().default(false),
+  // 0173: a customer material as picks (lib/dyeing/material-spec.ts); the name is built from them. NULL = typed before 0173.
+  materialSpec:      jsonb("material_spec"),
+  materialSpecKey:   text("material_spec_key"),
+  materialAliases:   text("material_aliases").array(),
   baseUom:           varchar("base_uom", { length: 16 }),
   category:          varchar("category", { length: 128 }),
   minOhQty:          numeric("min_oh_qty", { precision: 16, scale: 6 }).notNull().default("0"),
@@ -5256,4 +5260,13 @@ export const dataPointSettings = pgTable("data_point_settings", {
   lastResolvedAt: timestamp("last_resolved_at"),
   lastSummary:    jsonb("last_summary"),
   updatedAt:      timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** 0173: values an organisation added to the customer-material drop-downs. Uniqueness (ignoring capitals) is in the migration. */
+export const materialListValues = pgTable("material_list_values", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  list:      varchar("list", { length: 16 }).notNull(),
+  value:     varchar("value", { length: 40 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });

@@ -113,6 +113,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (existing.customerMaterial && (b.customerMaterial === false || changingKind || b.canBeSold === true || b.canBePurchased === true)) {
     return bad("This is a customer's material. It cannot become a raw material or any other item of yours, or be bought or sold. Create a separate item instead.", 409);
   }
+  // Its name, code and unit come from its picks, changed on the Customer Materials screen only.
+  if (existing.customerMaterial) {
+    const differs = (v: unknown, now: unknown) => v !== undefined && String(v ?? "").trim() !== String(now ?? "").trim();
+    if (differs(b.name, existing.name) || differs(b.code, existing.code) || differs(b.category, existing.category) || changingBase) {
+      return bad("A customer material is edited under Co-Manufacturer > Customer Materials.", 409);
+    }
+  }
   // Nor does one of our items turn into a customer's material: that is chosen when the item is created, under Customer Materials.
   if (b.customerMaterial === true && !existing.customerMaterial) {
     return bad("One of your own items cannot become a customer's material. Create the material under Customer Materials instead.", 409);

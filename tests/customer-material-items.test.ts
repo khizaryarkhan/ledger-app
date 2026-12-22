@@ -43,10 +43,13 @@ describe("customer materials stay out of ordinary item lists", () => {
     }
   });
 
-  it("a created customer material is a stocked, never-traded raw material", () => {
-    expect(items).toMatch(/kindOf\(customerMaterial \? "RawMaterial"/);
-    expect(items).toMatch(/customerMaterial \? false : typeof b\?\.canBeSold/);
-    expect(items).toMatch(/customerMaterial \? false : typeof b\?\.canBePurchased/);
+  it("a customer material has one creation path: stocked, never traded, built from picks", () => {
+    expect(items).toMatch(/b\?\.customerMaterial === true\) return bad\(/);
+    expect(items).not.toMatch(/customerMaterial: true/);
+    const server = read("lib/dyeing/material-spec-server.ts");
+    expect(server).toMatch(/customerMaterial: true, productType: "RawMaterial"/);
+    expect(server).toMatch(/canBeSold: false, canBePurchased: false/);
+    expect(server).toContain("specName(spec)");
   });
 });
 
