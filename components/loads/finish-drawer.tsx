@@ -40,7 +40,7 @@ export function FinishLoadDrawer({ load, onClose, onDone }: { load: FinishLoad; 
     const ing = d.ingredients as { posted: boolean; cost?: number; reason?: string } | null | undefined;
     const sc = d.serviceCost as { costed: boolean; total?: number } | null | undefined;
     const scText = sc?.costed ? ` · cost to run ${fmt.num2(sc.total ?? 0)}` : "";
-    const ingText = !ing ? "" : ing.posted ? ` · ingredients used up, cost ${fmt.num2(ing.cost ?? 0)}` : ` · ingredients NOT used up: ${ing.reason ?? "see the batch"}`;
+    const ingText = !ing ? "" : ing.posted ? ` · ingredients used up${ing.cost == null ? "" : `, cost ${fmt.num2(ing.cost)}`}`: ` · ingredients NOT used up: ${ing.reason ?? "see the batch"}`;
     onDone(`${load.batchNo ?? "Batch"} finished · ${d.lossPct == null ? "" : `loss ${fmt.qty(d.lossPct)}%`}${bad ? ` · above tolerance on ${bad} lot${bad === 1 ? "" : "s"}` : ""}${ingText}${scText}`, bad > 0 || (!!ing && !ing.posted));
   }
 
