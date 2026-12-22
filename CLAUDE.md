@@ -1614,6 +1614,9 @@ finish, log a stoppage), **Inspection** (Pass / Hold / Fail on finished batches 
 device, and a scan box that matches batch or lot numbers. It has NO rules or routes of its own: every action is the same API the Machine
 Batches screen uses, so permissions are unchanged. The gate station is Receive goods. Not built: a restricted floor-only login, timed
 dosing steps, printed batch QR, shade gate before draining.
+**Floor login** (role `floor`, Settings → Team; lands on `/floor`): `requireOrg()` refuses it everywhere except handlers passing
+`allowFloor` — the station's actions only, listed in `tests/floor-boundary.test.ts`. It can start but not cancel a batch and is
+sent no cost figures. Never set `allowFloor` on anything the station does not need. (Supersedes "restricted floor-only login" above.)
 
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 

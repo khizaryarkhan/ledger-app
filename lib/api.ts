@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { bearerTokenFrom, verifyMobileToken, type MobileAccessClaims } from "@/lib/mobile-auth";
 import { APP_METHOD_HEADER, APP_PATH_HEADER, MODULES, hasModule, moduleForApi } from "@/lib/modules";
 import { canWriteShared, isWriteMethod, roleAllows } from "@/lib/roles";
+import { FLOOR_ROLE } from "@/lib/floor";
 import { loadOrgRole } from "@/lib/roles-server";
 import { isBlockExemptPath, isOrgBlocked } from "@/lib/subscription-block";
 
@@ -83,6 +84,8 @@ export async function requireOrg(opts: {
    * alone decides, as for a built-in employee login.
    */
   teamAction?: boolean;
+  /** Set only on the Floor station's own actions: a `floor` login is refused everywhere else. */
+  allowFloor?: boolean;
 } = {}) {
   const session = await resolveSession();
   if (!session?.user) {
@@ -185,6 +188,12 @@ export async function requireOrg(opts: {
   // cron/public branches, so a client could otherwise spoof it.
   if (role === "employee" && !opts.allowEmployee) {
     return { error: NextResponse.json({ error: "This login can only be used for your own timesheet." }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
+  }
+
+  // Same rule for a `floor` login (lib/floor.ts): deny by default, never by header.
+  // An AI connection made before the person became floor staff must not keep working.
+  if (role === FLOOR_ROLE && (!opts.allowFloor || (session.user as any).via === "mcp")) {
+    return { error: NextResponse.json({ error: "This login can only be used for the floor station." }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
   }
 
   const owner = appPath ? moduleForApi(appPath) : null;
@@ -332,6 +341,11 @@ export async function requireGroupScope() {
   if (!session?.user) {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }), orgIds: [] as string[], groupId: null as string | null, role: null as string | null, session: null };
   }
+  // This path does not go through requireOrg(), so it refuses floor logins itself (a head-office grant can outlive a re-role).
+  const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, (session.user as any).id)).limit(1);
+  if (u?.role === FLOOR_ROLE) {
+    return { error: NextResponse.json({ error: "This login can only be used for the floor station." }, { status: 403 }), orgIds: [] as string[], groupId: null as string | null, role: null as string | null, session };
+  }
   const g = await resolveActiveGroup(session);
   if (!g) {
     return { error: NextResponse.json({ error: "No group selected, or you don't have access to it" }, { status: 400 }), orgIds: [] as string[], groupId: null as string | null, role: null as string | null, session };
@@ -421,6 +435,11 @@ export function requireRole(role: string, minRole: string) {
  */
 export function canPostInventoryTxn(role: string | null | undefined): boolean {
   return !!role && requireRole(role, "company_user");
+}
+
+/** The Floor station's actions: anyone who may post inventory, and the floor login that exists for exactly this. */
+export function canWorkFloor(role: string | null | undefined): boolean {
+  return role === FLOOR_ROLE || canPostInventoryTxn(role);
 }
 
 export function ok(data: any) { return NextResponse.json(data); }

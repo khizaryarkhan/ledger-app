@@ -1,6 +1,7 @@
 import { auth } from "@/auth.config";
 import { NextResponse } from "next/server";
 import { APP_METHOD_HEADER, APP_PATH_HEADER } from "@/lib/modules";
+import { FLOOR_HOME, FLOOR_ROLE, isFloorPage } from "@/lib/floor";
 
 export default auth((req) => {
   const isAuth = !!req.auth;
@@ -141,7 +142,7 @@ export default auth((req) => {
       // Logged-in users skip the login page and go straight to the app.
       // ("/" is the public marketing site — everyone can view it.)
       if (path === "/login" || path === "/register") {
-        const dest = role === "rep" ? "/rep-portal" : role === "employee" ? "/my-time/dashboard" : "/dashboard";
+        const dest = role === "rep" ? "/rep-portal" : role === "employee" ? "/my-time/dashboard" : role === FLOOR_ROLE ? FLOOR_HOME : "/dashboard";
         return NextResponse.redirect(new URL(dest, req.nextUrl));
       }
     }
@@ -217,6 +218,14 @@ export default auth((req) => {
     const isMyTime = path === "/my-time" || path.startsWith("/my-time/");
     if (!isMyTime && !isApi) {
       return NextResponse.redirect(new URL("/my-time/dashboard", req.nextUrl));
+    }
+    return pass();
+  }
+
+  // Floor logins see the floor station and nothing else; requireOrg() is the control on the API side.
+  if (role === FLOOR_ROLE) {
+    if (!isFloorPage(path) && !isApi) {
+      return NextResponse.redirect(new URL(FLOOR_HOME, req.nextUrl));
     }
     return pass();
   }

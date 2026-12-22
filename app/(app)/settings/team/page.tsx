@@ -43,6 +43,7 @@ const ROLE_LABEL: Record<string, string> = {
   rep:           "Rep / PM",
   ed:            "ED / RM",
   employee:      "Employee",
+  floor:         "Floor station",
   super_admin:   "Super Admin",
 };
 
@@ -52,6 +53,7 @@ const BUILT_IN_CHOICES = [
   { v: "rep", label: "Rep / PM" },
   { v: "ed",  label: "ED / RM" },
   { v: "employee", label: "Employee" },
+  { v: "floor", label: "Floor station" },
 ];
 
 const ROLE_COLOR: Record<string, string> = {
@@ -60,6 +62,7 @@ const ROLE_COLOR: Record<string, string> = {
   rep:           "bg-emerald-500/15 text-emerald-400 ring-emerald-500/30",
   ed:            "bg-orange-500/15 text-orange-400 ring-orange-500/30",
   employee:      "bg-stone-500/15 text-stone-300 ring-stone-500/30",
+  floor:         "bg-stone-500/15 text-stone-300 ring-stone-500/30",
   super_admin:   "bg-rose-500/15 text-rose-400 ring-rose-500/30",
 };
 
@@ -169,7 +172,7 @@ export default function TeamSettingsPage() {
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.ticket) { setRoleError({ id: m.id, text: d?.error || "Could not sign in as this user" }); return; }
       await updateSession({ impersonationTicket: d.ticket });
-      window.location.href = m.role === "employee" ? "/my-time" : m.role === "rep" ? "/rep-portal" : "/dashboard";
+      window.location.href = m.role === "employee" ? "/my-time" : m.role === "floor" ? "/floor" :m.role === "rep" ? "/rep-portal" : "/dashboard";
     } finally { setSigningInAs(null); }
   };
 
@@ -559,6 +562,7 @@ export default function TeamSettingsPage() {
                 <option value="rep">Rep / PM</option>
                 <option value="ed">ED / RM</option>
                 <option value="employee">Employee</option>
+                <option value="floor">Floor station (shop floor only)</option>
                 {customRoles.length > 0 && (
                   <optgroup label="Your roles">
                     {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`}>{r.name}</option>)}

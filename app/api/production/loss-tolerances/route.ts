@@ -10,7 +10,7 @@ import { listTolerances, setTolerance } from "@/lib/dyeing/tracking-server";
 import { isAdminRole, readJson, run } from "@/lib/formulas/route-helpers";
 
 export async function GET() {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;

@@ -151,7 +151,8 @@ describe("weighing is validated against real lots", () => {
     const route = readFileSync("app/api/production/batches/[id]/ingredients/route.ts", "utf8");
     const put = route.slice(route.indexOf("export async function PUT"), route.indexOf("export async function POST"));
     expect(put).toContain('requireModule(orgId!, "manufacturing")');
-    expect(put).toContain("canPostInventoryTxn(role)");
+    // canWorkFloor = inventory permission, or the floor login the station exists for.
+    expect(put).toContain("canWorkFloor(role)");
   });
 });
 

@@ -12,7 +12,7 @@ export const fetchCache = "force-no-store";
 export const revalidate = 0;
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;

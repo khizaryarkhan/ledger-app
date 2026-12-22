@@ -4,7 +4,8 @@
  * Planned -> Running -> Done, or cancel (which frees the lots' quantity for other loads). A finished load is final.
  */
 
-import { requireOrg, ok, bad, canPostInventoryTxn } from "@/lib/api";
+import { requireOrg, ok, bad, canWorkFloor } from "@/lib/api";
+import { FLOOR_ROLE } from "@/lib/floor";
 import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
 import { setLoadStatus } from "@/lib/dyeing/batches-server";
@@ -28,13 +29,15 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change batches", 403);
+  if (!canWorkFloor(role)) return bad("You don't have permission to change batches", 403);
   const body = await req.json().catch(() => ({}));
   const to = String(body?.status ?? "");
+  // The floor starts batches; cancelling one stays with the planner.
+  if (role === FLOOR_ROLE && to !== "Running") return bad("A floor login can only start a batch.", 403);
   // A load is finished with what actually went in and came out (POST .../complete), never by a bare status change.
   if (to === "Done") return bad("Finish a batch with the quantities that went in and came out (Finish on Machine batches).");
   if (!["Running", "Cancelled"].includes(to)) return bad("Choose Running or Cancelled.");

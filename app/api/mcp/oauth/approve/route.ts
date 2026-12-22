@@ -67,6 +67,9 @@ export async function POST(req: NextRequest) {
   const claims = org ? await resolveLiveClaims(userId, orgId) : null;
   if (!org || !claims) return NextResponse.json({ error: "You do not have access to that organisation" }, { status: 403 });
 
+  // A floor login is a shared-tablet login: it never connects an AI client.
+  if (claims.role === "floor") return NextResponse.json({ error: "A floor station login cannot connect an AI client" }, { status: 403 });
+
   const scopes = normaliseScopes(str(b.scope));
   const code = await createAuthCode({ clientId, userId, orgId, scopes, codeChallenge, redirectUri });
 

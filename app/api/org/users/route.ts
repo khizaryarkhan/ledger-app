@@ -71,7 +71,7 @@ const CreateSchema = z.object({
   name:      z.string().min(1),
   email:     z.string().email(),
   password:  z.string().min(8),
-  role:      z.enum(["company_admin", "company_user", "rep", "ed", "employee"]).default("company_user"),
+  role:      z.enum(["company_admin", "company_user", "rep", "ed", "employee", "floor"]).default("company_user"),
   roleId:    z.string().uuid().optional(), // a custom role (Settings → Roles); its base type wins over `role`
   managerId: z.string().uuid().optional(),
 });
@@ -199,7 +199,7 @@ export async function PATCH(req: Request) {
         virtualRole = custom.baseRole;
       }
 
-      const allowed = ["company_admin", "company_user", "rep", "ed", "employee"];
+      const allowed = ["company_admin", "company_user", "rep", "ed", "employee", "floor"];
       if (!allowed.includes(virtualRole)) return bad("Invalid role", 400);
 
       const dbRole    = ["rep", "ed"].includes(virtualRole) ? "rep" : virtualRole;

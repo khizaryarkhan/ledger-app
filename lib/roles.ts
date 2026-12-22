@@ -57,6 +57,7 @@ export const SYSTEM_ROLES = [
   { key: "company_user", name: "Full Access", description: "Every module the organisation has. Cannot manage people or roles." },
   { key: "rep", name: "Rep", description: "Collections for their own customers." },
   { key: "employee", name: "Employee", description: "Their own timesheet and reports only." },
+  { key: "floor", name: "Floor station", description: "Only the floor station: weigh, start and finish batches, record checks." },
 ] as const;
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

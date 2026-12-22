@@ -264,6 +264,7 @@ const UNOWNED_PAGES: readonly AllowEntry[] = [
   { path: "/accounting/transactions/[id]", why: "shared document detail page, linked from Supply Chain reports too (CLAUDE.md)" },
   { path: "/admin", why: "platform admin portal — gated by platform-admin/super-admin role, not the org module registry" },
   { path: "/customers", why: "shared master data (CLAUDE.md 'shared master data')" },
+  { path: "/floor", why: "the floor-login shell (app/(portal)/floor): every API it calls is Manufacturing-gated by requireOrg(), see tests/floor-boundary.test.ts" },
   { path: "/estimates", why: "legacy top-level estimates list, superseded by /accounting/trade/estimates but kept for old links" },
   { path: "/group", why: "cross-org consolidated rollup for an org group — spans multiple orgs, not one org's module" },
   { path: "/guide", why: "in-app help, not module-specific" },

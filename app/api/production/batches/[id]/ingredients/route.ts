@@ -5,7 +5,8 @@
  * A finished load tries this by itself; this is the retry when stock was short at the time, and the way to see the result.
  */
 
-import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
+import { requireOrg, bad, canPostInventoryTxn, canWorkFloor } from "@/lib/api";
+import { FLOOR_ROLE } from "@/lib/floor";
 import { requireModule } from "@/lib/modules-server";
 import { consumeLoadIngredients, ingredientsFor, saveWeighing } from "@/lib/accounting/load-ingredients";
 import { readJson, run } from "@/lib/formulas/route-helpers";
@@ -14,20 +15,23 @@ export const fetchCache = "force-no-store";
 export const revalidate = 0;
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId, role } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  return run("batch ingredients", () => ingredientsFor(orgId!, params.id));
+  return run("batch ingredients", async () => {
+    const state = await ingredientsFor(orgId!, params.id);
+    return role === FLOOR_ROLE ? { ...state, cost: null, docNumber: null } : state;
+  });
 }
 
 /** PUT { lines: [{ itemId, picks: [{ lotId, qty }] }] } records what was actually weighed, lot by lot. An empty list clears it. */
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to record what was weighed", 403);
+  if (!canWorkFloor(role)) return bad("You don't have permission to record what was weighed", 403);
   const body = await readJson(req);
   return run("record weighing", () => saveWeighing(orgId!, params.id, body.lines ?? []));
 }

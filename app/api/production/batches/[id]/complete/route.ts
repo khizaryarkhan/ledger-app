@@ -4,7 +4,8 @@
  * the customer's tolerance (`abnormal` lists any lot over it): a warning, never a refusal. Needs inventory permission.
  */
 
-import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
+import { requireOrg, bad, canWorkFloor } from "@/lib/api";
+import { FLOOR_ROLE } from "@/lib/floor";
 import { requireModule } from "@/lib/modules-server";
 import { completeLoad } from "@/lib/dyeing/tracking-server";
 import { consumeOnFinish } from "@/lib/accounting/load-ingredients";
@@ -12,11 +13,11 @@ import { costOnFinish } from "@/lib/dyeing/service-cost-server";
 import { readJson, run } from "@/lib/formulas/route-helpers";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role, session } = await requireOrg();
+  const { error, orgId, role, session } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to finish batches", 403);
+  if (!canWorkFloor(role)) return bad("You don't have permission to finish batches", 403);
   const body = await readJson(req);
   return run("complete batch", async () => {
     const done = await completeLoad(orgId!, params.id, body);
@@ -24,6 +25,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const ingredients = await consumeOnFinish(orgId!, params.id, (session?.user as any)?.id ?? null);
     // The cost of running it (machine hours and utilities). Also never fails the finish.
     const serviceCost = await costOnFinish(orgId!, params.id);
+    // A floor login sees whether it worked, never what it cost.
+    if (role === FLOOR_ROLE) return { ...done, ingredients: ingredients ? { posted: ingredients.posted, reason: (ingredients as { reason?: string }).reason } : null, serviceCost: null };
     return { ...done, ingredients, serviceCost };
   });
 }
