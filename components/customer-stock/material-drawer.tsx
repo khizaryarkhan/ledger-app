@@ -9,7 +9,7 @@ import { Plus, X } from "lucide-react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
 import { askConfirm, tell } from "@/lib/dialogs";
 import {
-  BUILT_IN, COUNT_SYSTEMS, FIBRE_ALIASES, POSITIONS, QUICK_BLENDS, SPINNING, STYLES,
+  BUILT_IN, COUNT_LIST, COUNT_SYSTEMS, FIBRE_ALIASES, POSITIONS, QUICK_BLENDS, SPINNING, STYLES,
   hasPositions, hasSize, isRib, parseSpec, specName, usesPly, cleanText,
   type CountSystem, type ListKey, type Lists, type MaterialSpec, type MaterialType,
 } from "@/lib/dyeing/material-spec";
@@ -40,7 +40,7 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
   const [alias, setAlias] = useState("");
   const [status, setStatus] = useState(item?.status ?? "Active");
   const [mergeInto, setMergeInto] = useState("");
-  const [adding, setAdding] = useState<{ list: ListKey; value: string } | null>(null);
+  const [adding, setAdding] = useState<{ list: ListKey; value: string; row?: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
@@ -72,6 +72,7 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
     if (adding.list === "ribRatio") setRibRatio(d.value);
     if (adding.list === "lycraDenier") setLycraDenier(d.value);
     if (adding.list === "fibre") setFibres(f => [...f, { fibre: d.value, pct: "" }]);
+    if (adding.row !== undefined) setYarn(adding.row, { count: d.value });
     setAdding(null); setErr("");
   }
 
@@ -120,7 +121,7 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
   );
 
   return (
-    <Drawer title={item ? `Edit ${item.code || item.name}` : "New customer material"} wide onClose={onClose}
+    <Drawer title={item ? `Edit ${item.code || item.name}` : "New customer material"} size="2xl" onClose={onClose}
       subtitle={item && !was ? `Typed as "${item.name}". Details missing.` : "A kind of goods your customers send you. The name is built from what you pick."}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={mergeInto ? "Merge" : item ? "Save changes" : "Create material"} err={err} />}>
       <div className="space-y-6">
@@ -143,8 +144,8 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
         )}
 
         <Section title="Identity">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-            <Field label="Type" required className="col-span-2">
+          <div className="grid grid-cols-[auto_minmax(0,2fr)_minmax(0,1fr)_auto] items-start gap-x-4">
+            <Field label="Type" required>
               <div className="flex gap-2">
                 {(["fabric", "trim"] as const).map(t => (
                   <button key={t} type="button" className={chip(type === t)} onClick={() => { if (t !== type) { setType(t); setStructure(""); } }}>{t === "fabric" ? "Fabric" : "Trim"}</button>
@@ -158,6 +159,7 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
                 <option value={ADD}>+ Add to the list…</option>
               </SelectField>
             </Field>
+            <div>
             {isRib(shape) && (
               <Field label="Rib ratio" required>
                 <SelectField inset value={ribRatio} onChange={e => pickOr("ribRatio", e.target.value, setRibRatio)}>
@@ -168,10 +170,11 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
               </Field>
             )}
             {hasSize(shape) && (
-              <Field label="Size (mm)" hint="Width of a tape, thickness of a cord. Leave blank if not known.">
+              <Field label="Size (mm)" hint="Tape width or cord thickness, if known.">
                 <input type="number" className={controlInset} value={sizeMm} onChange={e => setSizeMm(e.target.value)} />
               </Field>
             )}
+            </div>
             {type === "fabric" && (
               <Field label="Lycra" required>
                 <div className="flex gap-2">
@@ -209,17 +212,30 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
 
         <Section title="Yarn count" desc="Optional. One line per yarn.">
           <div className="space-y-2">
-            {yarns.map((y, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
-                <input type="number" step="0.1" aria-label="Count" placeholder="Count" className={`${controlInset} !w-24`} value={y.count} onChange={e => setYarn(i, { count: e.target.value })} />
-                <div className="w-24"><SelectField inset aria-label="System" value={y.system} onChange={e => setYarn(i, { system: e.target.value })}>{COUNT_SYSTEMS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField></div>
-                {usesPly(y.system as CountSystem) && <div className="w-24"><SelectField inset aria-label="Ply" value={y.ply} onChange={e => setYarn(i, { ply: e.target.value })}>{[1, 2, 3].map(p => <option key={p} value={p}>{p} ply</option>)}</SelectField></div>}
-                {hasPositions(shape) && <div className="w-28"><SelectField inset aria-label="Where it sits" value={y.position} onChange={e => setYarn(i, { position: e.target.value })}><option value="">Position</option>{POSITIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField></div>}
-                <div className="w-32"><SelectField inset aria-label="Spinning" value={y.spinning} onChange={e => setYarn(i, { spinning: e.target.value })}><option value="">Spinning</option>{SPINNING.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField></div>
-                <div className="w-28"><SelectField inset aria-label="Style" value={y.style} onChange={e => setYarn(i, { style: e.target.value })}><option value="">Style</option>{STYLES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField></div>
-                {remove("Remove yarn", () => setYarns(r => r.filter((_, x) => x !== i)))}
+            {!!yarns.length && (
+              <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_2rem] items-center gap-2 text-[11px] text-stone-500">
+                <span>Count</span><span>System</span><span>Ply</span><span>{hasPositions(shape) ? "Position" : ""}</span><span>Spinning</span><span>Style</span>
               </div>
-            ))}
+            )}
+            {yarns.map((y, i) => {
+              const countList = COUNT_LIST[y.system as CountSystem];
+              return (
+                <div key={i} className="grid grid-cols-[repeat(6,minmax(0,1fr))_2rem] items-center gap-2">
+                  <SelectField inset aria-label="Count" value={y.count} onChange={e => { if (e.target.value === ADD) setAdding({ list: countList, value: "", row: i }); else setYarn(i, { count: e.target.value }); }}>
+                    <option value="">Select…</option>
+                    {[...lists[countList]].sort((a, b) => Number(a) - Number(b)).map(v => <option key={v} value={v}>{v}</option>)}
+                    <option value={ADD}>+ Add to the list…</option>
+                  </SelectField>
+                  {/* Each system has its own counts, so changing it clears a count the new list does not have. */}
+                  <SelectField inset aria-label="System" value={y.system} onChange={e => setYarn(i, { system: e.target.value, count: lists[COUNT_LIST[e.target.value as CountSystem]].includes(y.count) ? y.count : "" })}>{COUNT_SYSTEMS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
+                  {usesPly(y.system as CountSystem) ? <SelectField inset aria-label="Ply" value={y.ply} onChange={e => setYarn(i, { ply: e.target.value })}>{[1, 2, 3].map(p => <option key={p} value={p}>{p} ply</option>)}</SelectField> : <span />}
+                  {hasPositions(shape) ? <SelectField inset aria-label="Where it sits" value={y.position} onChange={e => setYarn(i, { position: e.target.value })}><option value="">—</option>{POSITIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField> : <span />}
+                  <SelectField inset aria-label="Spinning" value={y.spinning} onChange={e => setYarn(i, { spinning: e.target.value })}><option value="">—</option>{SPINNING.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
+                  <SelectField inset aria-label="Style" value={y.style} onChange={e => setYarn(i, { style: e.target.value })}><option value="">—</option>{STYLES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
+                  {remove("Remove yarn", () => setYarns(r => r.filter((_, x) => x !== i)))}
+                </div>
+              );
+            })}
             <button type="button" className={textBtn} onClick={() => setYarns(y => [...y, blankYarn()])}><Plus size={13} /> Add yarn</button>
             {lycra === true && (
               <Field label="Lycra yarn" className="max-w-[12rem]">

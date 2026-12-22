@@ -74,6 +74,12 @@ describe("yarns", () => {
     expect(compareSpecs(terry(30, 20), terry(20, 30))).toBe("differs");
     expect(errorOf({ type: "fabric", structure: "Loop Terry", lycra: false, yarns: [ne(30, { position: "face" }), ne(20, { position: "face" })] })).toMatch(/Only one/);
   });
+  it("takes a count only from the list of its own system", () => {
+    expect(errorOf({ type: "fabric", structure: "Single Jersey", lycra: false, yarns: [ne(31)] })).toMatch(/from the list/);
+    expect(errorOf({ type: "fabric", structure: "Single Jersey", lycra: false, yarns: [{ count: 24, system: "denier" }] })).toMatch(/from the list/);
+    expect(normaliseListValue("countNe", " 31.5 ")).toBe("31.5");
+    expect(normaliseListValue("countNe", "thirty")).toBeNull();
+  });
   it("adds the Lycra denier only when there is Lycra", () => {
     expect(specName(rib({ yarns: [ne(30)], lycraDenier: "20" }))).toBe("Rib 1x1 · Lycra · 30/1 + 20D");
     expect(sj({ lycraDenier: 20 }).lycraDenier).toBeNull();

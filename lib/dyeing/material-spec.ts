@@ -30,8 +30,11 @@ export type MaterialSpec = {
 };
 
 /** Lists an organisation's admin may add to. Built-in values are here; additions are rows in material_list_values. */
-export type ListKey = "structure" | "trim" | "ribRatio" | "fibre" | "lycraDenier";
-export const LIST_KEYS: ListKey[] = ["structure", "trim", "ribRatio", "fibre", "lycraDenier"];
+export type CountList = "countNe" | "countNm" | "countDenier" | "countDtex";
+export type ListKey = "structure" | "trim" | "ribRatio" | "fibre" | "lycraDenier" | CountList;
+export const LIST_KEYS: ListKey[] = ["structure", "trim", "ribRatio", "fibre", "lycraDenier", "countNe", "countNm", "countDenier", "countDtex"];
+/** Each count system has its own list: a 30 Ne and a 30 Denier are very different yarns. */
+export const COUNT_LIST: Record<CountSystem, CountList> = { ne: "countNe", nm: "countNm", denier: "countDenier", dtex: "countDtex" };
 export const BUILT_IN: Record<ListKey, string[]> = {
   structure: ["Single Jersey", "Slub Jersey", "Single Lacoste", "Double Lacoste", "Pique", "Rib", "Interlock", "Loop Terry",
     "Two-Thread Fleece", "Three-Thread Fleece", "Waffle", "Jacquard", "Mesh"],
@@ -39,6 +42,10 @@ export const BUILT_IN: Record<ListKey, string[]> = {
   ribRatio: ["1x1", "2x1", "2x2"],
   fibre: ["Cotton", "Polyester", "Viscose", "Modal", "Lyocell", "Elastane", "Polyamide", "Acrylic", "Linen", "Wool", "Silk"],
   lycraDenier: ["20", "30", "40", "70"],
+  countNe: ["6", "8", "10", "12", "14", "16", "18", "20", "22", "24", "26", "28", "30", "32", "34", "36", "40", "50", "60", "70", "80", "100"],
+  countNm: ["17", "20", "28", "30", "34", "40", "50", "60", "70", "85", "100", "135"],
+  countDenier: ["30", "40", "50", "70", "75", "100", "150", "200", "300", "450", "600"],
+  countDtex: ["33", "44", "56", "78", "84", "110", "167", "220", "330"],
 };
 export type Lists = Record<ListKey, string[]>;
 
@@ -85,6 +92,10 @@ export function normaliseListValue(list: ListKey, raw: unknown): string | null {
   if (list === "lycraDenier") {
     const n = Number(cleanText(raw).replace(/d$/i, ""));
     return Number.isInteger(n) && n > 0 && n <= 1000 ? String(n) : null;
+  }
+  if (list.startsWith("count")) {
+    const n = Number(cleanText(raw));
+    return Number.isFinite(n) && n > 0 && n <= 10000 && oneDecimal(n) ? String(round1(n)) : null;
   }
   const t = cleanText(raw, 40);
   if (!t || !/[a-z]/i.test(t)) return null;
@@ -158,6 +169,7 @@ export function parseSpec(raw: any, lists: Lists): Parsed {
     if (!Number.isFinite(count) || count <= 0 || count > 10000 || !oneDecimal(count)) return { error: "Every yarn line needs a count above 0." };
     const system = COUNT_SYSTEMS.find(x => x.value === y?.system)?.value;
     if (!system) return { error: "Pick the count system for every yarn." };
+    if (!lists[COUNT_LIST[system]].includes(String(round1(count)))) return { error: "Pick each yarn count from the list." };
     let ply: number | null = null;
     if (usesPly(system)) {
       ply = blank(y?.ply) ? 1 : Number(y.ply);
