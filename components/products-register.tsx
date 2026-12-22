@@ -96,7 +96,7 @@ function TypeBadge({ t }: { t: string }) {
  * `customerMaterials` is the Co-Manufacturer's register of goods customers send us: the SAME screen, so the two never drift,
  * minus everything that only applies to something we buy or sell (prices, accounts, tax, suppliers) and with the type locked.
  */
-export function ProductsRegister({ customerMaterials = false, actions }: { customerMaterials?: boolean; actions?: (reload: () => void) => React.ReactNode } = {}) {
+export function ProductsRegister({ customerMaterials = false }: { customerMaterials?: boolean } = {}) {
   const [rows, setRows] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | ProductType>("all");
@@ -187,7 +187,6 @@ export function ProductsRegister({ customerMaterials = false, actions }: { custo
           <option value="out">Out of stock ({stockCounts.out})</option>
         </SelectField>
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
-        {actions?.(load)}
         <button onClick={() => setShowNew(true)} className="flex items-center gap-1.5 h-8 text-[12px] font-semibold bg-primary text-white rounded-lg px-3 hover:bg-primary-hover">
           <Plus size={13} /> New {noun}
         </button>

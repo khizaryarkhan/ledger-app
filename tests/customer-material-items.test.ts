@@ -14,6 +14,13 @@ describe("a customer's material never becomes one of our items", () => {
     expect(route).not.toMatch(/set\.customerMaterial = b\.customerMaterial/);
     expect(read("components/customer-stock/materials.tsx")).not.toContain("customerMaterial: false");
   });
+
+  it("one of our items cannot be turned into a customer's material either", () => {
+    const route = read("app/api/inventory/items/[id]/route.ts");
+    expect(route).not.toContain("set.customerMaterial");
+    expect(route).toMatch(/b\.customerMaterial === true && !existing\.customerMaterial\) \{\s*return bad\(/);
+    expect(read("components/customer-stock/materials.tsx")).not.toContain("PATCH");
+  });
 });
 
 describe("customer materials stay out of ordinary item lists", () => {
@@ -41,12 +48,6 @@ describe("customer materials stay out of ordinary item lists", () => {
     expect(items).toMatch(/customerMaterial \? false : typeof b\?\.canBeSold/);
     expect(items).toMatch(/customerMaterial \? false : typeof b\?\.canBePurchased/);
   });
-
-  it("an item holding your own stock cannot become a customer's material", () => {
-    const one = read("app/api/inventory/items/[id]/route.ts");
-    expect(one).toMatch(/isNull\(inventoryLots\.ownerPartyId\)/);
-    expect(one).toMatch(/stock of your own/);
-  });
 });
 
 describe("the Co-Manufacturer screens ask for them", () => {
@@ -54,7 +55,7 @@ describe("the Co-Manufacturer screens ask for them", () => {
     expect(read("components/customer-stock/receive-drawer.tsx")).toContain("customerMaterial=only");
     expect(read("components/customer-stock/rates-drawer.tsx")).toContain("customerMaterial=only");
     // Customer materials is the Products & Services register in its customer mode, so it cannot drift from it.
-    expect(read("components/customer-stock/materials.tsx")).toContain("<ProductsRegister key={version} customerMaterials");
+    expect(read("components/customer-stock/materials.tsx")).toContain("<ProductsRegister customerMaterials />");
     expect(read("components/products-register.tsx")).toContain("customerMaterial=only");
   });
 
