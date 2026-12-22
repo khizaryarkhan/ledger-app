@@ -2406,6 +2406,20 @@ export const lotRelots = pgTable("lot_relots", {
   lot_relots_to_idx:   index("lot_relots_to_idx").on(t.orgId, t.toLotId),
 }));
 
+// Roll list (0172): a customer's lot weighed roll by roll. A roll is taken while its batch is not Cancelled.
+export const lotRolls = pgTable("lot_rolls", {
+  id:      uuid("id").defaultRandom().primaryKey(),
+  orgId:   uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  lotId:   uuid("lot_id").notNull().references(() => inventoryLots.id, { onDelete: "cascade" }),
+  rollNo:  integer("roll_no").notNull(),
+  tag:     varchar("tag", { length: 40 }),
+  weight:  numeric("weight", { precision: 20, scale: 6 }).notNull(),
+  batchId: uuid("batch_id"),   // FK to process_batches, ON DELETE set null (in SQL)
+}, (t) => ({
+  lot_rolls_lot_no_unique: uniqueIndex("lot_rolls_lot_no_unique").on(t.lotId, t.rollNo),
+  lot_rolls_batch_idx:     index("lot_rolls_batch_idx").on(t.orgId, t.batchId),
+}));
+
 // Job card (0171): what a customer asked for on one lot of their goods. One per lot; re-lot and merge carry it on.
 export const lotJobCards = pgTable("lot_job_cards", {
   lotId:        uuid("lot_id").primaryKey().references(() => inventoryLots.id, { onDelete: "cascade" }),

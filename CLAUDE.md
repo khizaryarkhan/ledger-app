@@ -1599,6 +1599,14 @@ and on the Dyehouse dashboard as late / planned after the promise / due within 3
 Words and a date only: nothing moves or posts. Check: `scripts/_e2e_job_cards.ts` (dev). Not built: on-time delivery KPI, shade as a picked list
 or link to a formula, promised date on the delivery note.
 
+## Roll lists on a customer's lot (2026-12-22, migration `0172`)
+
+A lot may be weighed **roll by roll** (`lot_rolls`; typed at goods-in or later on Customer-owned stock: `24.6`, `R12=24.6`). Free rolls of a
+lot add up to what is free in it (within 0.01). **A listed lot is batched only in whole rolls** (suggest groups them, `lib/dyeing/rolls.ts`;
+`createLoads` refuses a quantity-only batch and claims rolls with one conditional update). A roll is free when in no batch or a Cancelled one.
+Convert and merge refuse a lot with free rolls (remove the list first). Nothing moves or posts. Check: `scripts/_e2e_rolls.ts` (dev).
+Not built: finished-roll weights after dyeing, roll barcodes, rolls on the delivery note, choosing rolls one by one in the drawer.
+
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 
 Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,

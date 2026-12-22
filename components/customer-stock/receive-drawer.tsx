@@ -8,15 +8,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
-import { localToday } from "@/lib/format";
+import { fmt, localToday } from "@/lib/format";
+import { parseRolls, rollTotal } from "@/lib/dyeing/rolls";
 import { kindOf } from "@/lib/inventory/item-kinds";
 import { clientReceiptError } from "@/lib/dyeing/ownership";
 
 type Party = { id: string; name: string };
 type Item = { id: string; name: string; baseUom: string | null; productType: string; status?: string | null };
-type Line = { itemId: string; sourceLotNo: string; qty: string; packageCount: string; grossQty: string; altQty: string; altUom: string; descriptor: string; shade: string; wash: string; promisedDate: string };
+type Line = { itemId: string; sourceLotNo: string; qty: string; packageCount: string; grossQty: string; altQty: string; altUom: string; descriptor: string; shade: string; wash: string; promisedDate: string; rolls: string };
 
-const blankLine = (itemId = "", promisedDate = ""): Line => ({ itemId, sourceLotNo: "", qty: "", packageCount: "", grossQty: "", altQty: "", altUom: "", descriptor: "", shade: "", wash: "", promisedDate });
+const blankLine = (itemId = "", promisedDate = ""): Line => ({ itemId, sourceLotNo: "", qty: "", packageCount: "", grossQty: "", altQty: "", altUom: "", descriptor: "", shade: "", wash: "", promisedDate, rolls: "" });
+
+/** The quantity a line will record: the roll total when rolls are listed, else what was typed. */
+const lineQty = (l: Line): number | null => {
+  const { rolls } = parseRolls(l.rolls);
+  return rolls.length ? rollTotal(rolls) : l.qty === "" ? null : Number(l.qty);
+};
 
 export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone: (summary: string) => void }) {
   const [parties, setParties] = useState<Party[]>([]);
@@ -50,13 +57,15 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
     const payload = {
       partyId, receivedDate: date, clientRef, note,
       lines: lines.map(l => ({
-        itemId: l.itemId, sourceLotNo: l.sourceLotNo, qty: l.qty === "" ? null : Number(l.qty),
+        itemId: l.itemId, sourceLotNo: l.sourceLotNo, qty: lineQty(l), rolls: l.rolls,
         packageCount: l.packageCount === "" ? null : Number(l.packageCount),
         grossQty: l.grossQty === "" ? null : Number(l.grossQty),
         altQty: l.altQty === "" ? null : Number(l.altQty), altUom: l.altUom, descriptor: l.descriptor,
         shade: l.shade, wash: l.wash, promisedDate: l.promisedDate,
       })),
     };
+    const badRolls = lines.map(l => parseRolls(l.rolls).error).findIndex(Boolean);
+    if (badRolls >= 0) { setErr(`Lot ${badRolls + 1}: ${parseRolls(lines[badRolls].rolls).error}`); return; }
     const why = clientReceiptError(payload);
     if (why) { setErr(why); return; }
     setSaving(true); setErr(null);
@@ -109,7 +118,8 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                     <input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} />
                   </Field>
                   <Field label={uom ? `Quantity (${uom})` : "Quantity"} required>
-                    <input inputMode="decimal" className={controlInset} value={l.qty} onChange={e => set(idx, { qty: e.target.value })} />
+                    <input inputMode="decimal" className={controlInset} value={parseRolls(l.rolls).rolls.length ? String(lineQty(l)) : l.qty}
+                      readOnly={!!parseRolls(l.rolls).rolls.length} onChange={e => set(idx, { qty: e.target.value })} />
                   </Field>
                 </div>
                 <div className="grid grid-cols-6 gap-3">
@@ -140,6 +150,11 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                     <input type="date" className={controlInset} value={l.promisedDate} onChange={e => set(idx, { promisedDate: e.target.value })} />
                   </Field>
                 </div>
+                <Field label="Roll weights (optional)" hint={parseRolls(l.rolls).error ?? (parseRolls(l.rolls).rolls.length
+                  ? `${parseRolls(l.rolls).rolls.length} rolls · ${fmt.qty(lineQty(l) ?? 0)} ${uom}. The quantity above is their total.`
+                  : "Weigh each roll: one per line or separated by spaces. Batches then take whole rolls.")}>
+                  <textarea className={`${controlInset} h-20 font-mono`} value={l.rolls} onChange={e => set(idx, { rolls: e.target.value })} />
+                </Field>
                 {lines.length > 1 && (
                   <button type="button" onClick={() => setLines(ls => ls.filter((_, i) => i !== idx))}
                     className="flex items-center gap-1 text-[12px] text-stone-500 hover:text-rose-400"><Trash2 size={13} /> Remove this lot</button>

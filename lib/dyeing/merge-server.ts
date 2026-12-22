@@ -19,6 +19,7 @@ import { ensureDefaultLocation, placementsForLots, placeQty, takeQty } from "@/l
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { mergeError, mergeResult, type MergeLot } from "@/lib/dyeing/merge";
 import { carryCards } from "@/lib/dyeing/job-cards-server";
+import { assertNoFreeRolls } from "@/lib/dyeing/rolls-server";
 
 const num = (v: unknown) => Number(v ?? 0);
 const nQty = (n: number) => (Math.round((Number(n) || 0) * 1e6) / 1e6).toFixed(6);
@@ -52,6 +53,7 @@ export async function mergeLots(orgId: string, input: MergeCommand, actorId: str
   const rows = await db.select().from(inventoryLots).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, ids)));
   const byId = new Map(rows.map(r => [r.id, r]));
   if (ids.some(id => !byId.has(id))) fail("One of the lots was not found.");
+  await assertNoFreeRolls(orgId, ids);
   const held = await allocatedByLot(orgId, [...new Set(ids)], null);
 
   const lots: MergeLot[] = wanted.map(w => {

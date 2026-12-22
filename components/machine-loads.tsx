@@ -29,6 +29,7 @@ type Load = {
   quality?: "None" | "Hold" | "Failed" | "Passed"; checkCount?: number; inQty?: number | null; outQty?: number | null; lossPct?: number | null;
   downtimeMinutes?: number; rerunOfNo?: string | null; operator?: string | null;
   shade?: string | null; promisedDate?: string | null;   // from the job cards of its lots
+  rollCount?: number;
   sources: { lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; qty: number }[];
 };
 
@@ -123,6 +124,7 @@ export function MachineLoads() {
                     </td>
                     <td className="px-2 py-2 text-[12px] text-stone-400">
                       {r.sources.map(s => `${s.lotNo ?? ""}${s.sourceLotNo ? ` (${s.sourceLotNo})` : ""} ${fmt.qty(s.qty)}`).join(" · ")}
+                      {r.rollCount ? <div className="text-[11px] text-stone-500">{r.rollCount} roll{r.rollCount === 1 ? "" : "s"}</div> : null}
                     </td>
                     <td className="px-2 py-2 text-[12px]">
                       {r.formula

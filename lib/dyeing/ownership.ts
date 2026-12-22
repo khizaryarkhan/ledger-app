@@ -45,6 +45,7 @@ export type ClientReceiptLineInput = {
   shade?: string | null;
   wash?: string | null;
   promisedDate?: string | null;
+  rolls?: string | null;                 // roll weights (0172); when given, the quantity is their total
 };
 
 export type ClientReceiptInput = {

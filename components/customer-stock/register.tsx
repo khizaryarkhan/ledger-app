@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge, Tag, ClipboardList } from "lucide-react";
+import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge, Tag, ClipboardList, Scale } from "lucide-react";
 import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
 import { Button, EmptyState, Toast } from "@/components/ui";
@@ -21,6 +21,7 @@ import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot
 import { MergeDrawer, type MergeCandidate } from "@/components/customer-stock/merge-drawer";
 import { JobCardDrawer, type JobCardLot } from "@/components/customer-stock/job-card-drawer";
 import { dueState, type JobCard } from "@/lib/dyeing/job-card";
+import { RollsDrawer, type RollsLot } from "@/components/customer-stock/rolls-drawer";
 
 type Lot = {
   expiryDate?: string | null; unitCost?: number;
@@ -28,6 +29,7 @@ type Lot = {
   ownerPartyId: string; ownerName: string; received: number; remaining: number; receivedDate: string | null;
   packageCount: number | null; grossQty: number | null; altQty: number | null; altUom: string | null; descriptor: string | null;
   card: JobCard | null;
+  rolls: { total: number; free: number } | null;
 };
 type Receipt = { id: string; receiptNo: string | null; receivedDate: string; clientRef: string | null; status: string; partyName: string };
 
@@ -40,6 +42,7 @@ export function CustomerStockRegister() {
   const [planning, setPlanning] = useState<PlanLot[] | null>(null);   // lots being planned into machine loads
   const [merging, setMerging] = useState<MergeCandidate[] | null>(null);   // lots being merged into one
   const [carding, setCarding] = useState<JobCardLot | null>(null);   // lot whose job card is being edited
+  const [rolling, setRolling] = useState<RollsLot | null>(null);   // lot whose roll list is open
   const [toast, setToast] = useState<any>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -133,13 +136,18 @@ export function CustomerStockRegister() {
                     <td className="px-2 py-2 text-stone-500">{r.receivedDate ?? "—"}</td>
                     <td className={`${listNumCell} text-stone-400`}>{fmt.qty(r.received)} {r.baseUom}</td>
                     <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.remaining)} {r.baseUom}</td>
-                    <td className={`${listNumCell} text-stone-500`}>{r.packageCount ?? "—"}</td>
+                    <td className={`${listNumCell} text-stone-500`}>
+                      {r.packageCount ?? "—"}
+                      {r.rolls ? <div className="text-[11px] text-stone-400">{r.rolls.free} of {r.rolls.total} rolls free</div> : null}
+                    </td>
                     <td className="px-2 py-2 text-stone-300">{r.card?.shade ?? "—"}{r.card?.wash ? <div className="text-[11px] text-stone-500">{r.card.wash}</div> : null}</td>
                     <td className={`px-2 py-2 ${r.status !== "Open" ? "text-stone-500" : { none: "text-stone-500", late: "text-rose-400", soon: "text-amber-400", ok: "text-stone-300" }[dueState(r.card?.promisedDate, today)]}`}>
                       {r.card?.promisedDate ? formatDateShort(r.card.promisedDate) : "—"}
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end">
+                        <button title="Roll weights" onClick={() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })}
+                          className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Scale size={14} /></button>
                         <button title="Job card" onClick={() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })}
                           className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></button>
                         {r.status === "Open" && (
@@ -180,6 +188,7 @@ export function CustomerStockRegister() {
       )}
 
       {receiving && <ReceiveDrawer onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
+      {rolling && <RollsDrawer lot={rolling} onClose={() => setRolling(null)} onDone={m => { setRolling(null); say(m); load(); }} />}
       {carding && <JobCardDrawer lot={carding} onClose={() => setCarding(null)} onDone={m => { setCarding(null); say(m); load(); }} />}
       {planning && <LoadsDrawer lots={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); sel.clear(); say(m); load(); }} />}
       {merging && <MergeDrawer lots={merging} onClose={() => setMerging(null)} onDone={m => { setMerging(null); sel.clear(); say(m); load(); }} />}

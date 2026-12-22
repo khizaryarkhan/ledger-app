@@ -14,7 +14,7 @@ import { checkLoads } from "@/lib/dyeing/split";
 
 export type PlanLot = { id: string; lotNo: string | null; itemName: string; baseUom: string | null; remaining: number; ownerName?: string | null };
 type Machine = { id: string; name: string; status: string; maxLoad: number | null; minLoad: number | null; loadUom: string | null; parallelUnits: number };
-type Row = { qty: string; workCentreId: string; plannedStart: string; lotId: string | null };
+type Row = { qty: string; workCentreId: string; plannedStart: string; lotId: string | null; rollIds?: string[]; weights?: number[] };
 type Mode = "even" | "fill" | "apart";
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: "even", label: "Even batches", hint: "Combine the lots and split into the fewest, evenly sized batches." },
@@ -32,6 +32,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [byRolls, setByRolls] = useState(false);   // lots listed roll by roll: batches are whole rolls
 
   const ids = useMemo(() => lots.map(l => l.id), [lots]);
   const uom = lots[0]?.baseUom ?? "";
@@ -59,7 +60,8 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
       if (!res.ok) throw new Error(d?.error || "Could not work out the split");
       setFree(d.total); setWarnings(d.warnings ?? []);
       const lotFor: (string | null)[] = d.loadLots ?? [];
-      setRows((d.loads as number[]).map((q, i) => ({ qty: String(q), workCentreId: wc, plannedStart: "", lotId: lotFor[i] ?? null })));
+      setByRolls(!!d.byRolls);
+      setRows((d.loads as number[]).map((q, i) => ({ qty: String(q), workCentreId: wc, plannedStart: "", lotId: lotFor[i] ?? null, ...(d.rollLoads?.[i] ?? {}) })));
     } catch (e: any) { if (mine === latest.current) { setErr(e.message); setRows([]); } } finally { if (mine === latest.current) setBusy(false); }
   }
 
@@ -79,7 +81,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
     setSaving(true); setErr(null);
     try {
       const res = await fetch("/api/production/batches", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lotIds: ids, loads: rows.map(r => ({ workCentreId: r.workCentreId, qty: Number(r.qty), plannedStart: r.plannedStart || null, lotId: r.lotId })) }) });
+        body: JSON.stringify({ lotIds: ids, loads: rows.map(r => ({ workCentreId: r.workCentreId, qty: Number(r.qty), plannedStart: r.plannedStart || null, lotId: r.lotId, rollIds: r.rollIds })) }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d?.error || "Could not plan the batches");
       onDone(`${d.loads.length} batch${d.loads.length === 1 ? "" : "s"} planned: ${d.loads.map((l: any) => l.batchNo).join(", ")}.`);
@@ -120,8 +122,9 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
           {busy && <p className="text-[12px] text-stone-500">Working out the split…</p>}
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_1.4fr_1fr_auto] gap-3 items-end">
-              <Field label={i === 0 ? `Batch ${uom ? `(${uom})` : ""}` : undefined} hint={r.lotId ? `Lot ${lots.find(l => l.id === r.lotId)?.lotNo ?? ""} only` : undefined}>
-                <input inputMode="decimal" className={controlInset} value={r.qty} onChange={e => set(i, { qty: e.target.value })} />
+              <Field label={i === 0 ? `Batch ${uom ? `(${uom})` : ""}` : undefined}
+                hint={r.weights ? `${r.weights.length} roll${r.weights.length === 1 ? "" : "s"}: ${r.weights.map(w => fmt.qty(w)).join(", ")}` : r.lotId ? `Lot ${lots.find(l => l.id === r.lotId)?.lotNo ?? ""} only` : undefined}>
+                <input inputMode="decimal" className={controlInset} value={r.qty} readOnly={byRolls} onChange={e => set(i, { qty: e.target.value })} />
               </Field>
               <Field label={i === 0 ? "Machine" : undefined}>
                 <SelectField inset value={r.workCentreId} onChange={e => set(i, { workCentreId: e.target.value })}>
@@ -134,7 +137,8 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
               <button type="button" onClick={() => setRows(rs => rs.filter((_, k) => k !== i))} className="p-2 text-stone-500 hover:text-rose-400" aria-label="Remove this batch"><Trash2 size={14} /></button>
             </div>
           ))}
-          {!busy && machineId && (
+          {byRolls && <p className="text-[12px] text-stone-500">These lots are listed roll by roll, so each batch is a group of whole rolls. Remove a batch to leave its rolls for later.</p>}
+          {!busy && machineId && !byRolls && (
             <button type="button" onClick={() => setRows(rs => [...rs, { qty: unplanned > 0 ? String(unplanned) : "", workCentreId: machineId, plannedStart: "", lotId: null }])}
               className="flex items-center gap-1.5 text-[13px] text-stone-300 hover:text-white"><Plus size={14} /> Add a batch</button>
           )}

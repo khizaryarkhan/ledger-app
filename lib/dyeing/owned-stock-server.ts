@@ -18,6 +18,8 @@ import { ensureDefaultLocation, placementsForLots, placeQty, resolveLocationId, 
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { clientReceiptError, relotError, type ClientReceiptInput, type RelotInput } from "@/lib/dyeing/ownership";
 import { jobCardError, readJobCard } from "@/lib/dyeing/job-card";
+import { parseRolls, rollTotal } from "@/lib/dyeing/rolls";
+import { assertNoFreeRolls, insertRolls, rollsByLot } from "@/lib/dyeing/rolls-server";
 import { carryCards, cardsByLot, insertCards } from "@/lib/dyeing/job-cards-server";
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -29,7 +31,20 @@ const fail = (m: string): never => { throw new LedgerValidationError(m); };
 export type ClientReceiptCommand = ClientReceiptInput & { locationId?: string | null; note?: string | null };
 
 /** Receive goods a customer owns: one document, one owned lot per line, no journal entry, no cost. */
-export async function postClientReceipt(orgId: string, input: ClientReceiptCommand, actorId: string | null) {
+export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand, actorId: string | null) {
+  // A line weighed roll by roll takes its quantity (and, unless said, its package count) from the list.
+  const rollLists = (Array.isArray(raw.lines) ? raw.lines : []).map((l, i) => {
+    const { rolls, error } = parseRolls(typeof l?.rolls === "string" ? l.rolls : "");
+    if (error) fail(`Lot ${i + 1}: ${error}`);
+    return rolls;
+  });
+  const input: ClientReceiptCommand = !rollLists.some(r => r.length) ? raw : {
+    ...raw,
+    lines: raw.lines!.map((l, i) => !rollLists[i].length ? l : {
+      ...l, qty: rollTotal(rollLists[i]),
+      packageCount: l.packageCount == null || l.packageCount === "" ? rollLists[i].length : l.packageCount,
+    }),
+  };
   const why = clientReceiptError(input);
   if (why) fail(why);
 
@@ -86,6 +101,7 @@ export async function postClientReceipt(orgId: string, input: ClientReceiptComma
     }
     // `created` is in line order, so each card lands on its own lot.
     await insertCards(orgId, created.map((lotId, i) => ({ lotId, card: cards[i] })), actorId);
+    for (let i = 0; i < created.length; i++) await insertRolls(orgId, created[i], rollLists[i] ?? []);
   } catch (e) {
     console.error(`[customer-stock] receipt ${receiptNo} failed part-way; removing what it created`, e);
     // By the receipt id, so a lot whose placement or movement failed inside commitReceipt is removed too.
@@ -143,9 +159,11 @@ export async function listOwnedStock(orgId: string, opts: { partyId?: string | n
       opts.includeEmpty ? sql`true` : eq(inventoryLots.status, "Open")))
     .orderBy(parties.name, desc(inventoryLots.receivedDate)).limit(2000);
   const cards = await cardsByLot(orgId, rows.map(r => r.id));
+  const rolls = await rollsByLot(orgId, rows.map(r => r.id));
   return rows.map(r => ({ ...r, received: num(r.received), remaining: num(r.remaining), unitCost: num(r.unitCost),
     grossQty: r.grossQty == null ? null : num(r.grossQty), altQty: r.altQty == null ? null : num(r.altQty),
-    card: cards.get(r.id) ?? null }));
+    card: cards.get(r.id) ?? null,
+    rolls: rolls.has(r.id) ? { total: rolls.get(r.id)!.length, free: rolls.get(r.id)!.filter(x => x.free).length } : null }));
 }
 
 export async function listClientReceipts(orgId: string) {
@@ -170,6 +188,7 @@ export async function relotLot(orgId: string, input: RelotCommand, actorId: stri
     .where(and(eq(inventoryLots.id, String(input.lotId)), eq(inventoryLots.orgId, orgId))).limit(1);
   if (!lot) fail("Lot not found.");
   if (lot!.status !== "Open") fail("That lot is empty.");
+  await assertNoFreeRolls(orgId, [lot!.id]);
   // Held = allocated to orders + planned in machine loads (allocatedByLot answers both): neither may be converted out from under its user.
   const allocated = (await allocatedByLot(orgId, [lot!.id], null)).get(lot!.id) ?? 0;
   const why = relotError({ lotId: lot!.id, remaining: num(lot!.remainingQty), allocated, ownerPartyId: lot!.ownerPartyId }, input);

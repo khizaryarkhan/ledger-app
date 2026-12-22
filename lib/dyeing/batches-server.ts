@@ -16,6 +16,8 @@ import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
 import { cardsByBatch } from "@/lib/dyeing/job-cards-server";
+import { claimRolls, freeRollsOf, rollCountByBatch } from "@/lib/dyeing/rolls-server";
+import { ROLL_TOLERANCE, drawsFromRolls, packRolls } from "@/lib/dyeing/rolls";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { assignSources, checkLoads, loadFactor, machineIsFull, planByMode, type LoadLimits, type PlanMode } from "@/lib/dyeing/split";
 
@@ -84,13 +86,31 @@ export async function suggestLoads(orgId: string, input: { lotIds?: string[]; wo
     if (!wc) fail("That machine was not found.");
     machine = { id: wc!.id, name: wc!.name, limits: limitsOf(wc!), uom: wc!.loadUom };
   }
+  const lotRows = lots.map(l => ({ id: l.id, lotNo: l.lotNo, sourceLotNo: l.sourceLotNo, free: l.free, remaining: num(l.remainingQty) }));
   const slices = lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) }));
+  const rolls = await freeRollsOf(orgId, ids);
+  if (rolls.length) {
+    // Listed roll by roll: batches are groups of whole rolls, never a fraction of one.
+    const limits = machine?.limits ?? { max: null, min: null };
+    const unlisted = lots.find(l => l.free > ROLL_TOLERANCE && !rolls.some(r => r.lotId === l.id));
+    if (unlisted) fail(`Lot ${unlisted.lotNo ?? ""} has no roll list. List its rolls, or plan it on its own.`);
+    const groups = mode === "apart" ? ids.map(id => rolls.filter(r => r.lotId === id)) : [rolls];
+    const packed = groups.filter(g => g.length).map(g => packRolls(g, limits, mode === "fill" ? "full" : "even"));
+    const loads = packed.flatMap(p => p.loads);
+    const got = drawsFromRolls(loads.map(l => l.rollIds), rolls, new Map(slices.map(s => [s.lotId, s.free])));
+    if (got.error) fail(got.error);
+    const byId = new Map(rolls.map(r => [r.id, r]));
+    return {
+      total, machine, mode, byRolls: true, loads: loads.map(l => l.qty), loadLots: loads.map(() => null),
+      rollLoads: loads.map(l => ({ rollIds: l.rollIds, weights: l.rollIds.map(id => byId.get(id)!.weight) })),
+      warnings: [...new Set(packed.flatMap(p => p.warnings))], sources: got.draws ?? [], lots: lotRows,
+    };
+  }
   const plan = planByMode(mode, slices, machine?.limits ?? { max: null, min: null });
   const filled = assignSources(plan.loads, slices);
   return {
     total, machine, mode, loads: plan.loads.map(l => l.qty), loadLots: plan.loads.map(l => l.lotId), warnings: plan.warnings,
-    sources: filled ?? [],
-    lots: lots.map(l => ({ id: l.id, lotNo: l.lotNo, sourceLotNo: l.sourceLotNo, free: l.free, remaining: num(l.remainingQty) })),
+    sources: filled ?? [], lots: lotRows,
   };
 }
 
@@ -98,7 +118,8 @@ export interface CreateLoadsInput {
   lotIds?: string[];
   moId?: string | null;
   /** `lotId` (optional) makes a load draw only from that lot; otherwise lots are used oldest first. */
-  loads?: { workCentreId?: string; qty?: number; plannedStart?: string | null; note?: string | null; lotId?: string | null }[];
+  /** `rollIds` is required when the lots are listed roll by roll; the quantity is then the rolls' weight. */
+  loads?: { workCentreId?: string; qty?: number; plannedStart?: string | null; note?: string | null; lotId?: string | null; rollIds?: string[] }[];
 }
 
 /**
@@ -142,12 +163,18 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
     if (!((mo as any).rows ?? mo).length) fail("That production order was not found.");
   }
 
-  const qtys = reqs.map(r => roundQty(Number(r.qty)));
+  const rolls = await freeRollsOf(orgId, ids);
+  if (!rolls.length && reqs.some(r => r.rollIds?.length)) fail("Those rolls are no longer free: they are in another batch, or the list was removed. Ask for the suggestion again.");
+  const got = rolls.length
+    ? drawsFromRolls(reqs.map(r => (Array.isArray(r.rollIds) ? r.rollIds.map(String) : undefined)), rolls, new Map(lots.map(l => [l.id, Math.max(l.free, 0)])))
+    : null;
+  if (got?.error) fail(got.error);
+  const qtys = got?.draws ? got.draws.map(d => roundQty(d.reduce((s, x) => s + x.qty, 0))) : reqs.map(r => roundQty(Number(r.qty)));
   const chk = checkLoads(roundQty(qtys.reduce((s, q) => s + (Number.isFinite(q) ? q : 0), 0)),
     reqs.map((r, i) => ({ qty: qtys[i], limits: limitsOf(wcById.get(String(r.workCentreId))!), label: `Batch ${i + 1} (${wcById.get(String(r.workCentreId))!.name})` })));
   if (chk.errors.length) fail(chk.errors[0]);
 
-  const filled = assignSources(reqs.map((r, i) => ({ qty: qtys[i], lotId: r.lotId ? String(r.lotId) : null })), lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) })));
+  const filled = got?.draws ?? assignSources(reqs.map((r, i) => ({ qty: qtys[i], lotId: r.lotId ? String(r.lotId) : null })), lots.map(l => ({ lotId: l.id, free: Math.max(l.free, 0) })));
   if (!filled) {
     const avail = roundQty(lots.reduce((s, l) => s + Math.max(l.free, 0), 0));
     fail(`The batches need ${roundQty(qtys.reduce((s, q) => s + q, 0))} but only ${avail} of these lots is free. The rest is allocated to orders or already planned in other batches.`);
@@ -167,6 +194,9 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
     await db.insert(processBatchLots).values(batches.flatMap((b, i) => filled![i].map(s => ({
       orgId, batchId: b.id, lotId: s.lotId, qty: s.qty.toFixed(6),
     }))) as any);
+    for (let i = 0; rolls.length && i < batches.length; i++) {
+      if (!await claimRolls(orgId, batches[i].id, reqs[i].rollIds!.map(String))) fail("Some of these rolls were planned by someone else at the same time. Nothing was planned; try again.");
+    }
     // A plan made at the same moment may have booked the same quantity: undo ours rather than stand over-booked.
     // Only lots this plan drew from, and only if they were fine before it: a lot that was already negative for
     // another reason must not make a plan from other lots fail.
@@ -221,11 +251,12 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
 
   const extras = await loadExtras(orgId, rows);
   const cards = await cardsByBatch(orgId, ids);
+  const rollCounts = await rollCountByBatch(orgId, ids);
   return rows.map(({ formulaSnapshot, ...r }) => {
     const max = r.maxLoad == null ? null : num(r.maxLoad);
     const snap = formulaSnapshot as { code?: string; version?: number; name?: string } | null;
     return {
-      ...r, ...extras.get(r.id), ...(cards.get(r.id) ?? { shade: null, promisedDate: null }), formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
+      ...r, ...extras.get(r.id), ...(cards.get(r.id) ?? { shade: null, promisedDate: null }), rollCount: rollCounts.get(r.id) ?? 0, formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
       plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
       loadFactor: loadFactor(num(r.plannedQty), max),
       sources: (by.get(r.id) ?? []).map(s => ({ lotId: s.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, qty: num(s.qty) })),

@@ -2080,6 +2080,19 @@ Re-lotting (0159): stock moved out of one lot into another, with the link kept. 
 - created_at: timestamp NN
 - fk org_id → organisations.id
 
+### lot_rolls
+Roll list (0172): a customer's lot weighed roll by roll. A roll is taken while its batch is not Cancelled.
+- id: uuid pk NN
+- org_id: uuid NN
+- lot_id: uuid NN
+- roll_no: integer NN
+- tag: varchar(40)
+- weight: numeric(20, 6) NN
+- batch_id: uuid — FK to process_batches, ON DELETE set null (in SQL)
+- fk org_id → organisations.id
+- fk lot_id → inventory_lots.id
+- unique indexes: lot_rolls_lot_no_unique
+
 ### manufacturing_orders
 MANUFACTURING ORDERS — planned/scheduled production jobs (the Production module). An MO is planned & monitored through its lifecycle; completing it runs a production build (production_runs) that posts the GL & moves stock.
 - id: uuid pk NN
