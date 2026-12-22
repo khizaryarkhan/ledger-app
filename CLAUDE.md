@@ -1618,6 +1618,13 @@ dosing steps, printed batch QR, shade gate before draining.
 `allowFloor` — the station's actions only, listed in `tests/floor-boundary.test.ts`. It can start but not cancel a batch and is
 sent no cost figures. Never set `allowFloor` on anything the station does not need. (Supersedes "restricted floor-only login" above.)
 
+## Customer materials are built from picks (2026-12-22, migration `0173`)
+
+A customer material (`ap_items.customer_material`) is never a typed name: type, structure, rib ratio and Lycra are required; size, fibres, yarn lines and Lycra denier are optional.
+Name, `FAB-`/`TRM-` code and kg are set by the server. Rules `lib/dyeing/material-spec.ts` (pure), writes `material-spec-server.ts`, one creation path `POST /api/inventory/materials`.
+Exact repeats are refused (unique index on `material_spec_key`); once referenced, filled fields lock and blanks fill once. Colour, finish, width, GSM and certified claims belong to the lot or job card, never the item.
+**Woven is not designed yet** (no woven document seen; ends/picks and metres are needed). Older typed materials read "Details missing".
+
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 
 Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,
