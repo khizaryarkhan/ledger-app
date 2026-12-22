@@ -14,8 +14,12 @@
    [data-theme="light"] — set on the app shell wrapper only — inverts the
    stone ramp and swaps each accent's text steps for darker ones that keep
    contrast on white. Meaning never changes per theme, only the exact step.
+   [data-theme="dark"] shares the :root block so an area INSIDE a light shell
+   can opt back into dark (the admin portal does) and gets every token, now
+   and in future, without keeping its own copy of the list.
    ══════════════════════════════════════════════════════════════════════════ */
-:root {
+:root,
+[data-theme="dark"] {
   /* Brand action colour (dark theme): a brighter navy that holds on near-black. */
   --primary: 37 76 160; --primary-hover: 52 96 189; --primary-ink: 147 176 240;
   --nav-bg: 12 10 9; --card-bg: 28 25 23;
@@ -104,7 +108,8 @@
    These named surfaces can: canvas < card in lightness in BOTH themes, field
    borders are strong enough to read as a control, and the table header is a
    tinted band. Used by new-document-form and the transaction page. */
-:root {
+:root,
+[data-theme="dark"] {
   --doc-canvas: 18 16 15;
   --doc-card: 30 27 25;
   --doc-card-border: 68 64 60;

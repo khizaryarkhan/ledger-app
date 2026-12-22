@@ -234,7 +234,6 @@ function ModulesDropdown({ orgId, enabledModules, onDone }: {
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const [theme, setTheme] = useState("");
   const [saving, setSaving] = useState<ModuleKey | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
 
@@ -247,7 +246,6 @@ function ModulesDropdown({ orgId, enabledModules, onDone }: {
         top: Math.round(openUpward ? r.top - MODULES_PANEL_EST_HEIGHT - 4 : r.bottom + 4),
       });
     }
-    setTheme(document.querySelector("[data-theme]")?.getAttribute("data-theme") ?? "");
     setOpen(true);
   };
 
@@ -270,7 +268,7 @@ function ModulesDropdown({ orgId, enabledModules, onDone }: {
         <Blocks size={10} /> {enabledModules.length} <ChevronDown size={10} />
       </button>
       {open && pos && typeof document !== "undefined" && createPortal(
-        <div data-theme={theme || undefined}>
+        <div data-theme="dark" className="pa-admin">
           <div className="fixed inset-0 z-[59]" onClick={() => setOpen(false)} />
           <div style={{ position: "fixed", left: pos.left, top: pos.top, width: MODULES_PANEL_WIDTH }}
             className="z-[60] bg-stone-900 border border-stone-700 rounded-lg shadow-2xl shadow-black/50 overflow-hidden">
