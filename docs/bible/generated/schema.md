@@ -2052,6 +2052,19 @@ A lot quantity RESERVED for an MO in progress (0098). No accounting entry: the s
 - fk lot_id → inventory_lots.id
 - unique indexes: lot_allocations_mo_lot_unique
 
+### lot_job_cards
+Job card (0171): what a customer asked for on one lot of their goods. One per lot; re-lot and merge carry it on.
+- lot_id: uuid pk NN
+- org_id: uuid NN
+- shade: varchar(80)
+- wash: varchar(80)
+- promised_date: date
+- note: varchar(500)
+- updated_by: uuid
+- updated_at: timestamp NN
+- fk lot_id → inventory_lots.id
+- fk org_id → organisations.id
+
 ### lot_relots
 Re-lotting (0159): stock moved out of one lot into another, with the link kept. A supplier's lot becomes one or more of our own internal lots (or several lots merge into one) without changing what the stock is or what it cost. from_lot -> to_lot, qty in the item's base unit. One relot document = on…
 - id: uuid pk NN

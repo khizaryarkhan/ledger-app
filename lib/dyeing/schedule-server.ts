@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { parties, processBatches, productionDowntime, workCentres } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
+import { cardsByBatch } from "@/lib/dyeing/job-cards-server";
 import { addDay, dayStart, machineCells, pushForward, type SchedBatch, type SchedMachine, type Stoppage } from "@/lib/dyeing/schedule";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -15,7 +16,7 @@ const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const tzOf = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= 840 ? n : 0; };
 
-export type FullBatch = SchedBatch & { customer: string | null; formula: string | null; uom: string | null };
+export type FullBatch = SchedBatch & { customer: string | null; formula: string | null; uom: string | null; shade: string | null; promisedDate: string | null };
 
 export async function scheduleFacts(orgId: string, tz: number) {
   const [wcs, rows, down] = await Promise.all([
@@ -38,6 +39,7 @@ export async function scheduleFacts(orgId: string, tz: number) {
     }));
   const uomBy = new Map(wcs.map(w => [w.id, w.loadUom]));
   const localDay = (d: Date) => new Date(d.getTime() - tz * 60_000).toISOString().slice(0, 10);
+  const cards = await cardsByBatch(orgId, rows.filter(r => r.status !== "Done").map(r => r.id));
   const batches: FullBatch[] = rows.map(r => {
     const snap = r.snapshot as { code?: string; name?: string } | null;
     return {
@@ -45,6 +47,7 @@ export async function scheduleFacts(orgId: string, tz: number) {
       // A batch that has started sits on the day it actually started.
       day: r.startedAt ? localDay(r.startedAt) : r.plannedStart,
       customer: r.customer, formula: snap ? [snap.code, snap.name].filter(Boolean).join(" ") : null, uom: uomBy.get(r.workCentreId) ?? null,
+      shade: cards.get(r.id)?.shade ?? null, promisedDate: cards.get(r.id)?.promisedDate ?? null,
     };
   });
   const now = Date.now();

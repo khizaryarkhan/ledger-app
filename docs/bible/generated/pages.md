@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-240 screens, grouped by the module that owns them.
+241 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -130,7 +130,7 @@
 - `/resources/timesheets`
 - `/resources/utilization`
 
-## shared / unowned (130)
+## shared / unowned (131)
 
 - `/`
 - `/accounting/[list]`
@@ -220,6 +220,7 @@
 - `/print/customer-delivery/[id]`
 - `/print/customer-stock-statement`
 - `/print/invoice/[id]`
+- `/print/job-card/[lotId]`
 - `/print/lot-labels`
 - `/print/lot-trace/[id]`
 - `/print/shipment-labels/[id]`

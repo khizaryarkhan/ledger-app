@@ -16,6 +16,8 @@ import { rftReport } from "@/lib/dyeing/rft-server";
 import { scheduleFacts, tzOf } from "@/lib/dyeing/schedule-server";
 import { addDay, machineCells } from "@/lib/dyeing/schedule";
 import type { FormulaSnapshot } from "@/lib/formulas/formula";
+import { openPromises } from "@/lib/dyeing/job-cards-server";
+import { jobRisk } from "@/lib/dyeing/job-card";
 
 /** Ingredients the planned batches of the next days need, against what of our own stock is free. */
 async function shortages(orgId: string, until: string) {
@@ -49,11 +51,26 @@ export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: un
   const tz = tzOf(tzRaw);
   const week = Array.from({ length: 7 }, (_, i) => addDay(today, i));
 
-  const [{ machines, batches, stops }, loads, loss, claims, deliveries, rft, short] = await Promise.all([
+  const [{ machines, batches, stops }, loads, loss, claims, deliveries, rft, short, promised] = await Promise.all([
     scheduleFacts(orgId, tz), listLoads(orgId), lossReport(orgId),
     db.select({ lotId: lossClaims.lotId }).from(lossClaims).where(and(eq(lossClaims.orgId, orgId), ne(lossClaims.status, "Withdrawn"))),
-    listDeliveries(orgId), rftReport(orgId, addDay(today, -29), today), shortages(orgId, week[6]),
+    listDeliveries(orgId), rftReport(orgId, addDay(today, -29), today), shortages(orgId, week[6]), openPromises(orgId),
   ]);
+
+  // A promise needs someone when it is late, close, or the plan already runs past it.
+  const promises = promised.flatMap(p => {
+    const on = loads.filter(l => l.status !== "Cancelled" && l.sources.some(s => s.lotId === p.lotId));
+    const open = on.filter(l => l.status === "Planned" || l.status === "Running");
+    const risk = jobRisk(p.promisedDate, today, open.map(l => l.plannedStart));
+    if (!risk) return [];
+    const stands = !on.length ? "Not planned"
+      : open.length ? open.map(l => `${l.batchNo} ${l.status === "Running" ? "running" : l.plannedStart ? "planned" : "no day"}`).join(", ")
+      : "Finished, not delivered";
+    return [{
+      lotId: p.lotId, lot: `${p.lotNo ?? ""}${p.sourceLotNo ? ` (${p.sourceLotNo})` : ""}`, customer: p.customer, item: p.item, shade: p.shade,
+      qty: Number(p.remaining), uom: p.uom, promisedDate: p.promisedDate!, risk, stands,
+    }];
+  });
 
   const planned = loads.filter(l => l.status === "Planned");
   const slim = (l: (typeof loads)[number]) => ({ id: l.id, batchNo: l.batchNo, machine: l.machine, customer: l.ownerName, qty: l.plannedQty, uom: l.loadUom, day: l.plannedStart });
@@ -82,6 +99,7 @@ export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: un
 
   return {
     today,
+    promises,
     rft: rft.overall,
     capacity,
     overdue: planned.filter(l => l.plannedStart && l.plannedStart < today).map(slim),

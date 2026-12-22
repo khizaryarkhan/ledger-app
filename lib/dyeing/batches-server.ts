@@ -15,6 +15,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
+import { cardsByBatch } from "@/lib/dyeing/job-cards-server";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { assignSources, checkLoads, loadFactor, machineIsFull, planByMode, type LoadLimits, type PlanMode } from "@/lib/dyeing/split";
 
@@ -219,11 +220,12 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
   for (const s of srcs) by.set(s.batchId, [...(by.get(s.batchId) ?? []), s]);
 
   const extras = await loadExtras(orgId, rows);
+  const cards = await cardsByBatch(orgId, ids);
   return rows.map(({ formulaSnapshot, ...r }) => {
     const max = r.maxLoad == null ? null : num(r.maxLoad);
     const snap = formulaSnapshot as { code?: string; version?: number; name?: string } | null;
     return {
-      ...r, ...extras.get(r.id), formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
+      ...r, ...extras.get(r.id), ...(cards.get(r.id) ?? { shade: null, promisedDate: null }), formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
       plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
       loadFactor: loadFactor(num(r.plannedQty), max),
       sources: (by.get(r.id) ?? []).map(s => ({ lotId: s.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, qty: num(s.qty) })),

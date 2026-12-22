@@ -18,6 +18,7 @@ import { allocatedByLot, commitReceipt, recalcItemCache, reachableSlices } from 
 import { ensureDefaultLocation, placementsForLots, placeQty, takeQty } from "@/lib/inventory/locations";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { mergeError, mergeResult, type MergeLot } from "@/lib/dyeing/merge";
+import { carryCards } from "@/lib/dyeing/job-cards-server";
 
 const num = (v: unknown) => Number(v ?? 0);
 const nQty = (n: number) => (Math.round((Number(n) || 0) * 1e6) / 1e6).toFixed(6);
@@ -142,6 +143,7 @@ export async function mergeLots(orgId: string, input: MergeCommand, actorId: str
     for (const [loc, q] of perLoc) {
       if (loc !== firstLoc) { await takeQty(orgId, newLotId, firstLoc, q); await placeQty(orgId, newLotId, loc, q); }
     }
+    await carryCards(orgId, lots.map(l => l.lotId), [newLotId], actorId);
     // The merged lot keeps the age of its oldest part, so FIFO order is not disturbed by merging.
     if (merged.receivedDate) await db.update(inventoryLots).set({ receivedDate: merged.receivedDate }).where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.id, newLotId)));
   } catch (e) {

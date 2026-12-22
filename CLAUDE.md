@@ -1589,6 +1589,16 @@ Product owner: the Co-Manufacturer module is now for DYEING; co-packers and knit
 - **Not built** (from the same request): job card with shade and due date at receipt, roll-level weights, floor station views,
   printed QR traveller, shade-check gate, process stages, shade-order sequencing and wash-outs, split-grade output.
 
+## Job card on a customer's lot (2026-12-22, migration `0171`)
+
+What the customer asked for: **shade, wash, promised date**, note. One card per lot (`lot_job_cards`, key `lot_id`), entered on the
+goods-in line or later (Customer-owned stock row), printed at `/print/job-card/[lotId]`. Re-lot copies it to every new lot; merge keeps
+shade/wash only when all sources agree and takes the EARLIEST promise (`lib/dyeing/job-card.ts`). Two shades from one customer lot = re-lot
+first (goods-in refuses the same customer lot twice). Shown on Machine Batches and the Batch Schedule (red when planned past the promise),
+and on the Dyehouse dashboard as late / planned after the promise / due within 3 days (open lots only: quantity still with us).
+Words and a date only: nothing moves or posts. Check: `scripts/_e2e_job_cards.ts` (dev). Not built: on-time delivery KPI, shade as a picked list
+or link to a formula, promised date on the delivery note.
+
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 
 Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,

@@ -41,6 +41,10 @@ export type ClientReceiptLineInput = {
   altQty?: number | string | null;
   altUom?: string | null;
   descriptor?: string | null;
+  // Job card (0171): what the customer asked for on this lot. All optional.
+  shade?: string | null;
+  wash?: string | null;
+  promisedDate?: string | null;
 };
 
 export type ClientReceiptInput = {

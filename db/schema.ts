@@ -2406,6 +2406,20 @@ export const lotRelots = pgTable("lot_relots", {
   lot_relots_to_idx:   index("lot_relots_to_idx").on(t.orgId, t.toLotId),
 }));
 
+// Job card (0171): what a customer asked for on one lot of their goods. One per lot; re-lot and merge carry it on.
+export const lotJobCards = pgTable("lot_job_cards", {
+  lotId:        uuid("lot_id").primaryKey().references(() => inventoryLots.id, { onDelete: "cascade" }),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  shade:        varchar("shade", { length: 80 }),
+  wash:         varchar("wash", { length: 80 }),
+  promisedDate: date("promised_date"),
+  note:         varchar("note", { length: 500 }),
+  updatedBy:    uuid("updated_by"),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  lot_job_cards_org_idx: index("lot_job_cards_org_idx").on(t.orgId, t.promisedDate),
+}));
+
 // Where a lot's REMAINING quantity physically sits. The lot stays the cost
 // layer and the identity (FIFO order, unique lot code, genealogy); this is a
 // physical overlay on top of it. Splitting lots per location was the

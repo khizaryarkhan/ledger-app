@@ -214,6 +214,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/deliveries/[id]", methods: ["DELETE","GET"] },
   { path: "/api/customer-stock/deliveries/available", methods: ["GET"], params: ["partyId"] },
   { path: "/api/customer-stock/deliveries/invoice", methods: ["POST"], body: ["deliveryIds"] },
+  { path: "/api/customer-stock/job-cards/[lotId]", methods: ["GET","PUT"] },
   { path: "/api/customer-stock/rates", methods: ["GET","POST"] },
   { path: "/api/customer-stock/rates/[id]", methods: ["DELETE","PUT"] },
   { path: "/api/customer-stock/statement", methods: ["GET"], params: ["from","partyId","to"] },

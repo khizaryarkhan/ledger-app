@@ -22,7 +22,10 @@ type Data = {
   shortages: { itemId: string; name: string; uom: string | null; needed: number; free: number; short: number; batches: string[] }[];
   toDeliver: { key: string; customer: string; batchNo: string | null; lotNo: string | null; theirLotNo: string | null; item: string; qty: number; uom: string | null }[];
   toInvoice: { id: string; deliveryNo: string | null; date: string; customer: string | null; qty: number }[];
+  promises: { lotId: string; lot: string; customer: string; item: string; shade: string | null; qty: number; uom: string | null; promisedDate: string; risk: "late" | "planned-after" | "soon"; stands: string }[];
 };
+
+const RISK = { late: ["text-rose-400", "Late"], "planned-after": ["text-rose-400", "Planned after the promise"], soon: ["text-amber-400", "Due soon"] } as const;
 
 const q = (n: number, uom: string | null) => `${fmt.qty(n)} ${uom ?? ""}`.trim();
 
@@ -72,6 +75,10 @@ export function DyehouseDashboard() {
               </div>
 
               <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Before it happens</h2>
+              <Section title="Promised to customers: late or at risk" href="/supply-chain/customer-stock" link="Job cards" count={data.promises.length}
+                head={["Customer", "Lot", "Shade", "Still here", "Promised", "Where it stands", "Risk"]} empty="No promised date is late or at risk."
+                rows={data.promises.map(p => [p.customer, p.lot, p.shade ?? "—", q(p.qty, p.uom), formatDateShort(p.promisedDate), p.stands,
+                  <span key="r" className={RISK[p.risk][0]}>{RISK[p.risk][1]}</span>])} />
               <Section title="Machine capacity, next 7 days" href="/supply-chain/schedule" link="Open schedule" head={["Machine", "Hours planned", "Hours available", "Taken", "Over-booked days"]}
                 rows={data.capacity.map(c => [c.name, fmt.qty(c.bookedHours), c.availableHours == null ? "not set" : fmt.qty(c.availableHours), c.usedPct == null ? "—" : `${c.usedPct} %`,
                   c.overDays.length ? <span key="o" className="text-rose-400">{c.overDays.map(d => formatDateShort(d)).join(", ")}</span> : "—"])} empty="No machines yet." />

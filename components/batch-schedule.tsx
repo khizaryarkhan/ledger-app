@@ -17,7 +17,7 @@ import { fmt, formatDateShort, localToday } from "@/lib/format";
 
 type Cell = { day: string; batches: string[]; bookedHours: number; downHours: number; availableHours: number | null; usedPct: number | null; over: boolean };
 type Machine = { id: string; name: string; hoursPerDay: number | null; units: number; cycleHours: number | null; maxLoad: number | null; uom: string | null; cells: Cell[] };
-type Batch = { id: string; batchNo: string | null; workCentreId: string; status: string; day: string | null; qty: number; uom: string | null; customer: string | null; formula: string | null };
+type Batch = { id: string; batchNo: string | null; workCentreId: string; status: string; day: string | null; qty: number; uom: string | null; customer: string | null; formula: string | null; shade: string | null; promisedDate: string | null };
 type Stop = { id: string; workCentreId: string; start: number; end: number; reason: string; notes: string | null; open: boolean };
 type Board = { days: string[]; machines: Machine[]; batches: Batch[]; stoppages: Stop[] };
 
@@ -91,6 +91,12 @@ export function BatchSchedule() {
       </div>
       <div className="text-[11px] text-stone-400 truncate">{b.customer ?? "Our own stock"}</div>
       <div className="text-[11px] text-stone-500 truncate">{fmt.qty(b.qty)} {b.uom ?? ""}{b.formula ? ` · ${b.formula}` : ""}</div>
+      {(b.shade || b.promisedDate) && (
+        // Red once the planned day, or today for one with no day, is past what the customer was promised.
+        <div className={`text-[11px] truncate ${b.status !== "Done" && b.promisedDate && (b.day ?? today) > b.promisedDate ? "text-rose-400" : "text-stone-300"}`}>
+          {[b.shade, b.promisedDate ? `due ${formatDateShort(b.promisedDate)}` : null].filter(Boolean).join(" · ")}
+        </div>
+      )}
     </div>
   );
 

@@ -14,9 +14,9 @@ import { clientReceiptError } from "@/lib/dyeing/ownership";
 
 type Party = { id: string; name: string };
 type Item = { id: string; name: string; baseUom: string | null; productType: string; status?: string | null };
-type Line = { itemId: string; sourceLotNo: string; qty: string; packageCount: string; grossQty: string; altQty: string; altUom: string; descriptor: string };
+type Line = { itemId: string; sourceLotNo: string; qty: string; packageCount: string; grossQty: string; altQty: string; altUom: string; descriptor: string; shade: string; wash: string; promisedDate: string };
 
-const blankLine = (itemId = ""): Line => ({ itemId, sourceLotNo: "", qty: "", packageCount: "", grossQty: "", altQty: "", altUom: "", descriptor: "" });
+const blankLine = (itemId = "", promisedDate = ""): Line => ({ itemId, sourceLotNo: "", qty: "", packageCount: "", grossQty: "", altQty: "", altUom: "", descriptor: "", shade: "", wash: "", promisedDate });
 
 export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone: (summary: string) => void }) {
   const [parties, setParties] = useState<Party[]>([]);
@@ -54,6 +54,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
         packageCount: l.packageCount === "" ? null : Number(l.packageCount),
         grossQty: l.grossQty === "" ? null : Number(l.grossQty),
         altQty: l.altQty === "" ? null : Number(l.altQty), altUom: l.altUom, descriptor: l.descriptor,
+        shade: l.shade, wash: l.wash, promisedDate: l.promisedDate,
       })),
     };
     const why = clientReceiptError(payload);
@@ -128,6 +129,17 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                     <input className={controlInset} value={l.descriptor} onChange={e => set(idx, { descriptor: e.target.value })} />
                   </Field>
                 </div>
+                <div className="grid grid-cols-6 gap-3">
+                  <Field label="Shade" className="col-span-2" hint="Job card: the colour asked for">
+                    <input className={controlInset} value={l.shade} onChange={e => set(idx, { shade: e.target.value })} />
+                  </Field>
+                  <Field label="Wash" className="col-span-2">
+                    <input className={controlInset} value={l.wash} onChange={e => set(idx, { wash: e.target.value })} />
+                  </Field>
+                  <Field label="Promised date" className="col-span-2" hint="When they expect it back">
+                    <input type="date" className={controlInset} value={l.promisedDate} onChange={e => set(idx, { promisedDate: e.target.value })} />
+                  </Field>
+                </div>
                 {lines.length > 1 && (
                   <button type="button" onClick={() => setLines(ls => ls.filter((_, i) => i !== idx))}
                     className="flex items-center gap-1 text-[12px] text-stone-500 hover:text-rose-400"><Trash2 size={13} /> Remove this lot</button>
@@ -135,7 +147,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
               </div>
             );
           })}
-          <button type="button" onClick={() => setLines(ls => [...ls, blankLine(ls[ls.length - 1]?.itemId)])}
+          <button type="button" onClick={() => setLines(ls => [...ls, blankLine(ls[ls.length - 1]?.itemId, ls[ls.length - 1]?.promisedDate)])}
             className="flex items-center gap-1.5 text-[13px] text-stone-300 hover:text-white"><Plus size={14} /> Add another lot</button>
         </div>
 

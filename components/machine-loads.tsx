@@ -19,7 +19,7 @@ import {
   listTable, listRow, listNumCell, type ListColumn,
 } from "@/components/list-view";
 import { askConfirm } from "@/lib/dialogs";
-import { fmt } from "@/lib/format";
+import { fmt, formatDateShort } from "@/lib/format";
 
 type Load = {
   id: string; batchNo: string | null; status: string; plannedQty: number; plannedStart: string | null; workCentreId: string; machine: string;
@@ -28,6 +28,7 @@ type Load = {
   // Process tracking (0162)
   quality?: "None" | "Hold" | "Failed" | "Passed"; checkCount?: number; inQty?: number | null; outQty?: number | null; lossPct?: number | null;
   downtimeMinutes?: number; rerunOfNo?: string | null; operator?: string | null;
+  shade?: string | null; promisedDate?: string | null;   // from the job cards of its lots
   sources: { lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; qty: number }[];
 };
 
@@ -116,7 +117,10 @@ export function MachineLoads() {
                     <td className={`${listNumCell} ${r.loadFactor != null && r.loadFactor < 0.5 ? "text-amber-400" : "text-stone-400"}`}>
                       {r.loadFactor == null ? "—" : `${Math.round(r.loadFactor * 100)}%`}
                     </td>
-                    <td className="px-2 py-2 text-stone-400">{r.ownerName ?? "Our own stock"}</td>
+                    <td className="px-2 py-2 text-stone-400">
+                      {r.ownerName ?? "Our own stock"}
+                      {(r.shade || r.promisedDate) && <div className="text-[11px] text-stone-300">{[r.shade, r.promisedDate ? `due ${formatDateShort(r.promisedDate)}` : null].filter(Boolean).join(" · ")}</div>}
+                    </td>
                     <td className="px-2 py-2 text-[12px] text-stone-400">
                       {r.sources.map(s => `${s.lotNo ?? ""}${s.sourceLotNo ? ` (${s.sourceLotNo})` : ""} ${fmt.qty(s.qty)}`).join(" · ")}
                     </td>

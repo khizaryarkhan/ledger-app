@@ -17,6 +17,8 @@ import { allocatedByLot, commitReceipt, recalcItemCache, reachableSlices, revers
 import { ensureDefaultLocation, placementsForLots, placeQty, resolveLocationId, takeQty } from "@/lib/inventory/locations";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { clientReceiptError, relotError, type ClientReceiptInput, type RelotInput } from "@/lib/dyeing/ownership";
+import { jobCardError, readJobCard } from "@/lib/dyeing/job-card";
+import { carryCards, cardsByLot, insertCards } from "@/lib/dyeing/job-cards-server";
 
 const num = (v: unknown) => Number(v ?? 0);
 const nQty = (n: number) => (Math.round((Number(n) || 0) * 1e6) / 1e6).toFixed(6);
@@ -44,6 +46,10 @@ export async function postClientReceipt(orgId: string, input: ClientReceiptComma
     if (!it) fail("One of the items was not found.");
     if (!kindOf(it!.productType).tracked) fail(`${it!.name} is not a stocked item, so it cannot be held as stock. Choose a stocked item.`);
   }
+
+  // Checked before anything is written, so a bad promised date leaves no half-recorded receipt.
+  const cards = lines.map(readJobCard);
+  cards.forEach((c, i) => { const bad = jobCardError(c, input.receivedDate); if (bad) fail(`Lot ${i + 1}: ${bad}`); });
 
   const ref = input.clientRef?.trim() || null;
   if (ref) {
@@ -78,6 +84,8 @@ export async function postClientReceipt(orgId: string, input: ClientReceiptComma
       });
       created.push(lotId);
     }
+    // `created` is in line order, so each card lands on its own lot.
+    await insertCards(orgId, created.map((lotId, i) => ({ lotId, card: cards[i] })), actorId);
   } catch (e) {
     console.error(`[customer-stock] receipt ${receiptNo} failed part-way; removing what it created`, e);
     // By the receipt id, so a lot whose placement or movement failed inside commitReceipt is removed too.
@@ -134,8 +142,10 @@ export async function listOwnedStock(orgId: string, opts: { partyId?: string | n
       opts.partyId ? eq(inventoryLots.ownerPartyId, opts.partyId) : sql`true`,
       opts.includeEmpty ? sql`true` : eq(inventoryLots.status, "Open")))
     .orderBy(parties.name, desc(inventoryLots.receivedDate)).limit(2000);
+  const cards = await cardsByLot(orgId, rows.map(r => r.id));
   return rows.map(r => ({ ...r, received: num(r.received), remaining: num(r.remaining), unitCost: num(r.unitCost),
-    grossQty: r.grossQty == null ? null : num(r.grossQty), altQty: r.altQty == null ? null : num(r.altQty) }));
+    grossQty: r.grossQty == null ? null : num(r.grossQty), altQty: r.altQty == null ? null : num(r.altQty),
+    card: cards.get(r.id) ?? null }));
 }
 
 export async function listClientReceipts(orgId: string) {
@@ -232,6 +242,7 @@ export async function relotLot(orgId: string, input: RelotCommand, actorId: stri
       }
       plan.push({ newLotId, qty: roundQty(Number(t.qty)), takes });
     }
+    await carryCards(orgId, [lot!.id], created, actorId);
     // The new lots keep the source's age, so FIFO order is not disturbed by converting.
     await db.update(inventoryLots).set({ receivedDate: lot!.receivedDate }).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, created)));
   } catch (e) {
