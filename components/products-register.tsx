@@ -84,12 +84,19 @@ const KIND_BADGE: Record<ItemKind, string> = {
   Service:         "bg-teal-500/12 text-teal-300 border-teal-800/50",
   OtherCharge:     "bg-indigo-500/12 text-indigo-300 border-indigo-800/50",
 };
+function CustomerBadge() {
+  return <span className="text-[10px] font-medium border rounded-full px-2 py-0.5 bg-orange-500/12 text-orange-400 border-orange-800/50">Customer material</span>;
+}
 function TypeBadge({ t }: { t: string }) {
   const m = kindOf(t);
   return <span className={`text-[10px] font-medium border rounded-full px-2 py-0.5 ${KIND_BADGE[m.kind]}`}>{m.label}</span>;
 }
 
-export function ProductsRegister() {
+/**
+ * `customerMaterials` is the Co-Manufacturer's register of goods customers send us: the SAME screen, so the two never drift,
+ * minus everything that only applies to something we buy or sell (prices, accounts, tax, suppliers) and with the type locked.
+ */
+export function ProductsRegister({ customerMaterials = false, actions }: { customerMaterials?: boolean; actions?: (reload: () => void) => React.ReactNode } = {}) {
   const [rows, setRows] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | ProductType>("all");
@@ -98,8 +105,9 @@ export function ProductsRegister() {
   const [stockFilter, setStockFilter] = useState<StockFilter>("any");
 
   async function load() {
-    const r = await fetch(`/api/inventory/items`).then(x => x.json()).catch(() => []);
-    setRows(Array.isArray(r) ? r : []);
+    const r = await fetch(`/api/inventory/items${customerMaterials ? "?customerMaterial=only" : ""}`).then(x => x.json()).catch(() => []);
+    // For a customer's goods, "on hand" is what we HOLD for customers; our own on-hand is always nothing.
+    setRows(Array.isArray(r) ? (customerMaterials ? r.map(i => ({ ...i, onHandQty: i.heldQty ?? 0, customerMaterial: true })) : r) : []);
   }
   useEffect(() => { load(); }, []);
   useEffect(() => {
@@ -142,11 +150,15 @@ export function ProductsRegister() {
     { key: "cost", label: "Cost", align: "right", sort: r => (r.unitCost == null ? null : Number(r.unitCost)), descFirst: true },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
-  const lv = useListView(filtered, PRODUCT_COLS, { storageKey: "products", defaultSort: "name" });
+  const cols = useMemo(() => (customerMaterials ? PRODUCT_COLS.filter(c => c.key !== "price" && c.key !== "cost") : PRODUCT_COLS), [PRODUCT_COLS, customerMaterials]);
+  const lv = useListView(filtered, cols, { storageKey: customerMaterials ? "customer-materials" : "products", defaultSort: "name" });
+  const noun = customerMaterials ? "material" : "item";
 
   return (
     <ListPage>
-      <ListPageHeader title="Products & Services" subtitle={<>Your inventory register. <span className="text-emerald-400">Finished products</span> carry a base UoM and packaging SKUs; <span className="text-amber-400">raw materials</span> link to suppliers with their UoM and a conversion factor when units differ.</>}>
+      <ListPageHeader title={customerMaterials ? "Customer materials" : "Products & Services"} subtitle={customerMaterials
+        ? "The goods your customers send you, such as their fabric. They are held for the customer, never bought, sold or costed, and never appear in Products & Services."
+        : <>Your inventory register. <span className="text-emerald-400">Finished products</span> carry a base UoM and packaging SKUs; <span className="text-amber-400">raw materials</span> link to suppliers with their UoM and a conversion factor when units differ.</>}>
         {/* Same compact (h-8) toolbar controls as the Collections Board —
             these two were on controlInset (bg-stone-950), the SAME colour as
             this header's own bg-stone-950 surface, so they nearly
@@ -163,34 +175,38 @@ export function ProductsRegister() {
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, code or category…" className={`${control} h-8 pl-8 w-56 text-[12px]`} />
         </div>
-        <SelectField value={typeFilter} onChange={e => setTypeFilter(e.target.value as any)} className="h-8 max-w-[220px] text-[12px]">
-          <option value="all">All types ({counts.all ?? 0})</option>
-          {ITEM_KIND_LIST.map(m => <option key={m.kind} value={m.kind}>{m.label} ({counts[m.kind] ?? 0})</option>)}
-        </SelectField>
+        {!customerMaterials && (
+          <SelectField value={typeFilter} onChange={e => setTypeFilter(e.target.value as any)} className="h-8 max-w-[220px] text-[12px]">
+            <option value="all">All types ({counts.all ?? 0})</option>
+            {ITEM_KIND_LIST.map(m => <option key={m.kind} value={m.kind}>{m.label} ({counts[m.kind] ?? 0})</option>)}
+          </SelectField>
+        )}
         <SelectField value={stockFilter} onChange={e => setStockFilter(e.target.value as StockFilter)} aria-label="Stock status" className="h-8 max-w-[200px] text-[12px]">
           <option value="any">Any stock status</option>
           <option value="low">Low stock ({stockCounts.low})</option>
           <option value="out">Out of stock ({stockCounts.out})</option>
         </SelectField>
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
+        {actions?.(load)}
         <button onClick={() => setShowNew(true)} className="flex items-center gap-1.5 h-8 text-[12px] font-semibold bg-primary text-white rounded-lg px-3 hover:bg-primary-hover">
-          <Plus size={13} /> New item
+          <Plus size={13} /> New {noun}
         </button>
       </ListPageHeader>
 
-      {showNew && <NewItemDrawer onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); load(); }} />}
+      {showNew && <NewItemDrawer customerMaterial={customerMaterials} onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); load(); }} />}
 
       {rows === null ? (
         <div className="px-4 py-8 text-center text-stone-500 text-[13px]">Loading…</div>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="item" filtered={!!q.trim() || typeFilter !== "all" || stockFilter !== "any"}>
+          <ListToolbar lv={lv} noun={noun} filtered={!!q.trim() || typeFilter !== "all" || stockFilter !== "any"}>
             <ListExportButton disabled={lv.rows.length === 0} onClick={() => exportRowsToExcel({
-              rows: lv.rows, columns: PRODUCT_EXPORT, sheet: "Products & Services", filename: "products-and-services.xlsx",
+              rows: lv.rows, columns: customerMaterials ? PRODUCT_EXPORT.filter(c => !["Type", "Sales price", "Cost"].includes(c.header)) : PRODUCT_EXPORT,
+              sheet: customerMaterials ? "Customer materials" : "Products & Services", filename: customerMaterials ? "customer-materials.xlsx" : "products-and-services.xlsx",
             })} />
           </ListToolbar>
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty="No items yet — add one with the New item button.">
+          <ListScroll lv={lv} empty={customerMaterials ? "No customer materials yet. Add the goods your customers send you, then receive them under Customer-Owned Stock." : "No items yet — add one with the New item button."}>
             <table className={listTable}>
               <ListHead lv={lv} />
               <tbody>
@@ -198,7 +214,7 @@ export function ProductsRegister() {
                   <RowGroup key={r.id} item={r} open={expanded === r.id} onToggle={() => setExpanded(expanded === r.id ? null : r.id)} onChanged={load} />
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="item" />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun={noun} />}
             </table>
           </ListScroll>
         </>
@@ -211,9 +227,12 @@ function RowGroup({ item, open, onToggle, onChanged }: { item: any; open: boolea
   const meta = kindOf(item.productType);
   // Sales SKUs describe our own packaging of stock we sell; supplier links
   // describe how a vendor sells it to us. An item can want both, one, or
-  // neither — see the note on the expanded panel below.
+  // neither — see the note on the expanded panel below. A customer's material
+  // is neither sold nor bought by us, but still arrives in packs and carries
+  // their part number.
   const showsSkus = itemCanBeSold(item) && meta.tracked;
   const showsSuppliers = itemCanBePurchased(item);
+  const customer = !!item.customerMaterial;
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -234,15 +253,17 @@ function RowGroup({ item, open, onToggle, onChanged }: { item: any; open: boolea
         <td className="px-4 py-2.5">
           <div className="flex items-center gap-2">
             <span className="text-stone-100 font-medium">{item.name}</span>
-            <TypeBadge t={item.productType} />
+            {customer ? <CustomerBadge /> : <TypeBadge t={item.productType} />}
           </div>
         </td>
         <td className="px-4 py-2.5 text-stone-400">{item.category || "—"}</td>
         <td className="px-4 py-2.5 text-stone-300 font-mono text-[12px]">{item.baseUom || "—"}</td>
         <td className="px-4 py-2.5 text-stone-400 font-mono text-[12px]">{item.code || "—"}</td>
         <td className="px-4 py-2.5 text-right text-stone-300 tabular-nums">{meta.tracked ? `${Number(item.onHandQty ?? 0).toLocaleString()} ${item.baseUom || ""}` : "—"}</td>
-        <td className="px-4 py-2.5 text-right text-stone-300 tabular-nums">{item.unitPrice == null ? "—" : fmt.num2(Number(item.unitPrice))}</td>
-        <td className="px-4 py-2.5 text-right text-stone-400 tabular-nums">{item.unitCost == null ? "—" : fmt.num2(Number(item.unitCost))}</td>
+        {!customer && <>
+          <td className="px-4 py-2.5 text-right text-stone-300 tabular-nums">{item.unitPrice == null ? "—" : fmt.num2(Number(item.unitPrice))}</td>
+          <td className="px-4 py-2.5 text-right text-stone-400 tabular-nums">{item.unitCost == null ? "—" : fmt.num2(Number(item.unitCost))}</td>
+        </>}
         <td className="px-4 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className={`text-[11px] ${item.status === "Inactive" ? "text-stone-500" : "text-emerald-400"}`}>{item.status || "Active"}</span>
@@ -253,10 +274,10 @@ function RowGroup({ item, open, onToggle, onChanged }: { item: any; open: boolea
           </div>
         </td>
       </tr>
-      {err && <tr><td colSpan={9} className="px-6 pb-2 bg-rose-500/5"><p className="text-[12px] text-rose-400">{err}</p></td></tr>}
+      {err && <tr><td colSpan={customer ? 7 : 9} className="px-6 pb-2 bg-rose-500/5"><p className="text-[12px] text-rose-400">{err}</p></td></tr>}
       {open && (
         <tr className="border-b border-stone-800/60 bg-stone-950/40">
-          <td colSpan={9} className="px-6 py-4">
+          <td colSpan={customer ? 7 : 9} className="px-6 py-4">
             {/* Derived from the kind's flags, never enumerated by kind, and
                 exhaustive by construction: whatever the flags say, the panel
                 says something. The previous version hand-wrote the three
@@ -265,10 +286,10 @@ function RowGroup({ item, open, onToggle, onChanged }: { item: any; open: boolea
                 the "non-inventory" note could never appear at all, because both
                 non-tracked kinds are buyable. */}
             <div className="space-y-5">
-              {showsSkus && <SkuEditor item={item} onChanged={onChanged} />}
+              {(showsSkus || customer) && <SkuEditor item={item} onChanged={onChanged} />}
               {showsSuppliers && <SupplierSkuEditor item={item} onChanged={onChanged} />}
-              {itemCanBeSold(item) && <CustomerPartNumbers item={item} />}
-              {!showsSkus && !showsSuppliers && (
+              {(itemCanBeSold(item) || customer) && <CustomerPartNumbers item={item} />}
+              {!showsSkus && !showsSuppliers && !customer && (
                 <p className="text-[12px] text-stone-500 leading-relaxed">
                   {meta.tracked
                     ? <>A {meta.label.toLowerCase()} is held in stock but is neither bought nor sold — it is produced by a build and consumed by another one, so it has no supplier packaging and no sales SKUs. Its quantity and FIFO cost come from those builds.</>
@@ -365,7 +386,7 @@ function SkuEditor({ item, onChanged }: { item: any; onChanged: () => void }) {
         <table className="w-full text-[12px]">
           <thead><tr className="border-b border-stone-800">
             <th className={th}>SKU</th><th className={th}>Packaging</th>
-            <th className={`${th} text-right`}>On hand</th><th className={th}>Barcodes</th><th className="w-14" />
+            {!item.customerMaterial && <th className={`${th} text-right`}>On hand</th>}<th className={th}>Barcodes</th><th className="w-14" />
           </tr></thead>
           <tbody>
             {skus === null && <tr><td colSpan={5} className="px-3 py-4 text-center text-stone-500">Loading…</td></tr>}
@@ -384,7 +405,8 @@ function SkuEditor({ item, onChanged }: { item: any; onChanged: () => void }) {
                     { type: s.addlInnerPackType, n: s.unitsInAddlInnerPack, of: inner },
                     { type: s.outerPackType, n: s.unitsInOuterPack, of: s.addlInnerPackType || inner },
                   ]) || <span className="text-stone-600">—</span>}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-stone-300">{oh && oh.packs != null ? `${fmt.qty(oh.packs)} ${s.innerPackType || "packs"}` : <span className="text-stone-600">0</span>}</td>
+                  {/* Counts our own stock only, so it is hidden for a customer's goods rather than showing a false 0. */}
+                  {!item.customerMaterial && <td className="px-3 py-2 text-right tabular-nums text-stone-300">{oh && oh.packs != null ? `${fmt.qty(oh.packs)} ${s.innerPackType || "packs"}` : <span className="text-stone-600">0</span>}</td>}
                   <td className="px-3 py-2"><BarcodeSummary row={s} /></td>
                   <td className="px-3 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
                     <button onClick={() => setDrawer({ sku: s })} className={iconBtn} title="Edit SKU"><Pencil size={13} /></button>
@@ -906,7 +928,9 @@ function TradeFlags({ sold, purchased, onSold, onPurchased }: { sold: boolean; p
 
 /* ----------------------------- New item drawer ----------------------------- */
 
-export function NewItemDrawer({ onClose, onCreated, initialProductType = "FinishedProduct", elevated, simple }: { onClose: () => void; onCreated: (row?: any) => void; initialProductType?: string; elevated?: boolean;
+export function NewItemDrawer({ onClose, onCreated, initialProductType = "FinishedProduct", elevated, simple, customerMaterial }: { onClose: () => void; onCreated: (row?: any) => void; initialProductType?: string; elevated?: boolean;
+  /** A customer's goods: identity only. The server fixes the type and switches buying and selling off. */
+  customerMaterial?: boolean;
   /** Opened inline from a transaction form (an ad-hoc invoice/bill line), not
    *  from the Products & Services catalog page — the kind picker narrows to
    *  the three untracked kinds (a one-off line is never inventory), and
@@ -919,7 +943,7 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
   const [accounts, setAccounts] = useState<any[]>([]);
   const [taxes, setTaxes] = useState<any[]>([]);
   const [quick, setQuick] = useState<QuickAddKind | null>(null);
-  const [f, setF] = useState<Record<string, string>>({ name: "", productType: initialProductType, baseUom: "", category: "", code: "", minOhQty: "0", unitPrice: "", unitCost: "", incomeAccountId: "", expenseAccountId: "", assetAccountId: "", cogsAccountId: "", taxRateId: "", purchaseTaxRateId: "", postingGroupId: "" });
+  const [f, setF] = useState<Record<string, string>>({ name: "", productType: customerMaterial ? "RawMaterial" : initialProductType, baseUom: customerMaterial ? "kg" : "", category: "", code: "", minOhQty: "0", unitPrice: "", unitCost: "", incomeAccountId: "", expenseAccountId: "", assetAccountId: "", cogsAccountId: "", taxRateId: "", purchaseTaxRateId: "", postingGroupId: "" });
   const [lotTracked, setLotTracked] = useState(true);
   const [canBeSold, setCanBeSold] = useState(defaultTradeFlags(initialProductType).canBeSold);
   const [canBePurchased, setCanBePurchased] = useState(defaultTradeFlags(initialProductType).canBePurchased);
@@ -948,6 +972,15 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
   async function save() {
     if (!f.name.trim()) { setErr("Item name is required."); return; }
     if (meta.tracked && !f.baseUom) { setErr("A base UoM is required for inventory-tracked items."); return; }
+    if (customerMaterial) {
+      setSaving(true); setErr("");
+      const res = await fetch(`/api/inventory/items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: f.name, code: f.code, category: f.category, baseUom: f.baseUom, customerMaterial: true }) });
+      const made = await res.json().catch(() => ({}));
+      setSaving(false);
+      if (!res.ok) { setErr(made?.error || "Could not save."); return; }
+      onCreated(made);
+      return;
+    }
     // Same requirement the server enforces (account-roles-server.ts's
     // prepareItemAccounting) — checked here too so the error appears next to
     // the field instead of only after a round trip.
@@ -964,9 +997,10 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
   const KIND_ICON: Record<string, any> = { FinishedProduct: Layers, StockItem: Boxes, RawMaterial: Package, WorkInProgress: Layers, NonInventory: Package, Service: Layers, OtherCharge: Package };
 
   return (
-    <Drawer title="New item" onClose={onClose} wide elevated={elevated} footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Create item" err={err} />}>
+    <Drawer title={customerMaterial ? "New customer material" : "New item"} subtitle={customerMaterial ? "A kind of goods your customers send you. It is held for them and never appears in Products & Services." : undefined}
+      onClose={onClose} wide elevated={elevated} footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={customerMaterial ? "Create material" : "Create item"} err={err} />}>
       <div className="space-y-6">
-        <Section title="Item type">
+        {!customerMaterial && <Section title="Item type">
           <div className="grid grid-cols-2 gap-2">
             {(simple ? ITEM_KIND_LIST.filter(m => !m.tracked) : ITEM_KIND_LIST).map(m => {
               const Icon = KIND_ICON[m.kind] || Package;
@@ -980,7 +1014,7 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
               );
             })}
           </div>
-        </Section>
+        </Section>}
 
         <Section title="Identity">
           <div className="grid grid-cols-2 gap-x-4 gap-y-4">
@@ -992,11 +1026,11 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
             {meta.tracked && <Field label="Base UoM" required><UomSelect value={f.baseUom} onChange={v => set("baseUom", v)} /></Field>}
             <Field label="Category"><input className={controlInset} value={f.category} onChange={e => set("category", e.target.value)} placeholder="e.g. Oils" /></Field>
             <Field label="Item code"><input className={controlInset} value={f.code} onChange={e => set("code", e.target.value)} /></Field>
-            {meta.tracked && <Field label="Min required on-hand qty"><input type="number" className={controlInset} value={f.minOhQty} onChange={e => set("minOhQty", e.target.value)} /></Field>}
+            {meta.tracked && !customerMaterial && <Field label="Min required on-hand qty"><input type="number" className={controlInset} value={f.minOhQty} onChange={e => set("minOhQty", e.target.value)} /></Field>}
           </div>
         </Section>
 
-        {meta.tracked && (
+        {meta.tracked && !customerMaterial && (
           <label className="flex items-center gap-2.5 rounded-lg border border-stone-700 px-3 py-2.5 cursor-pointer">
             <input type="checkbox" checked={lotTracked} onChange={e => setLotTracked(e.target.checked)} className="accent-emerald-600" />
             <div>
@@ -1006,6 +1040,7 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
           </label>
         )}
 
+        {!customerMaterial && <>
         <TradeFlags sold={canBeSold} purchased={canBePurchased} onSold={setCanBeSold} onPurchased={setCanBePurchased} />
         {canBePurchased && !simple && <SourcingToggle policy={sourcingPolicy} onChange={setSourcingPolicy} baseUom={f.baseUom} />}
 
@@ -1057,6 +1092,7 @@ export function NewItemDrawer({ onClose, onCreated, initialProductType = "Finish
             value={{ postingGroupId: f.postingGroupId, assetAccountId: f.assetAccountId, cogsAccountId: f.cogsAccountId, incomeAccountId: f.incomeAccountId }}
             onChange={p => setF(prev => ({ ...prev, ...p }))} />
         )}
+        </>}
       </div>
       {quick && <QuickAdd kind={quick}
         onClose={() => setQuick(null)}
@@ -1076,6 +1112,7 @@ function EditItemDrawer({ item, onClose, onSaved }: { item: any; onClose: () => 
   const [accounts, setAccounts] = useState<any[]>([]);
   const [taxes, setTaxes] = useState<any[]>([]);
   const meta = kindOf(item.productType);
+  const customer = !!item.customerMaterial;
   const [f, setF] = useState<Record<string, string>>({
     name: item.name ?? "", category: item.category ?? "", code: item.code ?? "", status: item.status ?? "Active",
     minOhQty: String(item.minOhQty ?? "0"), unitPrice: item.unitPrice != null ? String(item.unitPrice) : "", unitCost: item.unitCost != null ? String(item.unitCost) : "",
@@ -1104,7 +1141,9 @@ function EditItemDrawer({ item, onClose, onSaved }: { item: any; onClose: () => 
     // The policy is sent only when it changed: the server refuses a switch to
     // "any supplier" while pack configurations exist, and an unrelated rename
     // must never trip over that check.
-    const body = { ...(sourcingPolicy !== originalPolicy ? { ...f, sourcingPolicy } : f), canBeSold, canBePurchased };
+    // A customer's material sends its identity only: it has no prices or accounts to save.
+    const body = customer ? { name: f.name, category: f.category, code: f.code, status: f.status }
+      : { ...(sourcingPolicy !== originalPolicy ? { ...f, sourcingPolicy } : f), canBeSold, canBePurchased };
     const r = await fetch(`/api/inventory/items/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setSaving(false);
     if (!r.ok) { setErr((await r.json().catch(() => ({})))?.error || "Could not save."); return; }
@@ -1114,16 +1153,17 @@ function EditItemDrawer({ item, onClose, onSaved }: { item: any; onClose: () => 
   return (
     <Drawer title={`Edit ${item.name}`} onClose={onClose} wide footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save changes" err={err} />}>
       <div className="space-y-6">
-        <div className="flex items-center gap-2"><TypeBadge t={item.productType} /><span className="text-[11px] text-stone-500">Base UoM {item.baseUom || "—"} · type &amp; base UoM lock once the item has stock</span></div>
+        <div className="flex items-center gap-2">{customer ? <CustomerBadge /> : <TypeBadge t={item.productType} />}<span className="text-[11px] text-stone-500">Base UoM {item.baseUom || "—"} · {customer ? "a customer's material stays one" : "type & base UoM lock once the item has stock"}</span></div>
         <Section title="Identity">
           <div className="grid grid-cols-2 gap-x-4 gap-y-4">
             <Field label="Item name" required><input className={controlInset} value={f.name} onChange={e => set("name", e.target.value)} /></Field>
             <Field label="Category"><input className={controlInset} value={f.category} onChange={e => set("category", e.target.value)} /></Field>
             <Field label="Item code"><input className={controlInset} value={f.code} onChange={e => set("code", e.target.value)} /></Field>
-            {meta.tracked && <Field label="Min on-hand"><input type="number" className={controlInset} value={f.minOhQty} onChange={e => set("minOhQty", e.target.value)} /></Field>}
+            {meta.tracked && !customer && <Field label="Min on-hand"><input type="number" className={controlInset} value={f.minOhQty} onChange={e => set("minOhQty", e.target.value)} /></Field>}
             <Field label="Status" className="col-span-2"><SelectField inset value={f.status} onChange={e => set("status", e.target.value)}><option>Active</option><option>Inactive</option></SelectField></Field>
           </div>
         </Section>
+        {!customer && <>
         <TradeFlags sold={canBeSold} purchased={canBePurchased} onSold={setCanBeSold} onPurchased={setCanBePurchased} />
         {canBePurchased && <SourcingToggle policy={sourcingPolicy} onChange={setSourcingPolicy} baseUom={item.baseUom} />}
         <Section title={meta.tracked ? "Pricing & tax" : "Accounting"} className="pt-2 border-t border-stone-800">
@@ -1141,6 +1181,7 @@ function EditItemDrawer({ item, onClose, onSaved }: { item: any; onClose: () => 
             value={{ postingGroupId: f.postingGroupId, assetAccountId: f.assetAccountId, cogsAccountId: f.cogsAccountId, incomeAccountId: f.incomeAccountId }}
             onChange={p => setF(prev => ({ ...prev, ...p }))} />
         )}
+        </>}
       </div>
     </Drawer>
   );

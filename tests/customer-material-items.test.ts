@@ -7,6 +7,15 @@ import { join } from "node:path";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
+describe("a customer's material never becomes one of our items", () => {
+  it("the server refuses releasing it, changing its type, or buying and selling it", () => {
+    const route = read("app/api/inventory/items/[id]/route.ts");
+    expect(route).toMatch(/existing\.customerMaterial && \(b\.customerMaterial === false \|\| changingKind \|\| b\.canBeSold === true \|\| b\.canBePurchased === true\)/);
+    expect(route).not.toMatch(/set\.customerMaterial = b\.customerMaterial/);
+    expect(read("components/customer-stock/materials.tsx")).not.toContain("customerMaterial: false");
+  });
+});
+
 describe("customer materials stay out of ordinary item lists", () => {
   const items = read("app/api/inventory/items/route.ts");
 
@@ -44,7 +53,9 @@ describe("the Co-Manufacturer screens ask for them", () => {
   it("receiving customer goods and service rates read the customer-material list", () => {
     expect(read("components/customer-stock/receive-drawer.tsx")).toContain("customerMaterial=only");
     expect(read("components/customer-stock/rates-drawer.tsx")).toContain("customerMaterial=only");
-    expect(read("components/customer-stock/materials.tsx")).toContain("customerMaterial=only");
+    // Customer materials is the Products & Services register in its customer mode, so it cannot drift from it.
+    expect(read("components/customer-stock/materials.tsx")).toContain("<ProductsRegister key={version} customerMaterials");
+    expect(read("components/products-register.tsx")).toContain("customerMaterial=only");
   });
 
   it("the migration is additive: one boolean, false for every existing item", () => {

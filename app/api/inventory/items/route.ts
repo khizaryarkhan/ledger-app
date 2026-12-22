@@ -4,9 +4,9 @@
  */
 
 import { db } from "@/db";
-import { apItems } from "@/db/schema";
+import { apItems, inventoryLots } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
-import { and, eq, asc } from "drizzle-orm";
+import { and, eq, asc, isNotNull, sql } from "drizzle-orm";
 import { kindOf, qboItemType, defaultTradeFlags } from "@/lib/inventory/item-kinds";
 import { sourcingOf, defaultSourcingPolicy } from "@/lib/inventory/sourcing";
 import { itemNameTaken, duplicateNameMessage } from "@/lib/inventory/item-name";
@@ -27,8 +27,18 @@ export async function GET(req: Request) {
   const scope = cm === "only" ? eq(apItems.customerMaterial, true) : cm === "include" ? undefined : eq(apItems.customerMaterial, false);
   const base = type ? and(eq(apItems.orgId, orgId!), eq(apItems.productType, type)) : eq(apItems.orgId, orgId!);
   const rows = await db.select().from(apItems).where(scope ? and(base, scope) : base).orderBy(asc(apItems.name));
+  // A customer's goods are never in our own on-hand figures, so their register also needs what is held for customers: open owned lots.
+  const held = new Map<string, number>();
+  if (cm === "only") {
+    const sums = await db.select({ itemId: inventoryLots.itemId, qty: sql<string>`coalesce(sum(${inventoryLots.remainingQty}), 0)` })
+      .from(inventoryLots)
+      .where(and(eq(inventoryLots.orgId, orgId!), eq(inventoryLots.status, "Open"), isNotNull(inventoryLots.ownerPartyId)))
+      .groupBy(inventoryLots.itemId);
+    for (const x of sums) held.set(x.itemId, Number(x.qty));
+  }
   return ok(rows.map(r => ({
     customerMaterial: r.customerMaterial,
+    ...(cm === "only" ? { heldQty: held.get(r.id) ?? 0 } : {}),
     id: r.id, name: r.name, code: r.code, category: r.category, baseUom: r.baseUom,
     productType: r.productType, status: r.status, minOhQty: Number(r.minOhQty ?? 0), source: r.source,
     unitPrice: r.unitPrice, unitCost: r.unitCost, incomeAccountId: r.incomeAccountId, expenseAccountId: r.expenseAccountId, taxRateId: r.taxRateId,

@@ -108,16 +108,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (b.purchaseTaxRateId !== undefined) set.purchaseTaxRateId = s(b.purchaseTaxRateId, 64);
   if (typeof b.canBeSold === "boolean") set.canBeSold = b.canBeSold;
   if (typeof b.canBePurchased === "boolean") set.canBePurchased = b.canBePurchased;
-  // Turning an item into a customer's material (or back). It is never bought or sold, so those switches go off; it cannot be one while it
+  // A customer's material stays one: it never becomes a raw material or any other item of ours, and is never switched on for buying
+  // or selling.
+  if (existing.customerMaterial && (b.customerMaterial === false || changingKind || b.canBeSold === true || b.canBePurchased === true)) {
+    return bad("This is a customer's material. It cannot become a raw material or any other item of yours, or be bought or sold. Create a separate item instead.", 409);
+  }
+  // Turning an item into a customer's material (one way). It is never bought or sold, so those switches go off; it cannot be one while it
   // holds stock of our own, because that stock is on our books and a customer's goods are not.
-  if (typeof b.customerMaterial === "boolean" && b.customerMaterial !== existing.customerMaterial) {
-    if (b.customerMaterial) {
-      const [own] = await db.select({ id: inventoryLots.id }).from(inventoryLots)
-        .where(and(eq(inventoryLots.orgId, orgId!), eq(inventoryLots.itemId, params.id), isNull(inventoryLots.ownerPartyId))).limit(1);
-      if (own) return bad("This item has stock of your own, so it cannot become a customer's material. Create a separate item for the customer's goods.", 409);
-      set.canBeSold = false; set.canBePurchased = false;
-    }
-    set.customerMaterial = b.customerMaterial;
+  if (b.customerMaterial === true && !existing.customerMaterial) {
+    const [own] = await db.select({ id: inventoryLots.id }).from(inventoryLots)
+      .where(and(eq(inventoryLots.orgId, orgId!), eq(inventoryLots.itemId, params.id), isNull(inventoryLots.ownerPartyId))).limit(1);
+    if (own) return bad("This item has stock of your own, so it cannot become a customer's material. Create a separate item for the customer's goods.", 409);
+    set.canBeSold = false; set.canBePurchased = false;
+    set.customerMaterial = true;
   }
   if (b.sourcingPolicy !== undefined) {
     const meta = sourcingOf(b.sourcingPolicy);
