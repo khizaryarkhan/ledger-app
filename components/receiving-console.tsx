@@ -10,7 +10,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStockLocations, LocationField, defaultLocationId } from "@/components/location-picker";
 import { useData } from "@/components/data-provider";
-import { useWorkspaces } from "@/components/use-workspaces";
 import { suggestLot } from "@/lib/inventory/lot-suggestion-client";
 import { Plus, RefreshCw, X, Loader, Check, Trash2, FileText, ChevronLeft, ChevronRight, Truck, Package, Boxes, Pencil, Search, Clock, Tag } from "lucide-react";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -35,10 +34,6 @@ const money = fmt.num2;
 export function ReceivingConsole() {
   const { orgSettings } = useData() as any;
   const ccy = orgSettings?.currency ?? "EUR";
-  // The Co-Manufacturer menu names this screen differently. False until the organisation has loaded, so the server and first
-  // client render agree.
-  const { department } = useWorkspaces();
-  const inCoManufacturer = !!orgSettings?.enabledModules && department === "processing";
   const [rows, setRows] = useState<any[] | null>(null);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
@@ -125,7 +120,7 @@ export function ReceivingConsole() {
 
   return (
     <ListPage>
-      <ListPageHeader title={inCoManufacturer ? "Dyes & chemicals received" : "Receiving"} subtitle="Record goods received into stock — against a PO or ad-hoc. Then tick received receipts and create a Bill to clear the GR/IR accrual to Accounts Payable.">
+      <ListPageHeader title="Receiving" subtitle="Record goods received into stock — against a PO or ad-hoc. Then tick received receipts and create a Bill to clear the GR/IR accrual to Accounts Payable.">
         {selectedIds.length > 0 && (
           <button disabled={!canBill} onClick={() => setBilling(true)} className="flex items-center gap-1.5 text-[13px] font-semibold bg-stone-100 text-stone-900 rounded-lg px-3.5 py-2 hover:bg-white disabled:opacity-40" title={canBill ? "" : "Select unbilled receipts from one supplier"}>
             <FileText size={14} /> Bill {selectedIds.length} receipt{selectedIds.length > 1 ? "s" : ""}

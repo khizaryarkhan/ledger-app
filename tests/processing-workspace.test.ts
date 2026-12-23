@@ -53,7 +53,15 @@ describe("Processing menu", () => {
       expect(hrefs(processing), h).toContain(h);
       expect(between(hook, "const isSharedEntity", "const pathDepartment"), h).toContain(`"${h}"`);
     }
-    expect(hook).toMatch(/lastDept === "processing" &&\s*\(pathname\.startsWith\("\/accounting\/new\/"\)/);
+    expect(between(hook, "const isDocumentFromProcessing", "const pathDepartment")).toContain('pathname.startsWith("/accounting/new/")');
+  });
+
+  it("lists all four purchase screens together, and offers the board as a list only", () => {
+    const purchases = between(processing, 'label: "Purchases"', 'label: "Reports"');
+    expect(hrefs(purchases)).toEqual(["/payables/suppliers", "/accounting/trade/purchase-orders", "/supply-chain/receiving", "/payables/bills"]);
+    expect(hrefs(processing)).toContain("/board");
+    expect(hook).toContain('pathname === "/board"');
+    expect(read("app/(app)/board/page.tsx")).toMatch(/\{!listOnly && \(/);
   });
 
   it("never names a group Other, More or Misc", () => {

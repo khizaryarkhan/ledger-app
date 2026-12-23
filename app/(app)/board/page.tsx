@@ -8,6 +8,7 @@ import { Users, Briefcase, ChevronRight, LayoutGrid, List as ListIcon, Search } 
 import { DEFAULT_STAGES, resolveStageLabel, Stage, isExceptionStage, stageChipClass, stageDotClass } from "@/lib/stages";
 import { BoardList, type BoardRow } from "@/components/board-list";
 import { SelectField, control } from "@/components/form-kit";
+import { useWorkspaces } from "@/components/use-workspaces";
 
 // Renders a compact "PKR 1,499,999 · USD 25,000" breakdown — one pill per currency.
 function CurrencyPills({ breakdown, className }: { breakdown: Record<string, number>; className?: string }) {
@@ -213,6 +214,8 @@ export default function BoardPage() {
 
   const [groupBy, setGroupBy] = useState<"customer" | "project">("customer");
   const [viewMode, setViewMode] = useState<"cards" | "list">("list");
+  // From Co-Manufacturer the board is a list only: it opens on the list and offers no card view.
+  const listOnly = useWorkspaces().department === "processing";
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draggingOverStage, setDraggingOverStage] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<string | null>(null);
@@ -496,6 +499,7 @@ export default function BoardPage() {
               left decides WHICH ROWS you see and this decides how they are
               drawn. Flush against the filters it read as a seventh filter. */}
           <span className="w-px h-6 bg-stone-800 mx-1" />
+          {!listOnly && (
           <div className="flex bg-stone-800 rounded-md p-0.5 border border-stone-700">
             <button onClick={() => setViewMode("cards")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${viewMode === "cards" ? "bg-primary text-white shadow-sm" : "text-stone-400 hover:text-stone-200"}`}>
@@ -506,6 +510,7 @@ export default function BoardPage() {
               <ListIcon size={12} /> List
             </button>
           </div>
+          )}
         </div>
       </div>
 

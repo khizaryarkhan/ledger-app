@@ -389,7 +389,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
 
   // Processing (toll and contract processing): only what a business that works on goods its customers own uses, in one place. Shown to
   // an org with the customer-owned-stock module (lib/modules.ts). The customer-specific screens live ONLY here; Work Centres ("Machines"
-  // here) and Goods Receipts ("Dyes & Chemicals Received" here) are shared with Supply Chain (use-workspaces.ts keeps whichever workspace
+  // here) and Goods Receipts are shared with Supply Chain (use-workspaces.ts keeps whichever workspace
   // the user came from). Every URL is unchanged, so no bookmark moves. Groups follow the order a job moves through the works, never "Other".
   // Loads, formulas and work centres need Manufacturing; a tolling org has it, but never draw a link that would only show a notice.
   const mfg = (...items: NavItem[]): NavItem[] => (on("manufacturing") ? items : []);
@@ -426,13 +426,26 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/customer-statement", label: "Customer Stock Statement", icon: ScrollText },
       ],
     },
-    // Shared with Receivables and Payables: these four screens keep this menu (use-workspaces.ts). Invoices and Bills need their module.
+    // Shared with Receivables, Payables and Supply Chain: these screens keep this menu (use-workspaces.ts). Each shows only with its module.
     {
-      label: "Customers and suppliers",
+      label: "Sales",
       items: [
         { href: "/customers", label: "Customers", icon: Users },
-        ...(on("receivables") ? [{ href: "/invoices", label: "Invoices", icon: FileText }] : []),
+        ...(on("receivables") ? [
+          { href: "/invoices", label: "Invoices", icon: FileText },
+          // List view only from here (app/(app)/board).
+          { href: "/board", label: "Collections Board", icon: Kanban },
+        ] : []),
+      ],
+    },
+    {
+      label: "Purchases",
+      items: [
         { href: "/payables/suppliers", label: "Suppliers", icon: Building2 },
+        ...mfg(
+          { href: "/accounting/trade/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
+          { href: "/supply-chain/receiving", label: "Goods Receipts", icon: PackageCheck },
+        ),
         ...(on("payables") ? [{ href: "/payables/bills", label: "Bills", icon: Receipt }] : []),
       ],
     },
@@ -448,14 +461,12 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       ],
     },
     {
-      label: "Setup and buying",
+      label: "Setup",
       items: [
         { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
         ...mfg(
           { href: "/supply-chain/work-centres", label: "Machines", icon: Factory },
           { href: "/accounting/reports/stock-status", label: "Stock Status", icon: ClipboardList },
-          { href: "/accounting/trade/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
-          { href: "/supply-chain/receiving", label: "Dyes & Chemicals Received", icon: PackageCheck },
         ),
       ],
     },
