@@ -75,7 +75,7 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   // Ingredient formulas (all versions of one formula share its code).
   { type: "Formula",       label: "Formulas",          prefix: "FM-",   padding: 4 },
   // Goods handed back to the customer who owns them (moves quantity only, never money).
-  { type: "CustomerDelivery", label: "Customer Deliveries", prefix: "CD-", padding: 4 },
+  { type: "CustomerDelivery", label: "Customer Deliveries", prefix: "DCD-", padding: 4 },
   // Goods a customer sends back to be worked again (moves quantity only, never money).
   { type: "ReworkReturn", label: "Rework Returns", prefix: "RWR-", padding: 4 },
   // A customer's claim for process loss above the agreed tolerance.

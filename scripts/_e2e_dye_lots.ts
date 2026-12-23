@@ -264,6 +264,19 @@ async function main() {
     check("a passed report releases the goods", (await shipRows()).some(r => r.available > 0));
     const hist = (await Test.gsmHistory(orgId)).filter(h => h.reportNo === retest.reportNo);
     check("finished GSM is kept for the next receipt", hist.some(h => h.gsm === 182 && h.reqGsm === 180), JSON.stringify(hist));
+    // ── delivery challan ──
+    const ribShare = async () => (await TDel.deliverableFor(orgId, partyId)).find(r => r.batchId === fb && r.lotId === wr)!;
+    const send = async (qty: number, rolls: number) => TDel.postDelivery(orgId, { partyId, date: "2026-12-23", vehicle: "LEA-1", driver: "A", lines: [{ batchId: fb, lotId: wr, qty, rolls }] }, null);
+    const ribBefore = await ribShare();
+    check("a share knows its grey weight and dye lot", ribBefore.challan?.greyTotal === 20 && ribBefore.challan.dyeLotNo === "F " + stamp, JSON.stringify(ribBefore.challan));
+    const one = await send(7, 0);
+    const two = await send((await ribShare()).available, 1);
+    const notes = [await TDel.deliveryNote(orgId, one.id), await TDel.deliveryNote(orgId, two.id)];
+    const greys = notes.map(n => n.lines[0].challan!.grey!);
+    check("two part deliveries add back to the grey weight", Math.abs(greys[0] + greys[1] - 20) < 0.001, greys.join(" + "));
+    check("the challan keeps lot, colour, vehicle and number", notes[0].vehicle === "LEA-1" && notes[0].lines[0].challan!.colour === "E2E Navy" && !!notes[0].deliveryNo, notes[0].deliveryNo + " " + notes[0].lines[0].challan!.colour);
+    await TDel.voidDelivery(orgId, two.id);
+    await TDel.voidDelivery(orgId, one.id);
     const col = (await H.createShade(orgId, { partyId, name: "E2E Coloro " + stamp, depth: "dark", matchAgainst: "coloro", colorRef: "130-20-15" }, null)).shade!;
     check("a colour keeps its standard and reference", col.matchAgainst === "coloro" && col.colorRef === "130-20-15");
     await db.delete(S.testReports).where(eq(S.testReports.dyeLotId, fLot.id));

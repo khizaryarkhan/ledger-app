@@ -11,6 +11,8 @@
 
 import { db } from "@/db";
 import { waitingForReport } from "@/lib/dyeing/testing-server";
+import { shareInfo, type ShareInfo } from "@/lib/dyeing/challan-server";
+import { greyPart, type ChallanLine } from "@/lib/dyeing/challan";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   apItems, clientReceipts, customerDeliveries, customerDeliveryLines, inventoryLots, reworkLines, inventoryMovements, loadChecks, parties,
@@ -46,6 +48,7 @@ export type ShareRow = {
   batchId: string; batchNo: string | null; lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; uom: string | null;
   outQty: number; delivered: number; rerunTaken: number; remaining: number; available: number; blocked: Blocked; blockedText: string | null;
   quality: QualityStatus; endedAt: Date | null; label: string;
+  challan?: ShareInfo;
 };
 
 /** Every finished load of this customer, split over its source lots, with what may be delivered from each share right now. */
@@ -91,12 +94,14 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
       });
     }
   }
+  const info = await shareInfo(orgId, partyId, rows);
+  for (const r of rows) r.challan = info.get(shareKey(r.batchId, r.lotId));
   return rows.sort((a, b) => String(a.lotNo).localeCompare(String(b.lotNo)) || String(a.batchNo).localeCompare(String(b.batchNo)));
 }
 
 /* ───────────────────────────── posting a delivery ───────────────────────────── */
 
-export type DeliveryInput = { partyId?: unknown; date?: unknown; ref?: unknown; note?: unknown; lines?: { batchId?: unknown; lotId?: unknown; qty?: unknown }[] };
+export type DeliveryInput = { partyId?: unknown; date?: unknown; ref?: unknown; note?: unknown; vehicle?: unknown; driver?: unknown; lines?: { batchId?: unknown; lotId?: unknown; qty?: unknown; rolls?: unknown }[] };
 type Take = { locationId: string; qty: number };
 
 export async function postDelivery(orgId: string, input: DeliveryInput, actorId: string | null) {
@@ -124,6 +129,22 @@ export async function postDelivery(orgId: string, input: DeliveryInput, actorId:
     const l = lotBy.get(id);
     if (!l) fail("One of the lots was not found.");
     if (l!.owner !== partyId) fail(`Lot ${l!.lotNo ?? ""} does not belong to ${party!.name}.`);
+  }
+
+  const rolls = input.lines!.map(l => (l?.rolls == null || String(l.rolls).trim() === "" ? null : Number(l.rolls)));
+  if (rolls.some(r => r !== null && (!Number.isInteger(r) || r < 0 || r > 100000))) fail("Rolls must be a whole number.");
+  // What the challan prints, worked out before anything is written.
+  const info = new Map(rows.map(r => [shareKey(r.batchId, r.lotId), r.challan]));
+  const challans: (ChallanLine | null)[] = lines.map((l, i) => {
+    const s = info.get(shareKey(l.batchId, l.lotId));
+    if (!s) return null;
+    const { greyTotal, effectiveOut, deliveredBefore, greyBefore, rollsLeft, ...refs } = s;
+    return { ...refs, rolls: rolls[i], grey: greyPart(greyTotal, effectiveOut, deliveredBefore, l.qty, greyBefore) };
+  });
+
+  for (const [i, l] of lines.entries()) {
+    const left = info.get(shareKey(l.batchId, l.lotId))?.rollsLeft;
+    if (rolls[i] !== null && left != null && rolls[i]! > left) fail(`Only ${left} rolls of one of these lines are left to send.`);
   }
 
   // How much of each LOT every line frees, from the lot's overall yield and what earlier deliveries already freed.
@@ -172,6 +193,7 @@ export async function postDelivery(orgId: string, input: DeliveryInput, actorId:
   const deliveryNo = await nextDocNumber(orgId, "CustomerDelivery");
   const [head] = await db.insert(customerDeliveries).values({
     orgId, deliveryNo, partyId, deliveryDate: input.date as string, ref: str(input.ref, 64), note: str(input.note, 255), createdBy: actorId,
+    vehicle: str(input.vehicle, 40), driver: str(input.driver, 80),
   } as any).returning({ id: customerDeliveries.id });
   const undo = async (claimed: { lotId: string; qty: number }[], taken: { lotId: string; locationId: string; qty: number }[]) => {
     for (const t of taken) await placeQty(orgId, t.lotId, t.locationId, t.qty).catch(e => console.error("[delivery] could not put a placement back:", t, e));
@@ -181,7 +203,7 @@ export async function postDelivery(orgId: string, input: DeliveryInput, actorId:
   };
   try {
     await db.insert(customerDeliveryLines).values(lines.map((l, i) => ({
-      orgId, deliveryId: head.id, batchId: l.batchId, lotId: l.lotId, qtyOut: nQty(l.qty), releasedQty: nQty(lineRel[i]), lossQty: nQty(lineRel[i] - l.qty), placements: takes[i],
+      orgId, deliveryId: head.id, batchId: l.batchId, lotId: l.lotId, qtyOut: nQty(l.qty), releasedQty: nQty(lineRel[i]), lossQty: nQty(lineRel[i] - l.qty), placements: takes[i], challan: challans[i],
     })) as any);
   } catch (e) { await db.delete(customerDeliveries).where(eq(customerDeliveries.id, head.id)).catch(() => {}); throw e; }
 
@@ -329,7 +351,7 @@ export async function deliveryNote(orgId: string, id: string) {
   const lines = await db.select({
     id: customerDeliveryLines.id, batchId: customerDeliveryLines.batchId, lotId: customerDeliveryLines.lotId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty, loss: customerDeliveryLines.lossQty,
     lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name, uom: apItems.baseUom, descriptor: inventoryLots.descriptor, batchNo: processBatches.batchNo,
-    reworkLineId: processBatches.reworkLineId,
+    reworkLineId: processBatches.reworkLineId, challan: customerDeliveryLines.challan,
   }).from(customerDeliveryLines).innerJoin(inventoryLots, eq(inventoryLots.id, customerDeliveryLines.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
     .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
     .where(and(eq(customerDeliveryLines.deliveryId, id), eq(customerDeliveryLines.orgId, orgId)));
@@ -344,10 +366,10 @@ export async function deliveryNote(orgId: string, id: string) {
   const inv = await invoicedLines(orgId, [id]);
   const out = lines.map(l => {
     const qtyOut = num(l.qtyOut), released = num(l.released);
-    return { ...l, rework: !!l.reworkLineId, qtyOut, released, loss: num(l.loss), lossPct: released > 0 ? Math.round(((released - qtyOut) / released) * 1e6) / 1e4 : null, checks: latest(l.batchId), invoiceEntryId: inv.get(l.id)?.entryId ?? null };
+    return { ...l, challan: l.challan as ChallanLine | null, rework: !!l.reworkLineId, qtyOut, released, loss: num(l.loss), lossPct: released > 0 ? Math.round(((released - qtyOut) / released) * 1e6) / 1e4 : null, checks: latest(l.batchId), invoiceEntryId: inv.get(l.id)?.entryId ?? null };
   });
   return {
-    id: d!.d.id, deliveryNo: d!.d.deliveryNo, deliveryDate: d!.d.deliveryDate, ref: d!.d.ref, note: d!.d.note, status: d!.d.status, partyName: d!.partyName,
+    id: d!.d.id, deliveryNo: d!.d.deliveryNo, deliveryDate: d!.d.deliveryDate, ref: d!.d.ref, note: d!.d.note, vehicle: d!.d.vehicle, driver: d!.d.driver, status: d!.d.status, partyName: d!.partyName,
     lines: out, totals: { qtyOut: roundQty(out.reduce((s, l) => s + l.qtyOut, 0)), released: roundQty(out.reduce((s, l) => s + l.released, 0)), loss: roundQty(out.reduce((s, l) => s + l.loss, 0)) },
   };
 }

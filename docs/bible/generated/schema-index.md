@@ -49,8 +49,8 @@
 | crm_field_defs | 11 |  | crm_field_values |
 | crm_field_values | 6 | crm_field_defs |  |
 | crm_quotes | 16 | crm_accounts |  |
-| customer_deliveries | 11 | organisations | customer_delivery_lines |
-| customer_delivery_lines | 9 | customer_deliveries, organisations |  |
+| customer_deliveries | 13 | organisations | customer_delivery_lines |
+| customer_delivery_lines | 10 | customer_deliveries, organisations |  |
 | customer_portal_tokens | 11 | customers, organisations, users | invoice_disputes, invoice_promises |
 | customers | 36 | countries, organisations, regions, reps, users | audit_events, communications, contacts, customer_portal_tokens, deposits, estimates, invoice_disputes, invoice_promises, invoices, journal_entry_ar_lines, journal_lines, payments, projects, refund_receipts, tasks |
 | data_point_mappings | 11 | organisations, users |  |

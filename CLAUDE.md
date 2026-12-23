@@ -7361,3 +7361,6 @@ Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan c
 - The verdict is a "Testing report" `load_checks` row on every batch, which `addCheck` / `deleteCheck` refuse to touch. "Report required" blocks
   delivery of that exporter's DYE LOT batches only. Passed, non-concession GSM shows at receiving. The exporter's print never shows the dye bath.
 - A shade's `match_against` is the colour STANDARD (Pantone, Coloro, …) and `color_ref` its number. No colour list or value is shipped.
+- **Delivery challan (0182)** is the print of a customer delivery when every line is in kg and one has a dye lot; otherwise the delivery note.
+  Rolls, grey weight and references are frozen on each line (`customer_delivery_lines.challan`). Grey = the exporter's wastage basis, shared by
+  finished kg so part deliveries add back exactly (`lib/dyeing/challan.ts`). The series is `DCD-`, renameable under Numbering.

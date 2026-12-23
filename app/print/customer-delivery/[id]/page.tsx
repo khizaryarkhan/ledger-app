@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CustomerDeliveryNote, type DeliveryNoteData } from "@/components/customer-delivery-note";
+import { DeliveryChallan, type ChallanData } from "@/components/dye-lots/challan-sheet";
 
 export default function PrintCustomerDeliveryPage() {
   const id = String(useParams().id || "");
@@ -17,5 +18,7 @@ export default function PrintCustomerDeliveryPage() {
 
   if (err) return <div style={{ padding: 40, fontFamily: "system-ui" }}>{err}</div>;
   if (!data) return <div style={{ padding: 40, fontFamily: "system-ui", color: "#6b7280" }}>Loading…</div>;
-  return <CustomerDeliveryNote data={data} />;
+  // Goods that went through a dye lot print as a delivery challan; everything else keeps the plain delivery note.
+  const challan = data as unknown as ChallanData;
+  return challan.lines.every(l => l.challan) && challan.lines.some(l => l.challan?.dyeLotNo) ? <DeliveryChallan data={challan} /> : <CustomerDeliveryNote data={data} />;
 }

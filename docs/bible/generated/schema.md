@@ -839,6 +839,8 @@ A delivery of goods a CUSTOMER owns back to them after processing (0163). Quanti
 - id: uuid pk NN
 - org_id: uuid NN
 - delivery_no: varchar(32)
+- vehicle: varchar(40)
+- driver: varchar(80)
 - party_id: uuid NN
 - delivery_date: date NN
 - ref: varchar(64)
@@ -859,6 +861,7 @@ A delivery of goods a CUSTOMER owns back to them after processing (0163). Quanti
 - released_qty: numeric(20, 6) NN
 - loss_qty: numeric(20, 6) NN =0
 - placements: jsonb — [{ locationId, qty }] taken, so a void puts it back
+- challan: jsonb — 0182: rolls, grey weight and references, frozen at posting
 - fk org_id → organisations.id
 - fk delivery_id → customer_deliveries.id
 

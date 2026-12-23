@@ -2870,6 +2870,8 @@ export const customerDeliveries = pgTable("customer_deliveries", {
   id:           uuid("id").defaultRandom().primaryKey(),
   orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
   deliveryNo:   varchar("delivery_no", { length: 32 }),
+  vehicle:      varchar("vehicle", { length: 40 }),
+  driver:       varchar("driver", { length: 80 }),
   partyId:      uuid("party_id").notNull(),
   deliveryDate: date("delivery_date").notNull(),
   ref:          varchar("ref", { length: 64 }),
@@ -2892,6 +2894,7 @@ export const customerDeliveryLines = pgTable("customer_delivery_lines", {
   releasedQty: numeric("released_qty", { precision: 20, scale: 6 }).notNull(),
   lossQty:     numeric("loss_qty", { precision: 20, scale: 6 }).notNull().default("0"),
   placements:  jsonb("placements"),                                // [{ locationId, qty }] taken, so a void puts it back
+  challan:     jsonb("challan"),                                   // 0182: rolls, grey weight and references, frozen at posting
 }, (t) => ({
   customer_delivery_lines_delivery_idx: index("customer_delivery_lines_delivery_idx").on(t.deliveryId),
   customer_delivery_lines_lot_idx:      index("customer_delivery_lines_lot_idx").on(t.orgId, t.lotId),
