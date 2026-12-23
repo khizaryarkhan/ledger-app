@@ -94,7 +94,7 @@ export function DyeLotDetail({ id }: { id: string }) {
 
   const unbatched = lot.lines.filter(l => l.unbatchedKg > 0.009);
   const finishes = [...new Set(lot.lines.flatMap(l => l.finishes ?? []))];
-  const nameOf = new Map(lot.lines.map(l => [l.lotId, l.itemName]));
+  const nameOf = new Map(lot.lines.map(l => [l.lotId, l.label]));
 
   return (
     <ListPage>
@@ -162,7 +162,7 @@ export function DyeLotDetail({ id }: { id: string }) {
           <div className="flex items-center justify-between mb-2 gap-3">
             <h2 className="text-[15px] font-semibold text-stone-100">Batches</h2>
             <div className="flex items-center gap-3">
-              {unbatched.length > 0 && <span className="text-[12px] text-amber-400">Unbatched: {unbatched.map(l => `${l.itemName} ${l.unbatchedRolls != null ? `${l.unbatchedRolls} rolls / ` : ""}${fmt.qty(l.unbatchedKg)} kg`).join("; ")}</span>}
+              {unbatched.length > 0 && <span className="text-[12px] text-amber-400">Unbatched: {unbatched.map(l => `${l.label} ${l.unbatchedRolls != null ? `${l.unbatchedRolls} rolls / ` : ""}${fmt.qty(l.unbatchedKg)} kg`).join("; ")}</span>}
               <Button icon={Cog} disabled={!unbatched.length} onClick={() => setPlanning(true)}>Plan batches</Button>
             </div>
           </div>
@@ -205,7 +205,7 @@ export function DyeLotDetail({ id }: { id: string }) {
       </div>
       {planning && (
         <BatchDrawer lotId={id} lotNo={lot.dyeLotNo} partyId={lot.partyId}
-          lines={lot.lines.map(l => ({ key: l.lotId, label: l.itemName, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }))}
+          lines={lot.lines.map(l => ({ key: l.lotId, label: l.label, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }))}
           onClose={() => setPlanning(false)} onDone={m => { setPlanning(false); say(m); load(); }} />
       )}
       {adding && (

@@ -49,7 +49,7 @@ export default function PrintDyeLotPage() {
   if (err) return <div style={{ padding: 40, fontFamily: "system-ui" }}>{err}</div>;
   if (!lot) return <div style={{ padding: 40, fontFamily: "system-ui", color: "#6b7280" }}>Loading…</div>;
 
-  const nameOf = new Map(lot.lines.map(l => [l.lotId, l.itemName]));
+  const nameOf = new Map(lot.lines.map(l => [l.lotId, l.label]));
   const batches = lot.batches.filter(b => b.status !== "Cancelled");
   const finishes = [...new Set(lot.lines.flatMap(l => l.finishes ?? []))];
   const refs = (pick: (l: Data["lines"][number]) => string | null) => [...new Set(lot.lines.map(pick).filter(Boolean))].join(", ");
@@ -116,7 +116,7 @@ export default function PrintDyeLotPage() {
         <h2>Result</h2>
         <table className="write">
           <thead><tr><th>Material</th><th>Finished rolls</th><th>Finished kg</th><th>GSM</th><th>Width</th><th>Shrinkage L × W</th><th>Shade check</th></tr></thead>
-          <tbody>{lot.lines.map(l => <tr key={l.lotId}><td>{l.itemName}</td><td /><td /><td /><td /><td /><td /></tr>)}</tbody>
+          <tbody>{lot.lines.map(l => <tr key={l.lotId}><td>{l.label}</td><td /><td /><td /><td /><td /><td /></tr>)}</tbody>
         </table>
       </div>
     </>

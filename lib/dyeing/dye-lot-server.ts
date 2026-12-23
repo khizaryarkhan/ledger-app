@@ -419,7 +419,8 @@ export async function dyeLotDetail(orgId: string, id: string) {
     kg, rolls: allocs.reduce((s, a) => s + (a.rolls ?? 0), 0),
     started: batches.some(b => b.status === "Running" || b.status === "Done"),
     state: lotState({ kg, batches: batches.map(asLotBatch), reworkWaiting: waitingFor(id) }),
-    lines,
+    // Two lines of one material are told apart by our lot number.
+    lines: lines.map(l => ({ ...l, label: lines.filter(x => x.itemName === l.itemName).length > 1 ? `${l.itemName} (${l.lotNo ?? ""})` : l.itemName })),
     batches: batches.map(b => ({
       id: b.id, batchNo: b.batchNo, label: label.get(b.id)!, status: b.status, quality: b.quality, qty: num(b.plannedQty),
       workCentreId: b.workCentreId, machine: b.machine, maxLoad: b.maxLoad, liquorRatio: orNull(b.liquorRatio),
@@ -450,7 +451,7 @@ export async function planDyeBatches(orgId: string, id: string, input: PlanInput
   const reqs = input.batches ?? [];
   if (!Array.isArray(reqs) || !reqs.length) fail("Add at least one batch.");
   if (reqs.length > 50) fail("That is too many batches at once.");
-  const open: PlanLine[] = lot.lines.map(l => ({ key: l.lotId, label: l.itemName, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }));
+  const open: PlanLine[] = lot.lines.map(l => ({ key: l.lotId, label: l.label, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }));
   const plan = reqs.map(r => ({ shares: (r.shares ?? []).map(s => ({ key: String(s.lotId), rolls: s.rolls == null ? null : Number(s.rolls), kg: kg2(Number(s.kg)) })) }));
   // Listed lines: a batch's weight is its rolls', taken in roll order, never what the browser says.
   for (const line of open) {
