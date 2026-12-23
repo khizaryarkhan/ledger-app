@@ -13,23 +13,20 @@ export const revalidate = 0;
 
 type Ctx = { params: { id: string } };
 
-async function gate() {
-  const { error, orgId, role } = await requireOrg({ allowFloor: true });
-  if (error) return { error, orgId: "" };
-  const { error: modErr } = await requireModule(orgId!, "manufacturing");
-  if (modErr) return { error: modErr, orgId: "" };
-  if (!canWorkFloor(role)) return { error: bad("You don't have permission to start batches", 403), orgId: "" };
-  return { error: null, orgId: orgId! };
-}
-
 export async function GET(_req: Request, { params }: Ctx) {
-  const { error, orgId } = await gate();
+  const { error, orgId, role } = await requireOrg({ allowFloor: true });
   if (error) return error;
-  return run("pre-flight", () => preflightFor(orgId, params.id));
+  const { error: modErr } = await requireModule(orgId!, "manufacturing");
+  if (modErr) return modErr;
+  if (!canWorkFloor(role)) return bad("You don't have permission to start batches", 403);
+  return run("pre-flight", () => preflightFor(orgId!, params.id));
 }
 
 export async function POST(_req: Request, { params }: Ctx) {
-  const { error, orgId } = await gate();
+  const { error, orgId, role } = await requireOrg({ allowFloor: true });
   if (error) return error;
-  return run("clean-down", () => recordCleanDown(orgId, params.id));
+  const { error: modErr } = await requireModule(orgId!, "manufacturing");
+  if (modErr) return modErr;
+  if (!canWorkFloor(role)) return bad("You don't have permission to start batches", 403);
+  return run("clean-down", () => recordCleanDown(orgId!, params.id));
 }
