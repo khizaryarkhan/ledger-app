@@ -23,7 +23,7 @@ export type DocType =
   | "Estimate" | "Bill" | "Expense" | "BillPayment" | "VendorCredit" | "Deposit" | "Transfer"
   | "PurchaseOrder" | "Production" | "GoodsReceipt" | "SalesOrder" | "Shipment"
   | "Opening" | "Adjustment" | "Reconciliation" | "MO" | "JobWork" | "StockTransfer"
-  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim" | "ReworkReturn"
+  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim" | "ReworkReturn" | "TestingReport"
   | "FabricMaterial" | "TrimMaterial";
 
 // Reserved, NON-editable system series: the global per-org backend Transaction
@@ -80,6 +80,7 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "ReworkReturn", label: "Rework Returns", prefix: "RWR-", padding: 4 },
   // A customer's claim for process loss above the agreed tolerance.
   { type: "LossClaim", label: "Loss Claims", prefix: "LCL-", padding: 4 },
+  { type: "TestingReport", label: "Testing Reports", prefix: "TR-", padding: 4 },
   // Customer material codes (their fabrics and trims).
   { type: "FabricMaterial", label: "Customer Fabrics", prefix: "FAB-", padding: 4 },
   { type: "TrimMaterial", label: "Customer Trims", prefix: "TRM-", padding: 4 },

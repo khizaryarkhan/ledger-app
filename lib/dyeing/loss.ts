@@ -10,6 +10,7 @@
  *  - A load's quality status is DERIVED from its recorded checks (latest result per check name), never stored.
  */
 
+export const WET_SHADE = "Wet shade";
 import { roundQty } from "@/lib/inventory/round";
 
 // Why a load had to be run again. The first four are the original codes (stored on existing re-runs, so they keep their meaning); the

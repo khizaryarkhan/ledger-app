@@ -27,7 +27,7 @@ export async function listShades(orgId: string, partyId: string) {
 
 const insert = (orgId: string, partyId: string, s: Shade, actorId: string | null) =>
   db.insert(shades).values({ orgId, partyId, name: s.name, nameKey: shadeKey(s.name), depth: s.depth,
-    pantoneCode: s.pantoneCode, pantoneSuffix: s.pantoneSuffix, matchAgainst: s.matchAgainst, createdBy: actorId })
+    pantoneCode: s.pantoneCode, pantoneSuffix: s.pantoneSuffix, matchAgainst: s.matchAgainst, colorRef: s.colorRef, createdBy: actorId })
     .onConflictDoNothing().returning();
 
 /** `similar` comes back instead of a record when the name is close to another and `confirmSimilar` is not set. */

@@ -22,19 +22,21 @@ export type ShareFacts = {
   rerunTaken: number;
   /** Already delivered from this share (posted deliveries only). */
   delivered: number;
+  /** The exporter requires a passed testing report and this batch has none. */
+  reportMissing?: boolean;
 };
-export type Blocked = null | "unfinished" | "hold" | "failed";
+export type Blocked = null | "unfinished" | "hold" | "failed" | "report";
 export type ShareAvailability = { remaining: number; available: number; blocked: Blocked };
 
 /** How much of one share may be delivered now, and why not when it may not. `remaining` is what is left even if blocked. */
 export function shareAvailability(f: ShareFacts): ShareAvailability {
   const remaining = Math.max(0, roundQty(f.outShare - f.rerunTaken - f.delivered));
-  const blocked: Blocked = !f.finished ? "unfinished" : f.quality === "Hold" ? "hold" : f.quality === "Failed" ? "failed" : null;
+  const blocked: Blocked = !f.finished ? "unfinished" : f.quality === "Hold" ? "hold" : f.quality === "Failed" ? "failed" : f.reportMissing ? "report" : null;
   return { remaining, available: blocked ? 0 : remaining, blocked };
 }
 
 export const BLOCKED_TEXT: Record<Exclude<Blocked, null>, string> = {
-  unfinished: "not finished yet", hold: "on hold", failed: "failed a check",
+  unfinished: "not finished yet", hold: "on hold", failed: "failed a check", report: "waiting for its testing report",
 };
 
 /**

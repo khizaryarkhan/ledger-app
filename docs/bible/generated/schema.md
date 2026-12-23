@@ -3670,7 +3670,8 @@ Receiving (0174). Unique and partial indexes live in the SQL migration. Quantiti
 - depth: varchar(8) NN
 - pantone_code: varchar(7)
 - pantone_suffix: varchar(3)
-- match_against: varchar(12)
+- match_against: varchar(12) — the colour standard (Pantone, Coloro, …, swatch, lab dip)
+- color_ref: varchar(64) — 0181: the number in that standard
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id
@@ -3946,6 +3947,38 @@ TEMPORARY ACCESS REQUESTS
 - fk org_id → organisations.id
 - fk requested_by_user_id → users.id
 - fk reviewed_by_admin_id → users.id
+
+### test_limits
+Limits a report is judged against (0181): party_id null = the organisation. One row per scope (SQL-only unique index).
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid
+- limits: jsonb NN
+- report_required: boolean NN =false
+- fk org_id → organisations.id
+
+### test_reports
+Testing reports (0181): a frozen result per dye lot; a re-test is the next revision.
+- id: uuid pk NN
+- org_id: uuid NN
+- dye_lot_id: uuid NN
+- party_id: uuid NN
+- report_no: varchar(32) NN
+- revision: integer NN
+- result: varchar(4) NN
+- computed_result: varchar(4) NN
+- concession_reason: varchar(255)
+- tested_by: varchar(128)
+- test_date: date NN
+- note: varchar(255)
+- header: jsonb NN
+- lines: jsonb NN
+- limits: jsonb NN
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk dye_lot_id → dye_lots.id
+- unique indexes: test_reports_revision
 
 ### time_entries
 One row per hour logged — Draft -> Submitted -> Approved -> Posted (or Rejected). Posting only happens in a batch (see timesheetBatches below); nothing here writes the GL by itself.

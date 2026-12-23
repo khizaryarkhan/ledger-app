@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { processLabel } from "@/lib/dyeing/receiving";
+import { LimitsDrawer } from "@/components/dye-lots/limits-drawer";
 import { useRouter } from "next/navigation";
 import { Loader2, Layers } from "lucide-react";
 import { Button, EmptyState, Toast } from "@/components/ui";
@@ -28,6 +29,7 @@ export function DyeLotList() {
   const [picked, setPicked] = useState<string[]>([]);
   const [creating, setCreating] = useState<ReceivedLine[] | null>(null);
   const [routes, setRoutes] = useState(false);
+  const [limits, setLimits] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [err, setErr] = useState("");
 
@@ -50,7 +52,9 @@ export function DyeLotList() {
 
   return (
     <ListPage>
+      {limits && <LimitsDrawer onClose={() => setLimits(false)} onDone={() => setLimits(false)} />}
       <ListPageHeader title="Dye lots" subtitle="One exporter, one shade. Take received goods into a lot, then plan its batches.">
+        <button type="button" onClick={() => setLimits(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Test limits</button>
         <button type="button" onClick={() => setRoutes(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Process routes</button>
         <button type="button" className={pill(tab === "waiting")} onClick={() => setTab("waiting")}>Waiting for lot ({waiting.length})</button>
         <button type="button" className={pill(tab === "lots")} onClick={() => setTab("lots")}>Dye lots ({data?.lots.length ?? 0})</button>

@@ -54,6 +54,8 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
   const [opts, setOpts] = useState<Options>(NO_OPTIONS);
   const [head, setHead] = useState({ partyId: "", gatePassNo: "", gatePassDate: localToday(), receivedDate: localToday(), receivedTime: nowTime(), expectedDate: "", vehicle: "", driver: "", note: "" });
   const [photo, setPhoto] = useState<File | null>(null);
+  const [history, setHistory] = useState<{ itemId: string; reqGsm: number; form: string | null; gsm: number; width: number | null; reportNo: string }[]>([]);
+  useEffect(() => { fetch("/api/customer-stock/testing-reports?history=1").then(r => r.json()).then(d => { if (Array.isArray(d)) setHistory(d); }).catch(() => {}); }, []);
   const [lines, setLines] = useState<Line[]>([blankLine]);
   const [newMaterialFor, setNewMaterialFor] = useState<number | null>(null);
   const [newShadeFor, setNewShadeFor] = useState<number | null>(null);
@@ -218,6 +220,10 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                       )}
                     </>
                   )}
+                  {!trim && (() => {
+                    const last = history.find(h => h.itemId === l.itemId && h.reqGsm === num(l.reqGsm) && (!h.form || h.form === l.reqWidthForm));
+                    return last ? <p className="text-[12px] text-stone-400">Last passed test for this fabric and GSM: {fmt.qty(last.gsm)} gsm{last.width ? ` at ${fmt.qty(last.width)}"` : ""} ({last.reportNo}).</p> : null;
+                  })()}
                   <div className="grid grid-cols-5 gap-3">
                     <Field label="Rolls on gate pass" required><input inputMode="numeric" className={controlInset} value={l.rollsGate} onChange={e => set(idx, { rollsGate: e.target.value })} /></Field>
                     <Field label="Weight on gate pass (kg)" required><input inputMode="decimal" className={controlInset} value={l.weightGate} onChange={e => set(idx, { weightGate: e.target.value })} /></Field>

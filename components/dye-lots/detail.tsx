@@ -17,6 +17,7 @@ import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
 import { LotDrawer } from "@/components/dye-lots/lot-drawer";
 import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
+import { TestingSection } from "@/components/dye-lots/testing-section";
 import { LineRouteDrawer } from "@/components/dye-lots/routes-drawer";
 import { STEP_LABELS } from "@/lib/dyeing/routes";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
@@ -103,7 +104,7 @@ export function DyeLotDetail({ id }: { id: string }) {
 
   return (
     <ListPage>
-      <ListPageHeader title={`Dye lot ${lot.dyeLotNo}`} subtitle={`${lot.partyName} · ${lot.shade}${lot.pantone ? ` (${lot.pantone})` : ""} · ${processName(lot.processes)}`}>
+      <ListPageHeader title={`Dye lot ${lot.dyeLotNo}`} subtitle={`${lot.partyName} · ${lot.shade}${lot.colourRef ? ` (${lot.colourRef})` : ""} · ${processName(lot.processes)}`}>
         <span className={`text-[13px] ${TONE[lot.state.tone]}`}>{lot.state.label}</span>
         <Button icon={Printer} onClick={() => window.open(`/print/dye-lot/${id}`, "_blank", "noopener")}>Print job card</Button>
         {!lot.started && <button type="button" onClick={remove} title="Delete this dye lot" className="p-2 rounded-md text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Trash2 size={15} /></button>}
@@ -234,6 +235,7 @@ export function DyeLotDetail({ id }: { id: string }) {
             </div>
           )}
         </section>
+        <TestingSection dyeLotId={id} stamp={lot.batches.map(b => b.status).join()} onSaved={m => { say(m); load(); }} />
       </div>
       {routing && (() => {
         const l = lot.lines.find(x => x.lotId === routing)!;

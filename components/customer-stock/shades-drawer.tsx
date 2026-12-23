@@ -8,13 +8,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
-import { MATCH_AGAINST, SUFFIXES } from "@/lib/dyeing/shades";
+import { COLOUR_STANDARDS, SUFFIXES, colourRef } from "@/lib/dyeing/shades";
 
 type Party = { id: string; name: string };
-type Shade = { id: string; name: string; depth: string; pantoneCode: string | null; pantoneSuffix: string | null };
+type Shade = { id: string; name: string; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; matchAgainst: string | null; colorRef: string | null };
 type Preview = { rows: { line: number; name: string; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; status: string; similar: string[] }[]; problems: { line: number; message: string }[] };
 
-const blank = { name: "", depth: "", pantoneCode: "", pantoneSuffix: "", matchAgainst: "" };
+const blank = { name: "", depth: "", pantoneCode: "", pantoneSuffix: "", matchAgainst: "", colorRef: "" };
 const post = async (url: string, body: unknown) => {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -98,17 +98,18 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
               <option value="">—</option>{SUFFIXES.map(s => <option key={s} value={s}>{s}</option>)}
             </SelectField>
           </Field>
-          <Field label="Match against" className="col-span-2">
+          <Field label="Colour standard" hint="What the shade is matched to">
             <SelectField inset value={form.matchAgainst} onChange={e => set({ matchAgainst: e.target.value })}>
-              <option value="">—</option>{MATCH_AGAINST.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+              <option value="">—</option>{COLOUR_STANDARDS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
             </SelectField>
           </Field>
+          <Field label="Reference no." hint="The number in that standard, or the swatch or lab dip no."><input className={controlInset} value={form.colorRef} onChange={e => set({ colorRef: e.target.value })} /></Field>
         </div>
         {done && <p className="text-[13px] text-emerald-400">{done}</p>}
 
         {!onCreated && partyId && (
           <>
-            <Field label="Import from Excel" hint="Paste rows: name, depth, code, suffix. Preview before saving.">
+            <Field label="Import from Excel" hint="Paste rows: name, depth, Pantone code, suffix, standard, reference. Preview before saving.">
               <textarea className={`${controlInset} h-28 font-mono`} value={paste} onChange={e => { setPaste(e.target.value); setPreview(null); }} />
             </Field>
             <div className="flex gap-3 text-[13px]">
@@ -131,7 +132,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
               {shades.map(s => (
                 <li key={s.id} className="flex gap-3 py-1.5 text-stone-300">
                   <span className="flex-1">{s.name}</span><span className="text-stone-500 capitalize">{s.depth}</span>
-                  <span className="text-stone-500 w-28 text-right">{s.pantoneCode ? `${s.pantoneCode} ${s.pantoneSuffix ?? ""}` : "—"}</span>
+                  <span className="text-stone-500 w-56 text-right">{colourRef(s) ?? "—"}</span>
                 </li>
               ))}
               {!shades.length && <li className="py-2 text-stone-500">No shades yet.</li>}

@@ -2411,7 +2411,8 @@ export const shades = pgTable("shades", {
   depth:         varchar("depth", { length: 8 }).notNull(),
   pantoneCode:   varchar("pantone_code", { length: 7 }),
   pantoneSuffix: varchar("pantone_suffix", { length: 3 }),
-  matchAgainst:  varchar("match_against", { length: 12 }),
+  matchAgainst:  varchar("match_against", { length: 12 }),   // the colour standard (Pantone, Coloro, …, swatch, lab dip)
+  colorRef:      varchar("color_ref", { length: 64 }),        // 0181: the number in that standard
   createdBy:     uuid("created_by"),
   createdAt:     timestamp("created_at").notNull().defaultNow(),
 });
@@ -5477,4 +5478,36 @@ export const materialListValues = pgTable("material_list_values", {
   list:      varchar("list", { length: 16 }).notNull(),
   value:     varchar("value", { length: 40 }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Testing reports (0181): a frozen result per dye lot; a re-test is the next revision.
+export const testReports = pgTable("test_reports", {
+  id:               uuid("id").defaultRandom().primaryKey(),
+  orgId:            uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  dyeLotId:         uuid("dye_lot_id").notNull().references(() => dyeLots.id, { onDelete: "cascade" }),
+  partyId:          uuid("party_id").notNull(),
+  reportNo:         varchar("report_no", { length: 32 }).notNull(),
+  revision:         integer("revision").notNull(),
+  result:           varchar("result", { length: 4 }).notNull(),
+  computedResult:   varchar("computed_result", { length: 4 }).notNull(),
+  concessionReason: varchar("concession_reason", { length: 255 }),
+  testedBy:         varchar("tested_by", { length: 128 }),
+  testDate:         date("test_date").notNull(),
+  note:             varchar("note", { length: 255 }),
+  header:           jsonb("header").notNull(),
+  lines:            jsonb("lines").notNull(),
+  limits:           jsonb("limits").notNull(),
+  createdBy:        uuid("created_by"),
+  createdAt:        timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  test_reports_revision: uniqueIndex("test_reports_revision").on(t.orgId, t.dyeLotId, t.revision),
+}));
+
+// Limits a report is judged against (0181): party_id null = the organisation. One row per scope (SQL-only unique index).
+export const testLimits = pgTable("test_limits", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:        uuid("party_id"),
+  limits:         jsonb("limits").notNull().default({}),
+  reportRequired: boolean("report_required").notNull().default(false),
 });

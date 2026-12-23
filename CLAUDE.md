@@ -7353,3 +7353,11 @@ Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan c
 - **Process is a list, set where it is known (0180).** Receiving records what the exporter asked for, if stated, and it never blocks a line. The dye
   lot holds the dye methods (`dye_lots.processes`, more than one for a blend), editable until a batch is drained; treatments are per line
   (`dye_lot_lines.finishes`, null = as received) and drive heat-set, peach, brush and compact steps. The old `process` columns are unread.
+
+## Testing report and colour standard (2026-12-23, migration `0181`)
+
+- One report per dye lot (`test_reports`, `TR-`), a frozen snapshot; a re-test is the next revision. Judged only against limits someone set
+  (`test_limits`, organisation then exporter); trims have no fabric metrics; only an admin passes a Fail, never with a figure missing.
+- The verdict is a "Testing report" `load_checks` row on every batch, which `addCheck` / `deleteCheck` refuse to touch. "Report required" blocks
+  delivery of that exporter's DYE LOT batches only. Passed, non-concession GSM shows at receiving. The exporter's print never shows the dye bath.
+- A shade's `match_against` is the colour STANDARD (Pantone, Coloro, …) and `color_ref` its number. No colour list or value is shipped.

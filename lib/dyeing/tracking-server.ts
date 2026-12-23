@@ -5,6 +5,7 @@
  * and a multi-row create removes what it made if a later step fails.
  */
 
+import { REPORT_CHECK } from "@/lib/dyeing/testing";
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { apItems, inventoryLots, loadChecks, lossTolerances, parties, processBatchLots, processBatches, productionDowntime, workCentres } from "@/db/schema";
@@ -163,6 +164,7 @@ export async function addCheck(orgId: string, batchId: string, input: { name?: u
   if (!isUuid(batchId)) fail("Batch not found.");
   const name = str(input.name, 64);
   if (!name) fail("Name the check.");
+  if (isReportCheck(name!)) fail("A testing report is recorded on the dye lot, not as a batch check.");
   if (!isCheckResult(input.result)) fail("Choose Pass, Fail or Hold.");
   const [b] = await db.select({ status: processBatches.status }).from(processBatches).where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId))).limit(1);
   if (!b) return fail("Batch not found.");
@@ -173,10 +175,14 @@ export async function addCheck(orgId: string, batchId: string, input: { name?: u
 
 export async function deleteCheck(orgId: string, checkId: string) {
   if (!isUuid(checkId)) fail("Check not found.");
+  const [row] = await db.select({ name: loadChecks.name }).from(loadChecks).where(and(eq(loadChecks.id, checkId), eq(loadChecks.orgId, orgId))).limit(1);
+  if (row && isReportCheck(row.name)) fail("This is a testing report's verdict. Record a re-test on the dye lot instead.");
   const gone = await db.delete(loadChecks).where(and(eq(loadChecks.id, checkId), eq(loadChecks.orgId, orgId))).returning({ id: loadChecks.id });
   if (!gone.length) fail("Check not found.");
   return { id: checkId };
 }
+
+const isReportCheck = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase() === REPORT_CHECK.toLowerCase();
 
 /* ───────────────────────────── re-run ───────────────────────────── */
 

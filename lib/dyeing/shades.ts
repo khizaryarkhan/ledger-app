@@ -6,12 +6,24 @@
 export const DEPTHS = ["light", "medium", "dark"] as const;
 export type Depth = (typeof DEPTHS)[number];
 export const SUFFIXES = ["TCX", "TPG", "TSX"] as const;
-export const MATCH_AGAINST: { value: string; label: string }[] = [
-  { value: "pantone", label: "Pantone" }, { value: "swatch", label: "Exporter's swatch" }, { value: "lab_dip", label: "Approved lab dip" },
+/** The standards a colour is called out in. Names only: no colour list or value is shipped. */
+export const COLOUR_STANDARDS: { value: string; label: string }[] = [
+  { value: "pantone", label: "Pantone" }, { value: "coloro", label: "Coloro" }, { value: "archroma", label: "Archroma" },
+  { value: "scotdic", label: "SCOTDIC" }, { value: "csi", label: "CSI" }, { value: "ral", label: "RAL" }, { value: "ncs", label: "NCS" },
+  { value: "buyer", label: "Buyer's standard" }, { value: "swatch", label: "Exporter's swatch" }, { value: "lab_dip", label: "Approved lab dip" },
+  { value: "other", label: "Other" },
 ];
+
+/** One line saying what the colour is matched to, e.g. "Pantone 19-4024 TCX" or "Coloro 130-20-15". */
+export function colourRef(s: { pantoneCode?: string | null; pantoneSuffix?: string | null; matchAgainst?: string | null; colorRef?: string | null }): string | null {
+  const pantone = s.pantoneCode ? `Pantone ${s.pantoneCode}${s.pantoneSuffix ? ` ${s.pantoneSuffix}` : ""}` : null;
+  const name = COLOUR_STANDARDS.find(m => m.value === s.matchAgainst)?.label;
+  const other = name && s.matchAgainst !== "pantone" ? [name, s.colorRef].filter(Boolean).join(" ") : s.colorRef ?? null;
+  return [pantone, other].filter(Boolean).join(" · ") || (name ?? null);
+}
 export const SHADE_IMPORT_MAX = 500;
 
-export type Shade = { name: string; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; matchAgainst: string | null };
+export type Shade = { name: string; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; matchAgainst: string | null; colorRef: string | null };
 
 const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 
@@ -25,6 +37,7 @@ export function readShade(input: Record<string, unknown> | null | undefined): Sh
     pantoneCode: clean(input?.pantoneCode) || null,
     pantoneSuffix: clean(input?.pantoneSuffix).toUpperCase() || null,
     matchAgainst: clean(input?.matchAgainst) || null,
+    colorRef: clean(input?.colorRef) || null,
   };
 }
 
@@ -35,7 +48,8 @@ export function shadeError(s: Shade): string | null {
   if (s.pantoneCode && !/^\d{2}-\d{4}$/.test(s.pantoneCode)) return "Write the Pantone code as NN-NNNN, for example 19-4024.";
   if (s.pantoneSuffix && !(SUFFIXES as readonly string[]).includes(s.pantoneSuffix)) return "The Pantone suffix is TCX, TPG or TSX.";
   if (s.pantoneSuffix && !s.pantoneCode) return "A Pantone suffix needs a code.";
-  if (s.matchAgainst && !MATCH_AGAINST.some(m => m.value === s.matchAgainst)) return "Choose what to match against from the list.";
+  if (s.matchAgainst && !COLOUR_STANDARDS.some(m => m.value === s.matchAgainst)) return "Choose the colour standard from the list.";
+  if (s.colorRef && s.colorRef.length > 64) return "Keep the reference number under 64 characters.";
   return null;
 }
 
@@ -67,7 +81,7 @@ export function nearShades<T extends { name: string }>(name: string, all: readon
 
 const DEPTH_WORDS: Record<string, Depth> = { l: "light", light: "light", m: "medium", med: "medium", medium: "medium", d: "dark", dark: "dark" };
 
-/** Rows pasted from a spreadsheet: name, depth, code, suffix. A line that cannot be read is reported, never guessed. */
+/** Rows pasted from a spreadsheet: name, depth, code, suffix, standard, reference. A line that cannot be read is reported, never guessed. */
 export function parseShadeList(text: string): { rows: { line: number; shade: Shade }[]; problems: { line: number; message: string }[] } {
   const rows: { line: number; shade: Shade }[] = [], problems: { line: number; message: string }[] = [];
   const seen = new Set<string>();
@@ -80,8 +94,9 @@ export function parseShadeList(text: string): { rows: { line: number; shade: Sha
     if (first) { first = false; if (/^(colou?r|name|shade)/i.test(cells[0] ?? "") && /depth/i.test(cells[1] ?? "")) continue; }
     const n = i + 1;
     if (rows.length >= SHADE_IMPORT_MAX) { problems.push({ line: n, message: `Only the first ${SHADE_IMPORT_MAX} rows are read at once. Split the list.` }); break; }
-    const [name, depth, code, suffix] = cells;
-    const shade = readShade({ name, depth: DEPTH_WORDS[String(depth ?? "").toLowerCase()] ?? depth, pantoneCode: code, pantoneSuffix: suffix });
+    const [name, depth, code, suffix, standard, reference] = cells;
+    const known = COLOUR_STANDARDS.find(m => [m.value, m.label.toLowerCase()].includes(String(standard ?? "").toLowerCase()));
+    const shade = readShade({ name, depth: DEPTH_WORDS[String(depth ?? "").toLowerCase()] ?? depth, pantoneCode: code, pantoneSuffix: suffix, matchAgainst: known?.value ?? standard, colorRef: reference });
     const why = shadeError(shade);
     if (why) { problems.push({ line: n, message: why }); continue; }
     const key = shadeKey(shade.name);

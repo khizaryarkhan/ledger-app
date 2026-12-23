@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { apItems, batchSteps, dyeLotLines, inventoryLots, loadChecks, lotReceiving, processBatches, processBatchLots, receivingSettings } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
-import { qualityStatus } from "@/lib/dyeing/loss";
+import { WET_SHADE, qualityStatus } from "@/lib/dyeing/loss";
 import { completeLoad } from "@/lib/dyeing/tracking-server";
 import { dyeLotDetail } from "@/lib/dyeing/dye-lot-server";
 import { dyeSettings } from "@/lib/dyeing/preflight-server";
@@ -21,7 +21,7 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{
 const num = (v: unknown) => Number(v ?? 0);
 const text = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n) || null;
 
-export const WET_SHADE = "Wet shade";
+export { WET_SHADE };
 export const SETTING_KEYS = ["temp", "speed", "overfeed", "width", "compaction"] as const;
 export const MEASURE_KEYS = ["gsm", "width"] as const;
 

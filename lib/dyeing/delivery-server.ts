@@ -10,6 +10,7 @@
  */
 
 import { db } from "@/db";
+import { waitingForReport } from "@/lib/dyeing/testing-server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   apItems, clientReceipts, customerDeliveries, customerDeliveryLines, inventoryLots, reworkLines, inventoryMovements, loadChecks, parties,
@@ -50,7 +51,7 @@ export type ShareRow = {
 /** Every finished load of this customer, split over its source lots, with what may be delivered from each share right now. */
 export async function deliverableFor(orgId: string, partyId: string): Promise<ShareRow[]> {
   if (!isUuid(partyId)) fail("That customer is not valid.");
-  const loads = await db.select({ id: processBatches.id, batchNo: processBatches.batchNo, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty, endedAt: processBatches.endedAt })
+  const loads = await db.select({ id: processBatches.id, batchNo: processBatches.batchNo, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty, endedAt: processBatches.endedAt, dyeLotId: processBatches.dyeLotId })
     .from(processBatches)
     .where(and(eq(processBatches.orgId, orgId), eq(processBatches.ownerPartyId, partyId), eq(processBatches.status, "Done"), sql`${processBatches.actualOutQty} is not null`));
   if (!loads.length) return [];
@@ -71,6 +72,7 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
       .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.batchId, ids), eq(customerDeliveries.status, "Posted")))
       .groupBy(customerDeliveryLines.batchId, customerDeliveryLines.lotId),
   ]);
+  const noReport = await waitingForReport(orgId, partyId, loads, checks);
   const rows: ShareRow[] = [];
   for (const ld of loads) {
     const srcs = sources.filter(s => s.batchId === ld.id);
@@ -79,7 +81,7 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
       const s = srcs.find(x => x.lotId === part.lotId)!;
       const rerunTaken = roundQty(num(reruns.find(r => r.of === ld.id && r.lotId === part.lotId)?.qty));
       const done = roundQty(num(delivered.find(d => d.batchId === ld.id && d.lotId === part.lotId)?.qty));
-      const a = shareAvailability({ finished: true, quality, outShare: part.outQty, rerunTaken, delivered: done });
+      const a = shareAvailability({ finished: true, quality, outShare: part.outQty, rerunTaken, delivered: done, reportMissing: noReport.has(ld.id) });
       if (a.remaining <= 0 && part.outQty > 0 && done <= 0 && rerunTaken <= 0) continue;
       rows.push({
         batchId: ld.id, batchNo: ld.batchNo, lotId: part.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, uom: s.uom,

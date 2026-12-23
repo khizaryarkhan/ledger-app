@@ -12,7 +12,8 @@ import {
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
-import { qualityStatus } from "@/lib/dyeing/loss";
+import { WET_SHADE, qualityStatus } from "@/lib/dyeing/loss";
+import { colourRef } from "@/lib/dyeing/shades";
 import { checkLoads } from "@/lib/dyeing/split";
 import { limitsOf } from "@/lib/dyeing/batches-server";
 import { askedProcesses, cleanProcesses, dyeLotKey, processesError } from "@/lib/dyeing/receiving";
@@ -362,6 +363,7 @@ async function batchesOf(orgId: string, dyeLotIds: string[]) {
   const out = rows.map(({ b, machine, maxLoad }) => ({
     ...b, machine, maxLoad: orNull(maxLoad),
     quality: qualityStatus(checks.filter(c => c.batchId === b.id) as any),
+    shadeChecks: checks.filter(c => c.batchId === b.id && c.name === WET_SHADE).map(c => c.note || c.value || c.result),
     delivered: num(delivered.find(d => d.batchId === b.id)?.qty),
   }));
   const waitingFor = (dyeLotId: string) => waiting.filter(w => out.some(b => b.id === w.batchId && b.dyeLotId === dyeLotId))
@@ -441,7 +443,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
   const kg = kg2(allocs.reduce((s, a) => s + num(a.kg), 0));
   return {
     id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName: party?.name ?? "", shadeId: d.shadeId, shade: shade?.name ?? "",
-    pantone: shade?.pantoneCode ?? null, processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
+    pantone: shade?.pantoneCode ?? null, colourRef: shade ? colourRef(shade) : null, processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
     kg, rolls: allocs.reduce((s, a) => s + (a.rolls ?? 0), 0),
     dyed: batches.some(b => !!b.drainedAt),
     started: batches.some(b => b.status === "Running" || b.status === "Done"),
@@ -451,7 +453,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
     batches: batches.map(b => ({
       id: b.id, batchNo: b.batchNo, label: label.get(b.id)!, status: b.status, quality: b.quality, qty: num(b.plannedQty),
       workCentreId: b.workCentreId, machine: b.machine, maxLoad: b.maxLoad, liquorRatio: orNull(b.liquorRatio),
-      drainedAt: b.drainedAt, plannedStart: b.plannedStart, operator: b.operator, startedAt: b.startedAt, endedAt: b.endedAt,
+      drainedAt: b.drainedAt, shadeChecks: b.shadeChecks, additions: (b.additions ?? []) as { qty: number; baseUom: string | null; itemName: string }[], plannedStart: b.plannedStart, operator: b.operator, startedAt: b.startedAt, endedAt: b.endedAt,
       isExtra: !!b.rerunOfId || b.fromReturn,
       formulaId: b.formulaId, formula: b.formulaSnapshot as any,
       shares: shares.filter(s => s.batchId === b.id).map(s => ({ lotId: s.lotId, kg: num(s.qty), rolls: s.rolls })),

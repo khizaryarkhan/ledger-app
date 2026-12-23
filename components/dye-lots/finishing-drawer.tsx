@@ -88,6 +88,15 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
             </section>
           )}
 
+          {state.drainedAt && (state.shade.length > 0 || state.additions.length > 0 || state.overrideReason) && (
+            <section className="rounded-lg border border-stone-800 p-3 space-y-1">
+              <h3 className="text-[13px] font-semibold text-stone-100">Dye bath record <span className="font-normal text-stone-500">· internal, not on the exporter's report</span></h3>
+              {state.shade.length > 0 && <p className="text-[12px] text-stone-400">Shade checks: {state.shade.map(c => c.note || c.result).join(", ")}</p>}
+              {state.additions.map((a, i) => <p key={i} className="text-[12px] text-stone-300">Added {fmt.qty(a.qty)} {a.baseUom} {a.itemName}</p>)}
+              {state.overrideReason && <p className="text-[12px] text-amber-400">Drained without a match: {state.overrideReason}</p>}
+            </section>
+          )}
+
           {state.lines.map(line => {
             const steps = [...line.before, ...line.after];
             const next = [...line.before.filter(s => !s.done), ...(state.drainedAt ? [line.after.find(s => !s.done)].filter(Boolean) as StepView[] : [])];

@@ -236,6 +236,8 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/shades", methods: ["GET","POST"], params: ["partyId"] },
   { path: "/api/customer-stock/shades/import", methods: ["POST"] },
   { path: "/api/customer-stock/statement", methods: ["GET"], params: ["from","partyId","to"] },
+  { path: "/api/customer-stock/test-limits", methods: ["GET","PUT"], params: ["partyId"] },
+  { path: "/api/customer-stock/testing-reports", methods: ["GET","POST"], params: ["dyeLotId","history","id"] },
   { path: "/api/customer-stock/wip", methods: ["GET"], params: ["partyId"] },
   { path: "/api/customers", methods: ["GET"] },
   { path: "/api/customers/[id]", methods: ["DELETE","GET","PATCH"], body: ["autoReminders","chaseByProject"] },

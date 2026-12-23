@@ -63,7 +63,7 @@ export default function PrintDyeLotPage() {
         <h1>Dye lot {lot.dyeLotNo}</h1>
         <div>{lot.partyName}</div>
         <div className="big">
-          <div><b className="k">Shade</b><span className="v">{lot.shade}{lot.pantone ? ` (${lot.pantone})` : ""}</span></div>
+          <div><b className="k">Shade</b><span className="v">{lot.shade}</span>{lot.colourRef && <div style={{ fontSize: "9pt" }}>{lot.colourRef}</div>}</div>
           <div><b className="k">Process</b><span className="v">{lot.processes?.join(" + ") ?? "—"}</span></div>
           <div><b className="k">Expected Completion Date</b><span className="v">{lot.expectedDate ? formatDate(lot.expectedDate) : "—"}</span></div>
         </div>
@@ -114,6 +114,12 @@ export default function PrintDyeLotPage() {
                 ))}</tbody>
               </table>
             ) : null}
+            {(b.shadeChecks.length > 0 || b.additions.length > 0) && (
+              <p style={{ fontSize: "8.5pt", margin: "2mm 0 0" }}>
+                Dye bath record (internal): {[b.shadeChecks.length ? `shade ${b.shadeChecks.join(", ")}` : null,
+                  ...b.additions.map(a => `added ${fmt.qty(a.qty)} ${a.baseUom ?? ""} ${a.itemName}`)].filter(Boolean).join("; ")}
+              </p>
+            )}
             <table className="write" style={{ marginTop: "2mm" }}>
               <thead><tr><th>Operator</th><th>Start</th><th>End</th><th style={{ width: "45%" }}>Additions and notes</th></tr></thead>
               <tbody><tr><td>{b.operator ?? ""}</td><td /><td /><td /></tr></tbody>
