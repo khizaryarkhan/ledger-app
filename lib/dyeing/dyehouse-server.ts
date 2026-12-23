@@ -4,7 +4,7 @@
  */
 
 import { db } from "@/db";
-import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { apItems, inventoryLots, lossClaims, processBatches } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
@@ -18,6 +18,7 @@ import { addDay, machineCells } from "@/lib/dyeing/schedule";
 import type { FormulaSnapshot } from "@/lib/formulas/formula";
 import { openPromises } from "@/lib/dyeing/job-cards-server";
 import { jobRisk } from "@/lib/dyeing/job-card";
+import { expiryHorizon, expiryRisk } from "@/lib/dyeing/expiry";
 
 /** Ingredients the planned batches of the next days need, against what of our own stock is free. */
 async function shortages(orgId: string, until: string) {
@@ -46,15 +47,30 @@ async function shortages(orgId: string, until: string) {
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Our own lots with stock left that have expired or soon will. A customer's goods are never listed. */
+async function expiringLots(orgId: string, today: string) {
+  const rows = await db.select({
+    id: inventoryLots.id, lotNo: inventoryLots.lotNo, name: apItems.name, uom: apItems.baseUom,
+    qty: inventoryLots.remainingQty, expiryDate: inventoryLots.expiryDate,
+  }).from(inventoryLots)
+    .innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
+    .where(and(eq(inventoryLots.orgId, orgId), isNull(inventoryLots.ownerPartyId), gt(inventoryLots.remainingQty, "0"),
+      lte(inventoryLots.expiryDate, expiryHorizon(today))));
+  return rows.flatMap(r => {
+    const risk = expiryRisk(r.expiryDate, today);
+    return risk ? [{ lotId: r.id, lotNo: r.lotNo, name: r.name, uom: r.uom, qty: Number(r.qty), expiryDate: r.expiryDate!, risk }] : [];
+  }).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate) || a.name.localeCompare(b.name));
+}
+
 export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: unknown) {
   if (typeof today !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new LedgerValidationError("Choose a date.");
   const tz = tzOf(tzRaw);
   const week = Array.from({ length: 7 }, (_, i) => addDay(today, i));
 
-  const [{ machines, batches, stops }, loads, loss, claims, deliveries, rft, short, promised] = await Promise.all([
+  const [{ machines, batches, stops }, loads, loss, claims, deliveries, rft, short, promised, expiring] = await Promise.all([
     scheduleFacts(orgId, tz), listLoads(orgId), lossReport(orgId),
     db.select({ lotId: lossClaims.lotId }).from(lossClaims).where(and(eq(lossClaims.orgId, orgId), ne(lossClaims.status, "Withdrawn"))),
-    listDeliveries(orgId), rftReport(orgId, addDay(today, -29), today), shortages(orgId, week[6]), openPromises(orgId),
+    listDeliveries(orgId), rftReport(orgId, addDay(today, -29), today), shortages(orgId, week[6]), openPromises(orgId), expiringLots(orgId, today),
   ]);
 
   // A promise needs someone when it is late, close, or the plan already runs past it.
@@ -112,6 +128,7 @@ export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: un
     overLoss: loss.filter(r => r.verdict === "abnormal" && !claimed.has(r.lotId))
       .map(r => ({ lotId: r.lotId, lotNo: r.lotNo, theirLotNo: r.sourceLotNo, customer: r.ownerName, item: r.itemName, lossPct: r.lossPct, tolerancePct: r.tolerancePct, over: r.abnormalQty, uom: r.uom })),
     shortages: short,
+    expiring,
     toDeliver,
     toInvoice: deliveries.filter(d => d.status === "Posted" && d.billableLines > 0 && !d.invoiced)
       .map(d => ({ id: d.id, deliveryNo: d.deliveryNo, date: d.deliveryDate, customer: d.partyName, qty: d.outTotal })),

@@ -20,6 +20,7 @@ type Data = {
   quality: (B & { quality: string })[];
   overLoss: { lotId: string; lotNo: string | null; theirLotNo: string | null; customer: string | null; item: string; lossPct: number | null; tolerancePct: number | null; over: number; uom: string | null }[];
   shortages: { itemId: string; name: string; uom: string | null; needed: number; free: number; short: number; batches: string[] }[];
+  expiring: { lotId: string; lotNo: string | null; name: string; uom: string | null; qty: number; expiryDate: string; risk: "expired" | "soon" }[];
   toDeliver: { key: string; customer: string; batchNo: string | null; lotNo: string | null; theirLotNo: string | null; item: string; qty: number; uom: string | null }[];
   toInvoice: { id: string; deliveryNo: string | null; date: string; customer: string | null; qty: number }[];
   promises: { lotId: string; lot: string; customer: string; item: string; shade: string | null; qty: number; uom: string | null; promisedDate: string; risk: "late" | "planned-after" | "soon"; stands: string }[];
@@ -85,6 +86,10 @@ export function DyehouseDashboard() {
               <Section title="Dyes and chemicals short for planned batches" href="/accounting/reports/stock-status" link="Stock status" count={data.shortages.length}
                 head={["Ingredient", "Needed (7 days)", "Free", "Short by", "Batches"]} empty="Stock covers every planned batch with a formula."
                 rows={data.shortages.map(s => [s.name, q(s.needed, s.uom), q(s.free, s.uom), <span key="s" className="text-rose-400">{q(s.short, s.uom)}</span>, s.batches.join(", ")])} />
+              <Section title="Dyes and chemicals expired or expiring within 30 days" href="/supply-chain/adjustments" link="Stock adjustments" count={data.expiring.length}
+                head={["Ingredient", "Lot", "In stock", "Expiry date", "State"]} empty="Nothing in stock is expired or expiring soon."
+                rows={data.expiring.map(x => [x.name, <span key="l" className="font-mono">{x.lotNo}</span>, q(x.qty, x.uom), formatDateShort(x.expiryDate),
+                  <span key="s" className={x.risk === "expired" ? "text-rose-400" : "text-amber-400"}>{x.risk === "expired" ? "Expired" : "Expiring soon"}</span>])} />
               <Section title="Planned day has passed" href="/supply-chain/schedule" link="Re-plan" count={data.overdue.length} head={BATCH} rows={batchRows(data.overdue)} empty="No planned batch is past its day." />
               <Section title="No formula chosen yet" href="/supply-chain/loads" link="Machine batches" count={data.noFormula.length} head={BATCH} rows={batchRows(data.noFormula)} empty="Every planned batch has a formula." />
               <Section title="No day set" href="/supply-chain/schedule" link="Plan them" count={data.unscheduled.length} head={BATCH} rows={batchRows(data.unscheduled)} empty="Every planned batch has a day." />
