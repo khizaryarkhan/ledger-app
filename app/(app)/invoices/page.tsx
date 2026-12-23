@@ -94,11 +94,11 @@ export default function InvoicesPage() {
   // filters now (funnel on each header), so the header keeps only the filters
   // a column can't express.
 
-  // Date period filter — defaults to last month. Shared with every other list
+  // Date period filter — opens on all time, so an unpaid invoice is never hidden by a default. Shared with every other list
   // (components/list-chrome.tsx); local dates, never toISOString() (CLAUDE.md,
   // "A date is a date").
   const todayStr = localToday();
-  const period = usePeriodFilter("last-month");
+  const period = usePeriodFilter("all");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);

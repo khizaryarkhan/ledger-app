@@ -713,8 +713,8 @@ Invoices had was the chrome around it. That is now shared too:
   `components/trade-doc-list.tsx`, which serves Estimates, Purchase Orders and
   Sales Orders. It gained search, a status filter, a date period, row selection
   with bulk Delete, and Export Excel, and **kept every row action** (Confirm,
-  Partial, Convert, Track, PDF, Print, Delete). Its period opens on **All Time**,
-  not Invoices' last month: a default must never hide an open order.
+  Partial, Convert, Track, PDF, Print, Delete). Its period opens on **All Time** (as Invoices does since 2026-12-23),
+  so a default never hides an open order or an unpaid invoice.
 - **Payables lists moved too (2026-10-29)**: Bills, Payment Runs, Purchase Orders
   and Supplier Queries use the shared search, period, selection and Export Excel;
   their private `getPeriodRange` copies are gone. Bills keeps its bulk status

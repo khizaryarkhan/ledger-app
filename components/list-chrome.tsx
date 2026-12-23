@@ -60,8 +60,8 @@ export type PeriodFilterState = {
   label: string;
 };
 
-/** `initial` is per screen: Invoices opens on last month; a PO list opens on
- *  "all" so an open order from last quarter is never silently hidden. */
+/** `initial` is per screen. Lists of open documents (invoices, purchase orders) open on
+ *  "all" so an open one from last quarter is never silently hidden. */
 export function usePeriodFilter(initial: PeriodId): PeriodFilterState {
   const [period, setPeriod] = useState<PeriodId>(initial);
   const [customFrom, setCustomFrom] = useState(() => periodWindow("last-month", { from: "", to: "" }).from);
