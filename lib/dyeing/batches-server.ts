@@ -55,7 +55,7 @@ export async function plannedByLot(orgId: string, lotIds: string[], exceptBatchI
   if (!lotIds.length) return out;
   const rows = await db.select({ lotId: processBatchLots.lotId, qty: sql<string>`sum(${processBatchLots.qty})`, batchId: processBatchLots.batchId })
     .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
-    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ACTIVE), sql`${processBatches.rerunOfId} is null`))
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ACTIVE), sql`(${processBatches.rerunOfId} is null or ${processBatches.fromReturn})`))
     .groupBy(processBatchLots.lotId, processBatchLots.batchId);
   for (const r of rows) if (!exceptBatchIds.includes(r.batchId)) out.set(r.lotId, roundQty((out.get(r.lotId) ?? 0) + num(r.qty)));
   return out;

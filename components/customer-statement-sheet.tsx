@@ -9,8 +9,8 @@ import { fmt, formatDate } from "@/lib/format";
 
 export type StatementSheetData = {
   customer: { id: string; name: string }; from: string; to: string; balanced: boolean;
-  rows: { lotId: string; lotNo: string | null; sourceLotNo: string | null; descriptor: string | null; itemName: string; uom: string | null; opening: number; received: number; converted: number; other: number; deliveredOut: number; loss: number; closing: number }[];
-  totals: { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number }[];
+  rows: { lotId: string; lotNo: string | null; sourceLotNo: string | null; descriptor: string | null; itemName: string; uom: string | null; opening: number; received: number; converted: number; other: number; deliveredOut: number; loss: number; closing: number; rework: number; reworkLoss: number }[];
+  totals: { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number; rework: number; reworkLoss: number }[];
 };
 
 const css = `
@@ -48,20 +48,20 @@ export function CustomerStatementSheet({ data }: { data: StatementSheetData }) {
         </div>
         {!data.balanced && <div className="warn">Some lots do not add up to what is held. Check them before sending this statement.</div>}
         <table>
-          <thead><tr><th>Your lot</th><th>Our lot</th><th>Item</th><th className="r">Held at start</th><th className="r">Received</th><th className="r">Converted</th><th className="r">Handed back</th><th className="r">Process loss</th><th className="r">Held at end</th></tr></thead>
+          <thead><tr><th>Your lot</th><th>Our lot</th><th>Item</th><th className="r">Held at start</th><th className="r">Received</th><th className="r">Returned for rework</th><th className="r">Converted</th><th className="r">Handed back</th><th className="r">Process loss</th><th className="r">Rework loss</th><th className="r">Held at end</th></tr></thead>
           <tbody>
             {data.rows.map(r => (
               <tr key={r.lotId}>
                 <td>{r.sourceLotNo ?? "—"}{r.descriptor ? <div className="sm">{r.descriptor}</div> : null}</td><td>{r.lotNo}</td><td>{r.itemName}{r.uom ? <span className="sm"> ({r.uom})</span> : null}</td>
-                <td className="r">{n(r.opening)}</td><td className="r">{n(r.received)}</td><td className="r">{n(r.converted + r.other)}</td><td className="r">{n(r.deliveredOut)}</td><td className="r">{n(r.loss)}</td><td className="r"><b>{n(r.closing)}</b></td>
+                <td className="r">{n(r.opening)}</td><td className="r">{n(r.received)}</td><td className="r">{n(r.rework)}</td><td className="r">{n(r.converted + r.other)}</td><td className="r">{n(r.deliveredOut)}</td><td className="r">{n(r.loss)}</td><td className="r">{n(r.reworkLoss)}</td><td className="r"><b>{n(r.closing)}</b></td>
               </tr>
             ))}
             {data.totals.map(t => (
-              <tr key={t.uom} className="tot"><td colSpan={3}>Total{t.uom ? ` (${t.uom})` : ""}</td><td className="r">{n(t.opening)}</td><td className="r">{n(t.received)}</td><td className="r">{n(t.converted + t.other)}</td><td className="r">{n(t.delivered)}</td><td className="r">{n(t.loss)}</td><td className="r">{n(t.closing)}</td></tr>
+              <tr key={t.uom} className="tot"><td colSpan={3}>Total{t.uom ? ` (${t.uom})` : ""}</td><td className="r">{n(t.opening)}</td><td className="r">{n(t.received)}</td><td className="r">{n(t.rework)}</td><td className="r">{n(t.converted + t.other)}</td><td className="r">{n(t.delivered)}</td><td className="r">{n(t.loss)}</td><td className="r">{n(t.reworkLoss)}</td><td className="r">{n(t.closing)}</td></tr>
             ))}
           </tbody>
         </table>
-        <p className="sm">Held at end = held at start + received + converted − handed back − process loss. Process loss is the part of the quantity received that was lost in processing, released with the goods handed back. Converted is goods moved between lots by re-lotting or merging.</p>
+        <p className="sm">Held at end = held at start + received + returned for rework + converted − handed back − process loss − rework loss. Process loss is the part of the quantity received that was lost in processing, released with the goods handed back. Converted is goods moved between lots by re-lotting or merging.</p>
       </div>
     </>
   );

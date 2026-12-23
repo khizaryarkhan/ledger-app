@@ -61,16 +61,20 @@ const rulesOf = async (orgId: string) => (await listTolerances(orgId)).map(r => 
 
 /* ───────────────────────────── loss per lot ───────────────────────────── */
 
+/** First-pass work, or the rework of returned goods (0175): their weight and loss are never added together. */
+export type Stream = "first" | "rework";
+const inStream = (stream: Stream) => (stream === "rework" ? sql`${processBatches.reworkLineId} is not null` : sql`${processBatches.reworkLineId} is null`);
+
 /** Every share of a finished load that touched any of these lots (each load apportioned over ALL its own sources first). */
-async function sharesFor(orgId: string, lotIds: string[]): Promise<FinishedShare[]> {
+async function sharesFor(orgId: string, lotIds: string[], stream: Stream): Promise<FinishedShare[]> {
   if (!lotIds.length) return [];
   const touching = await db.selectDistinct({ batchId: processBatchLots.batchId }).from(processBatchLots)
     .innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
-    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), eq(processBatches.status, "Done"), sql`${processBatches.actualOutQty} is not null`));
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), eq(processBatches.status, "Done"), sql`${processBatches.actualOutQty} is not null`, inStream(stream)));
   const ids = touching.map(t => t.batchId);
   if (!ids.length) return [];
   const [batches, sources] = await Promise.all([
-    db.select({ id: processBatches.id, rerunOfId: processBatches.rerunOfId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty })
+    db.select({ id: processBatches.id, rerunOfId: processBatches.rerunOfId, fromReturn: processBatches.fromReturn, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty })
       .from(processBatches).where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, ids))),
     db.select({ batchId: processBatchLots.batchId, lotId: processBatchLots.lotId, qty: processBatchLots.qty })
       .from(processBatchLots).where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.batchId, ids))),
@@ -78,7 +82,7 @@ async function sharesFor(orgId: string, lotIds: string[]): Promise<FinishedShare
   const out: FinishedShare[] = [];
   for (const b of batches) {
     const parts = apportion(num(b.inQty), num(b.outQty), sources.filter(s => s.batchId === b.id).map(s => ({ lotId: s.lotId, qty: num(s.qty) })));
-    for (const p of parts) out.push({ batchId: b.id, rerun: !!b.rerunOfId, lotId: p.lotId, inQty: p.inQty, outQty: p.outQty });
+    for (const p of parts) out.push({ batchId: b.id, rerun: !!b.rerunOfId && !b.fromReturn, lotId: p.lotId, inQty: p.inQty, outQty: p.outQty });
   }
   return out;
 }
@@ -90,8 +94,8 @@ export type LotLossRow = {
 };
 
 /** Loss per source lot (loaded, lost, final, tolerance verdict) for specific lots. */
-export async function lossRowsFor(orgId: string, lotIds: string[]): Promise<LotLossRow[]> {
-  const losses = lotLoss((await sharesFor(orgId, lotIds)).filter(s => lotIds.includes(s.lotId)));
+export async function lossRowsFor(orgId: string, lotIds: string[], stream: Stream = "first"): Promise<LotLossRow[]> {
+  const losses = lotLoss((await sharesFor(orgId, lotIds, stream)).filter(s => lotIds.includes(s.lotId)));
   if (!losses.length) return [];
   const [lots, rules] = await Promise.all([
     db.select({ id: inventoryLots.id, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, ownerPartyId: inventoryLots.ownerPartyId, itemName: apItems.name, uom: apItems.baseUom, ownerName: parties.name })
@@ -135,7 +139,7 @@ export async function completeLoad(orgId: string, id: string, input: { inQty?: u
   const inQty = roundQty(Number(input.inQty)), outQty = roundQty(Number(input.outQty));
   const err = completionError({ inQty, outQty });
   if (err) fail(err);
-  const [b] = await db.select({ id: processBatches.id, status: processBatches.status }).from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
+  const [b] = await db.select({ id: processBatches.id, status: processBatches.status, reworkLineId: processBatches.reworkLineId }).from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
   if (!b) return fail("Batch not found.");
   if (b!.status !== "Running") fail(b!.status === "Planned" ? "Start the batch before finishing it." : `A ${b!.status.toLowerCase()} batch cannot be finished.`);
   // Claim the finish in the statement itself, so two clicks cannot both record it.
@@ -146,7 +150,7 @@ export async function completeLoad(orgId: string, id: string, input: { inQty?: u
   if (!done.length) fail("That batch was changed by someone else. Reload it.");
   const lossQty = roundQty(inQty - outQty);
   const lotIds = (await db.select({ lotId: processBatchLots.lotId }).from(processBatchLots).where(and(eq(processBatchLots.batchId, id), eq(processBatchLots.orgId, orgId)))).map(r => r.lotId);
-  const lots = await lossRowsFor(orgId, lotIds);
+  const lots = await lossRowsFor(orgId, lotIds, b!.reworkLineId ? "rework" : "first");
   return {
     id, status: "Done", inQty, outQty, lossQty, lossPct: inQty > 0 ? Math.round((lossQty / inQty) * 1e6) / 1e4 : null,
     lots, abnormal: lots.filter(l => l.verdict === "abnormal"),
@@ -189,7 +193,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   if (o!.status !== "Done" || o!.actualOutQty == null) fail("Only a finished batch can be run again.");
   const out = num(o!.actualOutQty);
   const live = await db.select({ qty: processBatches.plannedQty }).from(processBatches)
-    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, o!.id), inArray(processBatches.status, ["Planned", "Running", "Done"])));
+    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, o!.id), eq(processBatches.fromReturn, false), inArray(processBatches.status, ["Planned", "Running", "Done"])));
   const already = roundQty(live.reduce((s, r) => s + num(r.qty), 0));
   const qty = input.qty == null || input.qty === "" ? roundQty(out - already) : roundQty(Number(input.qty));
   const qErr = rerunQtyError(qty, out, already);
@@ -210,7 +214,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   const now = new Date();
   const [nb] = await db.insert(processBatches).values({
     orgId, batchNo, workCentreId: wcId, moId: o!.moId, seq: 1, plannedQty: qty.toFixed(6), status: "Planned", plannedStart: (input.plannedStart as string) || null,
-    ownerPartyId: o!.ownerPartyId, note: str(input.note, 255), rerunOfId: o!.id, rerunReason: input.reason as string, createdBy: actorId, createdAt: now, updatedAt: now,
+    ownerPartyId: o!.ownerPartyId, note: str(input.note, 255), rerunOfId: o!.id, rerunReason: input.reason as string, reworkLineId: o!.reworkLineId, createdBy: actorId, createdAt: now, updatedAt: now,
   } as any).returning({ id: processBatches.id, batchNo: processBatches.batchNo });
   try {
     await db.insert(processBatchLots).values(shares.map(s => ({ orgId, batchId: nb.id, lotId: s.lotId, qty: s.inQty.toFixed(6) })) as any);
@@ -225,7 +229,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
 
 export type LoadExtras = {
   quality: QualityStatus; checkCount: number; inQty: number | null; outQty: number | null; lossPct: number | null;
-  downtimeMinutes: number; rerunOfNo: string | null; rerunReason: string | null; operator: string | null; deliverable: boolean;
+  downtimeMinutes: number; rerunOfNo: string | null; rerunReason: string | null; operator: string | null; deliverable: boolean; rework: boolean;
 };
 
 /** Quality, actuals, stoppage time and re-run link for a page of loads, in a handful of queries for the whole page. */
@@ -234,7 +238,7 @@ export async function loadExtras(orgId: string, rows: { id: string; status: stri
   if (!rows.length) return out;
   const ids = rows.map(r => r.id);
   const [facts, checks] = await Promise.all([
-    db.select({ id: processBatches.id, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty, operator: processBatches.operator, rerunOfId: processBatches.rerunOfId, rerunReason: processBatches.rerunReason })
+    db.select({ id: processBatches.id, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty, operator: processBatches.operator, rerunOfId: processBatches.rerunOfId, rerunReason: processBatches.rerunReason, reworkLineId: processBatches.reworkLineId })
       .from(processBatches).where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, ids))),
     db.select({ batchId: loadChecks.batchId, name: loadChecks.name, result: loadChecks.result, checkedAt: loadChecks.checkedAt })
       .from(loadChecks).where(and(eq(loadChecks.orgId, orgId), inArray(loadChecks.batchId, ids))).orderBy(asc(loadChecks.checkedAt)),
@@ -259,7 +263,7 @@ export async function loadExtras(orgId: string, rows: { id: string; status: stri
     const minutes = r.startedAt ? stops.filter(s => s.wc === r.workCentreId).reduce((m, s) => m + overlapMinutes(r.startedAt!, r.endedAt ?? now, s.start, s.end), 0) : 0;
     out.set(r.id, {
       quality, checkCount: cs.length, inQty, outQty, lossPct, downtimeMinutes: minutes,
-      rerunOfNo: f?.rerunOfId ? noBy.get(f.rerunOfId) ?? null : null, rerunReason: f?.rerunReason ?? null, operator: f?.operator ?? null, deliverable: isDeliverable(r.status, quality),
+      rerunOfNo: f?.rerunOfId ? noBy.get(f.rerunOfId) ?? null : null, rerunReason: f?.rerunReason ?? null, operator: f?.operator ?? null, deliverable: isDeliverable(r.status, quality), rework: !!f?.reworkLineId,
     });
   }
   return out;
@@ -277,20 +281,20 @@ export async function loadDetail(orgId: string, id: string) {
       .from(processBatchLots).innerJoin(inventoryLots, eq(inventoryLots.id, processBatchLots.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
       .where(and(eq(processBatchLots.batchId, id), eq(processBatchLots.orgId, orgId))),
     db.select().from(loadChecks).where(and(eq(loadChecks.batchId, id), eq(loadChecks.orgId, orgId))).orderBy(asc(loadChecks.checkedAt)),
-    db.select({ id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, qty: processBatches.plannedQty, reason: processBatches.rerunReason })
+    db.select({ id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, qty: processBatches.plannedQty, reason: processBatches.rerunReason, fromReturn: processBatches.fromReturn })
       .from(processBatches).where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, id))).orderBy(desc(processBatches.createdAt)),
   ]);
   const quality = qualityStatus(checks);
   const inQty = b!.b.actualInQty == null ? null : num(b!.b.actualInQty), outQty = b!.b.actualOutQty == null ? null : num(b!.b.actualOutQty);
   const thisLoad = inQty != null && outQty != null ? apportion(inQty, outQty, sources.map(s => ({ lotId: s.lotId, qty: num(s.qty) }))) : [];
-  const lotRows = await lossRowsFor(orgId, sources.map(s => s.lotId));
+  const lotRows = await lossRowsFor(orgId, sources.map(s => s.lotId), b!.b.reworkLineId ? "rework" : "first");
   const [orig] = b!.b.rerunOfId ? await db.select({ no: processBatches.batchNo }).from(processBatches).where(eq(processBatches.id, b!.b.rerunOfId)).limit(1) : [];
-  const already = roundQty(reruns.filter(r => r.status !== "Cancelled").reduce((s, r) => s + num(r.qty), 0));
+  const already = roundQty(reruns.filter(r => r.status !== "Cancelled" && !r.fromReturn).reduce((s, r) => s + num(r.qty), 0));
   return {
     id: b!.b.id, batchNo: b!.b.batchNo, status: b!.b.status, machine: b!.machine, loadUom: b!.loadUom, ownerName: b!.ownerName,
     plannedQty: num(b!.b.plannedQty), inQty, outQty, startedAt: b!.b.startedAt, endedAt: b!.b.endedAt, operator: b!.b.operator, completionNote: b!.b.completionNote,
     rerunOfNo: orig?.no ?? null, rerunReason: b!.b.rerunReason ? RERUN_REASONS[b!.b.rerunReason as keyof typeof RERUN_REASONS] ?? b!.b.rerunReason : null,
-    quality, deliverable: isDeliverable(b!.b.status, quality),
+    quality, deliverable: isDeliverable(b!.b.status, quality), rework: !!b!.b.reworkLineId,
     sources: sources.map(s => ({ ...s, qty: num(s.qty), thisIn: thisLoad.find(t => t.lotId === s.lotId)?.inQty ?? null, thisOut: thisLoad.find(t => t.lotId === s.lotId)?.outQty ?? null })),
     checks, lots: lotRows, reruns: reruns.map(r => ({ ...r, qty: num(r.qty) })),
     canRerun: b!.b.status === "Done" && outQty != null && roundQty(outQty - already) > 0, rerunLeft: outQty == null ? 0 : roundQty(Math.max(0, outQty - already)),

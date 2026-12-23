@@ -32,7 +32,7 @@ export async function marginReport(orgId: string, from: unknown, to: unknown) {
 
   // The loads finished in the period, for a customer's goods.
   const loads = await db.select({
-    id: processBatches.id, customerId: processBatches.ownerPartyId, rerunOfId: processBatches.rerunOfId,
+    id: processBatches.id, customerId: processBatches.ownerPartyId, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId,
     out: processBatches.actualOutQty, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost,
   }).from(processBatches).where(and(
     eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), sql`${processBatches.ownerPartyId} is not null`, sql`${processBatches.actualOutQty} is not null`,
@@ -42,13 +42,13 @@ export async function marginReport(orgId: string, from: unknown, to: unknown) {
   const used = truncated ? loads.slice(0, MAX_LOADS) : loads;
 
   // Each load's root (a re-run follows its original, however far back), fetched when the original finished before the period.
-  const known = new Map<string, { id: string; rerunOfId: string | null; out: number }>(used.map(l => [l.id, { id: l.id, rerunOfId: l.rerunOfId, out: num(l.out) }]));
+  const known = new Map<string, { id: string; rerunOfId: string | null; reworkLineId: string | null; out: number }>(used.map(l => [l.id, { id: l.id, rerunOfId: l.rerunOfId, reworkLineId: l.reworkLineId, out: num(l.out) }]));
   for (let depth = 0; depth < 5; depth++) {
     const need = [...new Set([...known.values()].map(k => k.rerunOfId).filter((x): x is string => !!x && !known.has(x)))];
     if (!need.length) break;
-    const more = await db.select({ id: processBatches.id, rerunOfId: processBatches.rerunOfId, out: processBatches.actualOutQty }).from(processBatches)
+    const more = await db.select({ id: processBatches.id, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, out: processBatches.actualOutQty }).from(processBatches)
       .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, need)));
-    for (const m of more) known.set(m.id, { id: m.id, rerunOfId: m.rerunOfId, out: num(m.out) });
+    for (const m of more) known.set(m.id, { id: m.id, rerunOfId: m.rerunOfId, reworkLineId: m.reworkLineId, out: num(m.out) });
     if (!more.length) break;
   }
   const rootOf = (id: string): string => { let cur = id; for (let i = 0; i < 6; i++) { const r = known.get(cur)?.rerunOfId; if (!r || !known.has(r)) break; cur = r; } return cur; };
@@ -78,7 +78,10 @@ export async function marginReport(orgId: string, from: unknown, to: unknown) {
     return {
       loadId: l.id, customerId: l.customerId!, outQty: num(l.out),
       ingredientCost: l.ingredientCost == null ? null : num(l.ingredientCost), serviceCost: l.serviceCost == null ? null : num(l.serviceCost),
-      revenue: own?.revenue ?? 0, rootOutQty: known.get(root)?.out ?? num(l.out), rootInvoicedOut: rb?.out ?? 0,
+      revenue: own?.revenue ?? 0, rootOutQty: known.get(root)?.out ?? num(l.out),
+      // Rework of goods that predate the app is its own root and is never billed, nor is a re-run of it: count its cost as spent.
+      rootInvoicedOut: known.get(root)?.reworkLineId && !known.get(root)?.rerunOfId ? num(known.get(root)!.out) : rb?.out ?? 0,
+      rework: !!l.reworkLineId,
     };
   });
 

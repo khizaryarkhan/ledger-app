@@ -27,7 +27,7 @@ type Load = {
   formula: { code: string; version: number; name: string } | null;
   // Process tracking (0162)
   quality?: "None" | "Hold" | "Failed" | "Passed"; checkCount?: number; inQty?: number | null; outQty?: number | null; lossPct?: number | null;
-  downtimeMinutes?: number; rerunOfNo?: string | null; operator?: string | null;
+  downtimeMinutes?: number; rerunOfNo?: string | null; operator?: string | null; rework?: boolean;
   shade?: string | null; promisedDate?: string | null;   // from the job cards of its lots
   rollCount?: number;
   sources: { lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; qty: number }[];
@@ -111,7 +111,7 @@ export function MachineLoads() {
               <tbody>
                 {lv.rows.map(r => (
                   <tr key={r.id} className={listRow()}>
-                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.batchNo}{r.rerunOfNo ? <div className="font-sans text-[11px] text-amber-400">re-run of {r.rerunOfNo}</div> : null}</td>
+                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.batchNo}{r.rework ? <div className="font-sans text-[11px] text-sky-400">rework of returned goods</div> : null}{r.rerunOfNo ? <div className="font-sans text-[11px] text-amber-400">re-run of {r.rerunOfNo}</div> : null}</td>
                     <td className="px-2 py-2 text-stone-300">{r.machine}</td>
                     <td className="px-2 py-2 text-stone-400">{r.plannedStart ?? "—"}</td>
                     <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.plannedQty)} {r.loadUom ?? ""}</td>

@@ -41,9 +41,10 @@ export async function customerStatement(orgId: string, partyId: unknown, from: u
     select x.lot_id,
       coalesce(sum(case when x.d < ${f}::date then x.qty end), 0) as opening,
       coalesce(sum(case when x.d between ${f}::date and ${t}::date and x.movement_type = 'receipt' then x.qty end), 0) as received,
+      coalesce(sum(case when x.d between ${f}::date and ${t}::date and x.movement_type = 'rework_return' then x.qty end), 0) as rework,
       coalesce(sum(case when x.d between ${f}::date and ${t}::date and x.movement_type in ('relot_in', 'relot_out') then x.qty end), 0) as converted,
       coalesce(sum(case when x.d between ${f}::date and ${t}::date and x.movement_type = 'deliver_owned' then -x.qty end), 0) as released,
-      coalesce(sum(case when x.d between ${f}::date and ${t}::date and x.movement_type not in ('receipt', 'relot_in', 'relot_out', 'deliver_owned') then x.qty end), 0) as other,
+      coalesce(sum(case when x.d between ${f}::date and ${t}::date and x.movement_type not in ('receipt', 'rework_return', 'relot_in', 'relot_out', 'deliver_owned') then x.qty end), 0) as other,
       coalesce(sum(case when x.d > ${t}::date then x.qty end), 0) as after
     from (
       select m.lot_id, m.movement_type, m.qty, coalesce(m.movement_date, m.created_at::date) as d
@@ -56,13 +57,19 @@ export async function customerStatement(orgId: string, partyId: unknown, from: u
   const [lots, outs] = await Promise.all([
     db.select({ id: inventoryLots.id, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, descriptor: inventoryLots.descriptor, remaining: inventoryLots.remainingQty, itemName: apItems.name, uom: apItems.baseUom })
       .from(inventoryLots).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId)).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, lotIds))),
-    db.select({ lotId: customerDeliveryLines.lotId, out: sql<string>`sum(${customerDeliveryLines.qtyOut})` })
+    db.select({
+      lotId: customerDeliveryLines.lotId, out: sql<string>`sum(${customerDeliveryLines.qtyOut})`,
+      reworkOut: sql<string>`coalesce(sum(${customerDeliveryLines.qtyOut}) filter (where ${processBatches.reworkLineId} is not null), 0)`,
+      reworkReleased: sql<string>`coalesce(sum(${customerDeliveryLines.releasedQty}) filter (where ${processBatches.reworkLineId} is not null), 0)`,
+    })
       .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+      .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
       .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.lotId, lotIds), eq(customerDeliveries.status, "Posted"),
         sql`${customerDeliveries.deliveryDate} between ${f}::date and ${t}::date`)).groupBy(customerDeliveryLines.lotId),
   ]);
   const lotBy = new Map(lots.map(l => [l.id, l]));
   const outBy = new Map(outs.map(o => [o.lotId, num(o.out)]));
+  const reworkBy = new Map(outs.map(o => [o.lotId, { reworkOut: roundQty(num(o.reworkOut)), reworkReleased: roundQty(num(o.reworkReleased)) }]));
 
   const rows = sums.flatMap(s => {
     const lot = lotBy.get(String(s.lot_id));
@@ -73,6 +80,7 @@ export async function customerStatement(orgId: string, partyId: unknown, from: u
     const r = statementRow({
       lotId: lot.id, opening: roundQty(num(s.opening)), received: roundQty(num(s.received)), converted: roundQty(num(s.converted)),
       other: roundQty(num(s.other)), released, deliveredOut: outBy.has(lot.id) ? roundQty(outBy.get(lot.id)!) : released,
+      rework: roundQty(num(s.rework)), ...reworkBy.get(lot.id),
     }, heldAtEnd);
     return [{ ...r, lotNo: lot.lotNo, sourceLotNo: lot.sourceLotNo, descriptor: lot.descriptor, itemName: lot.itemName, uom: lot.uom }];
   }).filter(r => isActive(r as StatementRow))
@@ -100,7 +108,7 @@ export async function goodsInProcess(orgId: string, partyId?: unknown) {
     // First-time loads only: a re-run reprocesses goods the original load already holds.
     db.select({ lotId: processBatchLots.lotId, status: processBatches.status, qty: sql<string>`sum(${processBatchLots.qty})` })
       .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
-      .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, ids), inArray(processBatches.status, ["Planned", "Running", "Done"]), sql`${processBatches.rerunOfId} is null`))
+      .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, ids), inArray(processBatches.status, ["Planned", "Running", "Done"]), sql`(${processBatches.rerunOfId} is null or ${processBatches.fromReturn})`))
       .groupBy(processBatchLots.lotId, processBatches.status),
     db.select({ lotId: customerDeliveryLines.lotId, qty: sql<string>`sum(${customerDeliveryLines.releasedQty})` })
       .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))

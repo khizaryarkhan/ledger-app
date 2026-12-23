@@ -2393,6 +2393,7 @@ export const clientReceipts = pgTable("client_receipts", {
   photoUrl:     text("photo_url"),
   photoName:    varchar("photo_name", { length: 255 }),
   photoType:    varchar("photo_type", { length: 128 }),
+  kind:         varchar("kind", { length: 8 }).notNull().default("receipt"),   // 0175: receipt | rework
   createdBy:    uuid("created_by"),
   createdAt:    timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
@@ -2450,6 +2451,47 @@ export const lotReceiving = pgTable("lot_receiving", {
   weightReceived: numeric("weight_received", { precision: 20, scale: 6 }),
   diffReason:     varchar("diff_reason", { length: 16 }),
   diffNote:       varchar("diff_note", { length: 255 }),
+});
+
+// Rework returns (0175): goods a customer sends back. The header is a client_receipts row (kind "rework"), so one gate pass
+// number can never be taken twice. Quantities only. lotId has no FK: a void removes a lot it made and keeps the line.
+export const reworkLines = pgTable("rework_lines", {
+  id:              uuid("id").defaultRandom().primaryKey(),
+  orgId:           uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  receiptId:       uuid("receipt_id").notNull().references(() => clientReceipts.id, { onDelete: "cascade" }),
+  lineNo:          integer("line_no").notNull().default(1),
+  lotId:           uuid("lot_id").notNull(),
+  deliveryLineId:  uuid("delivery_line_id"),
+  originalBatchId: uuid("original_batch_id"),
+  noOriginal:      boolean("no_original").notNull().default(false),
+  itemId:          uuid("item_id").notNull(),
+  shadeId:         uuid("shade_id").references(() => shades.id),
+  rollsGate:       integer("rolls_gate"),
+  weightGate:      numeric("weight_gate", { precision: 20, scale: 6 }),
+  method:          varchar("method", { length: 6 }),
+  rollsReceived:   integer("rolls_received"),
+  weightReceived:  numeric("weight_received", { precision: 20, scale: 6 }).notNull(),
+  rolls:           text("rolls"),
+  diffReason:      varchar("diff_reason", { length: 16 }),
+  diffNote:        varchar("diff_note", { length: 255 }),
+  reason:          varchar("reason", { length: 60 }).notNull(),
+  fault:           varchar("fault", { length: 8 }).notNull().default("review"),   // review | dyer | exporter
+  work:            varchar("work", { length: 8 }).notNull(),
+  charge:          boolean("charge").notNull().default(false),
+  overQty:         numeric("over_qty", { precision: 20, scale: 6 }).notNull().default("0"),
+  overReason:      varchar("over_reason", { length: 255 }),
+  priorCard:       jsonb("prior_card"),
+}, (t) => ({
+  rework_lines_lot_idx:     index("rework_lines_lot_idx").on(t.orgId, t.lotId),
+  rework_lines_receipt_idx: index("rework_lines_receipt_idx").on(t.receiptId),
+}));
+
+export const reworkReasons = pgTable("rework_reasons", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  name:      varchar("name", { length: 60 }).notNull(),
+  nameKey:   varchar("name_key", { length: 60 }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const lotWeightCorrections = pgTable("lot_weight_corrections", {
@@ -2712,6 +2754,10 @@ export const processBatches = pgTable("process_batches", {
   completionNote: varchar("completion_note", { length: 255 }),
   rerunOfId:    uuid("rerun_of_id"),
   rerunReason:  varchar("rerun_reason", { length: 16 }),
+  // 0175: rework of goods a customer sent back. reworkLineId marks the rework stream (kept on its re-runs); fromReturn marks
+  // the batch that takes the returned goods, which holds its quantity although it re-runs an earlier batch.
+  reworkLineId: uuid("rework_line_id"),
+  fromReturn:   boolean("from_return").notNull().default(false),
   // 0166: the formula's dyes and chemicals were used up (claim), what they cost at lot cost, and the entry that posted it.
   consumedAt:   timestamp("consumed_at"),
   ingredientCost: numeric("ingredient_cost", { precision: 18, scale: 4 }),

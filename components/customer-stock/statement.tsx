@@ -11,10 +11,10 @@ import { Printer } from "lucide-react";
 import { Field, SelectField, controlInset, th, t } from "@/components/form-kit";
 import { fmt, localToday } from "@/lib/format";
 
-type Totals = { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number };
+type Totals = { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number; rework: number; reworkLoss: number };
 type Row = {
   lotId: string; lotNo: string | null; sourceLotNo: string | null; descriptor: string | null; itemName: string; uom: string | null;
-  opening: number; received: number; converted: number; other: number; deliveredOut: number; loss: number; closing: number; balances: boolean;
+  opening: number; received: number; converted: number; other: number; deliveredOut: number; loss: number; closing: number; balances: boolean; rework: number; reworkLoss: number;
 };
 type Statement = { customer: { id: string; name: string }; from: string; to: string; rows: Row[]; totals: Totals[]; balanced: boolean; unbalanced: number };
 type WipRow = { lotId: string; lotNo: string | null; sourceLotNo: string | null; partyName: string | null; itemName: string; uom: string | null; held: number; awaiting: number; planned: number; running: number; finished: number; unexplained: number };
@@ -89,8 +89,8 @@ export function CustomerStatementPage() {
               <div className="rounded-lg border border-stone-800 overflow-x-auto">
                 <table className="w-full text-[12px]">
                   <thead><tr className="border-b border-stone-800">
-                    <th className={th}>Your lot</th><th className={th}>Our lot</th><th className={th}>Item</th><th className={`${th} text-right`}>Held at start</th><th className={`${th} text-right`}>Received</th>
-                    <th className={`${th} text-right`}>Converted</th><th className={`${th} text-right`}>Handed back</th><th className={`${th} text-right`}>Process loss</th><th className={`${th} text-right`}>Held at end</th><th className="w-6" />
+                    <th className={th}>Your lot</th><th className={th}>Our lot</th><th className={th}>Item</th><th className={`${th} text-right`}>Held at start</th><th className={`${th} text-right`}>Received</th><th className={`${th} text-right`}>Returned for rework</th>
+                    <th className={`${th} text-right`}>Converted</th><th className={`${th} text-right`}>Handed back</th><th className={`${th} text-right`}>Process loss</th><th className={`${th} text-right`}>Rework loss</th><th className={`${th} text-right`}>Held at end</th><th className="w-6" />
                   </tr></thead>
                   <tbody>
                     {st.rows.map(r => (
@@ -98,23 +98,23 @@ export function CustomerStatementPage() {
                         <td className="px-2.5 py-1.5 text-stone-200">{r.sourceLotNo ?? "—"}{r.descriptor ? <div className="text-[11px] text-stone-500">{r.descriptor}</div> : null}</td>
                         <td className="px-2.5 py-1.5 font-mono text-stone-400">{r.lotNo}</td>
                         <td className="px-2.5 py-1.5 text-stone-300">{r.itemName}<span className="text-stone-600"> · {r.uom}</span></td>
-                        <td className={`${num} text-stone-300`}>{q(r.opening)}</td><td className={`${num} text-stone-300`}>{q(r.received)}</td>
+                        <td className={`${num} text-stone-300`}>{q(r.opening)}</td><td className={`${num} text-stone-300`}>{q(r.received)}</td><td className={`${num} text-stone-300`}>{q(r.rework)}</td>
                         <td className={`${num} text-stone-300`}>{q(r.converted + r.other)}</td><td className={`${num} text-stone-200`}>{q(r.deliveredOut)}</td>
-                        <td className={`${num} text-stone-400`}>{q(r.loss)}</td><td className={`${num} text-stone-100 font-medium`}>{q(r.closing)}</td>
+                        <td className={`${num} text-stone-400`}>{q(r.loss)}</td><td className={`${num} text-stone-400`}>{q(r.reworkLoss)}</td><td className={`${num} text-stone-100 font-medium`}>{q(r.closing)}</td>
                         <td className="px-1 text-center">{r.balances ? null : <span title="Does not add up to what the lot holds" className="text-amber-400">!</span>}</td>
                       </tr>
                     ))}
                     {st.totals.map(tt => (
                       <tr key={tt.uom} className="border-t border-stone-700 bg-stone-900/40 font-medium">
                         <td className="px-2.5 py-1.5 text-stone-300" colSpan={3}>Total{tt.uom ? ` (${tt.uom})` : ""}</td>
-                        <td className={`${num} text-stone-200`}>{q(tt.opening)}</td><td className={`${num} text-stone-200`}>{q(tt.received)}</td><td className={`${num} text-stone-200`}>{q(tt.converted + tt.other)}</td>
-                        <td className={`${num} text-stone-100`}>{q(tt.delivered)}</td><td className={`${num} text-stone-300`}>{q(tt.loss)}</td><td className={`${num} text-stone-100`}>{q(tt.closing)}</td><td />
+                        <td className={`${num} text-stone-200`}>{q(tt.opening)}</td><td className={`${num} text-stone-200`}>{q(tt.received)}</td><td className={`${num} text-stone-200`}>{q(tt.rework)}</td><td className={`${num} text-stone-200`}>{q(tt.converted + tt.other)}</td>
+                        <td className={`${num} text-stone-100`}>{q(tt.delivered)}</td><td className={`${num} text-stone-300`}>{q(tt.loss)}</td><td className={`${num} text-stone-300`}>{q(tt.reworkLoss)}</td><td className={`${num} text-stone-100`}>{q(tt.closing)}</td><td />
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <p className={t.hint}>Held at end = held at start + received + converted − handed back − process loss. Process loss is the share of the loss released with the goods handed back. Converted is goods moved between lots by re-lotting or merging.</p>
+              <p className={t.hint}>Held at end = held at start + received + returned for rework + converted − handed back − process loss − rework loss. Process loss is the share of the loss released with the goods handed back. Converted is goods moved between lots by re-lotting or merging.</p>
             </div>
           )
         ) : !wip ? <p className="text-[13px] text-stone-500">Loading…</p> : wip.rows.length === 0 ? <p className={t.secondary}>No customer goods are held right now.</p> : (

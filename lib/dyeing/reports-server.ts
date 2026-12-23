@@ -41,7 +41,7 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     id: processBatches.id, workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, uom: workCentres.loadUom,
     customerId: processBatches.ownerPartyId, customerName: parties.name, formulaSnapshot: processBatches.formulaSnapshot,
     formulaCode: formulas.code, formulaReference: formulas.reference, formulaName: formulas.name,
-    rerunReason: processBatches.rerunReason, rerunOfId: processBatches.rerunOfId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty,
+    rerunReason: processBatches.rerunReason, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty,
     startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, status: processBatches.status, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
@@ -53,10 +53,11 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
   const used = truncated ? rows.slice(0, MAX_LOADS) : rows;
 
   const extras = await loadExtras(orgId, used.map(r => ({ id: r.id, status: r.status, workCentreId: r.workCentreId, startedAt: r.startedAt, endedAt: r.endedAt })));
-  const facts: LoadFact[] = used.map(r => {
+  const all: (LoadFact & { rework: boolean })[] = used.map(r => {
     const snap = r.formulaSnapshot as { code?: string; name?: string } | null;
     const code = r.formulaCode ?? snap?.code ?? null;
     return {
+      rework: !!r.reworkLineId,
       id: r.id, workCentreId: r.workCentreId, machine: r.machine, maxLoad: r.maxLoad == null ? null : num(r.maxLoad), uom: r.uom ?? null,
       customerId: r.customerId ?? null, customerName: r.customerName ?? null,
       formulaCode: code, formulaLabel: code ? (r.formulaReference ?? r.formulaName ?? snap?.name ?? null) : null,
@@ -68,7 +69,11 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     };
   });
 
+  // Rework of returned goods is kept out of every first-pass figure and shown on its own.
+  const facts = all.filter(x => !x.rework);
+  const back = all.filter(x => x.rework).map(x => ({ ...x, rerunReason: null }));
   return {
+    rework: { loads: back.length, overall: overall(back), machines: summarise(back, "machine"), customers: summarise(back, "customer") },
     from: f, to: t, loads: facts.length, withoutFigures, truncated, limit: MAX_LOADS,
     overall: overall(facts), machines: summarise(facts, "machine"), formulas: summarise(facts, "formula"), customers: summarise(facts, "customer"), reasons: rerunByReason(facts),
     // Right first time follows each first-time load forward to see whether it was ever run again (a different cohort from `reasons`, which

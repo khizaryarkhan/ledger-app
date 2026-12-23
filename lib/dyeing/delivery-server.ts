@@ -12,7 +12,7 @@
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  apItems, customerDeliveries, customerDeliveryLines, inventoryLots, inventoryMovements, loadChecks, parties,
+  apItems, clientReceipts, customerDeliveries, customerDeliveryLines, inventoryLots, reworkLines, inventoryMovements, loadChecks, parties,
   processBatchLots, processBatches, transactionLinks,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
@@ -64,7 +64,7 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
     // Re-runs of these loads that are still live: the goods they took are in the machine again, not deliverable from the original.
     db.select({ of: processBatches.rerunOfId, lotId: processBatchLots.lotId, qty: sql<string>`sum(${processBatchLots.qty})` })
       .from(processBatches).innerJoin(processBatchLots, eq(processBatchLots.batchId, processBatches.id))
-      .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.rerunOfId, ids), inArray(processBatches.status, ["Planned", "Running", "Done"])))
+      .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.rerunOfId, ids), eq(processBatches.fromReturn, false), inArray(processBatches.status, ["Planned", "Running", "Done"])))
       .groupBy(processBatches.rerunOfId, processBatchLots.lotId),
     db.select({ batchId: customerDeliveryLines.batchId, lotId: customerDeliveryLines.lotId, qty: sql<string>`sum(${customerDeliveryLines.qtyOut})` })
       .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
@@ -125,16 +125,27 @@ export async function postDelivery(orgId: string, input: DeliveryInput, actorId:
   }
 
   // How much of each LOT every line frees, from the lot's overall yield and what earlier deliveries already freed.
-  const yields = new Map((await lossRowsFor(orgId, lotIds)).map(r => [r.lotId, r]));
-  const before = await db.select({ lotId: customerDeliveryLines.lotId, out: sql<string>`sum(${customerDeliveryLines.qtyOut})`, rel: sql<string>`sum(${customerDeliveryLines.releasedQty})` })
-    .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
-    .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.lotId, lotIds), eq(customerDeliveries.status, "Posted"))).groupBy(customerDeliveryLines.lotId);
+  // First-pass goods and rework of returned goods are worked out apart, each from its own yield and deliveries.
+  const reworkIds = new Set((await db.select({ id: processBatches.id }).from(processBatches)
+    .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, lines.map(l => l.batchId)), sql`${processBatches.reworkLineId} is not null`))).map(r => r.id));
   const lineRel: number[] = new Array(lines.length).fill(0);
-  for (const lotId of lotIds) {
-    const idx = lines.map((l, i) => (l.lotId === lotId ? i : -1)).filter(i => i >= 0);
-    const y = yields.get(lotId), b = before.find(x => x.lotId === lotId);
-    const rel = releaseFor(idx.map(i => lines[i].qty), { loadedQty: y?.loadedQty ?? 0, finalQty: y?.finalQty ?? 0, deliveredBefore: num(b?.out), releasedBefore: num(b?.rel) });
-    idx.forEach((i, k) => { lineRel[i] = rel[k]; });
+  for (const stream of ["first", "rework"] as const) {
+    const mine = (l: (typeof lines)[number]) => reworkIds.has(l.batchId) === (stream === "rework");
+    const ids = [...new Set(lines.filter(mine).map(l => l.lotId))];
+    if (!ids.length) continue;
+    const yields = new Map((await lossRowsFor(orgId, ids, stream)).map(r => [r.lotId, r]));
+    const before = await db.select({ lotId: customerDeliveryLines.lotId, out: sql<string>`sum(${customerDeliveryLines.qtyOut})`, rel: sql<string>`sum(${customerDeliveryLines.releasedQty})` })
+      .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+      .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
+      .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.lotId, ids), eq(customerDeliveries.status, "Posted"),
+        stream === "rework" ? sql`${processBatches.reworkLineId} is not null` : sql`${processBatches.reworkLineId} is null`))
+      .groupBy(customerDeliveryLines.lotId);
+    for (const lotId of ids) {
+      const idx = lines.map((l, i) => (l.lotId === lotId && mine(l) ? i : -1)).filter(i => i >= 0);
+      const y = yields.get(lotId), b = before.find(x => x.lotId === lotId);
+      const rel = releaseFor(idx.map(i => lines[i].qty), { loadedQty: y?.loadedQty ?? 0, finalQty: y?.finalQty ?? 0, deliveredBefore: num(b?.out), releasedBefore: num(b?.rel) });
+      idx.forEach((i, k) => { lineRel[i] = rel[k]; });
+    }
   }
   const totalFor = (lotId: string) => roundQty(lines.reduce((s, l, i) => s + (l.lotId === lotId ? lineRel[i] : 0), 0));
   for (const lotId of lotIds) {
@@ -227,6 +238,35 @@ export async function invoicedLines(orgId: string, deliveryIds: string[]): Promi
 
 /* ───────────────────────────── void ───────────────────────────── */
 
+/** Goods that have come back for rework must stay accounted for: a delivery they were returned against cannot be voided. */
+async function returnsBlockingVoid(orgId: string, lines: { id: string; lotId: string; batchId: string; qtyOut: string }[]): Promise<string | null> {
+  const lotIds = [...new Set(lines.map(l => l.lotId))];
+  if (!lotIds.length) return null;
+  // Goods that predate the app came back against no delivery, so they never hold one.
+  const back = await db.select({ lotId: reworkLines.lotId, lineId: reworkLines.deliveryLineId, batchId: reworkLines.originalBatchId, qty: reworkLines.weightReceived, over: reworkLines.overQty })
+    .from(reworkLines).innerJoin(clientReceipts, eq(clientReceipts.id, reworkLines.receiptId))
+    .where(and(eq(reworkLines.orgId, orgId), inArray(reworkLines.lotId, lotIds), eq(reworkLines.noOriginal, false), eq(clientReceipts.status, "Posted")));
+  if (!back.length) return null;
+  // First-pass goods and reworked goods are counted apart: sending reworked goods out again does not cover what came back
+  // from the first pass, or the same goods could be delivered twice.
+  const sent = await db.select({ lotId: customerDeliveryLines.lotId, batchId: customerDeliveryLines.batchId, qty: customerDeliveryLines.qtyOut })
+    .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+    .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.lotId, lotIds), eq(customerDeliveries.status, "Posted")));
+  const batchIds = [...new Set([...sent.map(x => x.batchId), ...lines.map(l => l.batchId), ...back.map(r => r.batchId)].filter(Boolean))] as string[];
+  const reworked = new Set(!batchIds.length ? [] : (await db.select({ id: processBatches.id }).from(processBatches)
+    .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, batchIds), sql`${processBatches.reworkLineId} is not null`))).map(x => x.id));
+  const stream = (batchId: string | null) => !!batchId && reworked.has(batchId);
+  const named = back.some(r => r.lineId && lines.some(l => l.id === r.lineId));
+  const short = lines.some(line => {
+    const same = (r: { lotId: string; batchId: string | null }) => r.lotId === line.lotId && stream(r.batchId) === stream(line.batchId);
+    const came = back.filter(same).reduce((s, r) => s + num(r.qty) - num(r.over), 0);
+    const left = sent.filter(same).reduce((s, r) => s + num(r.qty), 0) - lines.filter(same).reduce((s, r) => s + num(r.qtyOut), 0);
+    return came > QTY_EPSILON && came > left + QTY_EPSILON;
+  });
+  return named || short ? "Some of these goods have come back for rework. Void that rework return first." : null;
+}
+
+
 /** Undo a delivery: the quantity and placements go back exactly, the movements are removed. Refused once invoiced. */
 export async function voidDelivery(orgId: string, id: string) {
   if (!isUuid(id)) fail("Delivery not found.");
@@ -236,6 +276,8 @@ export async function voidDelivery(orgId: string, id: string) {
   const lines = await db.select().from(customerDeliveryLines).where(and(eq(customerDeliveryLines.deliveryId, id), eq(customerDeliveryLines.orgId, orgId)));
   const inv = await invoicedLines(orgId, [id]);
   if (inv.size) fail("This delivery is on an invoice. Delete that invoice first.");
+  const returned = await returnsBlockingVoid(orgId, lines);
+  if (returned) fail(returned);
   // Claim the void first so two clicks cannot both put the quantity back.
   const claimed = await db.update(customerDeliveries).set({ status: "Void", updatedAt: new Date() })
     .where(and(eq(customerDeliveries.id, id), eq(customerDeliveries.orgId, orgId), eq(customerDeliveries.status, "Posted"))).returning({ id: customerDeliveries.id });
@@ -266,7 +308,7 @@ export async function listDeliveries(orgId: string, f: { partyId?: string | null
   }).from(customerDeliveries).leftJoin(parties, eq(parties.id, customerDeliveries.partyId)).where(and(...conds)).orderBy(desc(customerDeliveries.deliveryDate), desc(customerDeliveries.createdAt)).limit(500);
   const inv = await invoicedLines(orgId, rows.map(r => r.id));
   // A re-run is not billed again, so only the first-pass lines count towards "invoiced".
-  const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, rerun: sql<boolean>`${processBatches.rerunOfId} is not null` })
+  const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, rerun: sql<boolean>`(${processBatches.rerunOfId} is not null or ${processBatches.reworkLineId} is not null)` })
     .from(customerDeliveryLines).innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
     .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.deliveryId, rows.map(r => r.id)))) : [];
   return rows.map(r => {
@@ -285,6 +327,7 @@ export async function deliveryNote(orgId: string, id: string) {
   const lines = await db.select({
     id: customerDeliveryLines.id, batchId: customerDeliveryLines.batchId, lotId: customerDeliveryLines.lotId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty, loss: customerDeliveryLines.lossQty,
     lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name, uom: apItems.baseUom, descriptor: inventoryLots.descriptor, batchNo: processBatches.batchNo,
+    reworkLineId: processBatches.reworkLineId,
   }).from(customerDeliveryLines).innerJoin(inventoryLots, eq(inventoryLots.id, customerDeliveryLines.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
     .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
     .where(and(eq(customerDeliveryLines.deliveryId, id), eq(customerDeliveryLines.orgId, orgId)));
@@ -299,7 +342,7 @@ export async function deliveryNote(orgId: string, id: string) {
   const inv = await invoicedLines(orgId, [id]);
   const out = lines.map(l => {
     const qtyOut = num(l.qtyOut), released = num(l.released);
-    return { ...l, qtyOut, released, loss: num(l.loss), lossPct: released > 0 ? Math.round(((released - qtyOut) / released) * 1e6) / 1e4 : null, checks: latest(l.batchId), invoiceEntryId: inv.get(l.id)?.entryId ?? null };
+    return { ...l, rework: !!l.reworkLineId, qtyOut, released, loss: num(l.loss), lossPct: released > 0 ? Math.round(((released - qtyOut) / released) * 1e6) / 1e4 : null, checks: latest(l.batchId), invoiceEntryId: inv.get(l.id)?.entryId ?? null };
   });
   return {
     id: d!.d.id, deliveryNo: d!.d.deliveryNo, deliveryDate: d!.d.deliveryDate, ref: d!.d.ref, note: d!.d.note, status: d!.d.status, partyName: d!.partyName,

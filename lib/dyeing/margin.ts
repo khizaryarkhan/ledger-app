@@ -25,6 +25,8 @@ export type MarginLoad = {
   revenue: number;
   /** The load whose billing this load follows: itself for a first-time load, its original for a re-run. With its output and the output invoiced. */
   rootOutQty: number; rootInvoicedOut: number;
+  /** Rework of returned goods: its cost is shown apart as well as counted. */
+  rework?: boolean;
 };
 
 export type MarginRow = {
@@ -32,6 +34,8 @@ export type MarginRow = {
   revenue: number; credits: number; cost: number; margin: number; marginPct: number | null;
   /** Cost of work not invoiced yet (so not in the margin), and loads whose cost was never worked out. */
   unbilledCost: number; uncostedLoads: number;
+  /** The part of `cost` that was rework of returned goods. */
+  reworkCost: number;
 };
 
 /** The share of a load's output that has been invoiced, 0 to 1. */
@@ -44,7 +48,7 @@ export function summariseMargin(loads: MarginLoad[], credits: Map<string, number
   const by = new Map<string, MarginRow>();
   const row = (customerId: string): MarginRow => {
     let r = by.get(customerId);
-    if (!r) { r = { customerId, loads: 0, revenue: 0, credits: 0, cost: 0, margin: 0, marginPct: null, unbilledCost: 0, uncostedLoads: 0 }; by.set(customerId, r); }
+    if (!r) { r = { customerId, loads: 0, revenue: 0, credits: 0, cost: 0, margin: 0, marginPct: null, unbilledCost: 0, uncostedLoads: 0, reworkCost: 0 }; by.set(customerId, r); }
     return r;
   };
   for (const l of loads) {
@@ -54,6 +58,7 @@ export function summariseMargin(loads: MarginLoad[], credits: Map<string, number
     r.loads++;
     r.revenue = money(r.revenue + l.revenue);
     r.cost = money(r.cost + total * f);
+    if (l.rework) r.reworkCost = money(r.reworkCost + total * f);
     r.unbilledCost = money(r.unbilledCost + total * (1 - f));
     if (l.ingredientCost == null && l.serviceCost == null) r.uncostedLoads++;
   }
@@ -69,9 +74,9 @@ export function summariseMargin(loads: MarginLoad[], credits: Map<string, number
 export function totalMargin(rows: MarginRow[]): Omit<MarginRow, "customerId"> {
   const t = rows.reduce((a, r) => ({
     loads: a.loads + r.loads, revenue: a.revenue + r.revenue, credits: a.credits + r.credits, cost: a.cost + r.cost,
-    unbilledCost: a.unbilledCost + r.unbilledCost, uncostedLoads: a.uncostedLoads + r.uncostedLoads,
-  }), { loads: 0, revenue: 0, credits: 0, cost: 0, unbilledCost: 0, uncostedLoads: 0 });
+    unbilledCost: a.unbilledCost + r.unbilledCost, uncostedLoads: a.uncostedLoads + r.uncostedLoads, reworkCost: a.reworkCost + r.reworkCost,
+  }), { loads: 0, revenue: 0, credits: 0, cost: 0, unbilledCost: 0, uncostedLoads: 0, reworkCost: 0 });
   const margin = money(t.revenue - t.credits - t.cost);
   const net = t.revenue - t.credits;
-  return { ...t, revenue: money(t.revenue), credits: money(t.credits), cost: money(t.cost), unbilledCost: money(t.unbilledCost), margin, marginPct: net > 0 ? Math.round((margin / net) * 10000) / 100 : null };
+  return { ...t, revenue: money(t.revenue), credits: money(t.credits), cost: money(t.cost), unbilledCost: money(t.unbilledCost), reworkCost: money(t.reworkCost), margin, marginPct: net > 0 ? Math.round((margin / net) * 10000) / 100 : null };
 }

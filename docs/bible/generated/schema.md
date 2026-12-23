@@ -632,6 +632,7 @@ Goods a client sent to be processed (0159). A document of its own: it moves quan
 - photo_url: text
 - photo_name: varchar(255)
 - photo_type: varchar(128)
+- kind: varchar(8) NN =receipt — 0175: receipt | rework
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id
@@ -2918,6 +2919,8 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - completion_note: varchar(255)
 - rerun_of_id: uuid
 - rerun_reason: varchar(16)
+- rework_line_id: uuid — 0175: rework of goods a customer sent back. reworkLineId marks the rework stream (kept on its re-runs); fromReturn marks the batch that takes the returned goods, which holds its quantity although it re-runs an earlier batch.
+- from_return: boolean NN =false
 - consumed_at: timestamp — 0166: the formula's dyes and chemicals were used up (claim), what they cost at lot cost, and the entry that posted it.
 - ingredient_cost: numeric(18, 4)
 - consumption_entry_id: uuid
@@ -3450,6 +3453,45 @@ RESOURCE MANAGEMENT (Phase 1: capacity & scheduling) — a `resources` row is a 
 - fk work_centre_id → work_centres.id
 - fk fixed_asset_id → fixed_assets.id
 - unique indexes: resources_org_user_unique, resources_org_work_centre_unique, resources_org_fixed_asset_unique
+
+### rework_lines
+Rework returns (0175): goods a customer sends back. The header is a client_receipts row (kind "rework"), so one gate pass number can never be taken twice. Quantities only. lotId has no FK: a void removes a lot it made and keeps the line.
+- id: uuid pk NN
+- org_id: uuid NN
+- receipt_id: uuid NN
+- line_no: integer NN =1
+- lot_id: uuid NN
+- delivery_line_id: uuid
+- original_batch_id: uuid
+- no_original: boolean NN =false
+- item_id: uuid NN
+- shade_id: uuid
+- rolls_gate: integer
+- weight_gate: numeric(20, 6)
+- method: varchar(6)
+- rolls_received: integer
+- weight_received: numeric(20, 6) NN
+- rolls: text
+- diff_reason: varchar(16)
+- diff_note: varchar(255)
+- reason: varchar(60) NN
+- fault: varchar(8) NN =review — review | dyer | exporter
+- work: varchar(8) NN
+- charge: boolean NN =false
+- over_qty: numeric(20, 6) NN =0
+- over_reason: varchar(255)
+- prior_card: jsonb
+- fk org_id → organisations.id
+- fk receipt_id → client_receipts.id
+- fk shade_id → shades.id
+
+### rework_reasons
+- id: uuid pk NN
+- org_id: uuid NN
+- name: varchar(60) NN
+- name_key: varchar(60) NN
+- created_at: timestamp NN
+- fk org_id → organisations.id
 
 ### sage_intacct_credentials
 SAGE INTACCT CREDENTIALS

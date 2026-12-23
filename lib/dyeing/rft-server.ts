@@ -27,7 +27,7 @@ export async function rftReport(orgId: string, from: string, to: string) {
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
     .leftJoin(formulas, eq(formulas.id, processBatches.formulaId))
     .where(and(
-      eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), isNull(processBatches.rerunOfId), sql`${processBatches.actualOutQty} is not null`,
+      eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), isNull(processBatches.rerunOfId), isNull(processBatches.reworkLineId), sql`${processBatches.actualOutQty} is not null`,
       sql`${processBatches.endedAt} >= ${from}::date and ${processBatches.endedAt} < (${to}::date + 1)`,
     ))
     .orderBy(processBatches.endedAt).limit(MAX_LOADS + 1);
@@ -37,7 +37,9 @@ export async function rftReport(orgId: string, from: string, to: string) {
 
   const [reruns, checks] = ids.length ? await Promise.all([
     db.select({ of: processBatches.rerunOfId, reason: processBatches.rerunReason }).from(processBatches)
-      .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.rerunOfId, ids), inArray(processBatches.status, ["Planned", "Running", "Done"])))
+      .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.rerunOfId, ids), inArray(processBatches.status, ["Planned", "Running", "Done"]),
+        // Goods returned through the exporter's own fault are not our miss.
+        sql`not (${processBatches.fromReturn} and exists (select 1 from rework_lines rl where rl.id = ${processBatches.reworkLineId} and rl.fault = 'exporter'))`))
       .orderBy(asc(processBatches.createdAt)),
     db.select({ batchId: loadChecks.batchId, name: loadChecks.name, result: loadChecks.result, checkedAt: loadChecks.checkedAt }).from(loadChecks)
       .where(and(eq(loadChecks.orgId, orgId), inArray(loadChecks.batchId, ids))).orderBy(asc(loadChecks.checkedAt)),

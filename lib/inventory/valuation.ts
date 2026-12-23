@@ -15,7 +15,7 @@ import { roundQty, QTY_EPSILON } from "@/lib/inventory/round";
 import { lotsForIssue } from "@/lib/dyeing/ownership";
 import { LedgerValidationError } from "@/lib/ledger";
 import { db } from "@/db";
-import { apItems, customerDeliveries, customerDeliveryLines, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus, processBatches, processBatchLots } from "@/db/schema";
+import { apItems, customerDeliveries, customerDeliveryLines, inventoryLots, inventoryMovements, lotAllocations, itemSupplierSkus, processBatches, processBatchLots, clientReceipts, reworkLines } from "@/db/schema";
 import { and, eq, asc, sql, inArray, or } from "drizzle-orm";
 import { kindOf, itemCanBeSold, itemCanBePurchased } from "@/lib/inventory/item-kinds";
 import { resolveItemAccounts, unmappedMessage, AccountMappingError, type ResolvedItemAccounts } from "@/lib/accounting/account-roles-server";
@@ -184,7 +184,7 @@ export async function allocatedByLot(orgId: string, lotIds: string[], exceptMoId
   const planned = await db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty })
     .from(processBatchLots).innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
     // A RE-RUN (0162) reprocesses goods the original load already holds, so it never holds them a second time.
-    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ["Planned", "Running", "Done"]), sql`${processBatches.rerunOfId} is null`));
+    .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.lotId, lotIds), inArray(processBatches.status, ["Planned", "Running", "Done"]), sql`(${processBatches.rerunOfId} is null or ${processBatches.fromReturn})`));
   // What machine loads hold on each lot, less what customer deliveries (0163) have already handed back: goods delivered no
   // longer hold their share. Only looked up when a load holds something, so a tenant with no deliveries sees no difference.
   const loadHold = new Map<string, number>();
@@ -197,6 +197,16 @@ export async function allocatedByLot(orgId: string, lotIds: string[], exceptMoId
     for (const r of handedBack) loadHold.set(r.lotId, Math.max(0, (loadHold.get(r.lotId) ?? 0) - num(r.qty)));
   }
   for (const [lotId, q] of loadHold) out.set(lotId, (out.get(lotId) ?? 0) + q);
+  // Goods a customer sent back for rework (0175) and not yet in a rework batch are spoken for too: only that batch may take them.
+  const returned = await db.select({
+    lotId: reworkLines.lotId, weight: reworkLines.weightReceived,
+    planned: sql<string>`coalesce((select sum(pb.planned_qty) from process_batches pb where pb.rework_line_id = rework_lines.id and pb.from_return and pb.status <> 'Cancelled'), 0)`,
+  }).from(reworkLines).innerJoin(clientReceipts, eq(clientReceipts.id, reworkLines.receiptId))
+    .where(and(eq(reworkLines.orgId, orgId), inArray(reworkLines.lotId, lotIds), eq(clientReceipts.status, "Posted")));
+  for (const r of returned) {
+    const waiting = num(r.weight) - num(r.planned);
+    if (waiting > 0) out.set(r.lotId, (out.get(r.lotId) ?? 0) + waiting);
+  }
   return out;
 }
 
@@ -389,7 +399,7 @@ export type ReceiptInput = {
   supplierBatchNo?: string | null; productionDate?: string | null; bestBeforeDate?: string | null;
   /** The supplier SKU (item_supplier_skus) this stock was bought as. Null when the caller has none: no-PO receipts, counts, opening stock, production. */
   supplierSkuId?: string | null;
-  sourceType?: "purchase" | "production" | "opening" | "adjustment" | "jobwork" | "customer" | "relot";
+  sourceType?: "purchase" | "production" | "opening" | "adjustment" | "jobwork" | "customer" | "relot" | "rework";
   /**
    * Set only for goods a customer owns (receipt of customer-owned stock, or a re-lot of such a lot). The lot
    * is then costed at ZERO whatever unitCost says: it is not our asset and must carry no value.

@@ -9,7 +9,7 @@
 
 import { db } from "@/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, clientReceipts, inventoryLots, inventoryMovements, lotRelots, parties, lotReceiving } from "@/db/schema";
+import { apItems, clientReceipts, inventoryLots, inventoryMovements, lotRelots, parties, lotReceiving, reworkLines } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -38,6 +38,24 @@ export type ReceiptExtras = {
   header?: { gatePassDate?: string | null; receivedTime?: string | null; expectedDate?: string | null; vehicle?: string | null; driver?: string | null };
   afterLots?: (lotIds: string[], receiptId: string) => Promise<void>;
 };
+
+/**
+ * One gate pass number per exporter, shared by receipts and rework returns: compared ignoring capitals and spaces, voided
+ * documents apart. The unique index is the real guard; this gives the words.
+ */
+export async function assertGatePassFree(orgId: string, party: { id: string; name: string }, ref: string | null) {
+  const passKey = gatePassKey(ref);
+  const alreadyReceived = (no?: string | null) =>
+    `${party.name}'s gate pass ${ref} was already received as ${no ?? "an earlier receipt"}. Check it is not a second entry of the same delivery.`;
+  if (passKey) {
+    // Receipts from before 0174 may have no key, so their reference is normalised here the same way.
+    const [dup] = await db.select({ id: clientReceipts.id, no: clientReceipts.receiptNo }).from(clientReceipts)
+      .where(and(eq(clientReceipts.orgId, orgId), eq(clientReceipts.partyId, party.id), eq(clientReceipts.status, "Posted"),
+        sql`coalesce(${clientReceipts.gatePassKey}, upper(regexp_replace(${clientReceipts.clientRef}, '[[:space:]]+', '', 'g'))) = ${passKey}`)).limit(1);
+    if (dup) fail(alreadyReceived(dup.no));
+  }
+  return { passKey, alreadyReceived };
+}
 
 /** Receive goods a customer owns: one document, one owned lot per line, no journal entry, no cost. */
 export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand, actorId: string | null, extras: ReceiptExtras = {}) {
@@ -76,16 +94,7 @@ export async function postClientReceipt(orgId: string, raw: ClientReceiptCommand
   cards.forEach((c, i) => { const bad = jobCardError(c, input.receivedDate); if (bad) fail(`Lot ${i + 1}: ${bad}`); });
 
   const ref = input.clientRef?.trim() || null;
-  const passKey = gatePassKey(ref);
-  const alreadyReceived = (no?: string | null) =>
-    `${party!.name}'s gate pass ${ref} was already received as ${no ?? "an earlier receipt"}. Check it is not a second entry of the same delivery.`;
-  if (passKey) {
-    // Receipts from before 0174 may have no key, so their reference is normalised here the same way.
-    const [dup] = await db.select({ id: clientReceipts.id, no: clientReceipts.receiptNo }).from(clientReceipts)
-      .where(and(eq(clientReceipts.orgId, orgId), eq(clientReceipts.partyId, party!.id), eq(clientReceipts.status, "Posted"),
-        sql`coalesce(${clientReceipts.gatePassKey}, upper(regexp_replace(${clientReceipts.clientRef}, '[[:space:]]+', '', 'g'))) = ${passKey}`)).limit(1);
-    if (dup) fail(alreadyReceived(dup.no));
-  }
+  const { passKey, alreadyReceived } = await assertGatePassFree(orgId, party!, ref);
 
   // Resolved before anything is written: a location that is not this org's fails here, leaving nothing behind.
   const locationId = await resolveLocationId(orgId, input.locationId ?? null, { label: "Receiving location" });
@@ -146,6 +155,7 @@ export async function voidClientReceipt(orgId: string, receiptId: string) {
   const [r] = await db.select().from(clientReceipts).where(and(eq(clientReceipts.id, receiptId), eq(clientReceipts.orgId, orgId))).limit(1);
   if (!r) fail("Receipt not found.");
   if (r!.status === "Void") fail("That receipt is already void.");
+  if (r!.kind === "rework") fail("That is a rework return. Void it from Rework returns.");
   const lots = await db.select({ id: inventoryLots.id, lotNo: inventoryLots.lotNo }).from(inventoryLots)
     .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.sourceId, receiptId)));
   if (lots.length) {
@@ -153,6 +163,9 @@ export async function voidClientReceipt(orgId: string, receiptId: string) {
     const [linked] = await db.select({ id: lotRelots.id }).from(lotRelots)
       .where(and(eq(lotRelots.orgId, orgId), sql`(${lotRelots.fromLotId} in ${ids} or ${lotRelots.toLotId} in ${ids})`)).limit(1);
     if (linked) fail("Some of these goods were converted into other lots. Undo that first.");
+    const [back] = await db.select({ id: reworkLines.id }).from(reworkLines).innerJoin(clientReceipts, eq(clientReceipts.id, reworkLines.receiptId))
+      .where(and(eq(reworkLines.orgId, orgId), inArray(reworkLines.lotId, ids), eq(clientReceipts.status, "Posted"))).limit(1);
+    if (back) fail("Some of these goods have been returned for rework. Void that rework return first.");
     const held = await allocatedByLot(orgId, ids, null);
     if (held.size) fail("Some of these goods are allocated to orders. Release them first.");
   }
@@ -198,7 +211,7 @@ export async function listClientReceipts(orgId: string) {
     id: clientReceipts.id, receiptNo: clientReceipts.receiptNo, receivedDate: clientReceipts.receivedDate,
     clientRef: clientReceipts.clientRef, photoName: clientReceipts.photoName, status: clientReceipts.status, partyId: clientReceipts.partyId, partyName: parties.name, note: clientReceipts.note,
   }).from(clientReceipts).innerJoin(parties, eq(parties.id, clientReceipts.partyId))
-    .where(eq(clientReceipts.orgId, orgId)).orderBy(desc(clientReceipts.receivedDate), desc(clientReceipts.createdAt)).limit(200);
+    .where(and(eq(clientReceipts.orgId, orgId), eq(clientReceipts.kind, "receipt"))).orderBy(desc(clientReceipts.receivedDate), desc(clientReceipts.createdAt)).limit(200);
   return rows;
 }
 

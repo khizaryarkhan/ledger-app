@@ -4,7 +4,7 @@
  * A statement answers, for ONE customer and a period, "what did you hold of mine, what came in, what went out, what was lost, and what
  * do you still hold?", in quantity and lot numbers only (the goods are the customer's: nothing here is a value of ours).
  *
- *   closing = opening + received + converted (net re-lot / merge) + other  -  delivered  -  process loss
+ *   closing = opening + received + rework returned + converted (net re-lot / merge) + other  -  delivered  -  process loss  -  rework loss
  *
  * Delivering frees a lot by what went out PLUS the lot's share of the process loss, so the loss column is that share and the two
  * columns together are exactly what the lot gave up. `balances` says whether a row adds up, so a statement that does not is flagged
@@ -30,37 +30,46 @@ export type LotMovementSums = {
   released: number;
   /** What was actually handed back in the period (positive number). */
   deliveredOut: number;
+  /** Goods the customer sent back for rework in the period. */
+  rework?: number;
+  /** The part of `released` and `deliveredOut` that was rework handed back again. */
+  reworkReleased?: number;
+  reworkOut?: number;
 };
 
-export type StatementRow = LotMovementSums & { loss: number; closing: number; balances: boolean };
+export type StatementRow = LotMovementSums & { rework: number; loss: number; reworkLoss: number; closing: number; balances: boolean };
 
 /** One lot's line. The loss is the part of the released quantity that was not handed back; a gain cannot show as a negative loss here. */
 export function statementRow(m: LotMovementSums, heldNow?: number | null): StatementRow {
   const delivered = roundQty(Math.min(m.deliveredOut, m.released));
-  const loss = roundQty(Math.max(0, m.released - delivered));
+  const rework = m.rework ?? 0;
+  // Rework wastage is kept apart from first-pass wastage.
+  const reworkLoss = roundQty(Math.max(0, (m.reworkReleased ?? 0) - (m.reworkOut ?? 0)));
+  const loss = roundQty(Math.max(0, m.released - delivered - reworkLoss));
   // Anything released beyond what the lines explain still leaves the lot, so it stays in the arithmetic as loss.
-  const closing = roundQty(m.opening + m.received + m.converted + m.other - m.released);
+  const closing = roundQty(m.opening + m.received + rework + m.converted + m.other - m.released);
   const balances = heldNow == null ? true : Math.abs(closing - heldNow) < 1e-5;
-  return { ...m, deliveredOut: delivered, loss, closing, balances };
+  return { ...m, deliveredOut: delivered, rework, loss, reworkLoss, closing, balances };
 }
 
-export type StatementTotals = { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number };
+export type StatementTotals = { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number; rework: number; reworkLoss: number };
 
 /** Totals per unit of measure: quantities in kg and in metres are never added together. */
 export function totalsByUom(rows: (StatementRow & { uom: string | null })[]): StatementTotals[] {
   const by = new Map<string, StatementTotals>();
   for (const r of rows) {
     const u = r.uom ?? "";
-    const t = by.get(u) ?? { uom: u, opening: 0, received: 0, converted: 0, other: 0, delivered: 0, loss: 0, closing: 0 };
+    const t = by.get(u) ?? { uom: u, opening: 0, received: 0, converted: 0, other: 0, delivered: 0, loss: 0, closing: 0, rework: 0, reworkLoss: 0 };
     t.opening = roundQty(t.opening + r.opening); t.received = roundQty(t.received + r.received); t.converted = roundQty(t.converted + r.converted);
     t.other = roundQty(t.other + r.other); t.delivered = roundQty(t.delivered + r.deliveredOut); t.loss = roundQty(t.loss + r.loss); t.closing = roundQty(t.closing + r.closing);
+    t.rework = roundQty(t.rework + r.rework); t.reworkLoss = roundQty(t.reworkLoss + r.reworkLoss);
     by.set(u, t);
   }
   return [...by.values()];
 }
 
 /** A row worth showing: it held, received, moved or released something. A lot untouched and empty in the period is left out. */
-export const isActive = (r: StatementRow) => [r.opening, r.received, r.converted, r.other, r.released, r.closing].some(v => Math.abs(v) > 1e-9);
+export const isActive = (r: StatementRow) => [r.opening, r.received, r.rework, r.converted, r.other, r.released, r.closing].some(v => Math.abs(v) > 1e-9);
 
 /** Why a statement period is not usable, or null. Dates are literal YYYY-MM-DD strings. */
 export function periodError(from: unknown, to: unknown, isDay: (v: unknown) => boolean): string | null {

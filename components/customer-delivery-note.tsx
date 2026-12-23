@@ -9,7 +9,7 @@ import { fmt, formatDate } from "@/lib/format";
 
 export type DeliveryNoteData = {
   deliveryNo: string | null; deliveryDate: string; ref: string | null; note: string | null; status: string; partyName: string | null;
-  lines: { id: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; uom: string | null; descriptor: string | null; batchNo: string | null; qtyOut: number; released: number; loss: number; lossPct: number | null; checks: { name: string; result: string; value: string | null }[] }[];
+  lines: { id: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; uom: string | null; descriptor: string | null; batchNo: string | null; qtyOut: number; released: number; loss: number; lossPct: number | null; checks: { name: string; result: string; value: string | null }[]; rework?: boolean }[];
   totals: { qtyOut: number; released: number; loss: number };
 };
 
@@ -57,7 +57,7 @@ export function CustomerDeliveryNote({ data }: { data: DeliveryNoteData }) {
               <tr key={l.id}>
                 <td>{l.sourceLotNo ?? "—"}{l.descriptor ? <div className="sm">{l.descriptor}</div> : null}</td>
                 <td>{l.lotNo}</td>
-                <td>{l.itemName}</td>
+                <td>{l.itemName}{l.rework ? <div className="sm">Rework of returned goods</div> : null}</td>
                 <td>{l.batchNo}</td>
                 <td className="r"><b>{fmt.qty(l.qtyOut)}</b> {l.uom ?? ""}</td>
                 <td className="r">{fmt.qty(l.loss)}{l.lossPct != null ? <div className="sm">{l.loss < 0 ? `gain ${fmt.qty(-l.lossPct)} %` : `${fmt.qty(l.lossPct)} %`}</div> : null}</td>

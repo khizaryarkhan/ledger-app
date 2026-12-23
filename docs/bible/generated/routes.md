@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-636 routes.
+642 routes.
 
 ## accounting (29)
 
@@ -38,7 +38,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
-## customer_stock (23)
+## customer_stock (29)
 
 - `GET,POST /api/customer-stock` — query: includeEmpty, partyId
 - `DELETE /api/customer-stock/[id]`
@@ -57,6 +57,12 @@ Names only: a listed query parameter or body field is something the route reads,
 - `DELETE,PUT /api/customer-stock/rates/[id]`
 - `GET /api/customer-stock/receiving-options` — query: partyId
 - `PUT /api/customer-stock/receiving-settings`
+- `GET,POST /api/customer-stock/rework`
+- `DELETE /api/customer-stock/rework/[id]`
+- `PATCH /api/customer-stock/rework/lines/[id]`
+- `POST /api/customer-stock/rework/lines/[id]/batch`
+- `GET,POST /api/customer-stock/rework/reasons`
+- `GET /api/customer-stock/rework/search` — query: partyId, q
 - `GET,PUT /api/customer-stock/rolls/[lotId]` — body: reason, rolls
 - `GET,POST /api/customer-stock/shades` — query: partyId
 - `POST /api/customer-stock/shades/import`

@@ -12,7 +12,7 @@ import { fmt, localToday } from "@/lib/format";
 
 type Row = {
   customerId: string; customerName: string; loads: number; revenue: number; credits: number; cost: number; margin: number; marginPct: number | null;
-  unbilledCost: number; uncostedLoads: number;
+  unbilledCost: number; uncostedLoads: number; reworkCost: number;
 };
 type Report = { from: string; to: string; truncated: boolean; limit: number; rows: Row[]; total: Omit<Row, "customerId" | "customerName"> };
 
@@ -26,7 +26,7 @@ function Cells({ r }: { r: Omit<Row, "customerId" | "customerName"> }) {
       <td className={`${num} text-stone-300`}>{r.loads}</td>
       <td className={`${num} text-stone-200`}>{fmt.num2(r.revenue)}</td>
       <td className={`${num} ${r.credits ? "text-amber-400" : "text-stone-600"}`}>{r.credits ? fmt.num2(r.credits) : "—"}</td>
-      <td className={`${num} text-stone-300`}>{fmt.num2(r.cost)}</td>
+      <td className={`${num} text-stone-300`}>{fmt.num2(r.cost)}{r.reworkCost ? <div className="text-[11px] text-amber-400">rework {fmt.num2(r.reworkCost)}</div> : null}</td>
       <td className={`${num} font-medium ${r.margin < 0 ? "text-rose-400" : "text-stone-100"}`}>{fmt.num2(r.margin)}</td>
       <td className={`${num} ${r.marginPct != null && r.marginPct < 0 ? "text-rose-400" : "text-stone-300"}`}>{r.marginPct == null ? dash : `${fmt.qty(r.marginPct)} %`}</td>
       <td className={`${num} ${r.unbilledCost ? "text-stone-300" : "text-stone-600"}`}>{r.unbilledCost ? fmt.num2(r.unbilledCost) : "—"}</td>

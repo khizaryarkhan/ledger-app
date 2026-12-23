@@ -28,6 +28,7 @@ type Report = {
   from: string; to: string; loads: number; withoutFigures: number; truncated: boolean; limit: number;
   overall: { loads: number; firstTime: number; reruns: number; rerunPct: number | null; perUnit: Row[] };
   machines: Row[]; formulas: Row[]; customers: Row[]; reasons: Reason[]; rft?: Rft;
+  rework?: { loads: number; machines: Row[]; customers: Row[] };
 };
 
 const num = "px-2.5 py-1.5 text-right tabular-nums";
@@ -71,6 +72,12 @@ export function LoadReportsPage() {
           <>
             {rep.withoutFigures > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.withoutFigures} finished batch{rep.withoutFigures === 1 ? "" : "s"} in this period never recorded what went in and came out, so {rep.withoutFigures === 1 ? "it is" : "they are"} not in the figures below.</div>}
             {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} batches. Only the earliest are shown: choose a shorter period.</div>}
+            {rep.rework && rep.rework.loads > 0 && (
+              <>
+                <Group title="Rework of returned goods, by customer" desc="Batches on goods sent back after delivery. Their weight and loss are not in any figure below." rows={rep.rework.customers} />
+                <Group title="Rework of returned goods, by machine" desc="The same batches by machine." rows={rep.rework.machines} machine />
+              </>
+            )}
             {rep.loads === 0 ? <p className={t.secondary}>No machine batch finished with recorded figures in this period.</p> : (
               <>
                 {rep.rft && <RightFirstTime rft={rep.rft} />}
