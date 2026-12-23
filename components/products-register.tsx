@@ -16,6 +16,7 @@
 import { ItemAccountingSection } from "@/components/item-accounting";
 import { defaultTradeFlags, itemCanBeSold, itemCanBePurchased } from "@/lib/inventory/item-kinds";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Plus, RefreshCw, Search, ChevronRight, ChevronDown, Trash2, X, Loader, Check, Package, Boxes, Layers, Pencil } from "lucide-react";
 import { UOMS, PACK_TYPES, needsConversionFactor } from "@/lib/inventory/uom";
 import { perSupplierUnit } from "@/lib/inventory/order-options";
@@ -289,9 +290,17 @@ function RowGroup({ item, open, onToggle, onChanged, materials }: { item: any; o
                 the "non-inventory" note could never appear at all, because both
                 non-tracked kinds are buyable. */}
             <div className="space-y-5">
-              {(showsSkus || customer) && <SkuEditor item={item} onChanged={onChanged} />}
+              {showsSkus && <SkuEditor item={item} onChanged={onChanged} />}
               {showsSuppliers && <SupplierSkuEditor item={item} onChanged={onChanged} />}
-              {(itemCanBeSold(item) || customer) && <CustomerPartNumbers item={item} />}
+              {itemCanBeSold(item) && !customer && <CustomerPartNumbers item={item} />}
+              {/* A customer's goods are never packed or sold by us, so no SKUs or part numbers: they live by lot. */}
+              {customer && (
+                <p className="text-[12px] text-stone-500 leading-relaxed">
+                  {!item.materialSpec && "Edit this material to add its fabric type and structure. "}
+                  {Number(item.onHandQty ?? 0) > 0 ? "The lots you are holding are under " : "Nothing of this material is held now. Lots appear under "}
+                  <Link href="/supply-chain/customer-stock" className="text-emerald-400 hover:underline">Customer-Owned Stock</Link>.
+                </p>
+              )}
               {!showsSkus && !showsSuppliers && !customer && (
                 <p className="text-[12px] text-stone-500 leading-relaxed">
                   {meta.tracked
