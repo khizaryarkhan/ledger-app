@@ -7,7 +7,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, CalcInput } from "@/components/form-kit";
 import { fmt } from "@/lib/format";
 import { LAB_DIPS, LAB_DIP_LABELS, kg2 } from "@/lib/dyeing/dye-lot";
-import { PROCESSES } from "@/lib/dyeing/receiving";
+import { ProcessPicker } from "@/components/dye-lots/process-picker";
+import { askedProcesses } from "@/lib/dyeing/receiving";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 export type ShadeOption = { id: string; partyId: string; name: string };
@@ -20,11 +21,14 @@ const takeAll = (line: ReceivedLine): Take => ({
 export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
   lines: ReceivedLine[]; free: ReceivedLine[]; shades: ShadeOption[];
   /** Set when adding lines to an existing dye lot. */
-  lot?: { id: string; dyeLotNo: string; partyId: string; shadeId: string; process: string | null };
+  lot?: { id: string; dyeLotNo: string; partyId: string; shadeId: string };
   onClose: () => void; onDone: (id: string) => void;
 }) {
   const [takes, setTakes] = useState<Take[]>(() => lines.map(takeAll));
-  const [process, setProcess] = useState(lot?.process ?? lines.find(l => l.process)?.process ?? "");
+  // Follows what the lines in the drawer ask for, until the user ticks something.
+  const [picked, setProcesses] = useState<string[] | null>(null);
+  const processes = picked ?? askedProcesses(takes.map(t => t.line.processes)) ?? [];
+  const first = processes[0] ?? "";
   const [no, setNo] = useState("");
   const [expected, setExpected] = useState(() => lines.map(l => l.expectedDate).filter(Boolean).sort()[0] ?? "");
   const [labDip, setLabDip] = useState("");
@@ -37,16 +41,16 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
   const partyId = lot?.partyId ?? takes[0]?.line.partyId;
   const lineShade = lot?.shadeId ?? takes.find(t => t.line.shadeId)?.line.shadeId ?? null;
   const more = free.filter(l => !takes.some(t => t.line.lotId === l.lotId) && (!partyId || l.partyId === partyId)
-    && (!l.shadeId || !(lineShade || shadeId) || l.shadeId === (lineShade || shadeId)) && (!l.process || !process || l.process === process));
+    && (!l.shadeId || !(lineShade || shadeId) || l.shadeId === (lineShade || shadeId)));
 
   // Suggest the next number for this process, without overwriting one the user typed.
   useEffect(() => {
     if (lot) return;
     let stale = false;
-    fetch(`/api/customer-stock/dye-lots?suggest=${encodeURIComponent(process)}`).then(r => r.json())
+    fetch(`/api/customer-stock/dye-lots?suggest=${encodeURIComponent(first)}`).then(r => r.json())
       .then(d => { if (!stale && !typed.current) setNo(d?.next ?? ""); }).catch(() => {});
     return () => { stale = true; };
-  }, [process, lot]);
+  }, [first, lot]);
 
   const set = (i: number, p: Partial<Take>) => setTakes(ts => ts.map((t, k) => (k === i ? { ...t, ...p } : t)));
   const tick = (i: number, rollId: string) => {
@@ -65,7 +69,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
     try {
       const res = await fetch(lot ? `/api/customer-stock/dye-lots/${lot.id}` : "/api/customer-stock/dye-lots", {
         method: lot ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(lot ? { lines: payload } : { dyeLotNo: no, process: process || null, expectedDate: expected || null, labDip: labDip || null, isSample, shadeId: shadeId || null, lines: payload }),
+        body: JSON.stringify(lot ? { lines: payload } : { dyeLotNo: no, processes, expectedDate: expected || null, labDip: labDip || null, isSample, shadeId: shadeId || null, lines: payload }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d?.error || "Could not save the dye lot");
@@ -84,12 +88,10 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
             <Field label="Dye lot number" required hint="Suggested from the last one. It can change until dyeing starts.">
               <input className={controlInset} value={no} onChange={e => { typed.current = true; setNo(e.target.value); }} />
             </Field>
-            <Field label="Process">
-              <SelectField inset value={process} onChange={e => setProcess(e.target.value)}>
-                <option value="">Not stated</option>
-                {PROCESSES.map(p => <option key={p} value={p}>{p}</option>)}
-              </SelectField>
-            </Field>
+            <div className="col-span-2">
+              <p className="text-[12px] text-stone-400 mb-1">Process (more than one for a blend; can be set later)</p>
+              <ProcessPicker value={processes} onChange={setProcesses} />
+            </div>
             <Field label="Expected Completion Date"><input type="date" className={controlInset} value={expected} onChange={e => setExpected(e.target.value)} /></Field>
             <Field label="Lab dip">
               <SelectField inset value={labDip} onChange={e => setLabDip(e.target.value)}>

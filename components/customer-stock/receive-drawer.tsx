@@ -16,8 +16,9 @@ import { tell } from "@/lib/dialogs";
 import { kindOf } from "@/lib/inventory/item-kinds";
 import { reachCheck, type ProcessLimit, type WidthForm } from "@/lib/dyeing/reach";
 import {
-  DEFAULT_WEIGHT_LIMIT_PCT, DIFF_REASONS, FINISHES, PROCESSES, lineFigures, receivingError, weightDifference,
+  DEFAULT_WEIGHT_LIMIT_PCT, DIFF_REASONS, FINISHES, lineFigures, receivingError, weightDifference,
 } from "@/lib/dyeing/receiving";
+import { ProcessPicker } from "@/components/dye-lots/process-picker";
 
 type Party = { id: string; name: string };
 type Item = { id: string; name: string; code?: string | null; baseUom: string | null; productType: string; status?: string | null; materialSpec?: { type?: string } | null };
@@ -28,14 +29,14 @@ type Options = {
 const NO_OPTIONS: Options = { weightLimitPct: DEFAULT_WEIGHT_LIMIT_PCT, processes: {}, shades: [], dyeLots: [] };
 
 type Line = {
-  itemId: string; shadeId: string; process: string; finishes: string[]; pdoNo: string; styleNo: string; exporterRef: string;
+  itemId: string; shadeId: string; processes: string[]; finishes: string[]; pdoNo: string; styleNo: string; exporterRef: string;
   sourceLotNo: string; dyeLotNo: string; expectedDate: string;
   reqGsm: string; reqWidth: string; reqWidthForm: WidthForm; greyGsm: string; greyWidth: string; greyWidthForm: WidthForm;
   rollsGate: string; weightGate: string; method: "total" | "rolls"; rollsReceived: string; weightReceived: string; rolls: string;
   diffReason: string; diffNote: string; descriptor: string; wash: string; altQty: string; altUom: string;
 };
 const blankLine: Line = {
-  itemId: "", shadeId: "", process: "", finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
+  itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
   reqGsm: "", reqWidth: "", reqWidthForm: "open", greyGsm: "", greyWidth: "", greyWidthForm: "open",
   rollsGate: "", weightGate: "", method: "total", rollsReceived: "", weightReceived: "", rolls: "",
   diffReason: "", diffNote: "", descriptor: "", wash: "", altQty: "", altUom: "",
@@ -154,7 +155,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
               const trim = itemById.get(l.itemId)?.materialSpec?.type === "trim";
               const f = lineFigures(l);
               const diff = weightDifference(l, opts.weightLimitPct);
-              const limit = l.process ? opts.processes[l.process] : undefined;
+              const limit = opts.processes[l.processes.find(p => opts.processes[p]) ?? ""];
               const reach = trim ? null : reachCheck({
                 greyGsm: num(l.greyGsm), greyWidth: num(l.greyWidth), greyForm: l.greyWidthForm,
                 requiredGsm: num(l.reqGsm), requiredWidth: num(l.reqWidth), requiredForm: l.reqWidthForm,
@@ -182,18 +183,17 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                       <input type="date" className={controlInset} value={l.expectedDate || head.expectedDate} onChange={e => set(idx, { expectedDate: e.target.value })} />
                     </Field>
                   </div>
-                  <div className="grid grid-cols-4 gap-3">
-                    <Field label="Process">
-                      <SelectField inset value={l.process} onChange={e => set(idx, { process: e.target.value })}>
-                        <option value="">—</option>{PROCESSES.map(p => <option key={p} value={p}>{p}</option>)}
-                      </SelectField>
-                    </Field>
+                  <div className="flex flex-wrap items-center gap-4 text-[12px]">
+                    <span className="text-stone-500">Process, if stated</span>
+                    <ProcessPicker value={l.processes} onChange={v => set(idx, { processes: v })} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
                     <Field label="PDO number"><input className={controlInset} value={l.pdoNo} onChange={e => set(idx, { pdoNo: e.target.value })} /></Field>
                     <Field label="Style number"><input className={controlInset} value={l.styleNo} onChange={e => set(idx, { styleNo: e.target.value })} /></Field>
                     <Field label="Exporter's reference"><input className={controlInset} value={l.exporterRef} onChange={e => set(idx, { exporterRef: e.target.value })} /></Field>
                   </div>
                   <div className="flex flex-wrap gap-4 text-[12px] text-stone-300">
-                    <span className="text-stone-500">Finishes</span>
+                    <span className="text-stone-500">Treatments, if stated</span>
                     {FINISHES.map(x => (
                       <label key={x} className="flex items-center gap-1.5">
                         <input type="checkbox" checked={l.finishes.includes(x)} onChange={e => set(idx, { finishes: e.target.checked ? [...l.finishes, x] : l.finishes.filter(y => y !== x) })} />{x}

@@ -42,7 +42,7 @@ async function main() {
     const terry = await material("E2E terry"), rib = await material("E2E rib");
     const navy = (await H.createShade(orgId, { partyId, name: "E2E Navy", depth: "dark" }, null)).shade!;
     const before = await journals();
-    const line = (more: object) => ({ shadeId: navy.id, process: "Reactive", method: "total", ...more });
+    const line = (more: object) => ({ shadeId: navy.id, processes: ["Reactive"], method: "total", ...more });
     const receipt = await R.receiveGatePass(orgId, {
       partyId, gatePassNo: `D-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21", expectedDate: "2026-12-30",
       lines: [
@@ -66,7 +66,7 @@ async function main() {
     const half = (await mine()).find(l => l.lotId === t)!;
     check("the line is split, and the rest stays waiting", half.freeKg === 210 && half.freeRolls === 9 && (await mine()).length === 1, `${half.freeKg}/${half.freeRolls}`);
     check("gate pass weight is shared", d.lines.find(l => l.lotId === t)!.gateShareKg === 210.5);
-    check("process and completion date come from the lines", d.process === "Reactive" && d.expectedDate === "2026-12-30", `${d.process} ${d.expectedDate}`);
+    check("process and completion date come from the lines", d.processes?.join() === "Reactive" && d.expectedDate === "2026-12-30", `${d.processes} ${d.expectedDate}`);
     const dupNo = await refused(D.createDyeLot(orgId, { dyeLotNo: ` e2e${stamp} `, lines: [{ lotId: t, rolls: 9, kg: 210 }] }, null));
     check("a number is unique ignoring spaces and capitals", /already exists/.test(dupNo), dupNo);
     const next = await D.suggestLotNo(orgId, "Reactive");
@@ -128,8 +128,8 @@ async function main() {
     const seen = (await D.dyeLotDetail(orgId, again.id)).lines[0];
     check("they are plannable in the new lot", seen.unbatchedRolls === 2 && seen.unbatchedKg === 30, `${seen.unbatchedRolls}/${seen.unbatchedKg}`);
     const other = await refused(R.receiveGatePass(orgId, { partyId, gatePassNo: `P-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21",
-      lines: [line({ itemId: rib, process: "Disperse", dyeLotNo: `R2 ${stamp}`, rollsGate: 1, weightGate: 5, rollsReceived: 1, weightReceived: 5 })] } as any, null));
-    check("intake refuses a second process in one dye lot", /one process/.test(other), other);
+      lines: [line({ itemId: rib, processes: ["Disperse"], dyeLotNo: `R2 ${stamp}`, rollsGate: 1, weightGate: 5, rollsReceived: 1, weightReceived: 5 })] } as any, null));
+    check("a second process asked in one dye lot does not block receiving", other === "", other);
     const loose = await R.receiveGatePass(orgId, { partyId, gatePassNo: `S-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21",
       lines: [line({ itemId: rib, rollsGate: 2, weightGate: 20, rollsReceived: 2, weightReceived: 20 })] } as any, null);
     const [ll] = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, loose.id));
@@ -199,6 +199,14 @@ async function main() {
     const wt = wl.find(l => l.itemId === terry)!.id, wr = wl.find(l => l.itemId === rib)!.id;
     const fLot = await D.createDyeLot(orgId, { dyeLotNo: `F ${stamp}`, lines: [{ lotId: wt, rolls: 4, kg: 100 }, { lotId: wr, rolls: 1, kg: 20 }] }, null);
     const fb = (await D.planDyeBatches(orgId, fLot.id, { batches: [{ workCentreId: machine, shares: [{ lotId: wt, rolls: 4, kg: 100 }, { lotId: wr, rolls: 1, kg: 20 }] }] }, null)).batches[0].id;
+    await D.updateDyeLot(orgId, fLot.id, { processes: ["Reactive", "Disperse"] });
+    check("a blend takes two processes, set on the dye lot", (await D.dyeLotDetail(orgId, fLot.id)).processes?.join() === "Reactive,Disperse");
+    const mixedWash = await refused(D.updateDyeLot(orgId, fLot.id, { processes: ["Wash only", "Reactive"] }));
+    check("wash only stands alone", /combined/.test(mixedWash), mixedWash);
+    await Routes.setLineRoute(orgId, fLot.id, wt, ["heat_set", "dye", "hydro", "slit", "dry", "stenter", "compact"], ["Heat-set", "Bio-polish"]);
+    const treated = (await D.dyeLotDetail(orgId, fLot.id)).lines.find(l => l.lotId === wt)!;
+    check("treatments are kept per line", treated.finishes.join() === "Heat-set,Bio-polish", treated.finishes.join());
+    await Routes.setLineRoute(orgId, fLot.id, wt, null);
     await B.setLoadStatus(orgId, fb, "Running");
     let st = await Fin.finishingState(orgId, fb);
     const tl = () => st.lines.find(l => l.lotId === wt)!, rl = () => st.lines.find(l => l.lotId === wr)!;
@@ -217,6 +225,8 @@ async function main() {
     check("a drained batch cannot be cancelled", /drained/.test(noCancel), noCancel);
     const fixedRoute = await refused((await import("../lib/dyeing/routes-server")).setLineRoute(orgId, fLot.id, wt, ["dye", "dry"]));
     check("and its route is fixed", /fixed/.test(fixedRoute), fixedRoute);
+    const fixedProcess = await refused(D.updateDyeLot(orgId, fLot.id, { processes: ["Vat"] }));
+    check("and so is its process", /fixed/.test(fixedProcess), fixedProcess);
     st = await Fin.finishingState(orgId, fb);
     const order = await refused(Fin.recordStep(orgId, fb, { lotId: wt, step: "dry" }, null));
     check("steps are done in order", /in order/.test(order), order);

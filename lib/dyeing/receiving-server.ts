@@ -16,8 +16,7 @@ import { postClientReceipt } from "@/lib/dyeing/owned-stock-server";
 import { listShades, requireExporter } from "@/lib/dyeing/shades-server";
 import {
   DEFAULT_WEIGHT_LIMIT_PCT, PROCESSES, WASTAGE_BASES, dyeLotKey, lineFigures, receivingError, weightDifference,
-  type GatePassInput, type GatePassLine,
-} from "@/lib/dyeing/receiving";
+  type GatePassInput, type GatePassLine, askedProcesses, cleanProcesses } from "@/lib/dyeing/receiving";
 import type { ProcessLimit } from "@/lib/dyeing/reach";
 import { dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { takeWholeLine } from "@/lib/dyeing/dye-lot-server";
@@ -143,7 +142,6 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
   const items = new Map((await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, itemIds)))).map(i => [i.id, i]));
   const shadeById = new Map((await listShades(orgId, partyId)).map(s => [s.id, s]));
   const newLots = new Map<string, string>();   // dye lot key -> shade, for numbers not yet on file
-  const processes = new Map<string, string>(); // dye lot key -> the process its lines ask for
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i], n = `Line ${i + 1}`;
     const item = items.get(String(l.itemId));
@@ -159,9 +157,6 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
     if ((found && found.partyId !== partyId) || (shade && shade !== l.shadeId)) fail(`${n}: ${mismatch(no)}`);
     if (found && await dyeLotStarted(orgId, found.id)) fail(`${n}: dyeing has started on dye lot ${no}, so nothing more can be added to it.`);
     newLots.set(key, String(l.shadeId));
-    const asks = text(l.process), has = processes.get(key) ?? found?.process ?? null;
-    if (asks && has && asks !== has) fail(`${n}: dye lot ${no} is ${has}. One dye lot is one process.`);
-    if (asks) processes.set(key, asks);
   }
 
   const isTrim = (l: GatePassLine) => (items.get(String(l.itemId))!.materialSpec as { type?: string } | null)?.type === "trim";
@@ -184,18 +179,18 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
       },
       afterLots: async (lotIds, receiptId) => {
         const rows: (typeof lotReceiving.$inferInsert)[] = [];
-        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; process: string | null; expected: string | null }[] = [];
+        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; processes: string[] | null; expected: string | null }[] = [];
         for (let i = 0; i < lines.length; i++) {
           const l = lines[i], f = lineFigures(l), trim = isTrim(l), diff = weightDifference(l, settings.weightLimitPct);
           const no = text(l.dyeLotNo);
           const reqWidth = trim ? null : measure(l.reqWidth), greyWidth = trim ? null : measure(l.greyWidth);
           if (no) takes.push({
             dyeLotId: await dyeLotFor(orgId, partyId, String(l.shadeId), no, actorId, made), lotId: lotIds[i],
-            rolls: f.rollsReceived, kg: f.weightReceived, gateKg: f.weightGate, process: text(l.process), expected: text(l.expectedDate || input.expectedDate),
+            rolls: f.rollsReceived, kg: f.weightReceived, gateKg: f.weightGate, processes: cleanProcesses(l.processes), expected: text(l.expectedDate || input.expectedDate),
           });
           rows.push({
             orgId, lotId: lotIds[i], receiptId, shadeId: String(l.shadeId),
-            process: text(l.process), finishes: l.finishes?.length ? [...new Set(l.finishes)] : null,
+            processes: cleanProcesses(l.processes), finishes: l.finishes?.length ? [...new Set(l.finishes)] : null,
             pdoNo: text(l.pdoNo), styleNo: text(l.styleNo), exporterRef: text(l.exporterRef),
             reqGsm: trim ? null : measure(l.reqGsm), reqWidth, reqWidthForm: reqWidth ? l.reqWidthForm || "open" : null,
             greyGsm: trim ? null : measure(l.greyGsm), greyWidth, greyWidthForm: greyWidth ? l.greyWidthForm || "open" : null,
@@ -208,9 +203,13 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
         for (const t of takes) {
           await takeWholeLine(orgId, t.dyeLotId, t.lotId, t);
           await db.update(dyeLots).set({
-            process: sql`coalesce(${dyeLots.process}, ${t.process})`,
             expectedDate: sql`least(${dyeLots.expectedDate}, ${t.expected}::date)`,
           }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, t.dyeLotId)));
+        }
+        // A dye lot with no process yet takes what these lines asked for; one already set is the planner's.
+        for (const id of new Set(takes.map(t => t.dyeLotId))) {
+          const asked = askedProcesses(takes.filter(t => t.dyeLotId === id).map(t => t.processes));
+          if (asked) await db.update(dyeLots).set({ processes: asked }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id), sql`${dyeLots.processes} is null`));
         }
       },
     });

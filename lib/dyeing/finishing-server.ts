@@ -102,7 +102,7 @@ export async function finishingState(orgId: string, batchId: string) {
   }));
   return {
     batchId, batchNo: b.batchNo, dyeLotNo: lot.dyeLotNo, status: b.status, drainedAt: b.drainedAt,
-    needsShade: requiresLabDip(lot.process, settings.labDipProcesses),
+    needsShade: requiresLabDip(lot.processes, settings.labDipProcesses),
     shade: shade.map(c => ({ result: c.result, note: c.note ?? c.value, at: c.checkedAt })),
     matched: last?.result === "Pass",
     additions: (b.additions ?? []) as Addition[], overrideReason: b.drainOverrideReason,

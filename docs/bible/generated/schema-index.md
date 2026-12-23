@@ -59,7 +59,7 @@
 | deposits | 17 | customers, organisations |  |
 | document_attachments | 10 | organisations |  |
 | document_sequences | 8 | organisations |  |
-| dye_lot_lines | 9 | dye_lots, organisations |  |
+| dye_lot_lines | 10 | dye_lots, organisations |  |
 | dye_lots | 12 | organisations, shades | dye_lot_lines, lot_receiving |
 | edi_gateways | 11 | organisations |  |
 | edi_messages | 32 | edi_partners, organisations, parties |  |

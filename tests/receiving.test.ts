@@ -53,7 +53,7 @@ describe("gate pass receiving", () => {
   });
 
   it("checks optional picks and measures", () => {
-    expect(receivingError(pass({}, { process: "Magic" }), 1)).toMatch(/process/i);
+    expect(receivingError(pass({}, { processes: ["Magic"] }), 1)).toMatch(/process/i);
     expect(receivingError(pass({}, { finishes: ["Peached", "Glazed"] }), 1)).toMatch(/finish/i);
     expect(receivingError(pass({}, { reqGsm: -1 }), 1)).toMatch(/GSM/);
   });
@@ -63,7 +63,7 @@ describe("gate pass receiving", () => {
   });
 
   it("carries line details to a lot made from others only where every source agrees", () => {
-    const a = { shadeId: "s1", dyeLotId: "d1", process: "Reactive", finishes: ["Peached"] };
+    const a = { shadeId: "s1", dyeLotId: "d1", processes: ["Disperse", "Reactive"], finishes: ["Peached"] };
     expect(carryReceivingFields([a, { ...a }])).toMatchObject(a);
     expect(carryReceivingFields([a, { ...a, dyeLotId: "d2" }])).toMatchObject({ shadeId: "s1", dyeLotId: null });
     expect(carryReceivingFields([a, null])).toMatchObject({ shadeId: null, dyeLotId: null });

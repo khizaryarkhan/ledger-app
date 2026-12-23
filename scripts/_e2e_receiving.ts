@@ -64,7 +64,7 @@ async function main() {
     // ── receiving ──
     const lotNo = `E2E-${stamp}`;
     const line = (more: object = {}) => ({ itemId: fabric, shadeId: navy.id, rollsGate: 3, weightGate: 100, method: "rolls", rolls: "33 33 32",
-      dyeLotNo: lotNo, process: "Reactive", finishes: ["Peached"], pdoNo: "PDO-1", reqGsm: 180, reqWidth: 60, reqWidthForm: "open", greyGsm: 160, greyWidth: 34, greyWidthForm: "tube", ...more });
+      dyeLotNo: lotNo, processes: ["Reactive"], finishes: ["Peached"], pdoNo: "PDO-1", reqGsm: 180, reqWidth: 60, reqWidthForm: "open", greyGsm: 160, greyWidth: 34, greyWidthForm: "tube", ...more });
     const trimLine = { itemId: tape, shadeId: navy.id, dyeLotNo: ` e2e-${stamp} `, rollsGate: 2, weightGate: 5, method: "total", rollsReceived: 2, weightReceived: 5, reqGsm: 100, greyWidth: 2 };
     const pass = (lines: object[], no = `GP ${stamp} a`, more: object = {}) => ({ partyId: exporter, gatePassNo: no, gatePassDate: "2026-12-20", receivedDate: "2026-12-21", receivedTime: "10:15",
       expectedDate: "2026-12-30", vehicle: "LES-1234", driver: "Aslam", lines, ...more });

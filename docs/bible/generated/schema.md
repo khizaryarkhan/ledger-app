@@ -1024,6 +1024,7 @@ What a dye lot takes from a received line (0176). The line itself is never alter
 - kg: numeric(20, 6) NN
 - gate_kg: numeric(20, 6)
 - route: text[] — 0177: set only when the planner changed it; otherwise the rules decide
+- finishes: text[] — 0180: null = what was asked at receiving
 - created_at: timestamp NN
 - fk org_id → organisations.id
 - fk dye_lot_id → dye_lots.id
@@ -1035,7 +1036,7 @@ What a dye lot takes from a received line (0176). The line itself is never alter
 - shade_id: uuid NN
 - dye_lot_no: varchar(40) NN
 - no_key: varchar(40) NN
-- process: varchar(16) — 0176: the job the lot carries.
+- processes: text[] — 0176: the job the lot carries. 0180: dye methods, set or changed until a batch is drained
 - expected_date: date
 - lab_dip: varchar(12)
 - is_sample: boolean NN =false — 0178: a sample run is never blocked on a lab dip
@@ -2135,7 +2136,7 @@ Job card (0171): what a customer asked for on one lot of their goods. One per lo
 - receipt_id: uuid
 - shade_id: uuid
 - dye_lot_id: uuid
-- process: varchar(16)
+- processes: text[] — 0180: what the exporter asked for, if it was stated
 - finishes: text[]
 - pdo_no: varchar(64)
 - style_no: varchar(64)

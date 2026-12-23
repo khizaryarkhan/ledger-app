@@ -5,8 +5,8 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2, ArrowUp } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
-import { PROCESSES } from "@/lib/dyeing/receiving";
-import { STEPS, STEP_LABELS, type RouteRule, type Step } from "@/lib/dyeing/routes";
+import { FINISHES, PROCESSES } from "@/lib/dyeing/receiving";
+import { STEPS, STEP_LABELS, FINISH_STEP, withStep, type RouteRule, type Step } from "@/lib/dyeing/routes";
 
 /** Ticked steps in order, with the rest offered. Order is changed by moving a step up. */
 function StepPicker({ steps, onChange }: { steps: Step[]; onChange: (s: Step[]) => void }) {
@@ -33,15 +33,23 @@ function StepPicker({ steps, onChange }: { steps: Step[]; onChange: (s: Step[]) 
   );
 }
 
-export function LineRouteDrawer({ dyeLotId, lotId, name, current, edited, onClose, onDone }: {
-  dyeLotId: string; lotId: string; name: string; current: Step[]; edited: boolean; onClose: () => void; onDone: (m: string) => void;
+export function LineRouteDrawer({ dyeLotId, lotId, name, current, finishes, ruleSteps, edited, onClose, onDone }: {
+  dyeLotId: string; lotId: string; name: string; current: Step[]; finishes: string[]; ruleSteps: Step[]; edited: boolean; onClose: () => void; onDone: (m: string) => void;
 }) {
   const [steps, setSteps] = useState<Step[]>(current);
+  const [chosen, setChosen] = useState<string[]>(finishes);
+  const toggle = (finish: string, on: boolean) => {
+    setChosen(c => (on ? [...c, finish] : c.filter(x => x !== finish)));
+    const step = FINISH_STEP[finish];
+    // A step the route has anyway (heat-set on Lycra) stays when its treatment is unticked.
+    if (step && !ruleSteps.includes(step)) setSteps(s => (on ? withStep(s, step) : s.filter(x => x !== step)));
+    else if (step && on) setSteps(s => withStep(s, step));
+  };
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function save(value: Step[] | null) {
     setSaving(true); setErr(null);
-    const res = await fetch(`/api/customer-stock/dye-lots/${dyeLotId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lineRoute: { lotId, steps: value } }) });
+    const res = await fetch(`/api/customer-stock/dye-lots/${dyeLotId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lineRoute: { lotId, steps: value, finishes: value ? chosen : null } }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { setErr(d?.error || "Could not save the route"); setSaving(false); return; }
     onDone(value ? "Route saved" : "Route follows the rules again");
@@ -50,6 +58,13 @@ export function LineRouteDrawer({ dyeLotId, lotId, name, current, edited, onClos
     <Drawer title={`Route · ${name}`} onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={() => save(steps)} saveLabel="Save route" err={err}
         extra={edited ? <button type="button" onClick={() => save(null)} className="text-[13px] text-stone-400 hover:text-stone-100">Follow the rules again</button> : undefined} />}>
+      <p className="text-[12px] text-stone-400 mb-1.5">Treatments for this line</p>
+      <div className="flex flex-wrap gap-4 text-[13px] text-stone-300 mb-4">
+        {FINISHES.map(x => (
+          <label key={x} className="flex items-center gap-1.5"><input type="checkbox" checked={chosen.includes(x)} onChange={e => toggle(x, e.target.checked)} />{x}</label>
+        ))}
+      </div>
+      <p className="text-[12px] text-stone-400 mb-1.5">Steps, in order</p>
       <StepPicker steps={steps} onChange={setSteps} />
     </Drawer>
   );

@@ -2424,7 +2424,7 @@ export const dyeLots = pgTable("dye_lots", {
   dyeLotNo:  varchar("dye_lot_no", { length: 40 }).notNull(),
   noKey:     varchar("no_key", { length: 40 }).notNull(),
   // 0176: the job the lot carries.
-  process:      varchar("process", { length: 16 }),
+  processes:    text("processes").array(),                      // 0180: dye methods, set or changed until a batch is drained
   expectedDate: date("expected_date"),
   labDip:       varchar("lab_dip", { length: 12 }),
   isSample:     boolean("is_sample").notNull().default(false),   // 0178: a sample run is never blocked on a lab dip
@@ -2471,6 +2471,7 @@ export const dyeLotLines = pgTable("dye_lot_lines", {
   kg:        numeric("kg", { precision: 20, scale: 6 }).notNull(),
   gateKg:    numeric("gate_kg", { precision: 20, scale: 6 }),
   route:     text("route").array(),   // 0177: set only when the planner changed it; otherwise the rules decide
+  finishes:  text("finishes").array(),   // 0180: null = what was asked at receiving
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -2480,7 +2481,7 @@ export const lotReceiving = pgTable("lot_receiving", {
   receiptId:      uuid("receipt_id"),
   shadeId:        uuid("shade_id").references(() => shades.id),
   dyeLotId:       uuid("dye_lot_id").references(() => dyeLots.id, { onDelete: "set null" }),
-  process:        varchar("process", { length: 16 }),
+  processes:      text("processes").array(),   // 0180: what the exporter asked for, if it was stated
   finishes:       text("finishes").array(),
   pdoNo:          varchar("pdo_no", { length: 64 }),
   styleNo:        varchar("style_no", { length: 64 }),

@@ -20,23 +20,23 @@ export async function dyeSettings(orgId: string) {
   return { labDipProcesses: row?.labDipProcesses ?? null, chemLeadDays: row?.chemLeadDays ?? 2 };
 }
 
-export type BatchShade = { depth: string | null; name: string | null; dyeLotId: string | null; process: string | null; labDip: string | null; isSample: boolean };
+export type BatchShade = { depth: string | null; name: string | null; dyeLotId: string | null; processes: string[] | null; labDip: string | null; isSample: boolean };
 
 /** The shade of each batch: its dye lot's, else that of the received lots in it. */
 export async function shadeByBatch(orgId: string, batchIds: string[]): Promise<Map<string, BatchShade>> {
   const out = new Map<string, BatchShade>();
   if (!batchIds.length) return out;
   const fromLot = await db.select({
-    id: processBatches.id, dyeLotId: dyeLots.id, depth: shades.depth, name: shades.name, process: dyeLots.process, labDip: dyeLots.labDip, isSample: dyeLots.isSample,
+    id: processBatches.id, dyeLotId: dyeLots.id, depth: shades.depth, name: shades.name, processes: dyeLots.processes, labDip: dyeLots.labDip, isSample: dyeLots.isSample,
   }).from(processBatches).innerJoin(dyeLots, eq(dyeLots.id, processBatches.dyeLotId)).innerJoin(shades, eq(shades.id, dyeLots.shadeId))
     .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, batchIds)));
-  for (const r of fromLot) out.set(r.id, { depth: r.depth, name: r.name, dyeLotId: r.dyeLotId, process: r.process, labDip: r.labDip, isSample: !!r.isSample });
+  for (const r of fromLot) out.set(r.id, { depth: r.depth, name: r.name, dyeLotId: r.dyeLotId, processes: r.processes, labDip: r.labDip, isSample: !!r.isSample });
   const rest = batchIds.filter(id => !out.has(id));
   if (rest.length) {
     const rows = await db.select({ id: processBatchLots.batchId, depth: shades.depth, name: shades.name }).from(processBatchLots)
       .innerJoin(lotReceiving, eq(lotReceiving.lotId, processBatchLots.lotId)).innerJoin(shades, eq(shades.id, lotReceiving.shadeId))
       .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.batchId, rest)));
-    for (const r of rows) out.set(r.id, { depth: r.depth, name: r.name, dyeLotId: null, process: null, labDip: null, isSample: false });
+    for (const r of rows) out.set(r.id, { depth: r.depth, name: r.name, dyeLotId: null, processes: null, labDip: null, isSample: false });
   }
   return out;
 }
@@ -110,7 +110,7 @@ export async function preflightFor(orgId: string, batchId: string) {
   const darker = before && needsCleanDown(before.depth, mine?.depth);
   const min = w.minLoad == null ? null : num(w.minLoad);
   const got = preflight({
-    labDipBlocks: !!mine && !mine.isSample && mine.labDip === "pending" && requiresLabDip(mine.process, settings.labDipProcesses),
+    labDipBlocks: !!mine && !mine.isSample && mine.labDip === "pending" && requiresLabDip(mine.processes, settings.labDipProcesses),
     hasFormula: !!b.formulaId,
     short: short.get(batchId) ?? [],
     previousDarker: darker ? before!.name : null,

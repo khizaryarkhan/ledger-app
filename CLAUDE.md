@@ -7350,3 +7350,6 @@ Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan c
   step weighs the line, and `completeLoad` runs when all are weighed. `process_batch_lots.out_qty` then drives loss and delivery per line.
 - A drained batch cannot be cancelled and its lines' routes are fixed. "Wet shade" is an in-bath check (`qualityStatus`): alone a match is not a pass.
 - Chain release commands on the test suite's exit code, never through a pipe to `head`: a failing test was once pushed that way.
+- **Process is a list, set where it is known (0180).** Receiving records what the exporter asked for, if stated, and it never blocks a line. The dye
+  lot holds the dye methods (`dye_lots.processes`, more than one for a blend), editable until a batch is drained; treatments are per line
+  (`dye_lot_lines.finishes`, null = as received) and drive heat-set, peach, brush and compact steps. The old `process` columns are unread.

@@ -1,6 +1,6 @@
 /**
  * GET    /api/customer-stock/dye-lots/[id] → the lot with its lines and batches
- * PATCH  /api/customer-stock/dye-lots/[id] → { dyeLotNo?, expectedDate?, labDip?, lines? (to add) }
+ * PATCH  /api/customer-stock/dye-lots/[id] → { dyeLotNo?, processes?, expectedDate?, labDip?, lines? (to add), lineRoute? }
  * DELETE /api/customer-stock/dye-lots/[id] → delete the lot (only before a batch starts)
  */
 
@@ -34,7 +34,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { error, orgId } = await gate(true);
   if (error) return error;
   const body = await readJson(req);
-  if (body?.lineRoute) return run("line route", () => setLineRoute(orgId, params.id, String(body.lineRoute.lotId), body.lineRoute.steps ?? null));
+  if (body?.lineRoute) return run("line route", () => setLineRoute(orgId, params.id, String(body.lineRoute.lotId), body.lineRoute.steps ?? null, body.lineRoute.finishes));
   return run("update dye lot", () => updateDyeLot(orgId, params.id, body));
 }
 

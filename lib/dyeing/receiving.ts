@@ -10,7 +10,26 @@ import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { parseRolls, rollTotal } from "@/lib/dyeing/rolls";
 
 export const PROCESSES = ["Reactive", "Disperse", "Vat", "Direct", "Sulphur", "Acid", "Pigment", "Wash only"] as const;
-export const FINISHES = ["Peached", "Brushed", "Softened", "Compacted"] as const;
+export const FINISHES = ["Heat-set", "Bio-polish", "Peached", "Brushed", "Softened", "Compacted"] as const;
+
+/** The dye methods chosen, in list order, each once. Null when none is. A blend may need two (Disperse and Reactive). */
+export function cleanProcesses(v: unknown): string[] | null {
+  const chosen = new Set(Array.isArray(v) ? v.map(String) : []);
+  const out = PROCESSES.filter(p => chosen.has(p));
+  return out.length ? [...out] : null;
+}
+/** What the lines of one lot asked for, taken together. "Wash only" drops out when any line asks to be dyed. */
+export function askedProcesses(lines: (string[] | null | undefined)[]): string[] | null {
+  const all = cleanProcesses(lines.flatMap(p => p ?? []));
+  return all && all.length > 1 ? all.filter(p => p !== "Wash only") : all;
+}
+export function processesError(v: unknown): string | null {
+  if (v == null) return null;
+  if (!Array.isArray(v) || v.some(p => !(PROCESSES as readonly string[]).includes(String(p)))) return "Choose each process from the list.";
+  if (v.includes("Wash only") && new Set(v).size > 1) return "Wash only cannot be combined with a dye process.";
+  return null;
+}
+export const processLabel = (v: string[] | null | undefined) => (v?.length ? v.join(" + ") : null);
 export const DIFF_REASONS: { value: string; label: string }[] = [
   { value: "short_rolls", label: "Short rolls" }, { value: "extra_rolls", label: "Extra rolls" },
   { value: "scale", label: "Scale difference" }, { value: "other", label: "Other" },
@@ -21,7 +40,7 @@ export const WASTAGE_BASES = ["received", "gate"] as const;
 export type GatePassLine = {
   itemId?: string | null;
   shadeId?: string | null;
-  process?: string | null;
+  processes?: string[] | null;
   finishes?: string[] | null;
   pdoNo?: string | null;
   styleNo?: string | null;
@@ -124,7 +143,8 @@ export function receivingError(input: GatePassInput, weightLimitPct: number): st
     const n = `Line ${i + 1}`;
     if (!l.itemId) return `${n}: choose the material.`;
     if (!l.shadeId) return `${n}: choose the shade.`;
-    if (l.process && !(PROCESSES as readonly string[]).includes(l.process)) return `${n}: choose the process from the list.`;
+    const badProcess = processesError(l.processes);
+    if (badProcess) return `${n}: ${badProcess}`;
     if ((l.finishes ?? []).some(f => !(FINISHES as readonly string[]).includes(f))) return `${n}: choose each finish from the list.`;
     for (const [key, label, max] of TEXT_LIMITS) if (String(l[key] ?? "").trim().length > max) return `${n}: the ${label} is longer than ${max} characters.`;
     if (!blank(l.expectedDate)) {
@@ -161,7 +181,7 @@ export function receivingError(input: GatePassInput, weightLimitPct: number): st
 
 /** What stays true of a line when its lot is converted or merged. The gate pass figures do not: they are of the line. */
 export const CARRIED_FIELDS = [
-  "receiptId", "shadeId", "dyeLotId", "process", "finishes", "pdoNo", "styleNo", "exporterRef",
+  "receiptId", "shadeId", "dyeLotId", "processes", "finishes", "pdoNo", "styleNo", "exporterRef",
   "reqGsm", "reqWidth", "reqWidthForm", "greyGsm", "greyWidth", "greyWidthForm",
 ] as const;
 type Carried = Partial<Record<(typeof CARRIED_FIELDS)[number], unknown>>;

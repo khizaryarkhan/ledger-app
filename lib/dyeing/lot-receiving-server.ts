@@ -14,7 +14,7 @@ export async function receivingByLot(orgId: string, lotIds: string[]): Promise<M
   if (!lotIds.length) return new Map();
   const rows = await db.select({
     lotId: lotReceiving.lotId, shadeId: lotReceiving.shadeId, shade: shades.name, dyeLot: sql<string | null>`(select string_agg(d.dye_lot_no, ', ') from dye_lot_lines l join dye_lots d on d.id = l.dye_lot_id where l.lot_id = lot_receiving.lot_id)`,
-    process: lotReceiving.process, pdoNo: lotReceiving.pdoNo, styleNo: lotReceiving.styleNo,
+    process: sql<string | null>`array_to_string(${lotReceiving.processes}, ' + ')`, pdoNo: lotReceiving.pdoNo, styleNo: lotReceiving.styleNo,
   }).from(lotReceiving)
     .leftJoin(shades, eq(shades.id, lotReceiving.shadeId))
     .where(and(eq(lotReceiving.orgId, orgId), inArray(lotReceiving.lotId, lotIds)));

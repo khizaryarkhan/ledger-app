@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { dyeLotLines, processBatches, processBatchLots, processRoutes } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
-import { PROCESSES } from "@/lib/dyeing/receiving";
+import { FINISHES, PROCESSES } from "@/lib/dyeing/receiving";
 import { BUILT_IN_ROUTES, FABRIC_TYPES, FORMS, readSteps, type RouteRule } from "@/lib/dyeing/routes";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -44,7 +44,7 @@ export async function saveRoutes(orgId: string, input: unknown) {
 }
 
 /** Set or clear (null = follow the rules) the route of one line of a dye lot. */
-export async function setLineRoute(orgId: string, dyeLotId: string, lotId: string, steps: unknown) {
+export async function setLineRoute(orgId: string, dyeLotId: string, lotId: string, steps: unknown, finishes?: unknown) {
   if (!isUuid(dyeLotId) || !isUuid(lotId)) fail("Line not found.");
   let value: string[] | null = null;
   if (steps !== null) {
@@ -52,11 +52,16 @@ export async function setLineRoute(orgId: string, dyeLotId: string, lotId: strin
     if ("error" in got) fail(got.error);
     value = (got as { steps: string[] }).steps;
   }
+  let treatments: string[] | null | undefined = finishes === null ? null : undefined;   // null = back to what was asked
+  if (finishes !== undefined && finishes !== null) {
+    if (!Array.isArray(finishes) || finishes.some(x => !(FINISHES as readonly string[]).includes(String(x)))) fail("Choose each treatment from the list.");
+    treatments = FINISHES.filter(x => (finishes as unknown[]).includes(x));
+  }
   const [drained] = await db.select({ id: processBatches.id }).from(processBatches)
     .innerJoin(processBatchLots, eq(processBatchLots.batchId, processBatches.id))
     .where(and(eq(processBatches.orgId, orgId), eq(processBatches.dyeLotId, dyeLotId), eq(processBatchLots.lotId, lotId), isNotNull(processBatches.drainedAt))).limit(1);
   if (drained) fail("This line has already been dyed, so its route is fixed.");
-  const done = await db.update(dyeLotLines).set({ route: value })
+  const done = await db.update(dyeLotLines).set({ route: value, ...(treatments === undefined ? {} : { finishes: treatments }) })
     .where(and(eq(dyeLotLines.orgId, orgId), eq(dyeLotLines.dyeLotId, dyeLotId), eq(dyeLotLines.lotId, lotId))).returning({ id: dyeLotLines.id });
   if (!done.length) fail("Line not found.");
   return { lotId };

@@ -64,12 +64,12 @@ export default function PrintDyeLotPage() {
         <div>{lot.partyName}</div>
         <div className="big">
           <div><b className="k">Shade</b><span className="v">{lot.shade}{lot.pantone ? ` (${lot.pantone})` : ""}</span></div>
-          <div><b className="k">Process</b><span className="v">{lot.process ?? "—"}</span></div>
+          <div><b className="k">Process</b><span className="v">{lot.processes?.join(" + ") ?? "—"}</span></div>
           <div><b className="k">Expected Completion Date</b><span className="v">{lot.expectedDate ? formatDate(lot.expectedDate) : "—"}</span></div>
         </div>
         <div className="meta">
           <span>Lab dip: {lot.labDip ? LAB_DIP_LABELS[lot.labDip as LabDip] : "—"}</span>
-          {finishes.length > 0 && <span>Finishes: {finishes.join(", ")}</span>}
+          {finishes.length > 0 && <span>Treatments: {lot.lines.filter(l => l.finishes.length).map(l => `${l.label}: ${l.finishes.join(", ")}`).join("; ")}</span>}
           {refs(l => l.styleNo) && <span>Style: {refs(l => l.styleNo)}</span>}
           {refs(l => l.pdoNo) && <span>PDO: {refs(l => l.pdoNo)}</span>}
           {refs(l => l.gatePassNo) && <span>Gate pass: {refs(l => l.gatePassNo)}</span>}

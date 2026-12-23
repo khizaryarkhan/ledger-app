@@ -1,7 +1,7 @@
 /**
  * GET  /api/customer-stock/dye-lots                    → { lots, waiting, shades }
  * GET  /api/customer-stock/dye-lots?suggest=<process>  → { next } the next lot number in that process's style
- * POST /api/customer-stock/dye-lots                    → create { dyeLotNo, process?, expectedDate?, labDip?, shadeId?, lines[] }
+ * POST /api/customer-stock/dye-lots                    → create { dyeLotNo, processes?, expectedDate?, labDip?, shadeId?, lines[] }
  */
 
 import { db } from "@/db";

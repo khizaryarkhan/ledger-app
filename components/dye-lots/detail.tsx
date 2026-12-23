@@ -19,6 +19,7 @@ import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { LineRouteDrawer } from "@/components/dye-lots/routes-drawer";
 import { STEP_LABELS } from "@/lib/dyeing/routes";
+import { ProcessPicker } from "@/components/dye-lots/process-picker";
 import { TONE, processName } from "@/components/dye-lots/list";
 import type { dyeLotDetail, ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
@@ -39,6 +40,7 @@ export function DyeLotDetail({ id }: { id: string }) {
   const [adding, setAdding] = useState<ReceivedLine[] | null>(null);
   const [limits, setLimits] = useState<Record<string, ProcessLimit>>({});
   const [no, setNo] = useState("");
+  const [savingProcess, setSavingProcess] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -88,7 +90,7 @@ export function DyeLotDetail({ id }: { id: string }) {
     const d = await res.json().catch(() => null);
     if (!res.ok || !lot) { say(d?.error || "Could not load received lines", "error"); return; }
     const fit = (d.waiting as ReceivedLine[]).filter(l => l.partyId === lot.partyId && (!l.shadeId || l.shadeId === lot.shadeId)
-      && (!l.process || !lot.process || l.process === lot.process) && !lot.lines.some(x => x.lotId === l.lotId));
+      && !lot.lines.some(x => x.lotId === l.lotId));
     if (!fit.length) { say("Nothing else of this exporter and shade is waiting for a lot.", "error"); return; }
     setAdding(fit);
   }
@@ -97,12 +99,11 @@ export function DyeLotDetail({ id }: { id: string }) {
   if (!lot) return <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>;
 
   const unbatched = lot.lines.filter(l => l.unbatchedKg > 0.009);
-  const finishes = [...new Set(lot.lines.flatMap(l => l.finishes ?? []))];
   const nameOf = new Map(lot.lines.map(l => [l.lotId, l.label]));
 
   return (
     <ListPage>
-      <ListPageHeader title={`Dye lot ${lot.dyeLotNo}`} subtitle={`${lot.partyName} · ${lot.shade}${lot.pantone ? ` (${lot.pantone})` : ""} · ${processName(lot.process)}`}>
+      <ListPageHeader title={`Dye lot ${lot.dyeLotNo}`} subtitle={`${lot.partyName} · ${lot.shade}${lot.pantone ? ` (${lot.pantone})` : ""} · ${processName(lot.processes)}`}>
         <span className={`text-[13px] ${TONE[lot.state.tone]}`}>{lot.state.label}</span>
         <Button icon={Printer} onClick={() => window.open(`/print/dye-lot/${id}`, "_blank", "noopener")}>Print job card</Button>
         {!lot.started && <button type="button" onClick={remove} title="Delete this dye lot" className="p-2 rounded-md text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Trash2 size={15} /></button>}
@@ -125,7 +126,10 @@ export function DyeLotDetail({ id }: { id: string }) {
             </div>
           </label>
           <label className="flex items-center gap-2 pb-2 text-stone-300"><input type="checkbox" checked={lot.isSample} onChange={e => patch({ isSample: e.target.checked }, "Saved")} /> Sample run</label>
-          {finishes.length > 0 && <p className="text-stone-400 pb-2">Finishes: <span className="text-stone-200">{finishes.join(", ")}</span></p>}
+          <div className="text-stone-400">Process{lot.dyed ? " (dyed, fixed)" : ""}
+            <div className="mt-1 pb-2"><ProcessPicker value={lot.processes ?? []} disabled={lot.dyed || savingProcess}
+              onChange={async v => { setSavingProcess(true); await patch({ processes: v }, "Process saved"); setSavingProcess(false); }} /></div>
+          </div>
         </div>
 
         <section>
@@ -142,7 +146,7 @@ export function DyeLotDetail({ id }: { id: string }) {
               {lot.lines.map(l => {
                 const reach = reachCheck({
                   greyGsm: l.greyGsm, greyWidth: l.greyWidth, greyForm: l.greyWidthForm as any, requiredGsm: l.reqGsm, requiredWidth: l.reqWidth, requiredForm: l.reqWidthForm as any,
-                }, lot.process ? limits[lot.process] : null);
+                }, limits[lot.processes?.find(p => limits[p]) ?? ""] ?? null);
                 return (
                   <tr key={l.lotId} className={listRow(false)}>
                     <td className="px-2 py-2 text-stone-200">{l.itemName}<div className="text-[11px] font-mono text-stone-500">{l.lotNo}{l.styleNo ? ` · style ${l.styleNo}` : ""}{l.pdoNo ? ` · ${l.pdoNo}` : ""}</div></td>
@@ -172,6 +176,12 @@ export function DyeLotDetail({ id }: { id: string }) {
                 <span className="text-stone-300">{l.route.map(s => STEP_LABELS[s]).join(" → ")}</span>
                 <button type="button" onClick={() => setRouting(l.lotId)} className="text-[12px] text-sky-400 hover:underline">Change</button>
                 <span className="text-[11px] text-stone-500">{l.routeName}</span>
+                {l.processes && (
+                  <span className={`text-[12px] ${l.processes.every(p => lot.processes?.includes(p)) ? "text-stone-500" : "text-amber-400"}`}>
+                    Exporter asked: {l.processes.join(" + ")}{l.processes.every(p => lot.processes?.includes(p)) ? "" : " (not all on this lot)"}
+                  </span>
+                )}
+                {l.finishes.length > 0 && <span className="text-[12px] text-stone-400">Treatments: {l.finishes.join(", ")}</span>}
                 {l.routeWarnings.map(w => <span key={w} className="text-[12px] text-amber-400">{w}</span>)}
               </li>
             ))}
@@ -227,7 +237,7 @@ export function DyeLotDetail({ id }: { id: string }) {
       </div>
       {routing && (() => {
         const l = lot.lines.find(x => x.lotId === routing)!;
-        return <LineRouteDrawer dyeLotId={id} lotId={l.lotId} name={l.label} current={l.route} edited={l.routeEdited} onClose={() => setRouting(null)} onDone={m => { setRouting(null); say(m); load(); }} />;
+        return <LineRouteDrawer dyeLotId={id} lotId={l.lotId} name={l.label} current={l.route} finishes={l.finishes} ruleSteps={l.ruleSteps} edited={l.routeEdited} onClose={() => setRouting(null)} onDone={m => { setRouting(null); say(m); load(); }} />;
       })()}
       {working && <FinishingDrawer batchId={working} onClose={() => { setWorking(null); load(); }} />}
       {starting && <PreflightDrawer batchId={starting} onClose={() => setStarting(null)} onStarted={m => { setStarting(null); say(m); load(); }} />}
@@ -237,7 +247,7 @@ export function DyeLotDetail({ id }: { id: string }) {
           onClose={() => setPlanning(false)} onDone={m => { setPlanning(false); say(m); load(); }} />
       )}
       {adding && (
-        <LotDrawer lines={adding.slice(0, 1)} free={adding} shades={[]} lot={{ id, dyeLotNo: lot.dyeLotNo, partyId: lot.partyId, shadeId: lot.shadeId, process: lot.process }}
+        <LotDrawer lines={adding.slice(0, 1)} free={adding} shades={[]} lot={{ id, dyeLotNo: lot.dyeLotNo, partyId: lot.partyId, shadeId: lot.shadeId }}
           onClose={() => setAdding(null)} onDone={() => { setAdding(null); say("Lines added"); load(); }} />
       )}
       {toast && <Toast message={toast.message} type={toast.type as any} onClose={() => setToast(null)} />}

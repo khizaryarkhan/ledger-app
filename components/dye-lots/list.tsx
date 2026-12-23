@@ -3,6 +3,7 @@
 /** Dye lots: received goods still waiting for a lot, and the lots themselves. */
 
 import { useEffect, useState } from "react";
+import { processLabel } from "@/lib/dyeing/receiving";
 import { useRouter } from "next/navigation";
 import { Loader2, Layers } from "lucide-react";
 import { Button, EmptyState, Toast } from "@/components/ui";
@@ -14,9 +15,9 @@ import { RoutesDrawer } from "@/components/dye-lots/routes-drawer";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 import type { LotState } from "@/lib/dyeing/dye-lot";
 
-type Lot = { id: string; dyeLotNo: string; partyName: string; shade: string; pantone: string | null; process: string | null; expectedDate: string | null; kg: number; rolls: number; lines: number; state: LotState };
+type Lot = { id: string; dyeLotNo: string; partyName: string; shade: string; pantone: string | null; processes: string[] | null; expectedDate: string | null; kg: number; rolls: number; lines: number; state: LotState };
 
-export const processName = (p: string | null) => p ?? "Process not stated";
+export const processName = (p: string[] | null) => processLabel(p) ?? "Process not stated";
 export const TONE: Record<LotState["tone"], string> = { plain: "text-stone-300", good: "text-emerald-400", bad: "text-rose-400", done: "text-stone-500" };
 const th = "px-2 py-2 text-left text-[12px] font-semibold text-stone-300";
 
@@ -49,7 +50,7 @@ export function DyeLotList() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Dye lots" subtitle="One exporter, one shade, one process. Take received goods into a lot, then plan its batches.">
+      <ListPageHeader title="Dye lots" subtitle="One exporter, one shade. Take received goods into a lot, then plan its batches.">
         <button type="button" onClick={() => setRoutes(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Process routes</button>
         <button type="button" className={pill(tab === "waiting")} onClick={() => setTab("waiting")}>Waiting for lot ({waiting.length})</button>
         <button type="button" className={pill(tab === "lots")} onClick={() => setTab("lots")}>Dye lots ({data?.lots.length ?? 0})</button>
@@ -78,7 +79,7 @@ export function DyeLotList() {
                   <td className="px-2 py-2 text-stone-200">{l.partyName}</td>
                   <td className="px-2 py-2 text-stone-300">{l.itemName}<div className="text-[11px] font-mono text-stone-500">{l.lotNo}</div></td>
                   <td className="px-2 py-2 text-stone-300">{l.shade ?? <span className="text-amber-400">Not set</span>}</td>
-                  <td className="px-2 py-2 text-stone-300">{processName(l.process)}</td>
+                  <td className="px-2 py-2 text-stone-300">{processName(l.processes)}</td>
                   <td className={`${listNumCell} text-stone-300`}>{l.freeRolls ?? "—"}</td>
                   <td className={`${listNumCell} text-stone-200`}>{fmt.qty(l.freeKg)}{l.freeKg < l.receivedKg ? <span className="text-stone-500"> / {fmt.qty(l.receivedKg)}</span> : null}</td>
                   <td className={`px-2 py-2 ${due(l.expectedDate)}`}>{l.expectedDate ? formatDateShort(l.expectedDate) : "—"}</td>
@@ -100,7 +101,7 @@ export function DyeLotList() {
                   <td className="px-2 py-2 font-mono text-[13px] text-stone-100">{l.dyeLotNo}</td>
                   <td className="px-2 py-2 text-stone-200">{l.partyName}</td>
                   <td className="px-2 py-2 text-stone-300">{l.shade}{l.pantone ? <span className="text-stone-500"> · {l.pantone}</span> : null}</td>
-                  <td className="px-2 py-2 text-stone-300">{processName(l.process)}</td>
+                  <td className="px-2 py-2 text-stone-300">{processName(l.processes)}</td>
                   <td className={`${listNumCell} text-stone-300`}>{l.rolls || "—"}</td>
                   <td className={`${listNumCell} text-stone-200`}>{fmt.qty(l.kg)}</td>
                   <td className={`px-2 py-2 ${l.state.tone === "done" ? "text-stone-500" : due(l.expectedDate)}`}>{l.expectedDate ? formatDateShort(l.expectedDate) : "—"}</td>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BUILT_IN_ROUTES, lineRoute, readSteps, type LineFacts } from "@/lib/dyeing/routes";
 
 const facts = (more: Partial<LineFacts> = {}): LineFacts =>
-  ({ process: "Reactive", fabricType: "fabric", lycra: false, greyForm: "tube", reqForm: "open", finishes: [], ...more });
+  ({ processes: ["Reactive"], fabricType: "fabric", lycra: false, greyForm: "tube", reqForm: "open", finishes: [], ...more });
 const steps = (more: Partial<LineFacts> = {}) => lineRoute(BUILT_IN_ROUTES, facts(more)).steps.join(" ");
 
 describe("process routes", () => {
@@ -16,12 +16,17 @@ describe("process routes", () => {
   it("picks the most specific route: Lycra, trim, wash only", () => {
     expect(steps({ lycra: true })).toBe("heat_set dye hydro slit dry stenter compact");
     expect(steps({ fabricType: "trim", reqForm: null, greyForm: null })).toBe("dye hydro dry");
-    expect(steps({ process: "Wash only" })).toBe("dye hydro dry");
+    expect(steps({ processes: ["Wash only"] })).toBe("dye hydro dry");
   });
 
   it("adds a finish before final compaction, or at the end", () => {
     expect(steps({ finishes: ["Peached", "Softened"] })).toBe("dye hydro slit dry stenter peach compact");
     expect(steps({ fabricType: "trim", reqForm: null, finishes: ["Brushed"] })).toBe("dye hydro dry brush");
+  });
+
+  it("puts heat-set before dyeing, compacting last, and leaves in-bath treatments off the steps", () => {
+    expect(steps({ finishes: ["Heat-set", "Bio-polish", "Peached"] })).toBe("heat_set dye hydro slit dry stenter peach compact");
+    expect(steps({ fabricType: "trim", reqForm: null, finishes: ["Compacted", "Brushed"] })).toBe("dye hydro dry brush compact");
   });
 
   it("uses a basic route when nothing matches and the built-in ones when none are saved", () => {

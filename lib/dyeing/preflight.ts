@@ -31,9 +31,8 @@ export function cleanDownMinutes(previous: string | null, depths: (string | null
 }
 
 /** A process needs a lab dip when the organisation lists it; by default everything that dyes. */
-export function requiresLabDip(process: string | null, listed: string[] | null) {
-  if (!process) return false;
-  return listed ? listed.includes(process) : process !== "Wash only";
+export function requiresLabDip(processes: string[] | null, listed: string[] | null) {
+  return (processes ?? []).some(p => (listed ? listed.includes(p) : p !== "Wash only"));
 }
 
 export type PreflightFacts = {

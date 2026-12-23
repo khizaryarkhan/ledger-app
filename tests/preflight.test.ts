@@ -35,10 +35,11 @@ describe("pre-flight", () => {
   const facts = { labDipBlocks: false, hasFormula: true, short: [], previousDarker: null, underMin: null, depthNotAllowed: null };
 
   it("needs a lab dip for dyeing processes, not wash only, unless the organisation says otherwise", () => {
-    expect(requiresLabDip("Reactive", null)).toBe(true);
-    expect(requiresLabDip("Wash only", null)).toBe(false);
+    expect(requiresLabDip(["Reactive"], null)).toBe(true);
+    expect(requiresLabDip(["Wash only"], null)).toBe(false);
     expect(requiresLabDip(null, null)).toBe(false);
-    expect(requiresLabDip("Reactive", ["Disperse"])).toBe(false);
+    expect(requiresLabDip(["Reactive"], ["Disperse"])).toBe(false);
+    expect(requiresLabDip(["Disperse", "Reactive"], ["Reactive"])).toBe(true);
   });
 
   it("blocks only on a pending lab dip and warns on the rest", () => {

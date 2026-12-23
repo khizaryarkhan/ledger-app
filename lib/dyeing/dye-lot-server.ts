@@ -15,7 +15,7 @@ import { allocatedByLot } from "@/lib/inventory/valuation";
 import { qualityStatus } from "@/lib/dyeing/loss";
 import { checkLoads } from "@/lib/dyeing/split";
 import { limitsOf } from "@/lib/dyeing/batches-server";
-import { dyeLotKey, PROCESSES } from "@/lib/dyeing/receiving";
+import { askedProcesses, cleanProcesses, dyeLotKey, processesError } from "@/lib/dyeing/receiving";
 import { dropUnusedDyeLot, dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { attachFormula } from "@/lib/formulas/formula-server";
 import { listRoutes } from "@/lib/dyeing/routes-server";
@@ -37,7 +37,7 @@ const noBatch = sql<boolean>`(${lotRolls.batchId} is null or exists (select 1 fr
 
 export type ReceivedLine = {
   lotId: string; lotNo: string | null; partyId: string; partyName: string; itemId: string; itemName: string;
-  shadeId: string | null; shade: string | null; pantone: string | null; process: string | null;
+  shadeId: string | null; shade: string | null; pantone: string | null; processes: string[] | null;
   gatePassNo: string | null; gatePassDate: string | null; receivedDate: string | null; expectedDate: string | null;
   greyGsm: number | null; greyWidth: number | null; greyWidthForm: string | null;
   reqGsm: number | null; reqWidth: number | null; reqWidthForm: string | null;
@@ -98,7 +98,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     if (freeKg < KG_TOLERANCE || freeRolls === 0) { freeKg = 0; freeRolls = freeRolls == null ? null : 0; }
     return {
       lotId: lot.id, lotNo: lot.lotNo, partyId: lot.ownerPartyId!, partyName, itemId: lot.itemId, itemName,
-      shadeId: r?.shadeId ?? null, shade: shade ?? card?.shade ?? null, pantone: pantone ?? null, process: r?.process ?? null,
+      shadeId: r?.shadeId ?? null, shade: shade ?? card?.shade ?? null, pantone: pantone ?? null, processes: r?.processes ?? null,
       gatePassNo, gatePassDate, receivedDate: lot.receivedDate as string | null, expectedDate: card?.promisedDate ?? null,
       greyGsm: orNull(r?.greyGsm), greyWidth: orNull(r?.greyWidth), greyWidthForm: r?.greyWidthForm ?? null,
       reqGsm: orNull(r?.reqGsm), reqWidth: orNull(r?.reqWidth), reqWidthForm: r?.reqWidthForm ?? null,
@@ -118,10 +118,10 @@ export async function waitingLines(orgId: string) {
 
 /** The next number after the last one given for this process, or for any process when none is named. */
 export async function suggestLotNo(orgId: string, process: string | null) {
-  const all = await db.select({ no: dyeLots.dyeLotNo, key: dyeLots.noKey, process: dyeLots.process }).from(dyeLots)
+  const all = await db.select({ no: dyeLots.dyeLotNo, key: dyeLots.noKey, processes: dyeLots.processes }).from(dyeLots)
     .where(eq(dyeLots.orgId, orgId)).orderBy(desc(dyeLots.createdAt));
   const taken = new Set(all.map(a => a.key));
-  const last = process ? all.find(a => a.process === process) : all[0];
+  const last = process ? all.find(a => a.processes?.includes(process)) : all[0];
   return nextLotNo(last?.no, no => taken.has(dyeLotKey(no)!));
 }
 
@@ -129,16 +129,16 @@ export async function suggestLotNo(orgId: string, process: string | null) {
 
 export type TakeInput = { lotId: string; rolls?: number | null; kg?: number | null; rollIds?: string[] };
 export type DyeLotInput = {
-  dyeLotNo?: string; process?: string | null; expectedDate?: string | null; labDip?: string | null; lines?: TakeInput[];
+  dyeLotNo?: string; processes?: string[] | null; expectedDate?: string | null; labDip?: string | null; lines?: TakeInput[];
   isSample?: boolean;
   /** For lines received without a shade. */
   shadeId?: string | null;
 };
 
 type Taken = { line: ReceivedLine; rolls: number | null; kg: number; rollIds: string[] };
-type LotHead = { partyId?: string | null; shadeId?: string | null; process?: string | null };
+type LotHead = { partyId?: string | null; shadeId?: string | null };
 
-/** Check every line before anything is written. All lines: one exporter, one shade, one process. */
+/** Check every line before anything is written. All lines: one exporter and one shade. What a line asked for never blocks. */
 async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
   const takes = input.lines ?? [];
   if (!Array.isArray(takes) || !takes.length) fail("Add at least one line.");
@@ -147,7 +147,7 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
   if (new Set(takes.map(t => t.lotId)).size !== takes.length) fail("A line is listed twice.");
   const found = new Map((await receivedLines(orgId, takes.map(t => t.lotId))).map(l => [l.lotId, l]));
 
-  let { partyId = null, shadeId = null, process = null } = lot;
+  let { partyId = null, shadeId = null } = lot;
   let chosen: string | null = null;
   if (input.shadeId) {
     if (!isUuid(input.shadeId)) fail("Choose a shade.");
@@ -168,10 +168,9 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     const label = `${line.itemName} (${line.lotNo ?? ""})`;
     const lineShade = line.shadeId ?? shadeId;
     if (!lineShade) fail(`${label}: this line has no shade. Choose one for the dye lot.`);
-    partyId ??= line.partyId; shadeId ??= lineShade; process ??= line.process;
+    partyId ??= line.partyId; shadeId ??= lineShade;
     if (line.partyId !== partyId) fail("One dye lot is one exporter.");
     if (lineShade !== shadeId) fail("One dye lot is one shade.");
-    if (line.process && process && line.process !== process) fail("These lines ask for different processes. One dye lot is one process.");
     if (!line.shadeId) needShade.push(line.lotId);
 
     let rolls = t.rolls == null ? null : Number(t.rolls), kg = kg2(Number(t.kg)), rollIds: string[] = [];
@@ -189,7 +188,8 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     }
     return { line, rolls: line.freeRolls == null ? null : rolls, kg, rollIds };
   });
-  return { takes: out, partyId: partyId!, shadeId: shadeId!, process, needShade };
+  // Until the planner says otherwise, the lot does what its lines asked for.
+  return { takes: out, partyId: partyId!, shadeId: shadeId!, asked: askedProcesses(out.map(t => t.line.processes)), needShade };
 }
 
 /** Write the allocations, then make sure no line ended up over-taken by a save made at the same moment. */
@@ -255,12 +255,13 @@ function lotNoOf(v: unknown) {
 export async function createDyeLot(orgId: string, input: DyeLotInput, actorId: string | null) {
   const no = lotNoOf(input.dyeLotNo);
   const head = header(input);
-  if (input.process && !(PROCESSES as readonly string[]).includes(input.process)) fail("Unknown process.");
-  const got = await checkTakes(orgId, input, { process: input.process || null });
+  const badProcess = processesError(input.processes);
+  if (badProcess) fail(badProcess);
+  const got = await checkTakes(orgId, input, {});
   const expected = head.expectedDate !== undefined ? head.expectedDate
     : got.takes.map(t => t.line.expectedDate).filter(Boolean).sort()[0] ?? null;
   const [lot] = await db.insert(dyeLots).values({
-    orgId, partyId: got.partyId, shadeId: got.shadeId, dyeLotNo: no, noKey: dyeLotKey(no)!, process: got.process,
+    orgId, partyId: got.partyId, shadeId: got.shadeId, dyeLotNo: no, noKey: dyeLotKey(no)!, processes: input.processes !== undefined ? cleanProcesses(input.processes) : got.asked,
     expectedDate: expected, labDip: head.labDip ?? null, isSample: !!head.isSample, createdBy: actorId,
   }).onConflictDoNothing().returning({ id: dyeLots.id });
   if (!lot) fail(`Dye lot ${no} already exists.`);
@@ -291,13 +292,21 @@ export async function updateDyeLot(orgId: string, id: string, input: DyeLotInput
       patch.dyeLotNo = no; patch.noKey = dyeLotKey(no)!;
     }
   }
+  if (input.processes !== undefined) {
+    const badProcess = processesError(input.processes);
+    if (badProcess) fail(badProcess);
+    const [drained] = await db.select({ id: processBatches.id }).from(processBatches)
+      .where(and(eq(processBatches.orgId, orgId), eq(processBatches.dyeLotId, id), sql`${processBatches.drainedAt} is not null`)).limit(1);
+    if (drained) fail("This dye lot has been dyed, so its process is fixed.");
+    patch.processes = cleanProcesses(input.processes);
+  }
   if (input.lines?.length) {
     if (started) fail(STARTED);
     const have = await db.select({ lotId: dyeLotLines.lotId }).from(dyeLotLines).where(and(eq(dyeLotLines.orgId, orgId), eq(dyeLotLines.dyeLotId, id)));
     if (input.lines.some(l => have.some(h => h.lotId === l.lotId))) fail("That line is already in this dye lot. Remove it first to change its quantity.");
-    const got = await checkTakes(orgId, { ...input, shadeId: null }, { partyId: lot.partyId, shadeId: lot.shadeId, process: lot.process });
+    const got = await checkTakes(orgId, { ...input, shadeId: null }, { partyId: lot.partyId, shadeId: lot.shadeId });
     await writeTakes(orgId, id, lot.shadeId, got.takes, got.needShade);
-    if (!lot.process && got.process) patch.process = got.process;
+    if (input.processes === undefined && !lot.processes && got.asked) patch.processes = got.asked;
   }
   if (Object.keys(patch).length) await db.update(dyeLots).set(patch).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id)));
   return { id };
@@ -375,7 +384,7 @@ export async function listDyeLots(orgId: string) {
     const mine = lines.filter(l => l.dyeLotId === d.id);
     const kg = kg2(mine.reduce((s, l) => s + num(l.kg), 0));
     return {
-      id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shadeId: d.shadeId, shade, pantone, process: d.process,
+      id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shadeId: d.shadeId, shade, pantone, processes: d.processes,
       expectedDate: d.expectedDate, labDip: d.labDip, kg, rolls: mine.reduce((s, l) => s + (l.rolls ?? 0), 0), lines: mine.length,
       state: lotState({ kg, batches: batches.filter(b => b.dyeLotId === d.id).map(asLotBatch), reworkWaiting: waitingFor(d.id) }),
     };
@@ -409,8 +418,10 @@ export async function dyeLotDetail(orgId: string, id: string) {
       ...info, takenKg: num(a.kg), takenRolls: a.rolls, gateShareKg: orNull(a.gateKg),
       routeEdited: !!a.route,
       ...(() => {
-        const auto = lineRoute(rules, { process: d.process, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes: info.finishes ?? [] });
-        return { route: (a.route as Step[] | null) ?? auto.steps, routeName: a.route ? "Changed for this line" : auto.name, routeWarnings: auto.warnings };
+        const finishes = a.finishes ?? info.finishes ?? [];
+        const auto = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes });
+        const ruleSteps = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes: [] }).steps;
+        return { finishes, ruleSteps, route: (a.route as Step[] | null) ?? auto.steps, routeName: a.route ? "Changed for this line" : auto.name, routeWarnings: auto.warnings };
       })(),
       unbatchedKg: kg2(num(a.kg) - used.reduce((s, x) => s + num(x.qty), 0)),
       unbatchedRolls: listed.length ? loose.length : a.rolls == null ? null : a.rolls - used.reduce((s, x) => s + (x.rolls ?? 0), 0),
@@ -428,8 +439,9 @@ export async function dyeLotDetail(orgId: string, id: string) {
   const kg = kg2(allocs.reduce((s, a) => s + num(a.kg), 0));
   return {
     id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName: party?.name ?? "", shadeId: d.shadeId, shade: shade?.name ?? "",
-    pantone: shade?.pantoneCode ?? null, process: d.process, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
+    pantone: shade?.pantoneCode ?? null, processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
     kg, rolls: allocs.reduce((s, a) => s + (a.rolls ?? 0), 0),
+    dyed: batches.some(b => !!b.drainedAt),
     started: batches.some(b => b.status === "Running" || b.status === "Done"),
     state: lotState({ kg, batches: batches.map(asLotBatch), reworkWaiting: waitingFor(id) }),
     // Two lines of one material are told apart by our lot number.

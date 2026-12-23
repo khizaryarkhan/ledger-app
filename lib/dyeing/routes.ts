@@ -37,19 +37,27 @@ export const BUILT_IN_ROUTES: RouteRule[] = [
 const FALLBACK: Step[] = ["dye", "hydro", "dry"];
 
 export type LineFacts = {
-  process: string | null; fabricType: string | null; lycra: boolean;
+  processes: string[] | null; fabricType: string | null; lycra: boolean;
   greyForm: string | null; reqForm: string | null; finishes: string[];
 };
 
 const score = (r: RouteRule) => (r.process ? 8 : 0) + (r.lycra !== null ? 4 : 0) + (r.form ? 2 : 0) + (r.fabricType ? 1 : 0);
 
 export function matchRoute(rules: RouteRule[], f: LineFacts): RouteRule | null {
-  const fits = rules.filter(r => (!r.process || r.process === f.process) && (!r.fabricType || r.fabricType === f.fabricType)
+  const fits = rules.filter(r => (!r.process || !!f.processes?.includes(r.process)) && (!r.fabricType || r.fabricType === f.fabricType)
     && (!r.form || r.form === f.reqForm) && (r.lycra === null || r.lycra === f.lycra));
   return fits.length ? fits.reduce((best, r) => (score(r) > score(best) ? r : best)) : null;
 }
 
-const FINISH_STEP: Record<string, Step> = { Peached: "peach", Brushed: "brush" };
+/** Treatments that are a step of their own. Bio-polish and softening are done in the bath and only go on the job card. */
+export const FINISH_STEP: Record<string, Step> = { "Heat-set": "heat_set", Peached: "peach", Brushed: "brush", Compacted: "compact" };
+
+/** A step placed where it belongs: heat-set before dyeing, compacting last, the others before compacting. */
+export function withStep(steps: Step[], step: Step): Step[] {
+  if (steps.includes(step)) return steps;
+  const at = step === "heat_set" ? steps.indexOf("dye") : step === "compact" ? -1 : steps.lastIndexOf("compact");
+  return at < 0 ? [...steps, step] : [...steps.slice(0, at), step, ...steps.slice(at)];
+}
 
 /** The steps for one line: its route, with slitting only for tube grey wanted open, and any finish asked for. */
 export function lineRoute(rules: RouteRule[], f: LineFacts): { name: string; steps: Step[]; warnings: string[] } {
@@ -60,9 +68,7 @@ export function lineRoute(rules: RouteRule[], f: LineFacts): { name: string; ste
   if (f.greyForm === "open" && f.reqForm === "tube") warnings.push("Grey is open width but tube is required: a tube cannot be made again.");
   for (const finish of f.finishes) {
     const step = FINISH_STEP[finish];
-    if (!step || steps.includes(step)) continue;
-    const at = steps.lastIndexOf("compact");
-    steps = at < 0 ? [...steps, step] : [...steps.slice(0, at), step, ...steps.slice(at)];
+    if (step) steps = withStep(steps, step);
   }
   return { name: found?.name ?? "Basic", steps, warnings };
 }
