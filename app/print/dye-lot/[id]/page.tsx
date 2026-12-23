@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { fmt, formatDate } from "@/lib/format";
 import { LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
+import { STEP_LABELS } from "@/lib/dyeing/routes";
 import type { dyeLotDetail } from "@/lib/dyeing/dye-lot-server";
 
 type Data = Awaited<ReturnType<typeof dyeLotDetail>>;
@@ -86,6 +87,13 @@ export default function PrintDyeLotPage() {
             ))}
             <tr><td><strong>Total</strong></td><td className="r"><strong>{lot.rolls || "—"}</strong></td><td className="r"><strong>{fmt.qty(lot.kg)}</strong></td><td /><td /></tr>
           </tbody>
+        </table>
+
+        <h2>Route</h2>
+        <table className="write">
+          <tbody>{lot.lines.map(l => (
+            <tr key={l.lotId}><td style={{ width: "28%" }}>{l.label}</td>{l.route.map(s => <td key={s} style={{ border: ".5px solid #999", verticalAlign: "top", fontSize: "8pt" }}>{STEP_LABELS[s]}</td>)}</tr>
+          ))}</tbody>
         </table>
 
         {batches.length === 0 && <p style={{ fontSize: "9pt" }}>No batches planned yet.</p>}

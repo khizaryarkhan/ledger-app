@@ -1,7 +1,9 @@
+import { MACHINE_FORMS, STEPS } from "@/lib/dyeing/routes";
 export interface CapacityFields {
   kind?: string | null; maxLoad?: string | null; minLoad?: string | null; loadUom?: string | null;
   cycleHours?: string | null; parallelUnits?: number;
   liquorRatio?: string | null;
+  steps?: string[] | null; fabricForm?: string | null; changeoverMinutes?: number | null;
   hoursPerDay?: string | null;
 }
 
@@ -34,6 +36,21 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
     const v = qty(b.liquorRatio);
     if (v === undefined || (v !== null && Number(v) >= 100)) return { error: "The liquor ratio must be more than zero and under 100, or left empty." };
     f.liquorRatio = v;
+  }
+  if (b?.steps !== undefined) {
+    if (b.steps !== null && !Array.isArray(b.steps)) return { error: "Choose the steps this machine does." };
+    const steps = [...new Set((b.steps ?? []).map(String))] as string[];
+    if (steps.some(s => !(STEPS as readonly string[]).includes(s))) return { error: "Unknown step." };
+    f.steps = steps.length ? steps : null;
+  }
+  if (b?.fabricForm !== undefined) {
+    if (b.fabricForm && !(MACHINE_FORMS as readonly string[]).includes(b.fabricForm)) return { error: "Choose tube, open width or both." };
+    f.fabricForm = b.fabricForm || null;
+  }
+  if (b?.changeoverMinutes !== undefined) {
+    const n = clear(b.changeoverMinutes) ? null : Number(b.changeoverMinutes);
+    if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 1440)) return { error: "The changeover must be whole minutes, up to 1440." };
+    f.changeoverMinutes = n;
   }
   if (b?.hoursPerDay !== undefined) {
     const v = qty(b.hoursPerDay);

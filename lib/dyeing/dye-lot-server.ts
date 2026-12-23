@@ -18,6 +18,8 @@ import { limitsOf } from "@/lib/dyeing/batches-server";
 import { dyeLotKey, PROCESSES } from "@/lib/dyeing/receiving";
 import { dropUnusedDyeLot, dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { attachFormula } from "@/lib/formulas/formula-server";
+import { listRoutes } from "@/lib/dyeing/routes-server";
+import { lineRoute, type Step } from "@/lib/dyeing/routes";
 import {
   KG_TOLERANCE, LAB_DIPS, batchPlanError, gateShare, kg2, lotState, nextLotNo, takeError,
   type LotBatch, type PlanLine,
@@ -40,6 +42,7 @@ export type ReceivedLine = {
   greyGsm: number | null; greyWidth: number | null; greyWidthForm: string | null;
   reqGsm: number | null; reqWidth: number | null; reqWidthForm: string | null;
   finishes: string[] | null; pdoNo: string | null; styleNo: string | null; exporterRef: string | null;
+  fabricType: string | null; lycra: boolean;
   receivedKg: number; receivedRolls: number | null; gateKg: number | null;
   freeKg: number; freeRolls: number | null;
   /** For a line weighed roll by roll: the rolls that can still be taken. */
@@ -51,7 +54,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
   if (lotIds && !lotIds.length) return [];
   const rows = await db.select({
     lot: inventoryLots, r: lotReceiving, itemName: apItems.name, partyName: parties.name,
-    shade: shades.name, pantone: shades.pantoneCode, card: lotJobCards,
+    shade: shades.name, pantone: shades.pantoneCode, card: lotJobCards, spec: apItems.materialSpec,
     gatePassNo: clientReceipts.clientRef, gatePassDate: clientReceipts.gatePassDate,
   }).from(inventoryLots)
     .innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
@@ -79,7 +82,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
   ]);
   const batchedBy = new Map(batched.map(b => [b.lotId, num(b.qty)]));
 
-  return rows.map(({ lot, r, itemName, partyName, shade, pantone, card, gatePassNo, gatePassDate }) => {
+  return rows.map(({ lot, r, itemName, partyName, shade, pantone, card, gatePassNo, gatePassDate, spec }) => {
     const mine = allocs.filter(a => a.lotId === lot.id);
     const allocKg = mine.reduce((s, a) => s + num(a.kg), 0);
     const receivedKg = num(r?.weightReceived ?? lot.origQty);
@@ -100,6 +103,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
       greyGsm: orNull(r?.greyGsm), greyWidth: orNull(r?.greyWidth), greyWidthForm: r?.greyWidthForm ?? null,
       reqGsm: orNull(r?.reqGsm), reqWidth: orNull(r?.reqWidth), reqWidthForm: r?.reqWidthForm ?? null,
       finishes: r?.finishes ?? null, pdoNo: r?.pdoNo ?? null, styleNo: r?.styleNo ?? null, exporterRef: r?.exporterRef ?? null,
+      fabricType: (spec as { type?: string } | null)?.type ?? null, lycra: !!(spec as { lycra?: boolean } | null)?.lycra,
       receivedKg, receivedRolls, gateKg: orNull(r?.weightGate),
       freeKg, freeRolls, rolls: listed.length ? freeList : null,
     };
@@ -391,6 +395,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
     .innerJoin(clientReceipts, eq(clientReceipts.id, reworkLines.receiptId))
     .where(and(eq(reworkLines.orgId, orgId), inArray(reworkLines.id, reworkIds))) : [];
 
+  const rules = await listRoutes(orgId);
   const firstIds = new Set(batches.filter(b => b.status !== "Cancelled" && !b.rerunOfId && !b.fromReturn).map(b => b.id));
   const lines = allocs.map(a => {
     const info = received.find(r => r.lotId === a.lotId)!;
@@ -399,6 +404,11 @@ export async function dyeLotDetail(orgId: string, id: string) {
     const loose = listed.filter(r => r.free).map(r => num(r.weight));
     return {
       ...info, takenKg: num(a.kg), takenRolls: a.rolls, gateShareKg: orNull(a.gateKg),
+      routeEdited: !!a.route,
+      ...(() => {
+        const auto = lineRoute(rules, { process: d.process, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes: info.finishes ?? [] });
+        return { route: (a.route as Step[] | null) ?? auto.steps, routeName: a.route ? "Changed for this line" : auto.name, routeWarnings: auto.warnings };
+      })(),
       unbatchedKg: kg2(num(a.kg) - used.reduce((s, x) => s + num(x.qty), 0)),
       unbatchedRolls: listed.length ? loose.length : a.rolls == null ? null : a.rolls - used.reduce((s, x) => s + (x.rolls ?? 0), 0),
       unbatchedWeights: listed.length ? loose : null,

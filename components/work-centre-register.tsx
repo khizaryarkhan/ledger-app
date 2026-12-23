@@ -15,13 +15,14 @@ import {
 } from "@/components/list-view";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, t } from "@/components/form-kit";
+import { STEPS, STEP_LABELS } from "@/lib/dyeing/routes";
 import { fmt } from "@/lib/format";
 import { useData } from "@/components/data-provider";
 import { askConfirm } from "@/lib/dialogs";
 
 type WC = {
   id: string; code: string | null; name: string; labourRate: number; overheadRate: number; status: string;
-  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number; hoursPerDay: number | null; liquorRatio: number | null;
+  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number; hoursPerDay: number | null; liquorRatio: number | null; steps: string[] | null; fabricForm: string | null; changeoverMinutes: number | null;
 };
 
 export function WorkCentreRegister() {
@@ -96,10 +97,11 @@ export function WorkCentreRegister() {
 }
 
 function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [steps, setSteps] = useState<string[]>(wc?.steps ?? []);
   const [f, setF] = useState({
     name: wc?.name ?? "", code: wc?.code ?? "", labourRate: String(wc?.labourRate ?? ""), overheadRate: String(wc?.overheadRate ?? ""), status: wc?.status ?? "Active",
     kind: wc?.kind ?? "", maxLoad: wc?.maxLoad != null ? String(wc.maxLoad) : "", minLoad: wc?.minLoad != null ? String(wc.minLoad) : "",
-    loadUom: wc?.loadUom ?? "", cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1), hoursPerDay: wc?.hoursPerDay != null ? String(wc.hoursPerDay) : "", liquorRatio: wc?.liquorRatio != null ? String(wc.liquorRatio) : "",
+    loadUom: wc?.loadUom ?? "", cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1), hoursPerDay: wc?.hoursPerDay != null ? String(wc.hoursPerDay) : "", liquorRatio: wc?.liquorRatio != null ? String(wc.liquorRatio) : "", fabricForm: wc?.fabricForm ?? "", changeoverMinutes: wc?.changeoverMinutes != null ? String(wc.changeoverMinutes) : "",
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -108,7 +110,7 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
     setSaving(true); setErr(null);
     const r = await fetch(wc ? `/api/production/work-centres/${wc.id}` : "/api/production/work-centres", {
       method: wc ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...f, labourRate: f.labourRate || 0, overheadRate: f.overheadRate || 0 }),
+      body: JSON.stringify({ ...f, steps, labourRate: f.labourRate || 0, overheadRate: f.overheadRate || 0 }),
     });
     const d = await r.json().catch(() => ({}));
     setSaving(false);
@@ -151,6 +153,20 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
             <Field label="Working hours a day" hint="Of one machine. Used by Batch schedule."><input inputMode="decimal" className={controlInset} value={f.hoursPerDay} onChange={e => set("hoursPerDay", e.target.value)} /></Field>
             <Field label="Liquor ratio" hint="Litres of bath per kg, such as 8 for 1:8. Used when planning dye lot batches."><input inputMode="decimal" className={controlInset} value={f.liquorRatio} onChange={e => set("liquorRatio", e.target.value)} /></Field>
             <Field label="Identical machines" hint="Run batches side by side."><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
+            <Field label="Fabric form" hint="For finishing machines.">
+              <SelectField inset value={f.fabricForm} onChange={e => set("fabricForm", e.target.value)}>
+                <option value="">Not set</option><option value="tube">Tube</option><option value="open">Open width</option><option value="both">Both</option>
+              </SelectField>
+            </Field>
+            <Field label="Clean-down before a lighter shade" hint="Minutes, such as a boil-out."><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
+            <Field label="Steps this machine does" className="col-span-2">
+              <div className="flex flex-wrap gap-1.5">
+                {STEPS.map(s => (
+                  <button key={s} type="button" aria-pressed={steps.includes(s)} onClick={() => setSteps(x => (x.includes(s) ? x.filter(y => y !== s) : [...x, s]))}
+                    className={steps.includes(s) ? "rounded-md px-2 py-1 text-[12px] ring-1 ring-stone-500 bg-stone-700 text-stone-100" : "rounded-md px-2 py-1 text-[12px] ring-1 ring-stone-700 text-stone-400 hover:text-stone-100"}>{STEP_LABELS[s]}</button>
+                ))}
+              </div>
+            </Field>
           </div>
         </div>
         {wc && (

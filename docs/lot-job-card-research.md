@@ -153,3 +153,124 @@ A batch records its dye lot; a liquor ratio per batch; drawing limited to what t
    Unbatched and over-allocation sums. They still count in the lot's status.
 
 Next: build Dye Lots and the job card (Screens 1 and 2), or design Screen 3 (finishing and delivery challan).
+
+---
+
+# Proactive operations layer (agreed order, before the delivery challan)
+1. Equipment and process routes. 2. Pre-flight and scheduling. 3. In-process controls, then challan and testing report.
+The existing delivery note covers dispatch meanwhile.
+
+## Already built (extend, do not duplicate)
+Machines with min/max load, liquor ratio, hours per batch, hours a day, identical units; batch schedule; downtime;
+dyes-and-chemicals shortage and held batches on the Dyehouse Dashboard; Pass/Hold/Fail checks on a batch; shade depth (light, medium, dark).
+
+## Section 1: Equipment and process routes (for approval, not built)
+
+### Machines (Work Centres), three added fields
+| Field | Values | Used for |
+|---|---|---|
+| Does which step | Dye, Hydro, Slit, Dry, Stenter, Compact, Peach, Brush | Offering only machines that can do a step |
+| Fabric form | Tube, Open, Both | Not offering an open-width machine for tube cloth |
+| Changeover to a lighter shade (minutes) | Organisation's own figure | Sequencing in Section 2 |
+
+### Routes (the organisation edits them; two to start)
+| Route | Steps |
+|---|---|
+| Tube finish | Dye, Hydro, Dry, Compact |
+| Open width | Dye, Hydro, Slit, Dry, Stenter, Compact |
+
+- A dye lot takes its route from the required finished width form (tube or open), already captured at receiving. It can be changed.
+- A finish asked for (Peached, Brushed) adds its step. Where it sits must be confirmed by the dye house.
+- Pre-treatment is treated as part of the Dye step (same vessel). To confirm.
+- The job card prints the route with a box per step.
+- Lines with no required width (tape, cord) take Dye, Hydro, Dry.
+
+### To confirm with the dye house
+1. Is pre-treatment ever done in a separate machine?
+2. Where does peaching sit: before stenter, or last?
+3. How long is a boil-out on each machine?
+4. Do any lots go tube first and are slit later?
+
+### Sources (student reports, slides and patents, not standards)
+- https://www.scribd.com/document/505429739/2-Industrial-Attachment-Final-Draft
+- https://www.slideshare.net/slideshow/parameter-of-finishing-process-in-knit-dyeing/32760124
+- https://link.springer.com/article/10.1007/s10696-024-09541-1 (light-to-dark sequencing)
+- Peaching position and boil-out times: nothing found.
+
+## Section 1 approved, with these locked
+1. **Slit** only when grey form is Tube and required form is Open. Open grey never goes to slitting.
+2. A machine can do **several steps** (slitter with hydro, stenter drying and heat-setting).
+3. A route is picked by **Process, Type (fabric or trim), Form and Lycra**; the most specific wins. Trims and wash-only: Dye/Wash, Hydro, Dry.
+4. A route may have **steps before Dye** (heat-set for Lycra, peaching); peaching may also sit before final compaction.
+- **Each line has its own route**, sharing the Dye step: one lot can hold Lycra rib, jersey and tape, which finish differently.
+
+## Section 2: Scheduling and pre-flight (for approval, not built)
+
+### Order on a machine
+The batch schedule gains an order within each day (today it has none).
+- **Suggest order**: light, then medium, then dark; inside a depth, earliest Expected Completion Date.
+- A lighter shade after a darker one adds that machine's changeover minutes to the day, including from the previous day's last batch.
+- A batch that the order would make late is flagged; the planner decides.
+
+### Dyes and chemicals: needed soon
+For planned batches with a formula dated within a set number of days (the organisation's own, default 2):
+need, less what is free in own stock, shared by date order. A shortfall shows on the schedule and the dashboard.
+This is a **soft** reservation: nothing is locked, so it never blocks other use of the stock.
+
+### Pre-flight, shown when Start is pressed
+| Check | Effect |
+|---|---|
+| Lab dip pending | **Blocks.** An admin may override with a reason (today it only warns) |
+| Dyes or chemicals short | Warns |
+| Previous batch on this machine was darker | Warns: boil out first; records it was done |
+| Under the machine's smallest batch | Warns |
+| No formula on the batch | Warns |
+| A step before Dye not yet done | Warns (until progress is tracked in Section 3) |
+
+The same checks apply on the Floor Station. A floor login cannot override the lab dip.
+
+### To confirm with the dye house
+1. Should a shortage block Start, or only warn?
+2. Are some machines kept for light or dark shades only?
+
+## Section 2 approved, with these locked
+1. The lab dip block applies only where the process **requires a lab dip** (organisation's setting; off for wash-only) and never to **sample** lots.
+2. **Boil-out done** is time-stamped on the machine and clears its last shade.
+3. No formula shows **"No formula (chemicals unchecked)"**; it never passes silently.
+4. A chemical shortage only warns. Machines get **Allowed shade depths** (light, medium, dark; all by default).
+
+## Section 3: In-process controls (for approval, not built)
+
+### Route progress
+Each line in a batch moves through its own steps after the shared Dye step. The Floor Station shows the next step; Done records operator, time and machine.
+Lot status gains **Finishing**, by the slowest line.
+
+### Wet shade check, before the bath is drained
+| Result | Effect |
+|---|---|
+| Match | Dye step can be completed |
+| Top-up | Records what was added; check again |
+| Hold | Waits; lot reads Held |
+| Reject | Plan a re-dye |
+
+- The bath cannot be completed without a **Match**. A supervisor may override with a reason.
+- A top-up counts against Right First Time.
+- **New:** a top-up can add a chemical that is not on the formula, and it is used up and costed with the batch. Today only formula items are accepted.
+
+### Finishing settings (stenter, compactor)
+Recorded: temperature, speed, overfeed, set width. Measured after: GSM, width, shrinkage length and width, spirality.
+- A repeat of the same material, process, required GSM and width on the same machine is **pre-filled from the last run that passed**.
+- GSM or width outside the organisation's tolerance suggests Hold.
+
+### Where quantities are recorded
+Chemicals are used up when the bath is completed. **Finished rolls and kg are recorded per line at its last step**, not at drain, when the cloth is still wet.
+This is what the delivery challan reads. It changes today's single Finish step, which records in and out together.
+
+### To confirm with the dye house
+1. Who passes the wet shade: dyer, lab or supervisor?
+2. Which finishing settings do operators actually write down today?
+
+### Sources (slides and guides, not standards)
+- https://www.slideshare.net/slideshow/stenter-machine-amp-heat-set/72889871
+- https://www.slideshare.net/sheshir/compactor
+- Nothing found on a shade check before draining; the design follows the dye house's own practice as described.

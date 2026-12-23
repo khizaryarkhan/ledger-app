@@ -2431,6 +2431,19 @@ export const dyeLots = pgTable("dye_lots", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Which steps a line goes through (0177). Null match columns mean "any".
+export const processRoutes = pgTable("process_routes", {
+  id:         uuid("id").defaultRandom().primaryKey(),
+  orgId:      uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  name:       varchar("name", { length: 60 }).notNull(),
+  process:    varchar("process", { length: 16 }),
+  fabricType: varchar("fabric_type", { length: 8 }),
+  form:       varchar("form", { length: 4 }),
+  lycra:      boolean("lycra"),
+  steps:      text("steps").array().notNull(),
+  sortOrder:  integer("sort_order").notNull().default(0),
+});
+
 // What a dye lot takes from a received line (0176). The line itself is never altered.
 export const dyeLotLines = pgTable("dye_lot_lines", {
   id:        uuid("id").defaultRandom().primaryKey(),
@@ -2440,6 +2453,7 @@ export const dyeLotLines = pgTable("dye_lot_lines", {
   rolls:     integer("rolls"),
   kg:        numeric("kg", { precision: 20, scale: 6 }).notNull(),
   gateKg:    numeric("gate_kg", { precision: 20, scale: 6 }),
+  route:     text("route").array(),   // 0177: set only when the planner changed it; otherwise the rules decide
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -2744,6 +2758,10 @@ export const workCentres = pgTable("work_centres", {
   parallelUnits: integer("parallel_units").notNull().default(1),          // identical machines in this centre
   hoursPerDay:   numeric("hours_per_day", { precision: 6, scale: 2 }),    // 0170: working hours of one machine in a day
   liquorRatio:   numeric("liquor_ratio", { precision: 8, scale: 2 }),     // 0176: litres of bath per kg this machine runs at
+  // 0177: the route steps this machine does (lib/dyeing/routes.ts), the fabric form it takes, and the clean-down before a lighter shade.
+  steps:             text("steps").array(),
+  fabricForm:        varchar("fabric_form", { length: 4 }),
+  changeoverMinutes: integer("changeover_minutes"),
   createdAt:    timestamp("created_at").notNull().defaultNow(),
   updatedAt:    timestamp("updated_at").notNull().defaultNow(),
 });

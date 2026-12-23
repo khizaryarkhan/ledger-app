@@ -15,6 +15,8 @@ import { LAB_DIPS, LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
 import { reachCheck, type ProcessLimit } from "@/lib/dyeing/reach";
 import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
 import { LotDrawer } from "@/components/dye-lots/lot-drawer";
+import { LineRouteDrawer } from "@/components/dye-lots/routes-drawer";
+import { STEP_LABELS } from "@/lib/dyeing/routes";
 import { TONE, processName } from "@/components/dye-lots/list";
 import type { dyeLotDetail, ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
@@ -29,6 +31,7 @@ export function DyeLotDetail({ id }: { id: string }) {
   const [lot, setLot] = useState<DyeLotData | null>(null);
   const [err, setErr] = useState("");
   const [planning, setPlanning] = useState(false);
+  const [routing, setRouting] = useState<string | null>(null);   // the line whose route is being edited
   const [adding, setAdding] = useState<ReceivedLine[] | null>(null);
   const [limits, setLimits] = useState<Record<string, ProcessLimit>>({});
   const [no, setNo] = useState("");
@@ -159,6 +162,21 @@ export function DyeLotDetail({ id }: { id: string }) {
         </section>
 
         <section>
+          <h2 className="text-[15px] font-semibold text-stone-100 mb-2">Route</h2>
+          <ul className="space-y-1.5">
+            {lot.lines.map(l => (
+              <li key={l.lotId} className="flex flex-wrap items-baseline gap-x-3 text-[13px]">
+                <span className="text-stone-200">{l.label}</span>
+                <span className="text-stone-300">{l.route.map(s => STEP_LABELS[s]).join(" → ")}</span>
+                <button type="button" onClick={() => setRouting(l.lotId)} className="text-[12px] text-sky-400 hover:underline">Change</button>
+                <span className="text-[11px] text-stone-500">{l.routeName}</span>
+                {l.routeWarnings.map(w => <span key={w} className="text-[12px] text-amber-400">{w}</span>)}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
           <div className="flex items-center justify-between mb-2 gap-3">
             <h2 className="text-[15px] font-semibold text-stone-100">Batches</h2>
             <div className="flex items-center gap-3">
@@ -203,6 +221,10 @@ export function DyeLotDetail({ id }: { id: string }) {
           )}
         </section>
       </div>
+      {routing && (() => {
+        const l = lot.lines.find(x => x.lotId === routing)!;
+        return <LineRouteDrawer dyeLotId={id} lotId={l.lotId} name={l.label} current={l.route} edited={l.routeEdited} onClose={() => setRouting(null)} onDone={m => { setRouting(null); say(m); load(); }} />;
+      })()}
       {planning && (
         <BatchDrawer lotId={id} lotNo={lot.dyeLotNo} partyId={lot.partyId}
           lines={lot.lines.map(l => ({ key: l.lotId, label: l.label, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }))}

@@ -10,6 +10,7 @@ import { ListPage, ListPageHeader, listTable, listRow, listNumCell, listCheckCel
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { dueState } from "@/lib/dyeing/job-card";
 import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
+import { RoutesDrawer } from "@/components/dye-lots/routes-drawer";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 import type { LotState } from "@/lib/dyeing/dye-lot";
 
@@ -25,6 +26,7 @@ export function DyeLotList() {
   const [tab, setTab] = useState<"waiting" | "lots">("waiting");
   const [picked, setPicked] = useState<string[]>([]);
   const [creating, setCreating] = useState<ReceivedLine[] | null>(null);
+  const [routes, setRoutes] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [err, setErr] = useState("");
 
@@ -48,6 +50,7 @@ export function DyeLotList() {
   return (
     <ListPage>
       <ListPageHeader title="Dye lots" subtitle="One exporter, one shade, one process. Take received goods into a lot, then plan its batches.">
+        <button type="button" onClick={() => setRoutes(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Process routes</button>
         <button type="button" className={pill(tab === "waiting")} onClick={() => setTab("waiting")}>Waiting for lot ({waiting.length})</button>
         <button type="button" className={pill(tab === "lots")} onClick={() => setTab("lots")}>Dye lots ({data?.lots.length ?? 0})</button>
         {tab === "waiting" && (
@@ -108,6 +111,7 @@ export function DyeLotList() {
           </table>
         )}
       </div>
+      {routes && <RoutesDrawer onClose={() => setRoutes(false)} onDone={m => { setRoutes(false); setToast({ message: m, type: "success" }); }} />}
       {creating && data && (
         <LotDrawer lines={creating} free={waiting} shades={data.shades} onClose={() => setCreating(null)}
           onDone={id => { setCreating(null); router.push(`/supply-chain/dye-lots/${id}`); }} />

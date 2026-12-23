@@ -138,6 +138,26 @@ async function main() {
     check("a line with an open stock batch waits", /open outside a dye lot/.test(early), early);
     await B.setLoadStatus(orgId, stock.loads[0].id, "Cancelled");
 
+    const Routes = await import("../lib/dyeing/routes-server");
+    const hadRoutes = (await db.select().from(S.processRoutes).where(eq(S.processRoutes.orgId, orgId))).length;
+    check("built-in routes are used until any are saved", hadRoutes > 0 || (await Routes.listRoutes(orgId)).length === 5);
+    const routed = (await D.dyeLotDetail(orgId, first.id)).lines;
+    check("each line has a route with the dye step", routed.every(l => l.route.includes("dye") && !l.routeEdited), JSON.stringify(routed.map(l => l.route)));
+    await Routes.setLineRoute(orgId, first.id, t, ["dye", "stenter"]);
+    const changed = (await D.dyeLotDetail(orgId, first.id)).lines.find(l => l.lotId === t)!;
+    check("a line's route can be changed", changed.routeEdited && changed.route.join() === "dye,stenter", changed.route.join());
+    const bad = await refused(Routes.setLineRoute(orgId, first.id, t, ["hydro"]));
+    check("and always keeps the dye step", /Dye/.test(bad), bad);
+    await Routes.setLineRoute(orgId, first.id, t, null);
+    check("clearing follows the rules again", !(await D.dyeLotDetail(orgId, first.id)).lines.find(l => l.lotId === t)!.routeEdited);
+    if (!hadRoutes) {
+      const saved = await Routes.saveRoutes(orgId, [{ name: "Only", steps: ["dye", "dry"] }]);
+      check("saved routes replace the built-in ones", saved.length === 1 && (await D.dyeLotDetail(orgId, first.id)).lines[0].route.join() === "dye,dry");
+      const twice = await refused(Routes.saveRoutes(orgId, [{ name: "A", steps: ["dye"] }, { name: "B", steps: ["dye"] }]));
+      check("two routes chosen by the same details are refused", /same details/.test(twice), twice);
+      await db.delete(S.processRoutes).where(eq(S.processRoutes.orgId, orgId));
+    }
+
     const x = await refused(D.dyeLotDetail(otherOrg, first.id));
     check("another organisation cannot see the lot", /not found/.test(x), x);
     check("nothing posted to the books", (await journals()) === before);

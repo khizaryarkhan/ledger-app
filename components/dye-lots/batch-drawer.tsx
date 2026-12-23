@@ -9,7 +9,7 @@ import { Button } from "@/components/ui";
 import { fmt } from "@/lib/format";
 import { batchPlanError, kg2, kgForRolls, shadeWarnings, suggestBatches, unbatched, type PlanLine } from "@/lib/dyeing/dye-lot";
 
-type Machine = { id: string; name: string; status: string; maxLoad: number | null; minLoad: number | null; liquorRatio: number | null };
+type Machine = { id: string; name: string; status: string; maxLoad: number | null; minLoad: number | null; liquorRatio: number | null; steps: string[] | null };
 type Formula = { id: string; code: string; version: number; name: string; partyId: string | null; mediumRatio: number | null };
 type Cell = { rolls: string; kg: string };
 type Row = { workCentreId: string; plannedStart: string; ratio: string; formulaId: string; cells: Record<string, Cell> };
@@ -40,7 +40,7 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
 
   useEffect(() => {
     fetch("/api/production/work-centres").then(r => r.json()).then((d: Machine[]) => {
-      const active = (Array.isArray(d) ? d : []).filter(m => m.status === "Active");
+      const active = (Array.isArray(d) ? d : []).filter(m => m.status === "Active" && (!m.steps?.length || m.steps.includes("dye")));
       setMachines(active);
       const first = active.find(m => m.maxLoad) ?? active[0];
       if (!first) { setErr("Add a machine (work centre) first."); return; }

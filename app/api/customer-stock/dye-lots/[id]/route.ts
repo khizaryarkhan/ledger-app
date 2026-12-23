@@ -8,6 +8,7 @@ import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { readJson, run } from "@/lib/formulas/route-helpers";
 import { deleteDyeLot, dyeLotDetail, updateDyeLot } from "@/lib/dyeing/dye-lot-server";
+import { setLineRoute } from "@/lib/dyeing/routes-server";
 
 export const fetchCache = "force-no-store";
 export const revalidate = 0;
@@ -33,6 +34,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { error, orgId } = await gate(true);
   if (error) return error;
   const body = await readJson(req);
+  if (body?.lineRoute) return run("line route", () => setLineRoute(orgId, params.id, String(body.lineRoute.lotId), body.lineRoute.steps ?? null));
   return run("update dye lot", () => updateDyeLot(orgId, params.id, body));
 }
 

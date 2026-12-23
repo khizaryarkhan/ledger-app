@@ -1008,6 +1008,7 @@ What a dye lot takes from a received line (0176). The line itself is never alter
 - rolls: integer
 - kg: numeric(20, 6) NN
 - gate_kg: numeric(20, 6)
+- route: text[] — 0177: set only when the planner changed it; otherwise the rules decide
 - created_at: timestamp NN
 - fk org_id → organisations.id
 - fk dye_lot_id → dye_lots.id
@@ -2965,6 +2966,19 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - max_lengthen_pct: numeric(6, 2) NN
 - fk org_id → organisations.id
 
+### process_routes
+Which steps a line goes through (0177). Null match columns mean "any".
+- id: uuid pk NN
+- org_id: uuid NN
+- name: varchar(60) NN
+- process: varchar(16)
+- fabric_type: varchar(8)
+- form: varchar(4)
+- lycra: boolean
+- steps: text[] NN
+- sort_order: integer NN =0
+- fk org_id → organisations.id
+
 ### production_consumptions
 - id: uuid pk NN
 - org_id: uuid NN
@@ -4157,6 +4171,9 @@ Where work is done, and what an hour of it costs (0099). The RATE lives here, no
 - parallel_units: integer NN =1 — identical machines in this centre
 - hours_per_day: numeric(6, 2) — 0170: working hours of one machine in a day
 - liquor_ratio: numeric(8, 2) — 0176: litres of bath per kg this machine runs at
+- steps: text[] — 0177: the route steps this machine does (lib/dyeing/routes.ts), the fabric form it takes, and the clean-down before a lighter shade.
+- fabric_form: varchar(4)
+- changeover_minutes: integer
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id
