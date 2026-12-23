@@ -338,7 +338,7 @@ function refuseShortfall(item: ItemCostInfo, want: number, available: number, re
   const uom = item.baseUom ? ` ${item.baseUom}` : "";
   throw new LedgerValidationError(
     `${item.name}: only ${roundQty(available)}${uom} of the ${roundQty(want)}${uom} needed is available${locationId ? " at the selected location" : ""}`
-    + (reserved > 0 ? ` (${reserved}${uom} more is allocated to manufacturing orders)` : "")
+    + (reserved > 0 ? ` (${reserved}${uom} more is held for manufacturing orders or machine batches)` : "")
     + ". Receive, produce or transfer the stock first — nothing was posted.",
   );
 }

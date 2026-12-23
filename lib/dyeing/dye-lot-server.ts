@@ -416,12 +416,14 @@ export async function dyeLotDetail(orgId: string, id: string) {
     const loose = listed.filter(r => r.free).map(r => num(r.weight));
     return {
       ...info, takenKg: num(a.kg), takenRolls: a.rolls, gateShareKg: orNull(a.gateKg),
-      routeEdited: !!a.route,
       ...(() => {
         const finishes = a.finishes ?? info.finishes ?? [];
         const auto = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes });
         const ruleSteps = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes: [] }).steps;
-        return { finishes, ruleSteps, route: (a.route as Step[] | null) ?? auto.steps, routeName: a.route ? "Changed for this line" : auto.name, routeWarnings: auto.warnings };
+        // Draining stores every line's route, so a stored one counts as changed only when it differs from the rules.
+        const route = (a.route as Step[] | null) ?? auto.steps;
+        const routeEdited = route.join() !== auto.steps.join();
+        return { finishes, ruleSteps, route, routeEdited, routeName: routeEdited ? "Changed for this line" : auto.name, routeWarnings: auto.warnings };
       })(),
       unbatchedKg: kg2(num(a.kg) - used.reduce((s, x) => s + num(x.qty), 0)),
       unbatchedRolls: listed.length ? loose.length : a.rolls == null ? null : a.rolls - used.reduce((s, x) => s + (x.rolls ?? 0), 0),
