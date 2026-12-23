@@ -50,3 +50,14 @@ describe("cost of rework", () => {
     expect(topUpCost([{ itemId: "salt", qty: 2 }], [])).toBe(0);
   });
 });
+
+// A page missing from the workspace list opens under Supply Chain's menu instead of Co-Manufacturer's.
+describe("co-manufacturer pages open in their own workspace", () => {
+  it("lists every customer_stock page", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { PAGE_OWNERS } = await import("@/lib/modules");
+    const nav = readFileSync("components/use-workspaces.ts", "utf8");
+    const missing = PAGE_OWNERS.filter(r => r.owner === "customer_stock").map(r => r.path).filter(p => !nav.includes(`"${p}"`));
+    expect(missing).toEqual([]);
+  });
+});
