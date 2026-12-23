@@ -68,7 +68,7 @@ export function DyehouseDashboard() {
             <>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Tile label="Machine time taken, next 7 days" value={available ? `${Math.round((booked / available) * 100)} %` : "—"}
-                  sub={available ? `${fmt.qty(booked)} of ${fmt.qty(available)} hours` : "Set working hours on Work Centres"} />
+                  sub={available ? `${fmt.qty(booked)} of ${fmt.qty(available)} hours` : "Set working hours on Machines"} />
                 <Tile label="Over-booked machine days" value={String(overDays)} sub="In the next 7 days" bad={overDays > 0} />
                 <Tile label="Right first time, last 30 days" value={data.rft.rftPct == null ? "—" : `${fmt.qty(data.rft.rftPct)} %`} sub={`${data.rft.right} of ${data.rft.judged} batches`} />
                 <Tile label="Delivered, not yet invoiced" value={String(data.toInvoice.length)} sub="Deliveries" bad={data.toInvoice.length > 0} />

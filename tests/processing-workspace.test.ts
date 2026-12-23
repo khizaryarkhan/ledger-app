@@ -42,6 +42,12 @@ describe("Processing menu", () => {
     }
   });
 
+  it("orders the menu the way a job moves: receive, plan, dye, deliver", () => {
+    const steps = ["/supply-chain/customer-stock", "/supply-chain/dye-lots", "/supply-chain/schedule", "/supply-chain/station", "/supply-chain/loads", "/supply-chain/customer-deliveries"];
+    const order = hrefs(processing).filter(h => steps.includes(h));
+    expect(order).toEqual(steps);
+  });
+
   it("never names a group Other, More or Misc", () => {
     expect(processing).not.toMatch(/label:\s*"(Other|Others|More|Misc)"/);
   });

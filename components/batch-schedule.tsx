@@ -139,11 +139,11 @@ export function BatchSchedule() {
 
       <div className="flex-1 overflow-auto px-6 py-4 space-y-4">
         {err ? <p className="text-[13px] text-rose-400">{err}</p> : !board ? <p className="text-[13px] text-stone-500">Loading…</p> : board.machines.length === 0 ? (
-          <p className={t.secondary}>No machine has a batch size or hours per batch yet. Set them on Work Centres.</p>
+          <p className={t.secondary}>No machine has a batch size or hours per batch yet. Set them on Machines.</p>
         ) : (
           <>
             {noHours.length > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">
-              {noHours.map(m => m.name).join(", ")}: set working hours a day and hours per batch on Work Centres to see how full {noHours.length === 1 ? "it is" : "they are"}.
+              {noHours.map(m => m.name).join(", ")}: set working hours a day and hours per batch on Machines to see how full {noHours.length === 1 ? "it is" : "they are"}.
             </div>}
             {(unscheduled.length > 0 || overdue.length > 0) && (
               <div className="rounded-lg border border-stone-800 p-3">

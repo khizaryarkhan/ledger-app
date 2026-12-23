@@ -388,53 +388,68 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   ];
 
   // Processing (toll and contract processing): only what a business that works on goods its customers own uses, in one place. Shown to
-  // an org with the customer-owned-stock module (lib/modules.ts). The customer-specific screens live ONLY here; Machine Loads, Formulas,
-  // Work Centres and Load Reports are shared with Supply Chain (use-workspaces.ts keeps whichever workspace the user came from).
-  // Every URL is unchanged, so no bookmark moves. Groups are named by what the person is doing, never "Other".
+  // an org with the customer-owned-stock module (lib/modules.ts). The customer-specific screens live ONLY here; Work Centres ("Machines"
+  // here) and Goods Receipts ("Dyes & Chemicals Received" here) are shared with Supply Chain (use-workspaces.ts keeps whichever workspace
+  // the user came from). Every URL is unchanged, so no bookmark moves. Groups follow the order a job moves through the works, never "Other".
+  // Loads, formulas and work centres need Manufacturing; a tolling org has it, but never draw a link that would only show a notice.
+  const mfg = (...items: NavItem[]): NavItem[] => (on("manufacturing") ? items : []);
   const processingSections: { label?: string; items: NavItem[] }[] = [
     // The exceptions page reads machine batches, so it needs Manufacturing too.
-    ...(on("manufacturing") ? [{ items: [{ href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard }] }] : []),
+    { label: "Today", items: mfg({ href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard }) },
     {
-      label: "Customer goods",
+      label: "1. Receive",
       items: [
-        { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
-        { href: "/supply-chain/customer-stock", label: "Customer-Owned Stock", icon: Package },
-        ...(on("manufacturing") ? [{ href: "/supply-chain/dye-lots", label: "Dye Lots", icon: Palette }] : []),
-        { href: "/supply-chain/customer-deliveries", label: "Customer Deliveries", icon: Truck },
+        { href: "/supply-chain/customer-stock", label: "Receive Goods", icon: Package },
         { href: "/supply-chain/rework-returns", label: "Rework Returns", icon: Undo2 },
+      ],
+    },
+    {
+      label: "2. Plan",
+      items: mfg(
+        { href: "/supply-chain/dye-lots", label: "Dye Lots", icon: Palette },
+        { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
+        { href: "/supply-chain/schedule", label: "Batch Schedule", icon: CalendarClock },
+      ),
+    },
+    {
+      label: "3. Dye",
+      items: mfg(
+        { href: "/supply-chain/station", label: "Floor Station", icon: ScanLine },
+        { href: "/supply-chain/loads", label: "Machine Batches", icon: Layers },
+      ),
+    },
+    {
+      label: "4. Deliver and settle",
+      items: [
+        { href: "/supply-chain/customer-deliveries", label: "Customer Deliveries", icon: Truck },
         { href: "/supply-chain/loss-claims", label: "Loss Claims", icon: Scale },
         { href: "/supply-chain/customer-statement", label: "Customer Stock Statement", icon: ScrollText },
       ],
     },
-    // Loads, formulas and work centres need Manufacturing; a tolling org has it, but never draw a link that would only show a notice.
-    ...(on("manufacturing") ? [{
-      label: "Production",
-      items: [
-        { href: "/supply-chain/station", label: "Floor Station", icon: ScanLine },
-        { href: "/supply-chain/schedule", label: "Batch Schedule", icon: CalendarClock },
-        { href: "/supply-chain/loads", label: "Machine Batches", icon: Layers },
-        { href: "/supply-chain/formulas", label: "Formulas", icon: FlaskConical },
-        { href: "/supply-chain/work-centres", label: "Work Centres", icon: Factory },
-      ],
-    }] : []),
     {
-      label: "Insights",
+      label: "Reports",
       items: [
-        ...(on("manufacturing") ? [{ href: "/supply-chain/load-reports", label: "Batch Reports", icon: Gauge }] : []),
-        ...(on("manufacturing") ? [{ href: "/supply-chain/on-time", label: "On-Time Delivery", icon: CalendarClock }] : []),
+        ...mfg(
+          { href: "/supply-chain/load-reports", label: "Batch Reports", icon: Gauge },
+          { href: "/supply-chain/on-time", label: "On-Time Delivery", icon: CalendarClock },
+        ),
         // What the work for each customer earned after what it cost (admins).
         { href: "/supply-chain/margin", label: "Customer Margin", icon: Gauge },
       ],
     },
-    ...(on("manufacturing") ? [{
-      label: "Stock and purchasing",
+    {
+      label: "Setup and buying",
       items: [
-        { href: "/accounting/reports/stock-status", label: "Stock Status", icon: ClipboardList },
-        { href: "/accounting/trade/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
-        { href: "/supply-chain/receiving", label: "Goods Receipts", icon: PackageCheck },
+        { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
+        ...mfg(
+          { href: "/supply-chain/work-centres", label: "Machines", icon: Factory },
+          { href: "/accounting/reports/stock-status", label: "Stock Status", icon: ClipboardList },
+          { href: "/accounting/trade/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
+          { href: "/supply-chain/receiving", label: "Dyes & Chemicals Received", icon: PackageCheck },
+        ),
       ],
-    }] : []),
-  ];
+    },
+  ].filter((sec) => sec.items.length > 0);
 
   // Phase 1 of the Resource Management module (see CLAUDE.md): capacity &
   // scheduling of people/equipment against Projects and Manufacturing/Job

@@ -103,7 +103,7 @@ export function MachineLoads() {
       ) : rows.length === 0 ? (
         <div className="p-6">
           <EmptyState icon={Layers} title="No batches planned yet"
-            description="Set a machine's largest and smallest batch on Work Centres, then plan batches from a lot: tick lots on Customer-owned stock and choose Plan machine batches." />
+            description="Set a machine's largest and smallest batch on Machines, then plan batches from a lot: tick lots on Receive Goods and choose Plan machine batches." />
         </div>
       ) : (
         <>

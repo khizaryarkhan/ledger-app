@@ -106,7 +106,7 @@ export function CustomerStockRegister() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Customer-owned stock" subtitle="Goods you hold for a customer. They are tracked by lot to the roll or bag, cost nothing and never appear on your books. Convert a lot into internal lots when you split or re-lot it.">
+      <ListPageHeader title="Receive goods" subtitle="Goods you hold for a customer. They are tracked by lot to the roll or bag, cost nothing and never appear on your books. Convert a lot into internal lots when you split or re-lot it.">
         <button type="button" onClick={() => setShadesOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Shades</button>
         <button type="button" onClick={() => setSettingsOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Receiving settings</button>
         <Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>

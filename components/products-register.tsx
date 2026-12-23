@@ -210,7 +210,7 @@ export function ProductsRegister({ customerMaterials = false }: { customerMateri
             })} />
           </ListToolbar>
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty={customerMaterials ? "No customer materials yet. Add the goods your customers send you, then receive them under Customer-Owned Stock." : "No items yet — add one with the New item button."}>
+          <ListScroll lv={lv} empty={customerMaterials ? "No customer materials yet. Add the goods your customers send you, then receive them under Receive Goods." : "No items yet — add one with the New item button."}>
             <table className={listTable}>
               <ListHead lv={lv} />
               <tbody>
@@ -298,7 +298,7 @@ function RowGroup({ item, open, onToggle, onChanged, materials }: { item: any; o
                 <p className="text-[12px] text-stone-500 leading-relaxed">
                   {!item.materialSpec && "Edit this material to add its fabric type and structure. "}
                   {Number(item.onHandQty ?? 0) > 0 ? "The lots you are holding are under " : "Nothing of this material is held now. Lots appear under "}
-                  <Link href="/supply-chain/customer-stock" className="text-emerald-400 hover:underline">Customer-Owned Stock</Link>.
+                  <Link href="/supply-chain/customer-stock" className="text-emerald-400 hover:underline">Receive Goods</Link>.
                 </p>
               )}
               {!showsSkus && !showsSuppliers && !customer && (

@@ -109,7 +109,7 @@ export async function pushPreview(orgId: string, workCentreId: unknown, fromDay:
   const { machines, batches, stops } = await scheduleFacts(orgId, tz);
   const m = machines.find(x => x.id === workCentreId);
   if (!m) return fail("That machine is not found.");
-  if (m.hoursPerDay == null || !m.cycleHours) return fail(`Set ${m.name}'s working hours a day and hours per batch on Work Centres first.`);
+  if (m.hoursPerDay == null || !m.cycleHours) return fail(`Set ${m.name}'s working hours a day and hours per batch on Machines first.`);
   return pushForward(m, batches, stops, fromDay, tz);
 }
 

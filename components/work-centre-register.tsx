@@ -18,6 +18,7 @@ import { Drawer, DrawerFooter, Field, SelectField, controlInset, t } from "@/com
 import { STEPS, STEP_LABELS } from "@/lib/dyeing/routes";
 import { fmt } from "@/lib/format";
 import { useData } from "@/components/data-provider";
+import { useWorkspaces } from "@/components/use-workspaces";
 import { askConfirm } from "@/lib/dialogs";
 
 type WC = {
@@ -28,6 +29,10 @@ type WC = {
 export function WorkCentreRegister() {
   const { orgSettings } = useData() as any;
   const ccy = orgSettings?.currency ?? "EUR";
+  // The Co-Manufacturer menu names this screen differently. False until the organisation has loaded, so the server and first
+  // client render agree.
+  const { department } = useWorkspaces();
+  const inCoManufacturer = !!orgSettings?.enabledModules && department === "processing";
   const [rows, setRows] = useState<WC[] | null>(null);
   const [edit, setEdit] = useState<WC | "new" | null>(null);
   const [toast, setToast] = useState<any>(null);
@@ -52,9 +57,9 @@ export function WorkCentreRegister() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Work Centres" subtitle="Where production work is done and what an hour of it costs. BOM operations charge these rates into the output's cost.">
+      <ListPageHeader title={inCoManufacturer ? "Machines" : "Work Centres"} subtitle="Where production work is done and what an hour of it costs. BOM operations charge these rates into the output's cost.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
-        <Button icon={Plus} onClick={() => setEdit("new")}>New work centre</Button>
+        <Button icon={Plus} onClick={() => setEdit("new")}>{inCoManufacturer ? "New machine" : "New work centre"}</Button>
       </ListPageHeader>
 
       {rows === null ? (
