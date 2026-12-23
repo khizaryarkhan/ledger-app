@@ -53,14 +53,14 @@ export function DyeLotList() {
   return (
     <ListPage>
       {limits && <LimitsDrawer onClose={() => setLimits(false)} onDone={() => setLimits(false)} />}
-      <ListPageHeader title="Dye lots" subtitle="One exporter, one shade. Take received goods into a lot, then plan its batches.">
+      <ListPageHeader title="Dye lots" subtitle="One customer, one shade. Take received goods into a lot, then plan its batches.">
         <button type="button" onClick={() => setLimits(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Test limits</button>
         <button type="button" onClick={() => setRoutes(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Process routes</button>
         <button type="button" className={pill(tab === "waiting")} onClick={() => setTab("waiting")}>Waiting for lot ({waiting.length})</button>
         <button type="button" className={pill(tab === "lots")} onClick={() => setTab("lots")}>Dye lots ({data?.lots.length ?? 0})</button>
         {tab === "waiting" && (
           <Button icon={Layers} disabled={!oneJob} onClick={() => setCreating(chosen)}
-            title={oneJob ? undefined : "Tick lines of one exporter and one shade"}>Make dye lot</Button>
+            title={oneJob ? undefined : "Tick lines of one customer and one shade"}>Make dye lot</Button>
         )}
       </ListPageHeader>
       <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -72,7 +72,7 @@ export function DyeLotList() {
           <table className={listTable}>
             <thead><tr>
               <th className={listCheckCell} />
-              {["Gate pass", "Exporter", "Material", "Shade", "Process"].map(h => <th key={h} className={th}>{h}</th>)}
+              {["Gate pass", "Customer", "Material", "Shade", "Process"].map(h => <th key={h} className={th}>{h}</th>)}
               <th className={`${th} text-right`}>Rolls free</th><th className={`${th} text-right`}>Kg free</th><th className={th}>Expected Completion Date</th>
             </tr></thead>
             <tbody>
@@ -96,7 +96,7 @@ export function DyeLotList() {
         ) : (
           <table className={listTable}>
             <thead><tr>
-              {["Lot no.", "Exporter", "Shade", "Process"].map(h => <th key={h} className={th}>{h}</th>)}
+              {["Lot no.", "Customer", "Shade", "Process"].map(h => <th key={h} className={th}>{h}</th>)}
               <th className={`${th} text-right`}>Rolls</th><th className={`${th} text-right`}>Kg</th><th className={th}>Expected Completion Date</th><th className={th}>Status</th>
             </tr></thead>
             <tbody>

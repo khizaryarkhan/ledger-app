@@ -29,7 +29,7 @@ export function TestingSection({ dyeLotId, stamp, onSaved }: { dyeLotId: string;
       <div className="flex items-center justify-between mb-2 gap-3">
         <h2 className="text-[15px] font-semibold text-stone-100">Testing report</h2>
         <div className="flex items-center gap-3">
-          {draft?.required && <span className="text-[12px] text-stone-500">Required before dispatch for this exporter</span>}
+          {draft?.required && <span className="text-[12px] text-stone-500">Required before dispatch for this customer</span>}
           {draft?.notReady && <span className="text-[12px] text-stone-500">{draft.notReady}</span>}
           <Button icon={FlaskConical} disabled={!draft || !!draft.notReady} onClick={() => setOpen(true)}>{draft?.reports.length ? "Record re-test" : "Record report"}</Button>
         </div>
@@ -115,7 +115,7 @@ function ReportDrawer({ dyeLotId, draft, onClose, onDone }: { dyeLotId: string; 
         </table>
         <div className="text-[12px] space-y-0.5">
           <p className="text-[13px]">Verdict from the figures: <span className={RESULT_TONE[computed]}>{computed}</span></p>
-          {!Object.values(draft.limits).some(v => typeof v === "number") && <p className="text-amber-400">No test limits are set for this exporter, so these figures are recorded but not judged.</p>}
+          {!Object.values(draft.limits).some(v => typeof v === "number") && <p className="text-amber-400">No test limits are set for this customer, so these figures are recorded but not judged.</p>}
           {verdicts.map((v, i) => v.failures.length || v.missing.length ? (
             <p key={draft.lines[i].lotId} className="text-stone-400">{draft.lines[i].label}: {[...v.failures, ...(v.missing.length ? [`not recorded: ${v.missing.join(", ")}`] : [])].join("; ")}</p>
           ) : null)}

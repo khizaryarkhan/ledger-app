@@ -123,7 +123,7 @@ async function planLines(orgId: string, partyId: string, lines: ReworkLine[]): P
       if (!item?.customerMaterial) fail(`${n}: choose a customer material.`);
       if (item!.status === "Inactive") fail(`${n}: ${item!.name} is switched off.`);
       if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`${n}: ${item!.name} is not kept in kilograms.`);
-      if (!shadeIds.has(String(line.shadeId))) fail(`${n}: that shade does not belong to this exporter.`);
+      if (!shadeIds.has(String(line.shadeId))) fail(`${n}: that shade does not belong to this customer.`);
       out.push({ line, lotId: null, deliveryLineId: null, batchId: null, itemId: item!.id, productType: item!.productType, shadeId: String(line.shadeId), over: 0 });
       continue;
     }
@@ -132,7 +132,7 @@ async function planLines(orgId: string, partyId: string, lines: ReworkLine[]): P
       const [d] = isUuid(line.deliveryLineId) ? await db.select({ lotId: customerDeliveryLines.lotId, batchId: customerDeliveryLines.batchId, partyId: customerDeliveries.partyId, status: customerDeliveries.status })
         .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
         .where(and(eq(customerDeliveryLines.orgId, orgId), eq(customerDeliveryLines.id, line.deliveryLineId))).limit(1) : [];
-      if (!d || d.status !== "Posted" || d.partyId !== partyId) fail(`${n}: that delivery line was not found for this exporter.`);
+      if (!d || d.status !== "Posted" || d.partyId !== partyId) fail(`${n}: that delivery line was not found for this customer.`);
       if (lotId && lotId !== d!.lotId) fail(`${n}: that delivery line is of another lot.`);
       lotId = d!.lotId; batchId = d!.batchId; deliveryLineId = String(line.deliveryLineId);
     }
@@ -141,7 +141,7 @@ async function planLines(orgId: string, partyId: string, lines: ReworkLine[]): P
       uom: apItems.baseUom, shadeId: lotReceiving.shadeId,
     }).from(inventoryLots).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId)).leftJoin(lotReceiving, eq(lotReceiving.lotId, inventoryLots.id))
       .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.id, lotId))).limit(1) : [];
-    if (!lot || lot.owner !== partyId) fail(`${n}: that lot is not this exporter's goods.`);
+    if (!lot || lot.owner !== partyId) fail(`${n}: that lot is not this customer's goods.`);
     if (String(lot!.uom ?? "").toLowerCase() !== "kg") fail(`${n}: that lot is not kept in kilograms.`);
     if (!batchId) {
       // No delivery line named: the work to be done again is the latest finished first batch of the lot.

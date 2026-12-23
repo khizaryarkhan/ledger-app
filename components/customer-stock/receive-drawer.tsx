@@ -76,7 +76,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
   useEffect(() => {
     fetch("/api/customers").then(r => r.json())
       .then(c => setParties(Array.isArray(c) ? c.map((p: any) => ({ id: p.id, name: p.name })).sort((a: Party, b: Party) => a.name.localeCompare(b.name)) : []))
-      .catch(() => setErr("Could not load exporters."));
+      .catch(() => setErr("Could not load customers."));
     loadItems().catch(() => setErr("Could not load materials."));
   }, [loadItems]);
   useEffect(() => { loadOptions(head.partyId).catch(() => setErr("Could not load shades and limits.")); }, [head.partyId, loadOptions]);
@@ -125,19 +125,19 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
     <>
       <Drawer
         title="Receive goods" size="2xl"
-        subtitle="The exporter's goods against their gate pass. Held at no cost and not on your books."
+        subtitle="The customer's goods against their gate pass. Held at no cost and not on your books."
         onClose={onClose}
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Record receipt" err={err} />}
       >
         <div className="space-y-5">
           <div className="grid grid-cols-3 gap-3">
-            <Field label="Exporter" required>
+            <Field label="Customer" required>
               <SelectField inset value={head.partyId} onChange={e => chooseExporter(e.target.value)}>
                 <option value="">Choose…</option>
                 {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </SelectField>
             </Field>
-            <Field label="Exporter's gate pass no." required><input className={controlInset} value={head.gatePassNo} onChange={e => setH({ gatePassNo: e.target.value })} /></Field>
+            <Field label="Customer's gate pass no." required><input className={controlInset} value={head.gatePassNo} onChange={e => setH({ gatePassNo: e.target.value })} /></Field>
             <Field label="Gate pass date" required><input type="date" className={controlInset} value={head.gatePassDate} onChange={e => setH({ gatePassDate: e.target.value })} /></Field>
             <Field label="Received on" required>
               <div className="flex gap-1.5">
@@ -171,7 +171,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                         {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
                       </SelectField>
                     </Field>
-                    <Field label="Shade" required hint={head.partyId ? <button type="button" className={link} onClick={() => setNewShadeFor(idx)}>New shade</button> : "Choose the exporter first"}>
+                    <Field label="Shade" required hint={head.partyId ? <button type="button" className={link} onClick={() => setNewShadeFor(idx)}>New shade</button> : "Choose the customer first"}>
                       <SelectField inset value={l.shadeId} onChange={e => set(idx, { shadeId: e.target.value, dyeLotNo: "" })}>
                         <option value="">Choose…</option>
                         {opts.shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -192,7 +192,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="PDO number"><input className={controlInset} value={l.pdoNo} onChange={e => set(idx, { pdoNo: e.target.value })} /></Field>
                     <Field label="Style number"><input className={controlInset} value={l.styleNo} onChange={e => set(idx, { styleNo: e.target.value })} /></Field>
-                    <Field label="Exporter's reference"><input className={controlInset} value={l.exporterRef} onChange={e => set(idx, { exporterRef: e.target.value })} /></Field>
+                    <Field label="Customer's reference"><input className={controlInset} value={l.exporterRef} onChange={e => set(idx, { exporterRef: e.target.value })} /></Field>
                   </div>
                   <div className="flex flex-wrap gap-4 text-[12px] text-stone-300">
                     <span className="text-stone-500">Treatments, if stated</span>
@@ -261,7 +261,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                     </div>
                   )}
                   <div className="grid grid-cols-5 gap-3">
-                    <Field label="Exporter's lot no."><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
+                    <Field label="Customer's lot no."><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
                     <Field label="Description"><input className={controlInset} value={l.descriptor} onChange={e => set(idx, { descriptor: e.target.value })} /></Field>
                     <Field label="Wash"><input className={controlInset} value={l.wash} onChange={e => set(idx, { wash: e.target.value })} /></Field>
                     <Field label="Second measure"><input inputMode="decimal" className={controlInset} value={l.altQty} onChange={e => set(idx, { altQty: e.target.value })} /></Field>

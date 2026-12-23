@@ -10,7 +10,7 @@ export const SUFFIXES = ["TCX", "TPG", "TSX"] as const;
 export const COLOUR_STANDARDS: { value: string; label: string }[] = [
   { value: "pantone", label: "Pantone" }, { value: "coloro", label: "Coloro" }, { value: "archroma", label: "Archroma" },
   { value: "scotdic", label: "SCOTDIC" }, { value: "csi", label: "CSI" }, { value: "ral", label: "RAL" }, { value: "ncs", label: "NCS" },
-  { value: "buyer", label: "Buyer's standard" }, { value: "swatch", label: "Exporter's swatch" }, { value: "lab_dip", label: "Approved lab dip" },
+  { value: "buyer", label: "Buyer's standard" }, { value: "swatch", label: "Customer's swatch" }, { value: "lab_dip", label: "Approved lab dip" },
   { value: "other", label: "Other" },
 ];
 

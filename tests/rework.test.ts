@@ -37,7 +37,7 @@ describe("rework return rules", () => {
     expect(pendingRework(100, 100.5)).toBe(0);
   });
   it("charges only when the fault is the exporter's", () => {
-    expect(chargeError("dyer", true)).toMatch(/exporter/);
+    expect(chargeError("dyer", true)).toMatch(/customer/);
     expect(chargeError("exporter", true)).toBeNull();
     expect(chargeError("review", false)).toBeNull();
   });

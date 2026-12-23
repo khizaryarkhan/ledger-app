@@ -12,7 +12,7 @@ import { DIFF_REASONS, gatePassKey, lineFigures, weightDifference } from "@/lib/
 
 export const REWORK_REASONS = ["Shade re-matching", "Laser problem", "GSM or width", "Stain or spot", "Damage"] as const;
 export const REWORK_FAULTS: { value: string; label: string }[] = [
-  { value: "review", label: "Under review" }, { value: "dyer", label: "Dyer" }, { value: "exporter", label: "Exporter" },
+  { value: "review", label: "Under review" }, { value: "dyer", label: "Dyer" }, { value: "exporter", label: "Customer" },
 ];
 export const REWORK_WORK: { value: string; label: string }[] = [
   { value: "redye", label: "Re-dye" }, { value: "refinish", label: "Re-finish" }, { value: "wash", label: "Wash" }, { value: "inspect", label: "Inspect first" },
@@ -63,7 +63,7 @@ export function pendingRework(weight: number, planned: number): number {
 }
 
 export function chargeError(fault: string, charge: boolean): string | null {
-  return charge && fault !== "exporter" ? "Only a return that is the exporter's fault can be charged." : null;
+  return charge && fault !== "exporter" ? "Only a return that is the customer's fault can be charged." : null;
 }
 
 const CODES: Record<string, string> = { "shade re-matching": "off_target", "stain or spot": "contamination", "damage": "damaged" };
@@ -74,8 +74,8 @@ const count = (n: number) => Number.isInteger(n) && n >= 1 && n <= 100000;
 
 /** What is wrong with a rework return, in words, or null. The WHOLE input is checked before anything is written. */
 export function reworkError(input: ReworkInput, weightLimitPct: number): string | null {
-  if (!input.partyId) return "Choose the exporter.";
-  if (!gatePassKey(input.gatePassNo)) return "Enter the exporter's gate pass no.";
+  if (!input.partyId) return "Choose the customer.";
+  if (!gatePassKey(input.gatePassNo)) return "Enter the customer's gate pass no.";
   if (String(input.gatePassNo).trim().length > 64) return "The gate pass no. is longer than 64 characters.";
   if (!isCalendarDay(input.gatePassDate)) return "Enter a valid gate pass date.";
   if (!isCalendarDay(input.receivedDate)) return "Enter a valid received date.";

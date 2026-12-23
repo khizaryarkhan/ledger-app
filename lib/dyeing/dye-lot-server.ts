@@ -155,7 +155,7 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     const [s] = await db.select().from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, input.shadeId!))).limit(1);
     if (!s) fail("That shade was not found.");
     chosen = s!.id; shadeId ??= s!.id; partyId ??= s!.partyId;
-    if (shadeId !== s!.id || partyId !== s!.partyId) fail("One dye lot is one exporter and one shade.");
+    if (shadeId !== s!.id || partyId !== s!.partyId) fail("One dye lot is one customer and one shade.");
   }
   shadeId ??= takes.map(t => found.get(t.lotId)?.shadeId).find(Boolean) ?? null;
   const [open] = await db.select({ lotId: processBatchLots.lotId, batchNo: processBatches.batchNo }).from(processBatchLots)
@@ -170,7 +170,7 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     const lineShade = line.shadeId ?? shadeId;
     if (!lineShade) fail(`${label}: this line has no shade. Choose one for the dye lot.`);
     partyId ??= line.partyId; shadeId ??= lineShade;
-    if (line.partyId !== partyId) fail("One dye lot is one exporter.");
+    if (line.partyId !== partyId) fail("One dye lot is one customer.");
     if (lineShade !== shadeId) fail("One dye lot is one shade.");
     if (!line.shadeId) needShade.push(line.lotId);
 

@@ -47,14 +47,14 @@ function CostOfRework({ c }: { c: ReworkCost }) {
     ["Internal", "Re-dyes inside the dyehouse", c.redo.batches, c.redo.cost, c.redo.uncosted],
     ["Internal", "Top-ups at the bath", c.topUps.batches, c.topUps.cost, c.topUps.uncosted],
     ["Customer returns", "Dyer's fault", c.dyer.batches, c.dyer.cost, c.dyer.uncosted],
-    ["Customer returns", "Exporter's fault", c.exporter.batches, c.exporter.cost, c.exporter.uncosted],
+    ["Customer returns", "Customer's fault", c.exporter.batches, c.exporter.cost, c.exporter.uncosted],
     ["Customer returns", "Fault not decided", c.undecided.batches, c.undecided.cost, c.undecided.uncosted],
   ];
   const uncosted = rows.reduce((s, r) => s + r[4], 0);
   return (
     <div>
       <h2 className="text-[15px] font-semibold text-stone-100">Cost of rework</h2>
-      <p className={t.secondary}>Ingredients and cost to run of work done twice, in your books' currency. Preventable (internal and dyer's fault): <b className="text-stone-200 tabular-nums">{fmt.num2(c.preventable)}</b>{c.preventablePct != null ? ` (${fmt.qty(c.preventablePct)} % of ${fmt.num2(c.total)} spent on all batches)` : ""}. Of the exporter's fault, {c.charged.batches} batch{c.charged.batches === 1 ? " is" : "es are"} marked to charge.</p>
+      <p className={t.secondary}>Ingredients and cost to run of work done twice, in your books' currency. Preventable (internal and dyer's fault): <b className="text-stone-200 tabular-nums">{fmt.num2(c.preventable)}</b>{c.preventablePct != null ? ` (${fmt.qty(c.preventablePct)} % of ${fmt.num2(c.total)} spent on all batches)` : ""}. Of the customer's fault, {c.charged.batches} batch{c.charged.batches === 1 ? " is" : "es are"} marked to charge.</p>
       <table className="w-full text-[13px] mt-2">
         <thead><tr className="border-b border-stone-800"><th className={th}>Kind</th><th className={th}>Cause</th><th className={`${th} text-right`}>Batches</th><th className={`${th} text-right`}>Cost</th></tr></thead>
         <tbody>

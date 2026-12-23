@@ -52,7 +52,7 @@ export function ReworkReturnsPage() {
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0 flex items-start gap-4">
         <div>
           <h1 className="text-[20px] font-semibold text-white tracking-tight">Rework returns</h1>
-          <p className="text-[13px] text-stone-400 mt-0.5">Goods exporters sent back after delivery. They go back on their original lot and are reworked in their own batches.</p>
+          <p className="text-[13px] text-stone-400 mt-0.5">Goods customers sent back after delivery. They go back on their original lot and are reworked in their own batches.</p>
         </div>
         <div className="ml-auto"><Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button></div>
       </div>

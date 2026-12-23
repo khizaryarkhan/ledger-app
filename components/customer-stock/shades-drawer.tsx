@@ -36,7 +36,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
   useEffect(() => {
     if (given) return;
     fetch("/api/customers").then(r => r.json()).then(d => setParties(Array.isArray(d) ? d.map((p: Party) => ({ id: p.id, name: p.name })).sort((a: Party, b: Party) => a.name.localeCompare(b.name)) : []))
-      .catch(() => setErr("Could not load exporters."));
+      .catch(() => setErr("Could not load customers."));
   }, [given]);
 
   const load = useCallback(async () => {
@@ -74,11 +74,11 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
   const set = (patch: Partial<typeof blank>) => setForm(f => ({ ...f, ...patch }));
 
   return (
-    <Drawer title={onCreated ? "New shade" : "Shades"} size="xl" onClose={onClose} subtitle="One record per exporter colour."
+    <Drawer title={onCreated ? "New shade" : "Shades"} size="xl" onClose={onClose} subtitle="One record per customer colour."
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={() => add()} saveLabel="Add shade" saveDisabled={!partyId || !form.name || !form.depth} err={err} />}>
       <div className="space-y-5">
         {!given && (
-          <Field label="Exporter" required>
+          <Field label="Customer" required>
             <SelectField inset value={partyId} onChange={e => { setPartyId(e.target.value); setPreview(null); }}>
               <option value="">Choose…</option>
               {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}

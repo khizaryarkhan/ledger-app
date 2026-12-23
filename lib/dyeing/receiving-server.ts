@@ -116,7 +116,7 @@ async function dyeLotByKey(orgId: string, key: string) {
   return row ?? null;
 }
 
-const mismatch = (no: string) => `Dye lot ${no} already belongs to another exporter or shade. One dye lot is one exporter and one shade.`;
+const mismatch = (no: string) => `Dye lot ${no} already belongs to another customer or shade. One dye lot is one customer and one shade.`;
 
 /** The dye lot with this number, created if new. `made` collects ids this call created, for compensation. */
 async function dyeLotFor(orgId: string, partyId: string, shadeId: string, no: string, actorId: string | null, made: string[]) {
@@ -148,7 +148,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
     if (!item?.customerMaterial) fail(`${n}: choose a customer material.`);
     if (item!.status === "Inactive") fail(`${n}: ${item!.name} is switched off.`);
     if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`${n}: ${item!.name} is kept in ${item!.baseUom ?? "no unit"}, and receiving records kilograms.`);
-    if (!shadeById.has(String(l.shadeId))) fail(`${n}: that shade does not belong to this exporter.`);
+    if (!shadeById.has(String(l.shadeId))) fail(`${n}: that shade does not belong to this customer.`);
     const no = text(l.dyeLotNo);
     if (!no) continue;
     const key = dyeLotKey(no)!;

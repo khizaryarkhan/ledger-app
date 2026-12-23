@@ -26,7 +26,7 @@ describe("gate pass receiving", () => {
   });
 
   it("requires the header", () => {
-    expect(receivingError(pass({ partyId: "" }), 1)).toMatch(/exporter/i);
+    expect(receivingError(pass({ partyId: "" }), 1)).toMatch(/customer/i);
     expect(receivingError(pass({ gatePassNo: " " }), 1)).toMatch(/gate pass no/i);
     expect(receivingError(pass({ gatePassDate: "2026-02-30" }), 1)).toMatch(/gate pass date/i);
     expect(receivingError(pass({ receivedTime: "25:00" }), 1)).toMatch(/time/i);

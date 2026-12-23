@@ -37,7 +37,7 @@ export function LimitsDrawer({ onClose, onDone }: { onClose: () => void; onDone:
     const res = await fetch("/api/customer-stock/test-limits", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ partyId: partyId || null, limits: values, reportRequired: required, clear }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { setErr(d?.error || "Could not save the limits"); setSaving(false); return; }
-    onDone(clear ? "This exporter follows the organisation's limits" : "Test limits saved");
+    onDone(clear ? "This customer follows the organisation's limits" : "Test limits saved");
   }
 
   return (
@@ -47,7 +47,7 @@ export function LimitsDrawer({ onClose, onDone }: { onClose: () => void; onDone:
       <div className="space-y-4">
         <Field label="Limits for">
           <SelectField inset value={partyId} onChange={e => setPartyId(e.target.value)}>
-            <option value="">Every exporter (organisation default)</option>
+            <option value="">Every customer (organisation default)</option>
             {exporters.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </SelectField>
         </Field>

@@ -48,7 +48,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
 
   useEffect(() => {
     const list = (d: unknown) => (Array.isArray(d) ? d.map((p: any) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) : []);
-    fetch("/api/customers").then(r => r.json()).then(d => setParties(list(d))).catch(() => setErr("Could not load exporters."));
+    fetch("/api/customers").then(r => r.json()).then(d => setParties(list(d))).catch(() => setErr("Could not load customers."));
     fetch("/api/inventory/items?customerMaterial=only").then(r => r.json()).then(d => setItems(list(d))).catch(() => setErr("Could not load materials."));
     fetch("/api/customer-stock/rework/reasons").then(r => r.json()).then(d => setReasons(d?.reasons ?? [])).catch(() => setErr("Could not load reasons."));
   }, []);
@@ -62,7 +62,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
   const setH = (patch: Partial<typeof head>) => setHead(h => ({ ...h, ...patch }));
 
   async function search(i: number) {
-    if (!head.partyId) return setErr("Choose the exporter first.");
+    if (!head.partyId) return setErr("Choose the customer first.");
     const res = await fetch(`/api/customer-stock/rework/search?partyId=${head.partyId}&q=${encodeURIComponent(lines[i].query)}`);
     const d = await res.json().catch(() => null);
     if (Array.isArray(d)) set(i, { found: d, lot: null, deliveryLineId: "" }); else setErr(d?.error || "Could not search.");
@@ -104,12 +104,12 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Record return" err={err} />}>
       <div className="space-y-5">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Exporter" required>
+          <Field label="Customer" required>
             <SelectField inset value={head.partyId} onChange={e => { setH({ partyId: e.target.value }); setLines(ls => ls.map(l => ({ ...l, found: null, lot: null, deliveryLineId: "", shadeId: "" }))); }}>
               <option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </SelectField>
           </Field>
-          <Field label="Exporter's gate pass no." required><input className={controlInset} value={head.gatePassNo} onChange={e => setH({ gatePassNo: e.target.value })} /></Field>
+          <Field label="Customer's gate pass no." required><input className={controlInset} value={head.gatePassNo} onChange={e => setH({ gatePassNo: e.target.value })} /></Field>
           <Field label="Gate pass date" required><input type="date" className={controlInset} value={head.gatePassDate} onChange={e => setH({ gatePassDate: e.target.value })} /></Field>
           <Field label="Received on" required><input type="date" className={controlInset} value={head.receivedDate} onChange={e => setH({ receivedDate: e.target.value })} /></Field>
           <Field label="Expected Completion Date"><input type="date" className={controlInset} value={head.expectedDate} onChange={e => setH({ expectedDate: e.target.value })} /></Field>
@@ -146,13 +146,13 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                 </div>
               ) : (
                 <>
-                  <Field label="Original lot" required hint="Our lot number, the exporter's, or the dye lot">
+                  <Field label="Original lot" required hint="Our lot number, the customer's, or the dye lot">
                     <div className="flex gap-2">
                       <input className={controlInset} value={l.query} onChange={e => set(i, { query: e.target.value })} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); search(i); } }} />
                       <button type="button" className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300" onClick={() => search(i)}>Search</button>
                     </div>
                   </Field>
-                  {l.found && !l.lot && (l.found.length === 0 ? <p className="text-[12px] text-stone-500">No lot of this exporter matches.</p> : (
+                  {l.found && !l.lot && (l.found.length === 0 ? <p className="text-[12px] text-stone-500">No lot of this customer matches.</p> : (
                     <ul className="divide-y divide-stone-800 text-[12px]">
                       {l.found.map(x => (
                         <li key={x.lotId}>

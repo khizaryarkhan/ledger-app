@@ -118,15 +118,15 @@ export function weightDifference(l: GatePassLine, limitPct: number): Difference 
 
 const count = (n: number) => Number.isInteger(n) && n >= 1 && n <= 100000;
 const TEXT_LIMITS: [keyof GatePassLine, string, number][] = [
-  ["pdoNo", "PDO number", 64], ["styleNo", "style number", 64], ["exporterRef", "exporter's reference", 64],
-  ["sourceLotNo", "exporter's lot number", 64], ["dyeLotNo", "dye lot", 40], ["diffNote", "note on the difference", 255],
+  ["pdoNo", "PDO number", 64], ["styleNo", "style number", 64], ["exporterRef", "customer's reference", 64],
+  ["sourceLotNo", "customer's lot number", 64], ["dyeLotNo", "dye lot", 40], ["diffNote", "note on the difference", 255],
 ];
 
 /** What is wrong with a gate pass, in words, or null. The WHOLE input is checked before anything is written. */
 export function receivingError(input: GatePassInput, weightLimitPct: number): string | null {
-  if (!input.partyId) return "Choose the exporter.";
+  if (!input.partyId) return "Choose the customer.";
   const passNo = gatePassKey(input.gatePassNo);
-  if (!passNo) return "Enter the exporter's gate pass no.";
+  if (!passNo) return "Enter the customer's gate pass no.";
   if (String(input.gatePassNo).trim().length > 64) return "The gate pass no. is longer than 64 characters.";
   if (!isCalendarDay(input.gatePassDate)) return "Enter a valid gate pass date.";
   if (!isCalendarDay(input.receivedDate)) return "Enter a valid received date.";

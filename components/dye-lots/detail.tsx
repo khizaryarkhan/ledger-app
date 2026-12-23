@@ -92,7 +92,7 @@ export function DyeLotDetail({ id }: { id: string }) {
     if (!res.ok || !lot) { say(d?.error || "Could not load received lines", "error"); return; }
     const fit = (d.waiting as ReceivedLine[]).filter(l => l.partyId === lot.partyId && (!l.shadeId || l.shadeId === lot.shadeId)
       && !lot.lines.some(x => x.lotId === l.lotId));
-    if (!fit.length) { say("Nothing else of this exporter and shade is waiting for a lot.", "error"); return; }
+    if (!fit.length) { say("Nothing else of this customer and shade is waiting for a lot.", "error"); return; }
     setAdding(fit);
   }
 
@@ -179,7 +179,7 @@ export function DyeLotDetail({ id }: { id: string }) {
                 <span className="text-[11px] text-stone-500">{l.routeName}</span>
                 {l.processes && (
                   <span className={`text-[12px] ${l.processes.every(p => lot.processes?.includes(p)) ? "text-stone-500" : "text-amber-400"}`}>
-                    Exporter asked: {l.processes.join(" + ")}{l.processes.every(p => lot.processes?.includes(p)) ? "" : " (not all on this lot)"}
+                    Customer asked: {l.processes.join(" + ")}{l.processes.every(p => lot.processes?.includes(p)) ? "" : " (not all on this lot)"}
                   </span>
                 )}
                 {l.finishes.length > 0 && <span className="text-[12px] text-stone-400">Treatments: {l.finishes.join(", ")}</span>}

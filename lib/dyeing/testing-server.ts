@@ -46,7 +46,7 @@ export async function limitsFor(orgId: string, partyId: string): Promise<{ limit
 
 /** The figures as saved for one scope (null = the organisation), and the exporters to choose from. */
 export async function savedLimits(orgId: string, partyId: string | null) {
-  if (partyId && !isUuid(partyId)) fail("Choose an exporter.");
+  if (partyId && !isUuid(partyId)) fail("Choose a customer.");
   const [row, exporters] = await Promise.all([
     limitsRow(orgId, partyId),
     db.select({ id: parties.id, name: parties.name }).from(parties).where(and(eq(parties.orgId, orgId), eq(parties.partyType, "customer"))).orderBy(asc(parties.name)),
@@ -59,9 +59,9 @@ export async function savedLimits(orgId: string, partyId: string | null) {
 export async function saveLimits(orgId: string, input: { partyId?: unknown; limits?: unknown; reportRequired?: unknown; clear?: unknown }) {
   const partyId = input.partyId ? String(input.partyId) : null;
   if (partyId) {
-    if (!isUuid(partyId)) fail("Choose an exporter.");
+    if (!isUuid(partyId)) fail("Choose a customer.");
     const [p] = await db.select({ id: parties.id }).from(parties).where(and(eq(parties.id, partyId), eq(parties.orgId, orgId), eq(parties.partyType, "customer"))).limit(1);
-    if (!p) fail("That exporter was not found.");
+    if (!p) fail("That customer was not found.");
   }
   const existing = await limitsRow(orgId, partyId);
   if (input.clear && partyId) {

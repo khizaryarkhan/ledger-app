@@ -13,10 +13,10 @@ const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 export async function requireExporter(orgId: string, partyId: unknown): Promise<string> {
-  if (!isUuid(partyId)) fail("Choose the exporter.");
+  if (!isUuid(partyId)) fail("Choose the customer.");
   const [p] = await db.select({ id: parties.id }).from(parties)
     .where(and(eq(parties.id, partyId as string), eq(parties.orgId, orgId), eq(parties.partyType, "customer"))).limit(1);
-  if (!p) fail("That exporter was not found.");
+  if (!p) fail("That customer was not found.");
   return p!.id;
 }
 
@@ -38,11 +38,11 @@ export async function createShade(orgId: string, body: Record<string, unknown>, 
   if (why) fail(why);
   const all = await listShades(orgId, partyId);
   const same = all.find(x => x.nameKey === shadeKey(s.name));
-  if (same) fail(`This exporter already has a shade called ${same.name}.`);
+  if (same) fail(`This customer already has a shade called ${same.name}.`);
   const similar = nearShades(s.name, all);
   if (similar.length && body.confirmSimilar !== true) return { shade: null, similar: similar.map(x => x.name) };
   const [row] = await insert(orgId, partyId, s, actorId);
-  if (!row) fail(`This exporter already has a shade called ${s.name}.`);
+  if (!row) fail(`This customer already has a shade called ${s.name}.`);
   return { shade: row, similar: [] as string[] };
 }
 

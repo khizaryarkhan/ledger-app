@@ -84,7 +84,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Exporter">
+          <Field label="Customer">
             <SelectField inset value={partyId} onChange={e => setPartyId(e.target.value)}>
               <option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </SelectField>
