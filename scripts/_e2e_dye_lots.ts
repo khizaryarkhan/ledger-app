@@ -274,6 +274,14 @@ async function main() {
     const notes = [await TDel.deliveryNote(orgId, one.id), await TDel.deliveryNote(orgId, two.id)];
     const greys = notes.map(n => n.lines[0].challan!.grey!);
     check("two part deliveries add back to the grey weight", Math.abs(greys[0] + greys[1] - 20) < 0.001, greys.join(" + "));
+    const otd = (await import("@/lib/dyeing/on-time-server")).onTimeReport;
+    const lotRow = async () => (await otd(orgId, "2026-12-23", null, null)).lots.find(l => l.dyeLotNo === "F " + stamp)!;
+    const rest = (await TDel.deliverableFor(orgId, partyId)).filter(r => r.challan?.dyeLotNo === "F " + stamp && r.available > 0);
+    check("on time: not delivered while goods are still with us", !rest.length || (await lotRow()).finalDate === null);
+    const third = rest.length ? await TDel.postDelivery(orgId, { partyId, date: "2026-12-23", lines: rest.map(r => ({ batchId: r.batchId, lotId: r.lotId, qty: r.available })) }, null) : null;
+    const judged = await lotRow();
+    check("on time: judged by the delivery that completed the lot", judged.finalDate === "2026-12-23", JSON.stringify(judged));
+    if (third) await TDel.voidDelivery(orgId, third.id);
     check("the challan keeps lot, colour, vehicle and number", notes[0].vehicle === "LEA-1" && notes[0].lines[0].challan!.colour === "E2E Navy" && !!notes[0].deliveryNo, notes[0].deliveryNo + " " + notes[0].lines[0].challan!.colour);
     await TDel.voidDelivery(orgId, two.id);
     await TDel.voidDelivery(orgId, one.id);

@@ -60,7 +60,7 @@
 | document_attachments | 10 | organisations |  |
 | document_sequences | 8 | organisations |  |
 | dye_lot_lines | 10 | dye_lots, organisations |  |
-| dye_lots | 12 | organisations, shades | dye_lot_lines, lot_receiving, test_reports |
+| dye_lots | 13 | organisations, shades | dye_lot_lines, lot_receiving, test_reports |
 | edi_gateways | 11 | organisations |  |
 | edi_messages | 32 | edi_partners, organisations, parties |  |
 | edi_partners | 25 | organisations, parties | edi_messages |

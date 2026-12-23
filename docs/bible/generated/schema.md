@@ -1042,6 +1042,7 @@ What a dye lot takes from a received line (0176). The line itself is never alter
 - processes: text[] — 0176: the job the lot carries. 0180: dye methods, set or changed until a batch is drained
 - expected_date: date
 - lab_dip: varchar(12)
+- lab_dip_approved_on: date — 0183: set when a pending lab dip is approved
 - is_sample: boolean NN =false — 0178: a sample run is never blocked on a lab dip
 - created_by: uuid
 - created_at: timestamp NN

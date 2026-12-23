@@ -152,6 +152,8 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
     fetch(`/api/customer-stock/deliveries/available?partyId=${partyId}`).then(r => r.json()).then(d => setShares(Array.isArray(d) ? d : [])).catch(() => setShares([]));
   }, [partyId]);
 
+  // A line already handed back in full is history, not something to send.
+  const ready = (shares ?? []).filter(x => x.remaining > 0);
   const chosen = (shares ?? []).filter(s => qty[key(s)] !== undefined);
   const problem = (s: Share) => { const q = Number(qty[key(s)]); return !(q > 0) ? "Enter a quantity." : q > s.available + 1e-9 ? `Only ${fmt.qty(s.available)} is left.` : null; };
   const canPost = !!partyId && chosen.length > 0 && chosen.every(s => !problem(s));
@@ -218,14 +220,14 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
         {partyId && (
           <div>
             <p className="text-[13px] font-medium text-stone-200 mb-2">Goods ready to hand back</p>
-            {shares === null ? <p className="text-[13px] text-stone-500">Loading…</p> : shares.length === 0 ? (
+            {shares === null ? <p className="text-[13px] text-stone-500">Loading…</p> : ready.length === 0 ? (
               <p className={t.secondary}>Nothing is ready for this customer. Goods are ready once the batch they were in is finished.</p>
             ) : (
               <div className="rounded-lg border border-stone-800 overflow-hidden">
                 <table className="w-full text-[12px]">
                   <thead><tr className="border-b border-stone-800"><th className="w-8" /><th className={th}>Lot</th><th className={th}>Batch</th><th className={th}>Item</th><th className={`${th} text-right`}>Came out</th><th className={`${th} text-right`}>Left to deliver</th><th className={`${th} text-right w-28`}>Deliver</th><th className={`${th} text-right w-20`}>Rolls</th><th className={`${th} text-right`}>Wast.</th></tr></thead>
                   <tbody>
-                    {shares.map(s => {
+                    {ready.map(s => {
                       const on = qty[key(s)] !== undefined, bad = on ? problem(s) : null;
                       return (
                         <tr key={key(s)} className={`h-11 border-b border-stone-800/60 last:border-0 ${s.blocked ? "opacity-60" : ""}`}>
@@ -235,7 +237,7 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
                           <td className="px-2.5 py-1.5 font-mono text-stone-400">{s.batchNo}{s.challan?.dyeLotNo && <div className="text-stone-500">lot {s.challan.dyeLotNo}</div>}</td>
                           <td className="px-2.5 py-1.5 text-stone-300">{s.itemName}</td>
                           <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(s.outQty)} {s.uom ?? ""}</td>
-                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-200">{s.blocked ? <span className="text-amber-400">{s.blockedText}</span> : s.remaining <= 0 ? <span className="text-stone-600">done</span> : fmt.qty(s.available)}</td>
+                          <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-200">{s.blocked ? <span className="text-amber-400">{s.blockedText}</span> : fmt.qty(s.available)}</td>
                           <td className="px-2 py-1">{on ? <input inputMode="decimal" className={`${controlInset} text-right tabular-nums ${bad ? "border-rose-700" : ""}`} value={qty[key(s)]} onChange={e => changeQty(s, e.target.value)} title={bad ?? undefined} /> : null}</td>
                           <td className="px-2 py-1">{on ? <input inputMode="numeric" aria-label={`Rolls of ${s.label}`} className={`${controlInset} text-right tabular-nums`} value={rolls[key(s)] ?? ""} onChange={e => setRolls(r => ({ ...r, [key(s)]: e.target.value }))} /> : null}</td>
                           <td className="px-2.5 py-1.5 text-right tabular-nums">{on && lineWaste(s) ? <span className={lineWaste(s)!.kg < 0 ? "text-amber-400" : "text-stone-400"}>{fmt.qty(lineWaste(s)!.kg)} ({fmt.qty(lineWaste(s)!.pct)}%)</span> : null}</td>

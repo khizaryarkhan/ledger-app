@@ -331,12 +331,13 @@ export async function listDeliveries(orgId: string, f: { partyId?: string | null
     outTotal: sql<string>`coalesce((select sum(l.qty_out) from customer_delivery_lines l where l.delivery_id = ${customerDeliveries.id}), 0)`,
   }).from(customerDeliveries).leftJoin(parties, eq(parties.id, customerDeliveries.partyId)).where(and(...conds)).orderBy(desc(customerDeliveries.deliveryDate), desc(customerDeliveries.createdAt)).limit(500);
   const inv = await invoicedLines(orgId, rows.map(r => r.id));
-  // A re-run is not billed again, so only the first-pass lines count towards "invoiced".
-  const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, rerun: sql<boolean>`(${processBatches.rerunOfId} is not null or ${processBatches.reworkLineId} is not null)` })
+  // A re-run is not billed again, so only first-pass lines and chargeable rework count towards "invoiced".
+  const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, rerun: sql<boolean>`((${processBatches.rerunOfId} is not null or ${processBatches.reworkLineId} is not null) and not exists (select 1 from rework_lines rl where rl.id = ${processBatches.reworkLineId} and rl.fault = 'exporter' and rl.charge))` })
     .from(customerDeliveryLines).innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
     .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.deliveryId, rows.map(r => r.id)))) : [];
   return rows.map(r => {
-    const mine = lineIds.filter(l => l.d === r.id && !l.rerun);
+    // A line already on an invoice stays counted even if the charge is switched off later.
+    const mine = lineIds.filter(l => l.d === r.id && (!l.rerun || inv.has(l.id)));
     const done = mine.filter(l => inv.has(l.id));
     return { ...r, outTotal: num(r.outTotal), billableLines: mine.length, invoicedLines: done.length, invoiced: mine.length > 0 && done.length === mine.length, invoiceEntryId: done[0] ? inv.get(done[0].id)!.entryId : null };
   });

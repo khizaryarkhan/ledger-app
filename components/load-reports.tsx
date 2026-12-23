@@ -29,6 +29,7 @@ type Report = {
   overall: { loads: number; firstTime: number; reruns: number; rerunPct: number | null; perUnit: Row[] };
   machines: Row[]; formulas: Row[]; customers: Row[]; reasons: Reason[]; rft?: Rft;
   rework?: { loads: number; machines: Row[]; customers: Row[] };
+  reworkCost?: ReworkCost;
 };
 
 const num = "px-2.5 py-1.5 text-right tabular-nums";
@@ -36,6 +37,36 @@ const dash = <span className="text-stone-600">—</span>;
 const pct = (v: number | null) => (v == null ? dash : `${fmt.qty(v)} %`);
 const val = (v: number | null) => (v == null ? dash : fmt.qty(v));
 const daysAgo = (n: number) => { const d = new Date(`${localToday()}T00:00:00`); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+type CostLine = { batches: number; cost: number; uncosted: number };
+type ReworkCost = { total: number; redo: CostLine; topUps: { batches: number; additions: number; cost: number; uncosted: number }; dyer: CostLine; exporter: CostLine; undecided: CostLine; charged: CostLine; preventable: number; preventablePct: number | null };
+
+/** What doing work twice cost, ours apart from what can be recovered. */
+function CostOfRework({ c }: { c: ReworkCost }) {
+  const rows: [string, string, number, number, number][] = [
+    ["Internal", "Re-dyes inside the dyehouse", c.redo.batches, c.redo.cost, c.redo.uncosted],
+    ["Internal", "Top-ups at the bath", c.topUps.batches, c.topUps.cost, c.topUps.uncosted],
+    ["Customer returns", "Dyer's fault", c.dyer.batches, c.dyer.cost, c.dyer.uncosted],
+    ["Customer returns", "Exporter's fault", c.exporter.batches, c.exporter.cost, c.exporter.uncosted],
+    ["Customer returns", "Fault not decided", c.undecided.batches, c.undecided.cost, c.undecided.uncosted],
+  ];
+  const uncosted = rows.reduce((s, r) => s + r[4], 0);
+  return (
+    <div>
+      <h2 className="text-[15px] font-semibold text-stone-100">Cost of rework</h2>
+      <p className={t.secondary}>Ingredients and cost to run of work done twice, in your books' currency. Preventable (internal and dyer's fault): <b className="text-stone-200 tabular-nums">{fmt.num2(c.preventable)}</b>{c.preventablePct != null ? ` (${fmt.qty(c.preventablePct)} % of ${fmt.num2(c.total)} spent on all batches)` : ""}. Of the exporter's fault, {c.charged.batches} batch{c.charged.batches === 1 ? " is" : "es are"} marked to charge.</p>
+      <table className="w-full text-[13px] mt-2">
+        <thead><tr className="border-b border-stone-800"><th className={th}>Kind</th><th className={th}>Cause</th><th className={`${th} text-right`}>Batches</th><th className={`${th} text-right`}>Cost</th></tr></thead>
+        <tbody>
+          {rows.map(([kind, cause, batches, cost]) => (
+            <tr key={cause} className="border-b border-stone-800/60"><td className="px-2.5 py-2 text-stone-400">{kind}</td><td className="px-2.5 py-2 text-stone-200">{cause}</td><td className="px-2.5 py-2 text-right tabular-nums text-stone-300">{batches}</td><td className="px-2.5 py-2 text-right tabular-nums text-stone-200">{fmt.num2(cost)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {uncosted > 0 && <p className="text-[12px] text-amber-400 mt-1">{uncosted} batch{uncosted === 1 ? " has" : "es have"} part of the cost not recorded, so these figures may be low.</p>}
+    </div>
+  );
+}
 
 export function LoadReportsPage() {
   const [from, setFrom] = useState(() => daysAgo(30));
@@ -72,6 +103,7 @@ export function LoadReportsPage() {
           <>
             {rep.withoutFigures > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.withoutFigures} finished batch{rep.withoutFigures === 1 ? "" : "s"} in this period never recorded what went in and came out, so {rep.withoutFigures === 1 ? "it is" : "they are"} not in the figures below.</div>}
             {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} batches. Only the earliest are shown: choose a shorter period.</div>}
+            {rep.reworkCost && rep.reworkCost.total > 0 && <CostOfRework c={rep.reworkCost} />}
             {rep.rework && rep.rework.loads > 0 && (
               <>
                 <Group title="Rework of returned goods, by customer" desc="Batches on goods sent back after delivery. Their weight and loss are not in any figure below." rows={rep.rework.customers} />

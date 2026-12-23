@@ -6,8 +6,9 @@
  */
 
 import { db } from "@/db";
-import { and, eq, sql } from "drizzle-orm";
-import { formulas, parties, processBatches, workCentres } from "@/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { formulas, inventoryMovements, parties, processBatches, reworkLines, workCentres } from "@/db/schema";
+import { reworkCost, topUpCost } from "@/lib/dyeing/rework-cost";
 import { LedgerValidationError } from "@/lib/ledger";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
 import { hoursBetween, overall, rerunByReason, summarise, type LoadFact } from "@/lib/dyeing/reports";
@@ -43,10 +44,12 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     formulaCode: formulas.code, formulaReference: formulas.reference, formulaName: formulas.name,
     rerunReason: processBatches.rerunReason, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty,
     startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, drainedAt: processBatches.drainedAt, status: processBatches.status, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost,
+    additions: processBatches.additions, entryId: processBatches.consumptionEntryId, fault: reworkLines.fault, charge: reworkLines.charge,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
     .leftJoin(formulas, eq(formulas.id, processBatches.formulaId))
+    .leftJoin(reworkLines, and(eq(reworkLines.id, processBatches.reworkLineId), eq(reworkLines.orgId, orgId)))
     .where(and(inPeriod, sql`${processBatches.actualOutQty} is not null`))
     .orderBy(processBatches.endedAt).limit(MAX_LOADS + 1);
   const truncated = rows.length > MAX_LOADS;
@@ -69,11 +72,24 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     };
   });
 
+  // What was added at the bath is priced from what each batch actually issued.
+  const added = (v: unknown) => (Array.isArray(v) ? v as { itemId: string; qty: number }[] : []);
+  const entryIds = used.filter(r => added(r.additions).length && r.entryId).map(r => r.entryId!);
+  const issued = entryIds.length ? await db.select({ entryId: inventoryMovements.entryId, itemId: inventoryMovements.itemId, qty: inventoryMovements.qty, cost: inventoryMovements.totalCost })
+    .from(inventoryMovements).where(and(eq(inventoryMovements.orgId, orgId), inArray(inventoryMovements.entryId, entryIds))) : [];
+  const poor = reworkCost(used.map(r => ({
+    rerun: !!r.rerunOfId, returned: !!r.reworkLineId, fault: r.fault ?? null, charge: !!r.charge,
+    ingredientCost: r.ingredientCost == null ? null : num(r.ingredientCost), serviceCost: r.serviceCost == null ? null : num(r.serviceCost),
+    topUps: added(r.additions).length,
+    topUpCost: topUpCost(added(r.additions), issued.filter(m => m.entryId === r.entryId).map(m => ({ itemId: m.itemId, qty: num(m.qty), cost: num(m.cost) }))),
+  })));
+
   // Rework of returned goods is kept out of every first-pass figure and shown on its own.
   const facts = all.filter(x => !x.rework);
   const back = all.filter(x => x.rework).map(x => ({ ...x, rerunReason: null }));
   return {
     rework: { loads: back.length, overall: overall(back), machines: summarise(back, "machine"), customers: summarise(back, "customer") },
+    reworkCost: poor,
     from: f, to: t, loads: facts.length, withoutFigures, truncated, limit: MAX_LOADS,
     overall: overall(facts), machines: summarise(facts, "machine"), formulas: summarise(facts, "formula"), customers: summarise(facts, "customer"), reasons: rerunByReason(facts),
     // Right first time follows each first-time load forward to see whether it was ever run again (a different cohort from `reasons`, which

@@ -122,6 +122,11 @@ async function main() {
     check("only an exporter's fault can be charged", !!(await refused(W.setFault(orgId, lineId, { fault: "dyer", charge: true }))));
     const f = await W.setFault(orgId, lineId, { fault: "exporter", charge: true });
     check("the choice is stored", f.charge && (await W.listReturns(orgId)).find(x => x.id === r1.id)!.lines[0].charge);
+    const nowBillable = (await D.listDeliveries(orgId, { partyId })).find(x => x.id === d2.id)!;
+    const chargedPlan = await Inv.planDeliveryInvoice(orgId, [d2.id]);
+    check("charged exporter rework is billable", nowBillable.billableLines === 1 && !chargedPlan.problems.some(x => /Nothing to bill/.test(x)) && (chargedPlan.lines.length === 1 || chargedPlan.unpriced.length === 1), JSON.stringify(chargedPlan));
+    const cost = (await Rep.loadReports(orgId, "2020-01-01", "2099-12-31")).reworkCost;
+    check("cost of rework splits out the exporter's fault", cost.exporter.batches >= 1 && cost.charged.batches >= 1, JSON.stringify(cost));
 
     // ── over-return ──
     const over = ret(`OV ${stamp}`, { weightGate: 200, weightReceived: 200, deliveryLineId: null }, { expectedDate: "" });

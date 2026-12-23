@@ -130,7 +130,7 @@ export async function suggestLotNo(orgId: string, process: string | null) {
 
 export type TakeInput = { lotId: string; rolls?: number | null; kg?: number | null; rollIds?: string[] };
 export type DyeLotInput = {
-  dyeLotNo?: string; processes?: string[] | null; expectedDate?: string | null; labDip?: string | null; lines?: TakeInput[];
+  dyeLotNo?: string; processes?: string[] | null; expectedDate?: string | null; labDip?: string | null; today?: string; lines?: TakeInput[];
   isSample?: boolean;
   /** For lines received without a shade. */
   shadeId?: string | null;
@@ -283,6 +283,12 @@ const STARTED = "A batch of this dye lot has started, so its number and lines ar
 export async function updateDyeLot(orgId: string, id: string, input: DyeLotInput) {
   const lot = await lotOf(orgId, id);
   const patch: Partial<typeof dyeLots.$inferInsert> = header(input);
+  // The day a customer's hold ended (approved or waived), on the person's own calendar, so a late lot can be told apart
+  // from our own delay.
+  if (input.labDip !== undefined && patch.labDip !== lot.labDip) {
+    patch.labDipApprovedOn = lot.labDip === "pending" && patch.labDip !== "pending"
+      ? (input.today && isDay(input.today) ? input.today : new Date().toISOString().slice(0, 10)) : null;
+  }
   const started = await dyeLotStarted(orgId, id);
   if (input.dyeLotNo !== undefined) {
     const no = lotNoOf(input.dyeLotNo);

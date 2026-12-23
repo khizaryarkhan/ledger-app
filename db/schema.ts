@@ -2428,6 +2428,7 @@ export const dyeLots = pgTable("dye_lots", {
   processes:    text("processes").array(),                      // 0180: dye methods, set or changed until a batch is drained
   expectedDate: date("expected_date"),
   labDip:       varchar("lab_dip", { length: 12 }),
+  labDipApprovedOn: date("lab_dip_approved_on"),                  // 0183: set when a pending lab dip is approved
   isSample:     boolean("is_sample").notNull().default(false),   // 0178: a sample run is never blocked on a lab dip
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

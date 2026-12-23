@@ -421,6 +421,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       label: "Insights",
       items: [
         ...(on("manufacturing") ? [{ href: "/supply-chain/load-reports", label: "Batch Reports", icon: Gauge }] : []),
+        ...(on("manufacturing") ? [{ href: "/supply-chain/on-time", label: "On-Time Delivery", icon: CalendarClock }] : []),
         // What the work for each customer earned after what it cost (admins).
         { href: "/supply-chain/margin", label: "Customer Margin", icon: Gauge },
       ],

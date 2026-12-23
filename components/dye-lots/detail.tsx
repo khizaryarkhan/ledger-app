@@ -10,7 +10,7 @@ import { Button, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader, listTable, listRow, listNumCell } from "@/components/list-view";
 import { SelectField, controlCompact } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
-import { fmt, formatDateShort } from "@/lib/format";
+import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { LAB_DIPS, LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
 import { reachCheck, type ProcessLimit } from "@/lib/dyeing/reach";
 import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
@@ -120,7 +120,7 @@ export function DyeLotDetail({ id }: { id: string }) {
           </label>
           <label className="text-stone-400">Lab dip
             <div className="mt-1 w-40">
-              <SelectField inset value={lot.labDip ?? ""} onChange={e => patch({ labDip: e.target.value || null }, "Lab dip saved")}>
+              <SelectField inset value={lot.labDip ?? ""} onChange={e => patch({ labDip: e.target.value || null, today: localToday() }, "Lab dip saved")}>
                 <option value="">Not stated</option>
                 {LAB_DIPS.map(d => <option key={d} value={d}>{LAB_DIP_LABELS[d as LabDip]}</option>)}
               </SelectField>

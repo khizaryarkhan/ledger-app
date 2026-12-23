@@ -12,7 +12,7 @@
 import { db } from "@/db";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  apItems, customerDeliveries, customerDeliveryLines, customers as customersTable, inventoryLots, journalEntries, organisations, parties, processBatches,
+  apItems, customerDeliveries, customerDeliveryLines, customers as customersTable, inventoryLots, journalEntries, organisations, parties, processBatches, reworkLines,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { postDocument, deleteDocument } from "@/lib/accounting/documents";
@@ -100,23 +100,27 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const rows = await db.select({
     id: customerDeliveryLines.id, deliveryId: customerDeliveryLines.deliveryId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty,
     goodsItemId: inventoryLots.itemId, goodsName: apItems.name, rerunOf: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId,
+    fault: reworkLines.fault, charge: reworkLines.charge,
   }).from(customerDeliveryLines)
     .innerJoin(inventoryLots, eq(inventoryLots.id, customerDeliveryLines.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
     .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
+    .leftJoin(reworkLines, and(eq(reworkLines.id, processBatches.reworkLineId), eq(reworkLines.orgId, orgId)))
     .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.deliveryId, ids)));
   const done = await invoicedLines(orgId, ids);
   const open = rows.filter(r => !done.has(r.id));
   if (!open.length) fail("These deliveries are already invoiced.");
 
+  // Returned goods are billed again only when the fault was the exporter's and an admin chose to charge.
+  const charged = new Set(open.filter(r => r.reworkLineId && r.fault === "exporter" && r.charge).map(r => r.id));
   const facts: DeliveryLineFacts[] = open.map(r => ({
     lineId: r.id, deliveryId: r.deliveryId, deliveryNo: noOf.get(r.deliveryId) ?? null, goodsItemId: r.goodsItemId, goodsName: r.goodsName,
-    qtyOut: num(r.qtyOut), released: num(r.released), rerun: !!r.rerunOf || !!r.reworkLineId,
+    qtyOut: num(r.qtyOut), released: num(r.released), rerun: !charged.has(r.id) && (!!r.rerunOf || !!r.reworkLineId),
   }));
   const plan = planServiceLines(facts, await activeRules(orgId), partyId);
 
   const problems: string[] = [];
   for (const u of plan.unpriced) problems.push(`No service rate for ${u.goodsName}. Add one under Service rates.`);
-  if (!plan.lines.length && !plan.unpriced.length) problems.push("Nothing to bill: re-run and rework goods are not billed again.");
+  if (!plan.lines.length && !plan.unpriced.length) problems.push("Nothing to bill: re-runs, and rework not charged to the customer, are not billed again.");
 
   const svcIds = [...new Set(plan.lines.map(l => l.serviceItemId))];
   const svc = svcIds.length ? await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, svcIds))) : [];
@@ -139,9 +143,10 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
     const s = svcBy.get(pl.serviceItemId);
     const nos = [...new Set(pl.allocations.map(a => nosByLine.get(a.lineId)).filter(Boolean))].join(", ");
     const name = s?.name ?? "Service";
+    const rework = pl.allocations.some(a => charged.has(a.lineId)) ? " including chargeable rework" : "";
     return {
       ruleId: pl.ruleId, serviceItemId: pl.serviceItemId, serviceName: name, uom: s?.baseUom ?? null,
-      description: pl.minApplied ? `${name}: minimum charge (${nos})` : `${name}: ${roundQty(pl.qty)}${s?.baseUom ? ` ${s.baseUom}` : ""} (${nos})`,
+      description: pl.minApplied ? `${name}: minimum charge (${nos})${rework}` : `${name}: ${roundQty(pl.qty)}${s?.baseUom ? ` ${s.baseUom}` : ""} (${nos})${rework}`,
       qty: pl.minApplied ? 1 : pl.qty, rate: pl.minApplied ? pl.amount : pl.rate, amount: pl.amount, minApplied: pl.minApplied, basisLabel: RATE_BASES[pl.basis], allocations: pl.allocations,
     };
   });
@@ -149,7 +154,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
     customer: { id: party.id, name: party.name }, deliveries: heads.map(h => ({ id: h.id, no: h.deliveryNo })), lines,
     total: round2(lines.reduce((s, l) => s + l.amount, 0)),
     unpriced: plan.unpriced.map(u => ({ goodsName: u.goodsName })),
-    skipped: plan.skipped.map(s => { const f = facts.find(x => x.lineId === s.lineId)!; return { deliveryNo: f.deliveryNo, goodsName: f.goodsName, reason: "A re-run or rework is not billed again" }; }),
+    skipped: plan.skipped.map(s => { const f = facts.find(x => x.lineId === s.lineId)!; return { deliveryNo: f.deliveryNo, goodsName: f.goodsName, reason: "A re-run, or rework not charged to the customer, is not billed again" }; }),
     alreadyInvoiced: rows.length - open.length, problems, terms: { termsDays: cust?.terms ?? null },
   };
 }

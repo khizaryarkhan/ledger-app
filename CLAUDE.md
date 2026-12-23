@@ -7364,3 +7364,6 @@ Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan c
 - **Delivery challan (0182)** is the print of a customer delivery when every line is in kg and one has a dye lot; otherwise the delivery note.
   Rolls, grey weight and references are frozen on each line (`customer_delivery_lines.challan`). Grey = the exporter's wastage basis, shared by
   finished kg so part deliveries add back exactly (`lib/dyeing/challan.ts`). The series is `DCD-`, renameable under Numbering.
+- **On-time delivery (0183):** per dye lot, last delivery on or before the Expected Completion Date; lab dip still pending on that date = held, not
+  scored (`lib/dyeing/on-time.ts`). **Returned goods are billed again only when fault is exporter and Charge is on** (`delivery-invoice.ts` and the
+  billable count in `listDeliveries` must agree). Cost of rework is on Batch Reports (`lib/dyeing/rework-cost.ts`).
