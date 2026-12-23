@@ -1226,6 +1226,13 @@
       "when": 1798300000000,
       "tag": "0175_rework_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "6",
+      "when": 1798400000000,
+      "tag": "0176_dye_lot_lines",
+      "breakpoints": true
     }
   ]
 }

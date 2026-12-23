@@ -4,8 +4,8 @@
  */
 
 import { db } from "@/db";
-import { and, eq, inArray } from "drizzle-orm";
-import { dyeLots, lotReceiving, shades } from "@/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { lotReceiving, shades } from "@/db/schema";
 import { carryReceivingFields } from "@/lib/dyeing/receiving";
 
 export type LotReceivingView = { shade: string | null; shadeId: string | null; dyeLot: string | null; process: string | null; pdoNo: string | null; styleNo: string | null };
@@ -13,11 +13,10 @@ export type LotReceivingView = { shade: string | null; shadeId: string | null; d
 export async function receivingByLot(orgId: string, lotIds: string[]): Promise<Map<string, LotReceivingView>> {
   if (!lotIds.length) return new Map();
   const rows = await db.select({
-    lotId: lotReceiving.lotId, shadeId: lotReceiving.shadeId, shade: shades.name, dyeLot: dyeLots.dyeLotNo,
+    lotId: lotReceiving.lotId, shadeId: lotReceiving.shadeId, shade: shades.name, dyeLot: sql<string | null>`(select string_agg(d.dye_lot_no, ', ') from dye_lot_lines l join dye_lots d on d.id = l.dye_lot_id where l.lot_id = lot_receiving.lot_id)`,
     process: lotReceiving.process, pdoNo: lotReceiving.pdoNo, styleNo: lotReceiving.styleNo,
   }).from(lotReceiving)
     .leftJoin(shades, eq(shades.id, lotReceiving.shadeId))
-    .leftJoin(dyeLots, eq(dyeLots.id, lotReceiving.dyeLotId))
     .where(and(eq(lotReceiving.orgId, orgId), inArray(lotReceiving.lotId, lotIds)));
   return new Map(rows.map(({ lotId, ...r }) => [lotId, r]));
 }

@@ -81,7 +81,8 @@ async function main() {
       Number(fr.weightGate) === 100 && Number(fr.weightReceived) === 98 && Number(fab.remainingQty) === 98 && fr.rollsGate === 3 && fr.rollsReceived === 3 && fr.diffReason === "scale");
     check("a trim keeps no GSM or width", tr.reqGsm === null && tr.greyWidth === null && tr.greyWidthForm === null);
     check("the exporter's own lot number is optional and the lots cost nothing", fab.sourceLotNo === null && Number(fab.unitCost) === 0 && fab.ownerPartyId === exporter);
-    check("one dye lot covers both lines", !!fr.dyeLotId && fr.dyeLotId === tr.dyeLotId);
+    const inLot = await db.select().from(S.dyeLotLines).where(inArray(S.dyeLotLines.lotId, lots.map(l => l.id)));
+    check("one dye lot covers both lines", inLot.length === 2 && inLot[0].dyeLotId === inLot[1].dyeLotId);
     const [card] = await db.select().from(S.lotJobCards).where(eq(S.lotJobCards.lotId, fab.id));
     check("shade and completion date are on the job card", card?.shade === "Camp Fire Smoke" && card?.promisedDate === "2026-12-30", JSON.stringify(card));
     const [head] = await db.select().from(S.clientReceipts).where(eq(S.clientReceipts.id, first.id));
@@ -106,8 +107,6 @@ async function main() {
     check("another organisation cannot receive for this exporter", !!x1 && /not found/.test(x1), x1 ?? "");
     const x2 = await refused(H.createShade(otherOrg, { partyId: exporter, name: "Red", depth: "dark" }, null));
     check("nor add a shade to it", !!x2 && /not found/.test(x2), x2 ?? "");
-    const x3 = await refused(R.setLotDyeLot(otherOrg, fab.id, { dyeLotNo: "Z" }, null));
-    check("nor change its dye lot", !!x3 && /not found/.test(x3), x3 ?? "");
     check("nor see its shades", (await R.receivingOptions(otherOrg, exporter)).shades.length === 0);
 
     // ── roll list, weight correction ──
@@ -129,19 +128,6 @@ async function main() {
     check("no journal entry", (await journals()) === journalsBefore);
     check("our own stock is unchanged", (await ownStock()) === stockBefore);
 
-    // ── dye lot locks once a batch starts ──
-    const [wc] = await db.insert(S.workCentres).values({ orgId, name: `E2E jet ${stamp}` } as any).returning({ id: S.workCentres.id });
-    workCentreId = wc.id;
-    const [batch] = await db.insert(S.processBatches).values({ orgId, workCentreId, plannedQty: "5", status: "Planned", ownerPartyId: exporter } as any).returning({ id: S.processBatches.id });
-    batchId = batch.id;
-    await db.insert(S.processBatchLots).values({ orgId, batchId, lotId: trm.id, qty: "5" });
-    await R.setLotDyeLot(orgId, fab.id, { dyeLotNo: `${lotNo}-B` }, null);
-    await R.setLotDyeLot(orgId, fab.id, { dyeLotNo: lotNo }, null);
-    check("before a batch starts the dye lot can change", true);
-    await db.update(S.processBatches).set({ status: "Running" }).where(eq(S.processBatches.id, batchId));
-    const locked = await refused(R.setLotDyeLot(orgId, fab.id, { dyeLotNo: `${lotNo}-C` }, null));
-    check("after a batch starts on any lot of it, it cannot", !!locked && /already started/.test(locked), locked ?? "");
-    await db.delete(S.processBatches).where(eq(S.processBatches.id, batchId));
 
     // ── converting keeps the details; void frees the gate pass ──
     await Rolls.setLotRolls(orgId, tl, "");

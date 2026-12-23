@@ -214,7 +214,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   const now = new Date();
   const [nb] = await db.insert(processBatches).values({
     orgId, batchNo, workCentreId: wcId, moId: o!.moId, seq: 1, plannedQty: qty.toFixed(6), status: "Planned", plannedStart: (input.plannedStart as string) || null,
-    ownerPartyId: o!.ownerPartyId, note: str(input.note, 255), rerunOfId: o!.id, rerunReason: input.reason as string, reworkLineId: o!.reworkLineId, createdBy: actorId, createdAt: now, updatedAt: now,
+    ownerPartyId: o!.ownerPartyId, note: str(input.note, 255), rerunOfId: o!.id, rerunReason: input.reason as string, reworkLineId: o!.reworkLineId, dyeLotId: o!.dyeLotId, liquorRatio: o!.liquorRatio, createdBy: actorId, createdAt: now, updatedAt: now,
   } as any).returning({ id: processBatches.id, batchNo: processBatches.batchNo });
   try {
     await db.insert(processBatchLots).values(shares.map(s => ({ orgId, batchId: nb.id, lotId: s.lotId, qty: s.inQty.toFixed(6) })) as any);

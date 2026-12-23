@@ -1,0 +1,218 @@
+"use client";
+
+/** One dye lot: the job card, its fabric and its machine batches. */
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Loader2, Printer, Plus, Trash2, Cog } from "lucide-react";
+import { Button, Toast } from "@/components/ui";
+import { ListPage, ListPageHeader, listTable, listRow, listNumCell } from "@/components/list-view";
+import { SelectField, controlCompact } from "@/components/form-kit";
+import { askConfirm } from "@/lib/dialogs";
+import { fmt, formatDateShort } from "@/lib/format";
+import { LAB_DIPS, LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
+import { reachCheck, type ProcessLimit } from "@/lib/dyeing/reach";
+import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
+import { LotDrawer } from "@/components/dye-lots/lot-drawer";
+import { TONE, processName } from "@/components/dye-lots/list";
+import type { dyeLotDetail, ReceivedLine } from "@/lib/dyeing/dye-lot-server";
+
+export type DyeLotData = Awaited<ReturnType<typeof dyeLotDetail>>;
+
+const th = "px-2 py-2 text-left text-[12px] font-semibold text-stone-300";
+const gsmWidth = (gsm: number | null, width: number | null, form: string | null) =>
+  [gsm ? `${fmt.qty(gsm)} gsm` : null, width ? `${fmt.qty(width)}" ${form ?? ""}`.trim() : null].filter(Boolean).join(" · ") || "—";
+
+export function DyeLotDetail({ id }: { id: string }) {
+  const router = useRouter();
+  const [lot, setLot] = useState<DyeLotData | null>(null);
+  const [err, setErr] = useState("");
+  const [planning, setPlanning] = useState(false);
+  const [adding, setAdding] = useState<ReceivedLine[] | null>(null);
+  const [limits, setLimits] = useState<Record<string, ProcessLimit>>({});
+  const [no, setNo] = useState("");
+  const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
+  const say = (message: string, type = "success") => setToast({ message, type });
+
+  async function load() {
+    const res = await fetch(`/api/customer-stock/dye-lots/${id}`);
+    const d = await res.json().catch(() => null);
+    if (!res.ok) { setErr(d?.error || "Could not load this dye lot"); return; }
+    setLot(d); setNo(d.dyeLotNo);
+  }
+  useEffect(() => {
+    load();
+    fetch("/api/customer-stock/receiving-options").then(r => r.json()).then(d => setLimits(d?.processes ?? {})).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  async function call(url: string, method: string, body: unknown, done: string) {
+    const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { say(d?.error || "That did not work", "error"); await load(); return null; }
+    if (done) say(done);
+    await load();
+    return d;
+  }
+  const patch = (body: unknown, done: string) => call(`/api/customer-stock/dye-lots/${id}`, "PATCH", body, done);
+
+  async function start(batchId: string) {
+    if (lot?.labDip === "pending" && !await askConfirm("The lab dip is still pending. Start dyeing anyway?")) return;
+    await call(`/api/production/batches/${batchId}`, "PATCH", { status: "Running" }, "Batch started");
+  }
+  async function cancel(batchId: string, label: string) {
+    if (!await askConfirm(`Cancel ${label}? Its quantity goes back to unbatched.`)) return;
+    await call(`/api/production/batches/${batchId}`, "PATCH", { status: "Cancelled" }, "Batch cancelled");
+  }
+  async function removeLine(lotId: string, name: string) {
+    if (!await askConfirm(`Take ${name} out of this dye lot? Its planned batches are cancelled.`)) return;
+    const res = await fetch(`/api/customer-stock/dye-lots/${id}/lines/${lotId}`, { method: "DELETE" });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { say(d?.error || "Could not remove the line", "error"); return; }
+    if (d.deleted) router.push("/supply-chain/dye-lots"); else load();
+  }
+  async function remove() {
+    if (!await askConfirm(`Delete dye lot ${lot?.dyeLotNo}? Its goods go back to Waiting for lot and planned batches are cancelled.`)) return;
+    const res = await fetch(`/api/customer-stock/dye-lots/${id}`, { method: "DELETE" });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { say(d?.error || "Could not delete the dye lot", "error"); return; }
+    router.push("/supply-chain/dye-lots");
+  }
+  async function openAdd() {
+    const res = await fetch("/api/customer-stock/dye-lots");
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !lot) { say(d?.error || "Could not load received lines", "error"); return; }
+    const fit = (d.waiting as ReceivedLine[]).filter(l => l.partyId === lot.partyId && (!l.shadeId || l.shadeId === lot.shadeId)
+      && (!l.process || !lot.process || l.process === lot.process) && !lot.lines.some(x => x.lotId === l.lotId));
+    if (!fit.length) { say("Nothing else of this exporter and shade is waiting for a lot.", "error"); return; }
+    setAdding(fit);
+  }
+
+  if (err) return <div className="p-6 text-[13px] text-rose-400">{err}</div>;
+  if (!lot) return <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>;
+
+  const unbatched = lot.lines.filter(l => l.unbatchedKg > 0.009);
+  const finishes = [...new Set(lot.lines.flatMap(l => l.finishes ?? []))];
+  const nameOf = new Map(lot.lines.map(l => [l.lotId, l.itemName]));
+
+  return (
+    <ListPage>
+      <ListPageHeader title={`Dye lot ${lot.dyeLotNo}`} subtitle={`${lot.partyName} · ${lot.shade}${lot.pantone ? ` (${lot.pantone})` : ""} · ${processName(lot.process)}`}>
+        <span className={`text-[13px] ${TONE[lot.state.tone]}`}>{lot.state.label}</span>
+        <Button icon={Printer} onClick={() => window.open(`/print/dye-lot/${id}`, "_blank", "noopener")}>Print job card</Button>
+        {!lot.started && <button type="button" onClick={remove} title="Delete this dye lot" className="p-2 rounded-md text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Trash2 size={15} /></button>}
+      </ListPageHeader>
+      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+        <div className="flex flex-wrap items-end gap-4 text-[13px]">
+          <label className="text-stone-400">Lot number
+            <input className={`${controlCompact} block mt-1 w-36`} value={no} disabled={lot.started}
+              onChange={e => setNo(e.target.value)} onBlur={() => { if (no.trim() && no.trim() !== lot.dyeLotNo) patch({ dyeLotNo: no }, "Number changed"); }} />
+          </label>
+          <label className="text-stone-400">Expected Completion Date
+            <input type="date" className={`${controlCompact} block mt-1`} value={lot.expectedDate ?? ""} onChange={e => patch({ expectedDate: e.target.value || null }, "Date saved")} />
+          </label>
+          <label className="text-stone-400">Lab dip
+            <div className="mt-1 w-40">
+              <SelectField inset value={lot.labDip ?? ""} onChange={e => patch({ labDip: e.target.value || null }, "Lab dip saved")}>
+                <option value="">Not stated</option>
+                {LAB_DIPS.map(d => <option key={d} value={d}>{LAB_DIP_LABELS[d as LabDip]}</option>)}
+              </SelectField>
+            </div>
+          </label>
+          {finishes.length > 0 && <p className="text-stone-400 pb-2">Finishes: <span className="text-stone-200">{finishes.join(", ")}</span></p>}
+        </div>
+
+        <section>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-[15px] font-semibold text-stone-100">Fabric <span className="text-[13px] font-normal text-stone-500">· {lot.rolls ? `${lot.rolls} rolls, ` : ""}{fmt.qty(lot.kg)} kg</span></h2>
+            {!lot.started && <button type="button" onClick={openAdd} className="flex items-center gap-1.5 text-[13px] text-stone-400 hover:text-stone-100"><Plus size={14} /> Add line</button>}
+          </div>
+          <table className={listTable}>
+            <thead><tr>
+              <th className={th}>Material</th><th className={th}>Gate pass</th><th className={`${th} text-right`}>Rolls</th><th className={`${th} text-right`}>Kg</th>
+              <th className={`${th} text-right`}>Gate pass kg</th><th className={th}>Grey</th><th className={th}>Required</th><th className={th} />
+            </tr></thead>
+            <tbody>
+              {lot.lines.map(l => {
+                const reach = reachCheck({
+                  greyGsm: l.greyGsm, greyWidth: l.greyWidth, greyForm: l.greyWidthForm as any, requiredGsm: l.reqGsm, requiredWidth: l.reqWidth, requiredForm: l.reqWidthForm as any,
+                }, lot.process ? limits[lot.process] : null);
+                return (
+                  <tr key={l.lotId} className={listRow(false)}>
+                    <td className="px-2 py-2 text-stone-200">{l.itemName}<div className="text-[11px] font-mono text-stone-500">{l.lotNo}{l.styleNo ? ` · style ${l.styleNo}` : ""}{l.pdoNo ? ` · ${l.pdoNo}` : ""}</div></td>
+                    <td className="px-2 py-2 text-stone-300">{l.gatePassNo ?? "—"}</td>
+                    <td className={`${listNumCell} text-stone-300`}>{l.takenRolls ?? "—"}</td>
+                    <td className={`${listNumCell} text-stone-200`}>{fmt.qty(l.takenKg)}</td>
+                    <td className={`${listNumCell} text-stone-500`}>{l.gateShareKg == null ? "—" : fmt.qty(l.gateShareKg)}</td>
+                    <td className="px-2 py-2 text-stone-400">{gsmWidth(l.greyGsm, l.greyWidth, l.greyWidthForm)}</td>
+                    <td className="px-2 py-2 text-stone-300">
+                      {gsmWidth(l.reqGsm, l.reqWidth, l.reqWidthForm)}
+                      {reach?.verdict && reach.verdict !== "Reachable" && <div className={`text-[11px] ${reach.verdict === "Unlikely" ? "text-rose-400" : "text-amber-400"}`}>Required GSM {reach.verdict.toLowerCase()}</div>}
+                    </td>
+                    <td className="px-2 py-2 text-right">{!lot.started && <button type="button" title="Take out of this lot" onClick={() => removeLine(l.lotId, l.itemName)} className="p-1 rounded text-stone-500 hover:text-rose-400"><Trash2 size={13} /></button>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <div className="flex items-center justify-between mb-2 gap-3">
+            <h2 className="text-[15px] font-semibold text-stone-100">Batches</h2>
+            <div className="flex items-center gap-3">
+              {unbatched.length > 0 && <span className="text-[12px] text-amber-400">Unbatched: {unbatched.map(l => `${l.itemName} ${l.unbatchedRolls != null ? `${l.unbatchedRolls} rolls / ` : ""}${fmt.qty(l.unbatchedKg)} kg`).join("; ")}</span>}
+              <Button icon={Cog} disabled={!unbatched.length} onClick={() => setPlanning(true)}>Plan batches</Button>
+            </div>
+          </div>
+          {lot.batches.length === 0 ? <p className="text-[13px] text-stone-500">No batches yet.</p> : (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {lot.batches.map(b => (
+                <div key={b.id} className={`rounded-lg border border-stone-800 p-3 text-[13px] ${b.status === "Cancelled" ? "opacity-50" : ""}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-medium text-stone-100">{b.label} <span className="font-mono text-[11px] text-stone-500">{b.batchNo}</span></p>
+                    <span className={b.quality === "Hold" || b.quality === "Failed" ? "text-rose-400" : "text-stone-400"}>{b.quality === "Hold" || b.quality === "Failed" ? b.quality : b.status}</span>
+                  </div>
+                  <p className="text-stone-400">{b.machine}{b.maxLoad ? ` · ${Math.round((b.qty / b.maxLoad) * 100)}% full` : ""}{b.plannedStart ? ` · ${formatDateShort(b.plannedStart)}` : ""}</p>
+                  <ul className="my-2 text-stone-300">
+                    {b.shares.map(s => <li key={s.lotId} className="flex justify-between gap-2"><span>{nameOf.get(s.lotId) ?? "Line"}</span><span className="tabular-nums">{s.rolls != null ? `${s.rolls} rolls · ` : ""}{fmt.qty(s.kg)} kg</span></li>)}
+                  </ul>
+                  <p className="text-stone-400">
+                    {fmt.qty(b.qty)} kg
+                    {b.liquorRatio ? ` · 1:${fmt.qty(b.liquorRatio)} · ${fmt.qty(Math.round(b.qty * b.liquorRatio))} L` : ""}
+                    {b.formula ? ` · ${b.formula.code} v${b.formula.version}` : " · no formula"}
+                  </p>
+                  {b.status !== "Cancelled" && (
+                    <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px]">
+                      {b.status === "Planned" && <>
+                        <button type="button" onClick={() => start(b.id)} className="text-emerald-400 hover:underline">Start</button>
+                        <button type="button" onClick={() => cancel(b.id, b.label)} className="text-stone-500 hover:text-rose-400">Cancel</button>
+                        <label className="text-stone-500">Ratio 1:
+                          <input key={b.liquorRatio ?? "none"} inputMode="decimal" className="ml-1 w-14 rounded bg-stone-950 border border-stone-700/70 px-1.5 text-stone-100" defaultValue={b.liquorRatio ?? ""}
+                            onBlur={e => { if (e.target.value !== String(b.liquorRatio ?? "")) call(`/api/customer-stock/dye-lots/${id}/batches`, "PATCH", { batchId: b.id, liquorRatio: e.target.value }, "Ratio saved"); }} />
+                        </label>
+                      </>}
+                      {b.formula && <a href={`/print/weigh-out/${b.id}`} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">Weigh-out sheet</a>}
+                      <Link href="/supply-chain/loads" className="text-sky-400 hover:underline">{b.status === "Running" ? "Finish" : "Machine batches"}</Link>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+      {planning && (
+        <BatchDrawer lotId={id} lotNo={lot.dyeLotNo} partyId={lot.partyId}
+          lines={lot.lines.map(l => ({ key: l.lotId, label: l.itemName, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }))}
+          onClose={() => setPlanning(false)} onDone={m => { setPlanning(false); say(m); load(); }} />
+      )}
+      {adding && (
+        <LotDrawer lines={adding.slice(0, 1)} free={adding} shades={[]} lot={{ id, dyeLotNo: lot.dyeLotNo, partyId: lot.partyId, shadeId: lot.shadeId, process: lot.process }}
+          onClose={() => setAdding(null)} onDone={() => { setAdding(null); say("Lines added"); load(); }} />
+      )}
+      {toast && <Toast message={toast.message} type={toast.type as any} onClose={() => setToast(null)} />}
+    </ListPage>
+  );
+}

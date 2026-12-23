@@ -7333,3 +7333,11 @@ and reference numbers which are only for the back end… our bible should cover 
   Inbox, Workflow Rules, Settings threshold, payment-run detail and Reports screens read fields or call routes that do not
   exist; some open-document reports add currencies together; integrations connect/sync and email templates have no admin
   check on the server; deleting a user removes them from every organisation.
+
+## Dye lots and job card (2026-12-23, migration `0176`)
+
+The design is `docs/lot-job-card-research.md`. A dye lot takes rolls and kg from received lines (`dye_lot_lines`) without altering them; batches of it are
+planned only on its own page, and a line in a dye lot is refused by stock planning, convert, merge and roll-list edits (`lib/dyeing/dye-lot-links.ts`).
+`lot_receiving.dye_lot_id` is no longer written: read `dye_lot_lines`. A roll is free when in no batch or a Cancelled one (use that rule, never `batch_id is null`).
+Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan changes, testing report.
+`_e2e_customer_stock`, `_e2e_load_ingredients`, `_e2e_machine_loads` and `_e2e_process_tracking` already failed before this change.

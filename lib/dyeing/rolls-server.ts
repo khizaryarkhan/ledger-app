@@ -10,6 +10,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { inventoryLots, inventoryMovements, lotReceiving, lotRolls, lotWeightCorrections, processBatches } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
+import { assertNotInDyeLot } from "@/lib/dyeing/dye-lot-links";
 import { ensureDefaultLocation, placementsForLots, placeQty, takeQty } from "@/lib/inventory/locations";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { ROLL_TOLERANCE, parseRolls, rollTotal, type RollInput } from "@/lib/dyeing/rolls";
@@ -76,6 +77,7 @@ export async function setLotRolls(orgId: string, lotId: string, text: string, op
   const { lot, free: freeQty } = await customerLot(orgId, lotId);
   const { rolls, error } = parseRolls(text);
   if (error) fail(error);
+  await assertNotInDyeLot(orgId, [lot.id], "Remove them from the dye lot before changing the roll list.");
   const reason = String(opts.reason ?? "").trim().slice(0, 255);
   const total = rollTotal(rolls);
   const mismatch = rolls.length > 0 && Math.abs(total - freeQty) > ROLL_TOLERANCE;

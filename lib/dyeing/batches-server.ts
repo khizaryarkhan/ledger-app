@@ -13,6 +13,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { apItems, inventoryLots, parties, processBatches, processBatchLots, workCentres } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
+import { assertNotInDyeLot } from "@/lib/dyeing/dye-lot-links";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
 import { cardsByBatch } from "@/lib/dyeing/job-cards-server";
@@ -146,6 +147,8 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
   if (empty) fail(`Lot ${empty.lotNo ?? ""} is empty.`);
   const owners = new Set(lots.map(l => l.ownerPartyId ?? "own"));
   if (owners.size > 1) fail("These lots belong to different owners. A batch cannot mix our own stock with a customer's, or two customers'.");
+  // Goods in a dye lot are batched from the dye lot, or the same goods would be planned twice.
+  await assertNotInDyeLot(orgId, ids, "Plan their batches from the Dye Lots page.");
   const ownerPartyId = lots[0].ownerPartyId ?? null;
 
   const wcIds = [...new Set(reqs.map(r => String(r.workCentreId)))];

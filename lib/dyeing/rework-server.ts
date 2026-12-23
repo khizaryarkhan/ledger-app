@@ -10,7 +10,7 @@
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  apItems, clientReceipts, customerDeliveries, customerDeliveryLines, dyeLots, inventoryLots, inventoryMovements,
+  apItems, clientReceipts, customerDeliveries, customerDeliveryLines, inventoryLots, inventoryMovements,
   lotJobCards, lotReceiving, lotRelots, parties, processBatches, processBatchLots, reworkLines, reworkReasons, shades, workCentres,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
@@ -30,6 +30,8 @@ import {
 const num = (v: unknown) => Number(v ?? 0);
 const nQty = (n: number) => (Math.round((Number(n) || 0) * 1e6) / 1e6).toFixed(6);
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
+/** The dye lots a received lot is in (0176), as text. Table names are written out: see the correlated-subquery rule. */
+const dyeLotNos = sql<string | null>`(select string_agg(d.dye_lot_no, ', ') from dye_lot_lines l join dye_lots d on d.id = l.dye_lot_id where l.lot_id = inventory_lots.id)`;
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const text = (v: unknown) => String(v ?? "").trim() || null;
 
@@ -76,15 +78,14 @@ export async function searchReturnable(orgId: string, partyId: unknown, q: unkno
   const term = `%${String(q ?? "").trim().replace(/[\\%_]/g, "\\$&")}%`;
   const lots = await db.select({
     lotId: inventoryLots.id, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name,
-    shade: shades.name, cardShade: lotJobCards.shade, dyeLot: dyeLots.dyeLotNo,
+    shade: shades.name, cardShade: lotJobCards.shade, dyeLot: dyeLotNos,
   }).from(inventoryLots)
     .innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
     .leftJoin(lotReceiving, eq(lotReceiving.lotId, inventoryLots.id))
     .leftJoin(shades, eq(shades.id, lotReceiving.shadeId))
-    .leftJoin(dyeLots, eq(dyeLots.id, lotReceiving.dyeLotId))
     .leftJoin(lotJobCards, eq(lotJobCards.lotId, inventoryLots.id))
     .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.ownerPartyId, pid),
-      sql`(${inventoryLots.lotNo} ilike ${term} or ${inventoryLots.sourceLotNo} ilike ${term} or ${dyeLots.dyeLotNo} ilike ${term})`))
+      sql`(${inventoryLots.lotNo} ilike ${term} or ${inventoryLots.sourceLotNo} ilike ${term} or ${dyeLotNos} ilike ${term})`))
     .orderBy(desc(inventoryLots.receivedDate)).limit(50);
   const ids = lots.map(l => l.lotId);
   const [figures, lines] = await Promise.all([
@@ -429,6 +430,8 @@ export async function planRework(orgId: string, lineId: string, input: { workCen
   const [b] = await db.insert(processBatches).values({
     orgId, batchNo, workCentreId: wcId, seq: 1, plannedQty: nQty(qty), status: "Planned", plannedStart: day, ownerPartyId: partyId,
     note: text(input.note)?.slice(0, 255) ?? null, reworkLineId: lineId, fromReturn: true,
+    // The rework stays in the original's dye lot (0176).
+    dyeLotId: line.originalBatchId ? sql`(select dye_lot_id from process_batches where id = ${line.originalBatchId})` : null,
     rerunOfId: line.originalBatchId, rerunReason: line.originalBatchId ? rerunCodeFor(line.reason) : null,
     createdBy: actorId, createdAt: now, updatedAt: now,
   } as any).returning({ id: processBatches.id, batchNo: processBatches.batchNo });

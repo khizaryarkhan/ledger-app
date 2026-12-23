@@ -999,6 +999,19 @@ DOCUMENT SEQUENCES — our own per-type transaction number series (QBO model). O
 - fk org_id → organisations.id
 - unique indexes: document_sequences_org_type_unique
 
+### dye_lot_lines
+What a dye lot takes from a received line (0176). The line itself is never altered.
+- id: uuid pk NN
+- org_id: uuid NN
+- dye_lot_id: uuid NN
+- lot_id: uuid NN
+- rolls: integer
+- kg: numeric(20, 6) NN
+- gate_kg: numeric(20, 6)
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk dye_lot_id → dye_lots.id
+
 ### dye_lots
 - id: uuid pk NN
 - org_id: uuid NN
@@ -1006,6 +1019,9 @@ DOCUMENT SEQUENCES — our own per-type transaction number series (QBO model). O
 - shade_id: uuid NN
 - dye_lot_no: varchar(40) NN
 - no_key: varchar(40) NN
+- process: varchar(16) — 0176: the job the lot carries.
+- expected_date: date
+- lab_dip: varchar(12)
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id
@@ -2149,6 +2165,7 @@ Roll list (0172): a customer's lot weighed roll by roll. A roll is taken while i
 - tag: varchar(40)
 - weight: numeric(20, 6) NN
 - batch_id: uuid — FK to process_batches, ON DELETE set null (in SQL)
+- dye_lot_id: uuid — 0176: the dye lot this roll was taken into
 - fk org_id → organisations.id
 - fk lot_id → inventory_lots.id
 - unique indexes: lot_rolls_lot_no_unique
@@ -2895,6 +2912,7 @@ What the supplier said. kind: confirm | revise | decline. A revision NEVER touch
 - batch_id: uuid NN
 - lot_id: uuid NN
 - qty: numeric(20, 6) NN
+- rolls: integer — 0176: whole rolls of this lot in this batch
 - created_at: timestamp NN
 - fk org_id → organisations.id
 - fk batch_id → process_batches.id
@@ -2905,6 +2923,8 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - org_id: uuid NN
 - batch_no: varchar(32) — the internal run-lot number (PB- series)
 - work_centre_id: uuid NN
+- dye_lot_id: uuid — 0176
+- liquor_ratio: numeric(8, 2) — 0176
 - mo_id: uuid
 - seq: integer NN =1
 - planned_qty: numeric(20, 6) NN
@@ -4136,6 +4156,7 @@ Where work is done, and what an hour of it costs (0099). The RATE lives here, no
 - cycle_hours: numeric(16, 6) — typical time of one load
 - parallel_units: integer NN =1 — identical machines in this centre
 - hours_per_day: numeric(6, 2) — 0170: working hours of one machine in a day
+- liquor_ratio: numeric(8, 2) — 0176: litres of bath per kg this machine runs at
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id

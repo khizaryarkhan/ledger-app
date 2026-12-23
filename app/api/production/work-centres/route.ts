@@ -26,6 +26,7 @@ export async function GET() {
     maxLoad: r.maxLoad == null ? null : Number(r.maxLoad), minLoad: r.minLoad == null ? null : Number(r.minLoad),
     cycleHours: r.cycleHours == null ? null : Number(r.cycleHours),
     hoursPerDay: r.hoursPerDay == null ? null : Number(r.hoursPerDay),
+    liquorRatio: r.liquorRatio == null ? null : Number(r.liquorRatio),
   })));
 }
 

@@ -2423,7 +2423,23 @@ export const dyeLots = pgTable("dye_lots", {
   shadeId:   uuid("shade_id").notNull().references(() => shades.id),
   dyeLotNo:  varchar("dye_lot_no", { length: 40 }).notNull(),
   noKey:     varchar("no_key", { length: 40 }).notNull(),
+  // 0176: the job the lot carries.
+  process:      varchar("process", { length: 16 }),
+  expectedDate: date("expected_date"),
+  labDip:       varchar("lab_dip", { length: 12 }),
   createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// What a dye lot takes from a received line (0176). The line itself is never altered.
+export const dyeLotLines = pgTable("dye_lot_lines", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  dyeLotId:  uuid("dye_lot_id").notNull().references(() => dyeLots.id, { onDelete: "cascade" }),
+  lotId:     uuid("lot_id").notNull(),
+  rolls:     integer("rolls"),
+  kg:        numeric("kg", { precision: 20, scale: 6 }).notNull(),
+  gateKg:    numeric("gate_kg", { precision: 20, scale: 6 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -2553,6 +2569,7 @@ export const lotRolls = pgTable("lot_rolls", {
   tag:     varchar("tag", { length: 40 }),
   weight:  numeric("weight", { precision: 20, scale: 6 }).notNull(),
   batchId: uuid("batch_id"),   // FK to process_batches, ON DELETE set null (in SQL)
+  dyeLotId: uuid("dye_lot_id"),   // 0176: the dye lot this roll was taken into
 }, (t) => ({
   lot_rolls_lot_no_unique: uniqueIndex("lot_rolls_lot_no_unique").on(t.lotId, t.rollNo),
   lot_rolls_batch_idx:     index("lot_rolls_batch_idx").on(t.orgId, t.batchId),
@@ -2726,6 +2743,7 @@ export const workCentres = pgTable("work_centres", {
   cycleHours:    numeric("cycle_hours", { precision: 16, scale: 6 }),     // typical time of one load
   parallelUnits: integer("parallel_units").notNull().default(1),          // identical machines in this centre
   hoursPerDay:   numeric("hours_per_day", { precision: 6, scale: 2 }),    // 0170: working hours of one machine in a day
+  liquorRatio:   numeric("liquor_ratio", { precision: 8, scale: 2 }),     // 0176: litres of bath per kg this machine runs at
   createdAt:    timestamp("created_at").notNull().defaultNow(),
   updatedAt:    timestamp("updated_at").notNull().defaultNow(),
 });
@@ -2738,6 +2756,8 @@ export const processBatches = pgTable("process_batches", {
   orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
   batchNo:      varchar("batch_no", { length: 32 }),          // the internal run-lot number (PB- series)
   workCentreId: uuid("work_centre_id").notNull().references(() => workCentres.id),
+  dyeLotId:     uuid("dye_lot_id"),                            // 0176
+  liquorRatio:  numeric("liquor_ratio", { precision: 8, scale: 2 }),   // 0176
   moId:         uuid("mo_id"),
   seq:          integer("seq").notNull().default(1),
   plannedQty:   numeric("planned_qty", { precision: 20, scale: 6 }).notNull(),
@@ -2786,6 +2806,7 @@ export const processBatchLots = pgTable("process_batch_lots", {
   batchId:   uuid("batch_id").notNull().references(() => processBatches.id, { onDelete: "cascade" }),
   lotId:     uuid("lot_id").notNull(),
   qty:       numeric("qty", { precision: 20, scale: 6 }).notNull(),
+  rolls:     integer("rolls"),   // 0176: whole rolls of this lot in this batch
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
   process_batch_lots_batch_idx: index("process_batch_lots_batch_idx").on(t.batchId),

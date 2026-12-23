@@ -9,7 +9,7 @@
 
 import { db } from "@/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, clientReceipts, inventoryLots, inventoryMovements, lotRelots, parties, lotReceiving, reworkLines } from "@/db/schema";
+import { apItems, clientReceipts, inventoryLots, inventoryMovements, lotRelots, parties, lotReceiving, reworkLines, dyeLotLines } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -19,7 +19,7 @@ import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { clientReceiptError, relotError, type ClientReceiptInput, type RelotInput } from "@/lib/dyeing/ownership";
 import { jobCardError, readJobCard } from "@/lib/dyeing/job-card";
 import { parseRolls, rollTotal } from "@/lib/dyeing/rolls";
-import { dropUnusedDyeLot } from "@/lib/dyeing/receiving-server";
+import { assertNotInDyeLot, dropUnusedDyeLot } from "@/lib/dyeing/dye-lot-links";
 import { assertNoFreeRolls, insertRolls, rollsByLot } from "@/lib/dyeing/rolls-server";
 import { carryCards, cardsByLot, insertCards } from "@/lib/dyeing/job-cards-server";
 import { gatePassKey } from "@/lib/dyeing/receiving";
@@ -169,9 +169,9 @@ export async function voidClientReceipt(orgId: string, receiptId: string) {
     const held = await allocatedByLot(orgId, ids, null);
     if (held.size) fail("Some of these goods are allocated to orders. Release them first.");
   }
-  // Read before the lots go: their receiving rows go with them.
-  const dyeLotIds = lots.length ? (await db.select({ id: lotReceiving.dyeLotId }).from(lotReceiving)
-    .where(and(eq(lotReceiving.orgId, orgId), inArray(lotReceiving.lotId, lots.map(l => l.id))))).map(x => x.id).filter(Boolean) as string[] : [];
+  // Read before the lots go: their dye lot lines go with them.
+  const dyeLotIds = lots.length ? (await db.select({ id: dyeLotLines.dyeLotId }).from(dyeLotLines)
+    .where(and(eq(dyeLotLines.orgId, orgId), inArray(dyeLotLines.lotId, lots.map(l => l.id))))).map(x => x.id) : [];
   try { await reverseInventoryByEntry(orgId, receiptId); }
   catch (e: any) { fail(e?.message || "These goods have already been used, so the receipt cannot be voided."); }
   await db.update(clientReceipts).set({ status: "Void" }).where(eq(clientReceipts.id, receiptId));
@@ -228,6 +228,7 @@ export async function relotLot(orgId: string, input: RelotCommand, actorId: stri
     .where(and(eq(inventoryLots.id, String(input.lotId)), eq(inventoryLots.orgId, orgId))).limit(1);
   if (!lot) fail("Lot not found.");
   if (lot!.status !== "Open") fail("That lot is empty.");
+  await assertNotInDyeLot(orgId, [lot!.id], "Remove them from the dye lot before converting them.");
   await assertNoFreeRolls(orgId, [lot!.id]);
   // Held = allocated to orders + planned in machine loads (allocatedByLot answers both): neither may be converted out from under its user.
   const allocated = (await allocatedByLot(orgId, [lot!.id], null)).get(lot!.id) ?? 0;

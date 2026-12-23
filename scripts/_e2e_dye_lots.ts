@@ -1,0 +1,163 @@
+/**
+ * Dev-database check of dye lots (0176): splitting a received line, gate pass shares, lot numbers, batches with body and
+ * rib, roll lists, the locks once dyeing starts, and that nothing reaches the ledger or our own stock. Cleans up.
+ *
+ *   npx tsx scripts/_e2e_dye_lots.ts
+ */
+import { config as loadEnv } from "dotenv";
+loadEnv({ path: ".env.local", quiet: true });
+if (!process.env.DATABASE_URL && process.env.DATABASE_URL_UNPOOLED) process.env.DATABASE_URL = process.env.DATABASE_URL_UNPOOLED;
+
+let failed = 0;
+const check = (name: string, pass: boolean, detail = "") => { console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail ? "  - " + detail : ""}`); if (!pass) failed++; };
+const refused = async (p: Promise<unknown>) => p.then(() => "", (e: any) => String(e?.message ?? e));
+
+async function main() {
+  if (!process.env.DATABASE_URL?.includes("ep-ancient-math-ab44z2jn")) throw new Error("Refusing to run: not the dev endpoint");
+  const { db } = await import("../db");
+  const S = await import("../db/schema");
+  const { and, eq, inArray, sql } = await import("drizzle-orm");
+  const R = await import("../lib/dyeing/receiving-server");
+  const H = await import("../lib/dyeing/shades-server");
+  const D = await import("../lib/dyeing/dye-lot-server");
+  const B = await import("../lib/dyeing/batches-server");
+  const O = await import("../lib/dyeing/owned-stock-server");
+
+  const orgs = await db.select({ id: S.organisations.id }).from(S.organisations).limit(2);
+  const [orgId, otherOrg] = [orgs[0].id, orgs[1].id];
+  const stamp = Date.now();
+  const items: string[] = [];
+  let partyId = "", machine = "";
+  const material = async (name: string) => {
+    const [i] = await db.insert(S.apItems).values({ orgId, source: "native", name: `${name} ${stamp}`, customerMaterial: true, productType: "RawMaterial", baseUom: "kg", status: "Active", materialSpec: { type: "fabric" } } as any).returning({ id: S.apItems.id });
+    items.push(i.id); return i.id;
+  };
+  const journals = async () => Number((await db.select({ n: sql<number>`count(*)::int` }).from(S.journalEntries).where(eq(S.journalEntries.orgId, orgId)))[0].n);
+
+  try {
+    const [p] = await db.insert(S.parties).values({ orgId, partyType: "customer", name: `E2E Dye Exporter ${stamp}` } as any).returning({ id: S.parties.id });
+    partyId = p.id;
+    const [wc] = await db.insert(S.workCentres).values({ orgId, name: `E2E jet ${stamp}`, maxLoad: "250", liquorRatio: "8" } as any).returning({ id: S.workCentres.id });
+    machine = wc.id;
+    const terry = await material("E2E terry"), rib = await material("E2E rib");
+    const navy = (await H.createShade(orgId, { partyId, name: "E2E Navy", depth: "dark" }, null)).shade!;
+    const before = await journals();
+    const line = (more: object) => ({ shadeId: navy.id, process: "Reactive", method: "total", ...more });
+    const receipt = await R.receiveGatePass(orgId, {
+      partyId, gatePassNo: `D-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21", expectedDate: "2026-12-30",
+      lines: [
+        line({ itemId: terry, rollsGate: 18, weightGate: 421, rollsReceived: 18, weightReceived: 420 }),
+        line({ itemId: rib, rollsGate: 2, weightGate: 38.5, method: "rolls", rolls: "19.5 19" }),
+      ],
+    } as any, null);
+    const lots = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, receipt.id));
+    const t = lots.find(l => l.itemId === terry)!.id, r = lots.find(l => l.itemId === rib)!.id;
+    const mine = async () => (await D.waitingLines(orgId)).filter(l => l.partyId === partyId);
+
+    const waiting = await mine();
+    check("both received lines wait for a lot", waiting.length === 2 && waiting.find(l => l.lotId === t)!.freeKg === 420 && waiting.find(l => l.lotId === r)!.rolls?.length === 2);
+    const ribRolls = waiting.find(l => l.lotId === r)!.rolls!.map(x => x.id);
+
+    const zeroRolls = await refused(D.createDyeLot(orgId, { dyeLotNo: `7817 E-${stamp}`, lines: [{ lotId: t, rolls: 0, kg: 100 }] }, null));
+    check("kg without rolls is refused", /at least 1/.test(zeroRolls), zeroRolls);
+    const lotNo = `E2E ${stamp}`;
+    const first = await D.createDyeLot(orgId, { dyeLotNo: lotNo, lines: [{ lotId: t, rolls: 9, kg: 210 }, { lotId: r, rollIds: ribRolls }] }, null);
+    let d = await D.dyeLotDetail(orgId, first.id);
+    const half = (await mine()).find(l => l.lotId === t)!;
+    check("the line is split, and the rest stays waiting", half.freeKg === 210 && half.freeRolls === 9 && (await mine()).length === 1, `${half.freeKg}/${half.freeRolls}`);
+    check("gate pass weight is shared", d.lines.find(l => l.lotId === t)!.gateShareKg === 210.5);
+    check("process and completion date come from the lines", d.process === "Reactive" && d.expectedDate === "2026-12-30", `${d.process} ${d.expectedDate}`);
+    const dupNo = await refused(D.createDyeLot(orgId, { dyeLotNo: ` e2e${stamp} `, lines: [{ lotId: t, rolls: 9, kg: 210 }] }, null));
+    check("a number is unique ignoring spaces and capitals", /already exists/.test(dupNo), dupNo);
+    const next = await D.suggestLotNo(orgId, "Reactive");
+    check("the next number continues the last", next === `E2E ${stamp + 1}`, String(next));
+
+    const second = await D.createDyeLot(orgId, { dyeLotNo: next!, lines: [{ lotId: t, rolls: 9, kg: 210 }] }, null);
+    const d2 = await D.dyeLotDetail(orgId, second.id);
+    check("the two gate pass shares add back exactly", d2.lines[0].gateShareKg === 210.5 && d.lines.find(l => l.lotId === t)!.gateShareKg! + d2.lines[0].gateShareKg! === 421);
+    check("nothing is left waiting", (await mine()).length === 0);
+
+    const old = await refused(B.createLoads(orgId, { lotIds: [t], loads: [{ workCentreId: machine, qty: 10 }] }, null));
+    check("a line in a dye lot cannot be planned from stock", /dye lot/.test(old), old);
+    const conv = await refused(O.relotLot(orgId, { lotId: t, targets: [{ qty: 10 }] } as any, null));
+    check("nor converted", /dye lot/.test(conv), conv);
+
+    const over = await refused(D.planDyeBatches(orgId, first.id, { batches: [{ workCentreId: machine, shares: [{ lotId: t, rolls: 9, kg: 215 }] }] }, null));
+    check("batching more than the lot holds is refused", /more than the lot holds/.test(over), over);
+    const planned = await D.planDyeBatches(orgId, first.id, { batches: [
+      { workCentreId: machine, shares: [{ lotId: t, rolls: 9, kg: 210 }, { lotId: r, rolls: 1, kg: 0.5 }] },
+      { workCentreId: machine, liquorRatio: 6, shares: [{ lotId: r, rolls: 1, kg: 0.5 }] },
+    ] }, null);
+    d = await D.dyeLotDetail(orgId, first.id);
+    check("two batches, rib weights taken from its rolls", planned.batches.length === 2 && d.batches[0].qty === 229.5 && d.batches[1].qty === 19, d.batches.map(b => b.qty).join(","));
+    check("liquor ratio from the machine unless given", d.batches[0].liquorRatio === 8 && d.batches[1].liquorRatio === 6);
+    check("nothing left unbatched", d.lines.every(l => l.unbatchedKg === 0 && l.unbatchedRolls === 0), JSON.stringify(d.lines.map(l => [l.unbatchedKg, l.unbatchedRolls])));
+    check("status is Planned", d.state.label === "Planned", d.state.label);
+    check("the planned quantity is held once, so the other lot can still plan its half",
+      (await D.dyeLotDetail(orgId, second.id)).lines[0].unbatchedKg === 210);
+
+    await B.setLoadStatus(orgId, planned.batches[0].id, "Running");
+    d = await D.dyeLotDetail(orgId, first.id);
+    check("status shows the slower part with a count", d.started && d.state.label === "Planned · 1 of 2 started", d.state.label);
+    const renum = await refused(D.updateDyeLot(orgId, first.id, { dyeLotNo: `${lotNo}x` }));
+    const rm = await refused(D.removeDyeLotLine(orgId, first.id, r));
+    const del = await refused(D.deleteDyeLot(orgId, first.id));
+    check("once a batch starts the number, lines and lot are fixed", /fixed/.test(renum) && /fixed/.test(rm) && /cannot be deleted/.test(del), [renum, rm, del].join(" | "));
+    await D.updateDyeLot(orgId, first.id, { labDip: "approved", expectedDate: "2027-01-02" });
+    check("but lab dip and date can change", (await D.dyeLotDetail(orgId, first.id)).labDip === "approved");
+
+    await D.planDyeBatches(orgId, second.id, { batches: [{ workCentreId: machine, shares: [{ lotId: t, rolls: 9, kg: 210 }] }] }, null);
+    await D.deleteDyeLot(orgId, second.id);
+    const back = (await mine()).find(l => l.lotId === t);
+    const cancelled = await db.select().from(S.processBatches).where(and(eq(S.processBatches.orgId, orgId), eq(S.processBatches.workCentreId, machine), eq(S.processBatches.status, "Cancelled")));
+    check("deleting a draft lot frees its goods and cancels its planned batches", back?.freeKg === 210 && back.freeRolls === 9 && cancelled.length === 1, `${back?.freeKg}/${back?.freeRolls} ${cancelled.length}`);
+
+    // A roll that was in a cancelled batch is free again after its draft lot is deleted.
+    const spare = await R.receiveGatePass(orgId, { partyId, gatePassNo: `R-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21",
+      lines: [line({ itemId: rib, rollsGate: 2, weightGate: 30, method: "rolls", rolls: "15 15" })] } as any, null);
+    const [sl] = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, spare.id));
+    const rollIds = (await mine()).find(l => l.lotId === sl.id)!.rolls!.map(q => q.id);
+    const draft = await D.createDyeLot(orgId, { dyeLotNo: `R ${stamp}`, lines: [{ lotId: sl.id, rollIds }] }, null);
+    await D.planDyeBatches(orgId, draft.id, { batches: [{ workCentreId: machine, shares: [{ lotId: sl.id, rolls: 2, kg: 30 }] }] }, null);
+    await D.deleteDyeLot(orgId, draft.id);
+    const freed = (await mine()).find(l => l.lotId === sl.id);
+    check("rolls of a cancelled batch are free again", freed?.freeRolls === 2 && freed.freeKg === 30, `${freed?.freeRolls}/${freed?.freeKg}`);
+
+    // The same rolls, taken into a new lot after their old one was deleted, can be planned again.
+    const again = await D.createDyeLot(orgId, { dyeLotNo: `R2 ${stamp}`, lines: [{ lotId: sl.id, rollIds }] }, null);
+    const seen = (await D.dyeLotDetail(orgId, again.id)).lines[0];
+    check("they are plannable in the new lot", seen.unbatchedRolls === 2 && seen.unbatchedKg === 30, `${seen.unbatchedRolls}/${seen.unbatchedKg}`);
+    const other = await refused(R.receiveGatePass(orgId, { partyId, gatePassNo: `P-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21",
+      lines: [line({ itemId: rib, process: "Disperse", dyeLotNo: `R2 ${stamp}`, rollsGate: 1, weightGate: 5, rollsReceived: 1, weightReceived: 5 })] } as any, null));
+    check("intake refuses a second process in one dye lot", /one process/.test(other), other);
+    const loose = await R.receiveGatePass(orgId, { partyId, gatePassNo: `S-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21",
+      lines: [line({ itemId: rib, rollsGate: 2, weightGate: 20, rollsReceived: 2, weightReceived: 20 })] } as any, null);
+    const [ll] = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, loose.id));
+    const stock = await B.createLoads(orgId, { lotIds: [ll.id], loads: [{ workCentreId: machine, qty: 8 }] }, null);
+    const early = await refused(D.createDyeLot(orgId, { dyeLotNo: `S ${stamp}`, lines: [{ lotId: ll.id, rolls: 2, kg: 12 }] }, null));
+    check("a line with an open stock batch waits", /open outside a dye lot/.test(early), early);
+    await B.setLoadStatus(orgId, stock.loads[0].id, "Cancelled");
+
+    const x = await refused(D.dyeLotDetail(otherOrg, first.id));
+    check("another organisation cannot see the lot", /not found/.test(x), x);
+    check("nothing posted to the books", (await journals()) === before);
+  } finally {
+    await db.delete(S.processBatches).where(and(eq(S.processBatches.orgId, orgId), eq(S.processBatches.workCentreId, machine || "00000000-0000-0000-0000-000000000000")));
+    if (items.length) {
+      await db.delete(S.inventoryMovements).where(and(eq(S.inventoryMovements.orgId, orgId), inArray(S.inventoryMovements.itemId, items)));
+      await db.delete(S.inventoryLots).where(and(eq(S.inventoryLots.orgId, orgId), inArray(S.inventoryLots.itemId, items)));
+      await db.delete(S.apItems).where(inArray(S.apItems.id, items));
+    }
+    if (partyId) {
+      await db.delete(S.clientReceipts).where(eq(S.clientReceipts.partyId, partyId));
+      await db.delete(S.dyeLots).where(eq(S.dyeLots.partyId, partyId));
+      await db.delete(S.shades).where(eq(S.shades.partyId, partyId));
+      await db.delete(S.parties).where(eq(S.parties.id, partyId));
+    }
+    if (machine) await db.delete(S.workCentres).where(eq(S.workCentres.id, machine));
+    console.log("cleaned up");
+  }
+  console.log(failed ? `${failed} FAILED` : "all passed");
+  process.exit(failed ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });

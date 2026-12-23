@@ -306,13 +306,15 @@ export async function attachFormula(orgId: string, batchId: string, formulaId: s
   const err = attachError(f, { status: b!.b.status, ownerPartyId: b!.b.ownerPartyId });
   if (err) fail(err);
   const loadQty = num(b!.b.plannedQty);
+  // A batch's own liquor ratio (0176) sets its bath; otherwise the formula's.
+  const mediumRatio = b!.b.liquorRatio == null ? f.mediumRatio : num(b!.b.liquorRatio);
   const loadUom = await loadUomOf(b!.uom, batchId, orgId);
   const items = new Map(f.lines.map(l => [l.itemId, { name: l.itemName, baseUom: l.baseUom }]));
   const scaled = scaleFormula(f.lines.map(l => ({ itemId: l.itemId, basis: l.basis, amount: l.amount, unit: l.unit, step: l.step, sortOrder: l.sortOrder, note: l.note })),
-    { loadQty, loadUom, mediumRatio: f.mediumRatio }, items);
+    { loadQty, loadUom, mediumRatio }, items);
   if ("error" in scaled) return fail(scaled.error);
   const snapshot: FormulaSnapshot = {
-    formulaId: f.id, code: f.code, version: f.version, name: f.name, loadQty, loadUom, mediumRatio: f.mediumRatio,
+    formulaId: f.id, code: f.code, version: f.version, name: f.name, loadQty, loadUom, mediumRatio,
     mediumLitres: scaled.mediumLitres, takenAt: new Date().toISOString(), lines: scaled.lines,
   };
   // Claim: the load must still be planned, so a start racing this cannot be given a changed snapshot.

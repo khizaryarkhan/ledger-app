@@ -1,6 +1,8 @@
 export interface CapacityFields {
   kind?: string | null; maxLoad?: string | null; minLoad?: string | null; loadUom?: string | null;
-  cycleHours?: string | null; parallelUnits?: number; hoursPerDay?: string | null;
+  cycleHours?: string | null; parallelUnits?: number;
+  liquorRatio?: string | null;
+  hoursPerDay?: string | null;
 }
 
 /**
@@ -27,6 +29,11 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
   for (const [k, n] of [["kind", 16], ["loadUom", 16]] as const) {
     if (b?.[k] === undefined) continue;
     f[k] = clear(b[k]) || String(b[k]).trim() === "" ? null : String(b[k]).trim().slice(0, n);
+  }
+  if (b?.liquorRatio !== undefined) {
+    const v = qty(b.liquorRatio);
+    if (v === undefined || (v !== null && Number(v) >= 100)) return { error: "The liquor ratio must be more than zero and under 100, or left empty." };
+    f.liquorRatio = v;
   }
   if (b?.hoursPerDay !== undefined) {
     const v = qty(b.hoursPerDay);

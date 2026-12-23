@@ -9,18 +9,18 @@
 import { db } from "@/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-  apItems, dyeLots, exporterReceivingSettings, lotReceiving, processBatches, processBatchLots, processLimits,
-  receivingSettings, shades, inventoryLots,
+  apItems, dyeLots, exporterReceivingSettings, lotReceiving, processLimits, receivingSettings, shades,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { postClientReceipt } from "@/lib/dyeing/owned-stock-server";
-import { cardsByLot, setJobCard } from "@/lib/dyeing/job-cards-server";
 import { listShades, requireExporter } from "@/lib/dyeing/shades-server";
 import {
   DEFAULT_WEIGHT_LIMIT_PCT, PROCESSES, WASTAGE_BASES, dyeLotKey, lineFigures, receivingError, weightDifference,
   type GatePassInput, type GatePassLine,
 } from "@/lib/dyeing/receiving";
 import type { ProcessLimit } from "@/lib/dyeing/reach";
+import { dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
+import { takeWholeLine } from "@/lib/dyeing/dye-lot-server";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -113,59 +113,6 @@ async function dyeLotFor(orgId: string, partyId: string, shadeId: string, no: st
   return found!.id;
 }
 
-/** A dye lot no line uses any more is removed, so a mistyped number can be given again. */
-export async function dropUnusedDyeLot(orgId: string, dyeLotId: string) {
-  await db.delete(dyeLots).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, dyeLotId),
-    sql`not exists (select 1 from lot_receiving lr where lr.dye_lot_id = ${dyeLotId})`));
-}
-
-/** A batch that has started, on any lot of this dye lot. */
-async function batchStarted(orgId: string, dyeLotId: string) {
-  const [row] = await db.select({ id: processBatches.id }).from(lotReceiving)
-    .innerJoin(processBatchLots, eq(processBatchLots.lotId, lotReceiving.lotId))
-    .innerJoin(processBatches, eq(processBatches.id, processBatchLots.batchId))
-    .where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.dyeLotId, dyeLotId), inArray(processBatches.status, ["Running", "Done"]))).limit(1);
-  return !!row;
-}
-
-/** Pick, create, change or clear the dye lot of one received lot. */
-export async function setLotDyeLot(orgId: string, lotId: string, body: any, actorId: string | null) {
-  if (!isUuid(lotId)) fail("Lot not found.");
-  const [lot] = await db.select({ id: inventoryLots.id, owner: inventoryLots.ownerPartyId }).from(inventoryLots)
-    .where(and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.id, lotId))).limit(1);
-  if (!lot?.owner) fail("That lot of a customer's goods was not found.");
-  const [row] = await db.select().from(lotReceiving).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lotId))).limit(1);
-  const no = text(body?.dyeLotNo);
-  if ((no?.length ?? 0) > 40) fail("Keep the dye lot under 40 characters.");
-
-  let shadeId = row?.shadeId ?? null;
-  if (!shadeId && isUuid(body?.shadeId)) {
-    const [s] = await db.select().from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, body.shadeId), eq(shades.partyId, lot!.owner!))).limit(1);
-    if (!s) fail("That shade does not belong to this exporter.");
-    shadeId = s!.id;
-  }
-  if (no && !shadeId) fail("Choose the shade first: a dye lot is one exporter and one shade.");
-
-  const current = row?.dyeLotId ?? null;
-  const existing = no ? await dyeLotByKey(orgId, dyeLotKey(no)!) : null;
-  if (existing && (existing.partyId !== lot!.owner || existing.shadeId !== shadeId)) fail(mismatch(no!));
-  const unchanged = no ? !!existing && existing.id === current : !current;
-  if (!unchanged && current && await batchStarted(orgId, current)) {
-    fail("A machine batch has already started on this dye lot, so the line cannot move to another.");
-  }
-  const made: string[] = [];
-  const dyeLotId = no ? await dyeLotFor(orgId, lot!.owner!, shadeId!, no, actorId, made) : null;
-  await db.insert(lotReceiving).values({ orgId, lotId, shadeId, dyeLotId })
-    .onConflictDoUpdate({ target: lotReceiving.lotId, set: { shadeId, dyeLotId } });
-  if (current && current !== dyeLotId) await dropUnusedDyeLot(orgId, current);
-  if (!row?.shadeId && shadeId) {
-    const [s] = await db.select({ name: shades.name }).from(shades).where(eq(shades.id, shadeId)).limit(1);
-    const card = (await cardsByLot(orgId, [lotId])).get(lotId);
-    await setJobCard(orgId, lotId, { ...card, shade: s?.name }, actorId);
-  }
-  return { lotId, dyeLotId };
-}
-
 // ── receiving ──
 
 export async function receiveGatePass(orgId: string, input: GatePassInput, actorId: string | null) {
@@ -180,6 +127,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
   const items = new Map((await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, itemIds)))).map(i => [i.id, i]));
   const shadeById = new Map((await listShades(orgId, partyId)).map(s => [s.id, s]));
   const newLots = new Map<string, string>();   // dye lot key -> shade, for numbers not yet on file
+  const processes = new Map<string, string>(); // dye lot key -> the process its lines ask for
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i], n = `Line ${i + 1}`;
     const item = items.get(String(l.itemId));
@@ -193,7 +141,11 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
     const found = await dyeLotByKey(orgId, key);
     const shade = found ? found.shadeId : newLots.get(key);
     if ((found && found.partyId !== partyId) || (shade && shade !== l.shadeId)) fail(`${n}: ${mismatch(no)}`);
+    if (found && await dyeLotStarted(orgId, found.id)) fail(`${n}: dyeing has started on dye lot ${no}, so nothing more can be added to it.`);
     newLots.set(key, String(l.shadeId));
+    const asks = text(l.process), has = processes.get(key) ?? found?.process ?? null;
+    if (asks && has && asks !== has) fail(`${n}: dye lot ${no} is ${has}. One dye lot is one process.`);
+    if (asks) processes.set(key, asks);
   }
 
   const isTrim = (l: GatePassLine) => (items.get(String(l.itemId))!.materialSpec as { type?: string } | null)?.type === "trim";
@@ -216,13 +168,17 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
       },
       afterLots: async (lotIds, receiptId) => {
         const rows: (typeof lotReceiving.$inferInsert)[] = [];
+        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; process: string | null; expected: string | null }[] = [];
         for (let i = 0; i < lines.length; i++) {
           const l = lines[i], f = lineFigures(l), trim = isTrim(l), diff = weightDifference(l, settings.weightLimitPct);
           const no = text(l.dyeLotNo);
           const reqWidth = trim ? null : measure(l.reqWidth), greyWidth = trim ? null : measure(l.greyWidth);
+          if (no) takes.push({
+            dyeLotId: await dyeLotFor(orgId, partyId, String(l.shadeId), no, actorId, made), lotId: lotIds[i],
+            rolls: f.rollsReceived, kg: f.weightReceived, gateKg: f.weightGate, process: text(l.process), expected: text(l.expectedDate || input.expectedDate),
+          });
           rows.push({
             orgId, lotId: lotIds[i], receiptId, shadeId: String(l.shadeId),
-            dyeLotId: no ? await dyeLotFor(orgId, partyId, String(l.shadeId), no, actorId, made) : null,
             process: text(l.process), finishes: l.finishes?.length ? [...new Set(l.finishes)] : null,
             pdoNo: text(l.pdoNo), styleNo: text(l.styleNo), exporterRef: text(l.exporterRef),
             reqGsm: trim ? null : measure(l.reqGsm), reqWidth, reqWidthForm: reqWidth ? l.reqWidthForm || "open" : null,
@@ -233,6 +189,13 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
           });
         }
         await db.insert(lotReceiving).values(rows);
+        for (const t of takes) {
+          await takeWholeLine(orgId, t.dyeLotId, t.lotId, t);
+          await db.update(dyeLots).set({
+            process: sql`coalesce(${dyeLots.process}, ${t.process})`,
+            expectedDate: sql`least(${dyeLots.expectedDate}, ${t.expected}::date)`,
+          }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, t.dyeLotId)));
+        }
       },
     });
   } catch (e) {

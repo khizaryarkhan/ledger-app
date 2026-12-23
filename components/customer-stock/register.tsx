@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge, Tag, ClipboardList, Scale } from "lucide-react";
 import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
@@ -24,7 +25,6 @@ import { dueState, type JobCard } from "@/lib/dyeing/job-card";
 import { RollsDrawer, type RollsLot } from "@/components/customer-stock/rolls-drawer";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { ReceivingSettingsDrawer } from "@/components/customer-stock/receiving-settings-drawer";
-import { DyeLotDrawer, type DyeLotTarget } from "@/components/customer-stock/dye-lot-drawer";
 import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo";
 
 type Lot = {
@@ -50,7 +50,6 @@ export function CustomerStockRegister() {
   const [rolling, setRolling] = useState<RollsLot | null>(null);   // lot whose roll list is open
   const [shadesOpen, setShadesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dyeing, setDyeing] = useState<DyeLotTarget | null>(null);
   const [toast, setToast] = useState<any>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -159,10 +158,9 @@ export function CustomerStockRegister() {
                     </td>
                     <td className="px-2 py-2 text-stone-300">{r.card?.shade ?? "—"}{r.card?.wash ? <div className="text-[11px] text-stone-500">{r.card.wash}</div> : null}</td>
                     <td className="px-2 py-2">
-                      <button title="Set the dye lot" className="text-[12px] font-mono text-stone-300 hover:text-white"
-                        onClick={() => setDyeing({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, ownerPartyId: r.ownerPartyId, shadeId: r.receiving?.shadeId ?? null, dyeLot: r.receiving?.dyeLot ?? null })}>
-                        {r.receiving?.dyeLot ?? "—"}
-                      </button>
+                      {r.receiving?.dyeLot
+                        ? <Link href="/supply-chain/dye-lots" className="text-[12px] font-mono text-stone-300 hover:text-white">{r.receiving.dyeLot}</Link>
+                        : <span className="text-stone-500">—</span>}
                     </td>
                     <td className={`px-2 py-2 ${r.status !== "Open" ? "text-stone-500" : { none: "text-stone-500", late: "text-rose-400", soon: "text-amber-400", ok: "text-stone-300" }[dueState(r.card?.promisedDate, today)]}`}>
                       {r.card?.promisedDate ? formatDateShort(r.card.promisedDate) : "—"}
@@ -225,7 +223,6 @@ export function CustomerStockRegister() {
       {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={m => { setRelotting(null); say(m); load(); }} />}
       {shadesOpen && <ShadesDrawer onClose={() => setShadesOpen(false)} />}
       {settingsOpen && <ReceivingSettingsDrawer onClose={() => setSettingsOpen(false)} onDone={m => { setSettingsOpen(false); say(m); }} />}
-      {dyeing && <DyeLotDrawer lot={dyeing} onClose={() => setDyeing(null)} onDone={m => { setDyeing(null); say(m); load(); }} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </ListPage>
   );

@@ -43,7 +43,7 @@ export function useWorkspaces() {
   // /supply-chain so no bookmark or link moves; they are named here, and checked before isSupplyChain.
   const isProcessing =
     pathname.startsWith("/supply-chain/customer-stock") || pathname.startsWith("/supply-chain/customer-deliveries") ||
-    pathname.startsWith("/supply-chain/loss-claims") || pathname.startsWith("/supply-chain/customer-statement") || pathname.startsWith("/supply-chain/rework-returns") ||
+    pathname.startsWith("/supply-chain/loss-claims") || pathname.startsWith("/supply-chain/customer-statement") || pathname.startsWith("/supply-chain/rework-returns") || pathname.startsWith("/supply-chain/dye-lots") ||
     pathname.startsWith("/supply-chain/margin") || pathname.startsWith("/supply-chain/customer-materials") ||
     pathname.startsWith("/supply-chain/loads") || pathname.startsWith("/supply-chain/load-reports") ||
     pathname.startsWith("/supply-chain/formulas") || pathname.startsWith("/supply-chain/schedule") || pathname.startsWith("/supply-chain/station") ||
