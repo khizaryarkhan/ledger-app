@@ -1625,6 +1625,12 @@ Name, `FAB-`/`TRM-` code and kg are set by the server. Rules `lib/dyeing/materia
 Exact repeats are refused (unique index on `material_spec_key`); once referenced, filled fields lock and blanks fill once. Colour, finish, width, GSM and certified claims belong to the lot or job card, never the item.
 **Woven is not designed yet** (no woven document seen; ends/picks and metres are needed). Older typed materials read "Details missing".
 
+## Co-Manufacturer receiving and rework (2026-12-23, migrations `0174`, `0175`)
+
+The agreed design is `docs/prd-receiving.md`. Receiving follows the exporter's gate pass (both gate pass and received weights are kept); rework returns go back onto the ORIGINAL lot and rework batches are re-runs, kept apart from first-pass loss. Custody only: nothing posts.
+Never bundle a Pantone colour list or values: users type TCX/TPG/TSX codes from their own book. Say "Expected Completion Date", not "promised date".
+Not built yet: delivery challan changes, testing report, per-exporter test requirements, GSM history, billing of exporter-fault rework. `_e2e_machine_loads` and `_e2e_process_tracking` still expect the word "load" in messages.
+
 ## Terminology: the screens say "batch", older notes and comments say "load" (2026-12-21)
 
 Product owner: "I am not comfortable with the term LOAD", then chose **Batch**. Every word a person reads (screens, menus, messages,
