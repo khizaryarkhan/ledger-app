@@ -479,6 +479,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/production/batches/[id]", methods: ["GET","PATCH"] },
   { path: "/api/production/batches/[id]/checks", methods: ["POST"] },
   { path: "/api/production/batches/[id]/complete", methods: ["POST"] },
+  { path: "/api/production/batches/[id]/finishing", methods: ["GET","POST"], body: ["overrideReason"] },
   { path: "/api/production/batches/[id]/formula", methods: ["DELETE","POST"] },
   { path: "/api/production/batches/[id]/ingredients", methods: ["GET","POST","PUT"], body: ["lines"] },
   { path: "/api/production/batches/[id]/preflight", methods: ["GET","POST"] },

@@ -2445,6 +2445,22 @@ export const processRoutes = pgTable("process_routes", {
   sortOrder:  integer("sort_order").notNull().default(0),
 });
 
+// One line of a batch through one step of its route (0179).
+export const batchSteps = pgTable("batch_steps", {
+  id:       uuid("id").defaultRandom().primaryKey(),
+  orgId:    uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  batchId:  uuid("batch_id").notNull(),
+  lotId:    uuid("lot_id").notNull(),
+  step:     varchar("step", { length: 12 }).notNull(),
+  operator: varchar("operator", { length: 128 }),
+  settings: jsonb("settings").notNull().default({}),
+  measures: jsonb("measures").notNull().default({}),
+  doneBy:   uuid("done_by"),
+  doneAt:   timestamp("done_at").notNull().defaultNow(),
+}, (t) => ({
+  batch_steps_unique: uniqueIndex("batch_steps_unique").on(t.batchId, t.lotId, t.step),
+}));
+
 // What a dye lot takes from a received line (0176). The line itself is never altered.
 export const dyeLotLines = pgTable("dye_lot_lines", {
   id:        uuid("id").defaultRandom().primaryKey(),
@@ -2541,6 +2557,7 @@ export const receivingSettings = pgTable("receiving_settings", {
   weightLimitPct: numeric("weight_limit_pct", { precision: 6, scale: 2 }).notNull().default("1"),
   labDipProcesses: text("lab_dip_processes").array(),   // 0178: null = every dyeing process
   chemLeadDays:    integer("chem_lead_days"),
+  gsmTolerancePct: numeric("gsm_tolerance_pct", { precision: 5, scale: 2 }),   // 0179
 });
 
 export const processLimits = pgTable("process_limits", {
@@ -2783,6 +2800,10 @@ export const processBatches = pgTable("process_batches", {
   liquorRatio:  numeric("liquor_ratio", { precision: 8, scale: 2 }),   // 0176
   daySeq:       integer("day_seq"),                             // 0178: order within its planned day
   startOverrideReason: varchar("start_override_reason", { length: 255 }),   // 0178: why a blocked batch was started
+  // 0179: the bath emptied (chemicals are used up then), why without a matched shade, and chemicals added at the bath.
+  drainedAt:    timestamp("drained_at"),
+  drainOverrideReason: varchar("drain_override_reason", { length: 255 }),
+  additions:    jsonb("additions"),
   moId:         uuid("mo_id"),
   seq:          integer("seq").notNull().default(1),
   plannedQty:   numeric("planned_qty", { precision: 20, scale: 6 }).notNull(),
@@ -2832,6 +2853,8 @@ export const processBatchLots = pgTable("process_batch_lots", {
   lotId:     uuid("lot_id").notNull(),
   qty:       numeric("qty", { precision: 20, scale: 6 }).notNull(),
   rolls:     integer("rolls"),   // 0176: whole rolls of this lot in this batch
+  outQty:    numeric("out_qty", { precision: 20, scale: 6 }),   // 0179: finished kg of this line, weighed at its last step
+  outRolls:  integer("out_rolls"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
   process_batch_lots_batch_idx: index("process_batch_lots_batch_idx").on(t.batchId),

@@ -58,7 +58,7 @@ async function ratesMap(orgId: string): Promise<Map<string, UtilityRate>> {
 async function loadFacts(orgId: string, batchId: string) {
   if (!uuidRe.test(batchId)) fail("Batch not found.");
   const [b] = await db.select({
-    id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, startedAt: processBatches.startedAt, endedAt: processBatches.endedAt,
+    id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, drainedAt: processBatches.drainedAt,
     usage: processBatches.utilityUsage, cost: processBatches.serviceCost, detail: processBatches.serviceCostDetail,
     machine: workCentres.name, labourRate: workCentres.labourRate, overheadRate: workCentres.overheadRate, cycleHours: workCentres.cycleHours,
   }).from(processBatches).innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
@@ -76,7 +76,7 @@ function storedUsage(raw: unknown): Usage {
 function compute(b: Awaited<ReturnType<typeof loadFacts>>, rates: Map<string, UtilityRate>): ServiceCost {
   const usage = storedUsage(b.usage);
   const { hours, basis } = resolveHours({
-    entered: usage.hours, recorded: hoursBetween(b.startedAt, b.endedAt), standard: b.cycleHours == null ? null : num(b.cycleHours),
+    entered: usage.hours, recorded: hoursBetween(b.startedAt, b.drainedAt ?? b.endedAt), standard: b.cycleHours == null ? null : num(b.cycleHours),
   });
   return computeServiceCost({ hours, basis, labourRate: num(b.labourRate), overheadRate: num(b.overheadRate), items: usage.items, rates });
 }

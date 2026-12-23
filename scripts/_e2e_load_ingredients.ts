@@ -147,6 +147,30 @@ async function main() {
     const rep = await R.loadReports(orgId, day(-1), day(1));
     const m = rep.machines.find(r => r.key === wc.id)!;
     check("the report: 65.50 of ingredients over 378 out (0.1733 per kg)", near(m.ingredientCost, 65.5, 0.01) && near(m.costPerUnit, 65.5 / 378, 1e-3), `${m.ingredientCost} / ${m.costPerUnit}`);
+
+    // A drained bath (still Running) books what was added at the bath, formula or not.
+    const extra = await B.createLoads(orgId, { lotIds: [ownedLot], loads: [{ workCentreId: made.wcs[0], qty: 1 }] }, null).catch(() => null);
+    const bath = extra ? extra.loads[0].id : (await db.insert(S.processBatches).values({ orgId, workCentreId: made.wcs[0], plannedQty: "1", status: "Planned" } as any).returning({ id: S.processBatches.id }))[0].id;
+    made.batches.push(bath);
+    await db.update(S.processBatches).set({ status: "Running", formulaId: null, formulaSnapshot: null, drainedAt: new Date(), additions: [{ itemId: A.id, itemName: A.name, qty: 1, baseUom: "kg", note: null, at: new Date().toISOString() }] } as any).where(eq(S.processBatches.id, bath));
+    const before = await onHand(A.id);
+    const up = await L.consumeOnFinish(orgId, bath, null);
+    const [bb] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, bath));
+    if (bb.consumptionEntryId) made.entries.push(bb.consumptionEntryId);
+    check("a top-up is used up and booked when the bath is drained", up?.posted === true && !!bb.consumptionEntryId && near(await onHand(A.id), before - 1, 1e-4), JSON.stringify(up));
+    check("and finishing later does not use it twice", (await L.consumeOnFinish(orgId, bath, null)) === null);
+
+    // Weighed AND topped up: both leave stock.
+    const [b3] = await db.insert(S.processBatches).values({ orgId, workCentreId: made.wcs[0], plannedQty: "1", status: "Planned" } as any).returning({ id: S.processBatches.id });
+    made.batches.push(b3.id);
+    await snapshot(b3.id, 1);
+    await L.saveWeighing(orgId, b3.id, [{ itemId: A.id, picks: [{ lotId: saltLot2, qty: 1 }] }]);
+    await db.update(S.processBatches).set({ status: "Running", drainedAt: new Date(), additions: [{ itemId: A.id, itemName: A.name, qty: 2, baseUom: "kg", note: null, at: new Date().toISOString() }] } as any).where(eq(S.processBatches.id, b3.id));
+    const salt = await onHand(A.id);
+    const both = await L.consumeOnFinish(orgId, b3.id, null);
+    const [bb3] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, b3.id));
+    if (bb3.consumptionEntryId) made.entries.push(bb3.consumptionEntryId);
+    check("weighed 1 kg plus a 2 kg top-up takes 3 kg of salt", both?.posted === true && near(await onHand(A.id), salt - 3, 1e-4), `${JSON.stringify(both)} ${salt - (await onHand(A.id))}`);
   } finally {
     // Unwind in the order it was made: the consumption entries and their issues, then our receipts, then the rest.
     if (made.batches.length) {

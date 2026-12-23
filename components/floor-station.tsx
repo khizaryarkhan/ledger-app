@@ -11,6 +11,7 @@ import { PauseCircle, RefreshCw, ScanLine } from "lucide-react";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, controlInset } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
+import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { SUGGESTED_CHECKS } from "@/lib/dyeing/loss";
@@ -70,6 +71,7 @@ export function FloorStation() {
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 60_000); return () => clearInterval(t); }, []);
 
   const [starting, setStarting] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const start = (b: Batch) => setStarting(b.id);
 
   async function check(b: Batch, name: string, result: "Pass" | "Hold" | "Fail", value: string) {
@@ -155,7 +157,7 @@ export function FloorStation() {
                   ) : <p className="text-[13px] text-amber-400">No formula chosen yet. Choose it on Machine Batches.</p>)}
 
                   {station === "machine" && (
-                    <button disabled={busy === b.id} onClick={() => (b.status === "Running" ? setFinishing(b) : start(b))}
+                    <button disabled={busy === b.id} onClick={() => (b.status === "Running" ? ((b as { dyeLotId?: string | null }).dyeLotId ? setWorking(b.id) : setFinishing(b)) : start(b))}
                       className={`${big} w-full text-white ${b.status === "Running" ? "bg-sky-600 hover:bg-sky-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>
                       {b.status === "Running" ? "Finish batch" : "Start batch"}
                     </button>
@@ -168,6 +170,7 @@ export function FloorStation() {
           </div>
         )}
       </div>
+      {working && <FinishingDrawer batchId={working} onClose={() => { setWorking(null); setTick(x => x + 1); }} />}
       {starting && <PreflightDrawer batchId={starting} onClose={() => setStarting(null)} onStarted={msg => { setStarting(null); say(msg, "success"); setTick(x => x + 1); }} />}
 
       {finishing && <FinishLoadDrawer load={finishing} onClose={() => setFinishing(null)} onDone={(msg, warn) => { setFinishing(null); say(msg, warn ? "error" : "success"); setTick(x => x + 1); }} />}

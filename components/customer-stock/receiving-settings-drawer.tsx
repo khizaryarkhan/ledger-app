@@ -21,12 +21,13 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
   const [err, setErr] = useState<string | null>(null);
   const [labDips, setLabDips] = useState<string[]>([]);
   const [leadDays, setLeadDays] = useState("2");
+  const [gsmTol, setGsmTol] = useState("");
 
   useEffect(() => {
     fetch("/api/customer-stock/receiving-options").then(r => r.json()).then(d => {
       if (d?.weightLimitPct == null) return setErr(d?.error || "Could not load the settings.");
       setLimit(String(d.weightLimitPct));
-      setLabDips(d.labDipProcesses ?? []); setLeadDays(String(d.chemLeadDays ?? 2));
+      setLabDips(d.labDipProcesses ?? []); setLeadDays(String(d.chemLeadDays ?? 2)); setGsmTol(d.gsmTolerancePct == null ? "" : String(d.gsmTolerancePct));
       setRows(Object.fromEntries(Object.entries(d.processes as Record<string, any>).map(([k, v]) => [k, { lossPct: String(v.lossPct), maxShortenPct: String(v.maxShortenPct), maxLengthenPct: String(v.maxLengthenPct) }])));
       setLoaded(true);
     }).catch(() => setErr("Could not load the settings."));
@@ -42,7 +43,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
     try {
       const res = await fetch("/api/customer-stock/receiving-settings", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weightLimitPct: limit, labDipProcesses: labDips, chemLeadDays: Number(leadDays), processes: PROCESSES.map(p => ({ process: p, ...(rows[p] ?? blank) })), ...(partyId ? { partyId, wastageBasis: basis } : {}) }),
+        body: JSON.stringify({ weightLimitPct: limit, labDipProcesses: labDips, chemLeadDays: Number(leadDays), gsmTolerancePct: gsmTol, processes: PROCESSES.map(p => ({ process: p, ...(rows[p] ?? blank) })), ...(partyId ? { partyId, wastageBasis: basis } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Could not save the settings");
@@ -63,6 +64,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
           </div>
         </Field>
         <Field label="Check dyes and chemicals this many days ahead" className="max-w-xs"><input inputMode="numeric" className={controlInset} value={leadDays} onChange={e => setLeadDays(e.target.value)} /></Field>
+        <Field label="GSM tolerance %" hint="A measured GSM further off than this suggests a Hold. Empty for none." className="max-w-xs"><input inputMode="decimal" className={controlInset} value={gsmTol} onChange={e => setGsmTol(e.target.value)} /></Field>
         <Field label="Weight difference limit %" hint="A bigger difference from the gate pass asks for a reason." className="max-w-xs">
           <input inputMode="decimal" className={controlInset} value={limit} onChange={e => setLimit(e.target.value)} />
         </Field>

@@ -94,7 +94,7 @@ describe("lot status", () => {
 
   it("shows the least advanced part with a count", () => {
     expect(state(100, [])).toBe("Planned");
-    expect(state(200, [b("1", { status: "Running" }), b("2", { status: "Done" })])).toBe("Dyeing · 1 of 2 dyed");
+    expect(state(200, [b("1", { status: "Running" }), b("2", { status: "Done" })])).toBe("Dyeing · 1 of 2 drained");
     expect(state(200, [b("1", { status: "Running" })])).toBe("Planned · 1 of 2 started");
   });
 

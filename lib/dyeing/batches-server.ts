@@ -235,7 +235,7 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
     startedAt: processBatches.startedAt, endedAt: processBatches.endedAt,
     workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, cycleHours: workCentres.cycleHours, loadUom: workCentres.loadUom,
     ownerPartyId: processBatches.ownerPartyId, ownerName: parties.name,
-    formulaId: processBatches.formulaId, formulaSnapshot: processBatches.formulaSnapshot,
+    formulaId: processBatches.formulaId, formulaSnapshot: processBatches.formulaSnapshot, dyeLotId: processBatches.dyeLotId, drainedAt: processBatches.drainedAt,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
@@ -275,6 +275,7 @@ export async function setLoadStatus(orgId: string, id: string, to: string) {
   const [b] = await db.select().from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
   if (!b) fail("Batch not found.");
   if (!(NEXT[b!.status] ?? []).includes(to)) fail(`A ${b!.status.toLowerCase()} batch cannot become ${to.toLowerCase()}.`);
+  if (to === "Cancelled" && b!.drainedAt) fail("The bath has been drained: this batch has been dyed and cannot be cancelled. Finish its steps, or re-dye it afterwards.");
   const set: Record<string, unknown> = { status: to, updatedAt: new Date() };
   if (to === "Running") set.startedAt = new Date();
   if (to === "Done") set.endedAt = new Date();
@@ -283,7 +284,8 @@ export async function setLoadStatus(orgId: string, id: string, to: string) {
   if (machine && machineIsFull(machine.others.length, machine.units)) fail(busyMessage(machine));
   // Claim the transition in the statement itself, so two clicks cannot both move it.
   const done = await db.update(processBatches).set(set as any)
-    .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, b!.status))).returning({ id: processBatches.id });
+    .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId), eq(processBatches.status, b!.status),
+      to === "Cancelled" ? sql`${processBatches.drainedAt} is null` : sql`true`)).returning({ id: processBatches.id });
   if (!done.length) fail("That batch was changed by someone else. Reload and try again.");
   if (to === "Running") {
     // neon-http has no transactions: two starts at the same instant can both pass the check above. Whoever finds the
@@ -303,7 +305,7 @@ async function machineRun(orgId: string, workCentreId: string, exceptId: string)
   const [wc] = await db.select({ name: workCentres.name, units: workCentres.parallelUnits }).from(workCentres)
     .where(and(eq(workCentres.id, workCentreId), eq(workCentres.orgId, orgId))).limit(1);
   const others = await db.select({ batchNo: processBatches.batchNo }).from(processBatches)
-    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.workCentreId, workCentreId), eq(processBatches.status, "Running"), sql`${processBatches.id} <> ${exceptId}`));
+    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.workCentreId, workCentreId), eq(processBatches.status, "Running"), sql`${processBatches.drainedAt} is null`, sql`${processBatches.id} <> ${exceptId}`));
   return { name: wc?.name ?? "This machine", units: num(wc?.units) || 1, others: others.map(o => o.batchNo ?? "another batch") };
 }
 

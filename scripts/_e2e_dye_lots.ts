@@ -188,10 +188,68 @@ async function main() {
     check("the schedule shows depth and unchecked chemicals", onBoard?.depth === "light" && onBoard.noFormula === true, JSON.stringify(onBoard));
     check("and orders a day", (await Sch.orderDay(orgId, machine, day)).ordered === 1);
 
+    // ── in-process controls ──
+    const Fin = await import("../lib/dyeing/finishing-server");
+    const Ing = await import("../lib/accounting/load-ingredients");
+    await db.update(S.workCentres).set({ parallelUnits: 5 }).where(eq(S.workCentres.id, machine));
+    const wet = await R.receiveGatePass(orgId, { partyId, gatePassNo: `F-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21", lines: [
+      line({ itemId: terry, rollsGate: 4, weightGate: 100, rollsReceived: 4, weightReceived: 100, greyWidth: 34, greyWidthForm: "tube", reqGsm: 180, reqWidth: 60, reqWidthForm: "open", greyGsm: 160 }),
+      line({ itemId: rib, rollsGate: 1, weightGate: 20, rollsReceived: 1, weightReceived: 20, reqGsm: 200, reqWidth: 30, reqWidthForm: "tube", greyWidth: 30, greyWidthForm: "tube", greyGsm: 190 })] } as any, null);
+    const wl = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, wet.id));
+    const wt = wl.find(l => l.itemId === terry)!.id, wr = wl.find(l => l.itemId === rib)!.id;
+    const fLot = await D.createDyeLot(orgId, { dyeLotNo: `F ${stamp}`, lines: [{ lotId: wt, rolls: 4, kg: 100 }, { lotId: wr, rolls: 1, kg: 20 }] }, null);
+    const fb = (await D.planDyeBatches(orgId, fLot.id, { batches: [{ workCentreId: machine, shares: [{ lotId: wt, rolls: 4, kg: 100 }, { lotId: wr, rolls: 1, kg: 20 }] }] }, null)).batches[0].id;
+    await B.setLoadStatus(orgId, fb, "Running");
+    let st = await Fin.finishingState(orgId, fb);
+    const tl = () => st.lines.find(l => l.lotId === wt)!, rl = () => st.lines.find(l => l.lotId === wr)!;
+    check("each line shows its own steps", tl().after.map(s => s.step).join() === "hydro,slit,dry,stenter,compact" && rl().after.map(s => s.step).join() === "hydro,dry,compact", tl().after.map(s => s.step).join() + " | " + rl().after.map(s => s.step).join());
+    const tooSoon = await refused(Fin.recordStep(orgId, fb, { lotId: wt, step: "hydro" }, null));
+    check("no finishing step before the bath is drained", /Drain/.test(tooSoon), tooSoon);
+    const noMatch = await refused(Fin.drain(orgId, fb, false, ""));
+    check("the bath cannot be drained without a match", /Match/.test(noMatch), noMatch);
+    await Fin.recordShade(orgId, fb, { result: "topup", note: "a little more navy" }, null);
+    await Fin.recordShade(orgId, fb, { result: "match" }, null);
+    const theirs = await refused(Fin.addTopUp(orgId, fb, { itemId: terry, qty: 1 }));
+    check("a top-up cannot use a customer\u0027s goods", /never an ingredient/.test(theirs), theirs);
+    await Fin.drain(orgId, fb, false, "");
+    check("after a match it drains", !!(await Fin.finishingState(orgId, fb)).drainedAt);
+    const noCancel = await refused(B.setLoadStatus(orgId, fb, "Cancelled"));
+    check("a drained batch cannot be cancelled", /drained/.test(noCancel), noCancel);
+    const fixedRoute = await refused((await import("../lib/dyeing/routes-server")).setLineRoute(orgId, fLot.id, wt, ["dye", "dry"]));
+    check("and its route is fixed", /fixed/.test(fixedRoute), fixedRoute);
+    st = await Fin.finishingState(orgId, fb);
+    const order = await refused(Fin.recordStep(orgId, fb, { lotId: wt, step: "dry" }, null));
+    check("steps are done in order", /in order/.test(order), order);
+    for (const s of ["hydro", "slit", "dry"]) await Fin.recordStep(orgId, fb, { lotId: wt, step: s, operator: "A" }, null);
+    await Fin.recordStep(orgId, fb, { lotId: wt, step: "stenter", settings: { temp: 170, speed: 22, overfeed: 30, width: 60 }, measures: { gsm: 182, width: 60 } }, null);
+    for (const s of ["hydro", "dry"]) await Fin.recordStep(orgId, fb, { lotId: wr, step: s }, null);
+    const noKg = await refused(Fin.recordStep(orgId, fb, { lotId: wr, step: "compact" }, null));
+    check("the last step needs the finished weight", /finished weight/.test(noKg), noKg);
+    await Fin.recordStep(orgId, fb, { lotId: wr, step: "compact", outKg: 19, outRolls: 1 }, null);
+    let [row] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, fb));
+    check("the batch stays open while a line is unfinished", row.status === "Running");
+    const done = await Fin.recordStep(orgId, fb, { lotId: wt, step: "compact", settings: { temp: 130 }, outKg: 94, outRolls: 4 }, null);
+    [row] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, fb));
+    check("and finishes with the last line, in and out added up", !!done && row.status === "Done" && Number(row.actualInQty) === 120 && Number(row.actualOutQty) === 113, `${row.status} ${row.actualInQty} ${row.actualOutQty}`);
+    const T = await import("../lib/dyeing/tracking-server");
+    const loss = await T.lossRowsFor(orgId, [wt, wr]);
+    check("each line keeps its own loss", loss.find(l => l.lotId === wt)?.lossQty === 6 && loss.find(l => l.lotId === wr)?.lossQty === 1, JSON.stringify(loss.map(l => [l.lossQty])));
+    const Del = await import("../lib/dyeing/delivery-server");
+    const state = (await D.dyeLotDetail(orgId, fLot.id)).state.label;
+    check("the lot reads Dyed once all are weighed", state === "Dyed", state);
+    const sPrev = await db.select().from(S.batchSteps).where(and(eq(S.batchSteps.batchId, fb), eq(S.batchSteps.step, "stenter")));
+    check("the stenter settings are kept", (sPrev[0]?.settings as any)?.temp === 170);
+    const none = await Ing.ingredientsFor(orgId, fb);
+    check("with no formula and no top-up nothing is used up", !none.consumed);
+    const Comp = await db.select().from(S.processBatchLots).where(eq(S.processBatchLots.batchId, fb));
+    check("finished rolls are kept per line", Comp.reduce((s, c) => s + (c.outRolls ?? 0), 0) === 5);
+    void Del;
+
     const x = await refused(D.dyeLotDetail(otherOrg, first.id));
     check("another organisation cannot see the lot", /not found/.test(x), x);
     check("nothing posted to the books", (await journals()) === before);
   } finally {
+    await db.delete(S.batchSteps).where(and(eq(S.batchSteps.orgId, orgId), sql`batch_id in (select id from process_batches where work_centre_id = ${machine || "00000000-0000-0000-0000-000000000000"})`));
     await db.delete(S.processBatches).where(and(eq(S.processBatches.orgId, orgId), eq(S.processBatches.workCentreId, machine || "00000000-0000-0000-0000-000000000000")));
     if (items.length) {
       await db.delete(S.inventoryMovements).where(and(eq(S.inventoryMovements.orgId, orgId), inArray(S.inventoryMovements.itemId, items)));

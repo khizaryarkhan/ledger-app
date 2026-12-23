@@ -196,13 +196,15 @@ export type LotBatch = {
   quality: "Passed" | "Failed" | "Hold" | "None";
   /** Quantity of this batch already handed back to the exporter. */
   delivered: number;
+  /** The bath is empty and the lines are being finished. */
+  drained?: boolean;
 };
 export type LotState = { label: string; tone: "plain" | "good" | "bad" | "done" };
 
-const STAGES = ["Planned", "Dyeing", "Dyed", "Ready"] as const;
-const stageOf = (b: LotBatch) => (b.status === "Planned" ? 0 : b.status === "Running" ? 1 : b.quality === "Passed" ? 3 : 2);
+const STAGES = ["Planned", "Dyeing", "Finishing", "Dyed", "Ready"] as const;
+const stageOf = (b: LotBatch) => (b.status === "Planned" ? 0 : b.status === "Running" ? (b.drained ? 2 : 1) : b.quality === "Passed" ? 4 : 3);
 /** The word for "has moved past this stage". */
-const PAST = ["started", "dyed", "passed", "passed"] as const;
+const PAST = ["started", "drained", "finished", "passed", "passed"] as const;
 
 /**
  * The lot's status, worked out: the least advanced part, with a count. A hold or failed check overrides it (unless
@@ -239,5 +241,5 @@ export function lotState(input: { kg: number; batches: LotBatch[]; reworkWaiting
   let label: string = STAGES[low];
   if (ahead) label += ` · ${ahead} of ${parts.length} ${PAST[low]}`;
   if (!reworking && delivered > KG_TOLERANCE) label += ` · ${kg2(delivered)} kg delivered`;
-  return { label: `${prefix}${label}`, tone: low === 3 ? "good" : "plain" };
+  return { label: `${prefix}${label}`, tone: low === 4 ? "good" : "plain" };
 }

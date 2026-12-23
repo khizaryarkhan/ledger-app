@@ -11,6 +11,7 @@ import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList, Clipboard
 import { Button, EmptyState, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField } from "@/components/form-kit";
 import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
+import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { LoadDetailDrawer } from "@/components/loads/load-detail-drawer";
 import { LossView, ToleranceDrawer } from "@/components/loads/loss-view";
@@ -45,6 +46,7 @@ export function MachineLoads() {
   const [formulaFor, setFormulaFor] = useState<Load | null>(null);
   const [finishFor, setFinishFor] = useState<Load | null>(null);
   const [startFor, setStartFor] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);   // a dye lot batch being worked
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [view, setView] = useState<"loads" | "loss">("loads");
   const [toleranceOpen, setToleranceOpen] = useState(false);
@@ -146,8 +148,8 @@ export function MachineLoads() {
                         {r.formula && <a href={`/print/weigh-out/${r.id}`} target="_blank" rel="noopener noreferrer" title="Weigh-out sheet" aria-label="Weigh-out sheet" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></a>}
                         {r.formula && r.status === "Planned" && <button title="Change formula" onClick={() => setFormulaFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><FlaskConical size={14} /></button>}
                         {r.status === "Planned" && <button title="Start" onClick={() => setStartFor(r.id)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Play size={14} /></button>}
-                        {r.status === "Running" && <button title="Finish" onClick={() => setFinishFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Check size={14} /></button>}
-                        {(r.status === "Planned" || r.status === "Running") && <button title="Cancel" onClick={() => move(r, "Cancelled")} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><X size={14} /></button>}
+                        {r.status === "Running" && <button title="Finish" onClick={() => ((r as { dyeLotId?: string | null }).dyeLotId ? setWorking(r.id) : setFinishFor(r))} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Check size={14} /></button>}
+                        {(r.status === "Planned" || (r.status === "Running" && !(r as { drainedAt?: string | null }).drainedAt)) && <button title="Cancel" onClick={() => move(r, "Cancelled")} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><X size={14} /></button>}
                       </div>
                     </td>
                   </tr>
@@ -158,6 +160,7 @@ export function MachineLoads() {
           </ListScroll>
         </>
       )}
+      {working && <FinishingDrawer batchId={working} onClose={() => { setWorking(null); load(); }} />}
       {startFor && <PreflightDrawer batchId={startFor} onClose={() => setStartFor(null)} onStarted={m => { setStartFor(null); say(m); load(); }} />}
       {finishFor && <FinishLoadDrawer load={finishFor} onClose={() => setFinishFor(null)} onDone={(msg, warn) => { setFinishFor(null); say(msg, warn ? "error" : "success"); setLossKey(k => k + 1); load(); }} />}
       {detailFor && <LoadDetailDrawer id={detailFor} onClose={() => { setDetailFor(null); load(); }} onChanged={msg => { setDetailFor(null); say(msg); setLossKey(k => k + 1); load(); }} />}

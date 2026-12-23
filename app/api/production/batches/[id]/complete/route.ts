@@ -8,8 +8,10 @@ import { requireOrg, bad, canWorkFloor } from "@/lib/api";
 import { FLOOR_ROLE } from "@/lib/floor";
 import { requireModule } from "@/lib/modules-server";
 import { completeLoad } from "@/lib/dyeing/tracking-server";
+import { isDyeLotBatch } from "@/lib/dyeing/dye-lot-links";
 import { consumeOnFinish } from "@/lib/accounting/load-ingredients";
 import { costOnFinish } from "@/lib/dyeing/service-cost-server";
+import { LedgerValidationError } from "@/lib/ledger";
 import { readJson, run } from "@/lib/formulas/route-helpers";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -20,6 +22,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!canWorkFloor(role)) return bad("You don't have permission to finish batches", 403);
   const body = await readJson(req);
   return run("complete batch", async () => {
+    if (await isDyeLotBatch(orgId!, params.id)) throw new LedgerValidationError("This batch belongs to a dye lot: drain it and record its route steps.");
     const done = await completeLoad(orgId!, params.id, body);
     // A load with a formula uses its dyes and chemicals up now. It never fails the finish: the answer says whether it worked.
     const ingredients = await consumeOnFinish(orgId!, params.id, (session?.user as any)?.id ?? null);

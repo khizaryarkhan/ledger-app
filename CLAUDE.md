@@ -7341,3 +7341,12 @@ planned only on its own page, and a line in a dye lot is refused by stock planni
 `lot_receiving.dye_lot_id` is no longer written: read `dye_lot_lines`. A roll is free when in no batch or a Cancelled one (use that rule, never `batch_id is null`).
 Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan changes, testing report.
 `_e2e_customer_stock`, `_e2e_load_ingredients`, `_e2e_machine_loads` and `_e2e_process_tracking` already failed before this change.
+
+## Routes, pre-flight and in-process controls (2026-12-23, migrations `0177`-`0179`)
+
+- Each dye lot line has its own route (`lib/dyeing/routes.ts`); slit only for tube grey wanted open.
+- Every batch start goes through `assertCanStart`; only a pending lab dip blocks.
+- A dye lot batch is not finished with one Finish entry: **drain** (books formula plus top-ups, frees the machine), then route steps per line; the last
+  step weighs the line, and `completeLoad` runs when all are weighed. `process_batch_lots.out_qty` then drives loss and delivery per line.
+- A drained batch cannot be cancelled and its lines' routes are fixed. "Wet shade" is an in-bath check (`qualityStatus`): alone a match is not a pass.
+- Chain release commands on the test suite's exit code, never through a pipe to `head`: a failing test was once pushed that way.

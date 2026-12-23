@@ -105,7 +105,7 @@ export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: un
     overdue: planned.filter(l => l.plannedStart && l.plannedStart < today).map(slim),
     unscheduled: planned.filter(l => !l.plannedStart).map(slim),
     noFormula: planned.filter(l => !l.formula).map(slim),
-    runningLong: loads.filter(l => l.status === "Running" && l.startedAt && cycle.get(l.workCentreId) && now - l.startedAt.getTime() > cycle.get(l.workCentreId)! * 3_600_000)
+    runningLong: loads.filter(l => l.status === "Running" && !(l as { drainedAt?: Date | null }).drainedAt && l.startedAt && cycle.get(l.workCentreId) && now - l.startedAt.getTime() > cycle.get(l.workCentreId)! * 3_600_000)
       .map(l => ({ ...slim(l), hours: Math.round((now - l.startedAt!.getTime()) / 360_000) / 10, expected: cycle.get(l.workCentreId)! })),
     quality: loads.filter(l => l.status === "Done" && (l.quality === "Hold" || l.quality === "Failed") && !rerunOf.has(l.batchNo))
       .map(l => ({ ...slim(l), quality: l.quality })),

@@ -332,6 +332,7 @@ export async function deleteDyeLot(orgId: string, id: string) {
 
 // ── reading ──
 
+
 /** Batches of these dye lots with their quality and what has been handed back, plus rework still waiting. */
 async function batchesOf(orgId: string, dyeLotIds: string[]) {
   const rows = dyeLotIds.length ? await db.select({ b: processBatches, machine: workCentres.name, maxLoad: workCentres.maxLoad })
@@ -361,7 +362,7 @@ async function batchesOf(orgId: string, dyeLotIds: string[]) {
 
 type BatchRow = Awaited<ReturnType<typeof batchesOf>>["batches"][number];
 const asLotBatch = (b: BatchRow): LotBatch =>
-  ({ id: b.id, status: b.status, qty: num(b.plannedQty), rerunOfId: b.rerunOfId, fromReturn: b.fromReturn, quality: b.quality, delivered: b.delivered });
+  ({ id: b.id, status: b.status, qty: num(b.plannedQty), rerunOfId: b.rerunOfId, fromReturn: b.fromReturn, quality: b.quality, delivered: b.delivered, drained: !!b.drainedAt });
 
 export async function listDyeLots(orgId: string) {
   const lots = await db.select({ d: dyeLots, partyName: parties.name, shade: shades.name, pantone: shades.pantoneCode }).from(dyeLots)
@@ -436,7 +437,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
     batches: batches.map(b => ({
       id: b.id, batchNo: b.batchNo, label: label.get(b.id)!, status: b.status, quality: b.quality, qty: num(b.plannedQty),
       workCentreId: b.workCentreId, machine: b.machine, maxLoad: b.maxLoad, liquorRatio: orNull(b.liquorRatio),
-      plannedStart: b.plannedStart, operator: b.operator, startedAt: b.startedAt, endedAt: b.endedAt,
+      drainedAt: b.drainedAt, plannedStart: b.plannedStart, operator: b.operator, startedAt: b.startedAt, endedAt: b.endedAt,
       isExtra: !!b.rerunOfId || b.fromReturn,
       formulaId: b.formulaId, formula: b.formulaSnapshot as any,
       shares: shares.filter(s => s.batchId === b.id).map(s => ({ lotId: s.lotId, kg: num(s.qty), rolls: s.rolls })),

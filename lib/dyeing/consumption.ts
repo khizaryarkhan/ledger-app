@@ -26,11 +26,24 @@ export function usageFromSnapshot(snap: { lines?: SnapLine[] } | null | undefine
   return [...by.values()];
 }
 
+/** The formula's quantities with what was added at the bath, one line per item. */
+export function withAdditions(usage: Usage[], additions: unknown): Usage[] {
+  const by = new Map(usage.map(u => [u.itemId, { ...u }]));
+  for (const a of (Array.isArray(additions) ? additions : []) as { itemId: string; itemName?: string; qty: number; baseUom?: string | null }[]) {
+    const q = Number(a.qty);
+    if (!a.itemId || !(q > QTY_EPSILON)) continue;
+    const cur = by.get(a.itemId);
+    if (cur) cur.qty = roundQty(cur.qty + q);
+    else by.set(a.itemId, { itemId: a.itemId, itemName: a.itemName ?? "Ingredient", qty: roundQty(q), baseUom: a.baseUom ?? null });
+  }
+  return [...by.values()];
+}
+
 /** Why a load's ingredients cannot be used up now, or null. */
-export function consumeBlocker(b: { status: string; consumedAt: unknown; formulaId: string | null; usageCount: number }): string | null {
+export function consumeBlocker(b: { status: string; consumedAt: unknown; formulaId: string | null; usageCount: number; drained?: boolean; added?: boolean }): string | null {
   if (b.consumedAt) return "This batch's ingredients have already been used up.";
-  if (!b.formulaId) return "This batch has no formula, so there are no ingredients to use up.";
-  if (b.status !== "Done") return "Finish the batch first: its ingredients are used up when it is finished.";
+  if (!b.formulaId && !b.added) return "This batch has no formula, so there are no ingredients to use up.";
+  if (b.status !== "Done" && !(b.status === "Running" && b.drained)) return "Finish the batch first: its ingredients are used up when it is finished.";
   if (b.usageCount === 0) return "The formula on this batch has no ingredient quantities to use up.";
   return null;
 }

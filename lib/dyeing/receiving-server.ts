@@ -38,7 +38,7 @@ export async function receivingSettingsFor(orgId: string) {
     [r.process, { lossPct: Number(r.lossPct), maxShortenPct: Number(r.maxShortenPct), maxLengthenPct: Number(r.maxLengthenPct) }]));
   return {
     weightLimitPct: org ? Number(org.weightLimitPct) : DEFAULT_WEIGHT_LIMIT_PCT, processes,
-    labDipProcesses: org?.labDipProcesses ?? PROCESSES.filter(p => p !== "Wash only"), chemLeadDays: org?.chemLeadDays ?? 2,
+    labDipProcesses: org?.labDipProcesses ?? PROCESSES.filter(p => p !== "Wash only"), chemLeadDays: org?.chemLeadDays ?? 2, gsmTolerancePct: org?.gsmTolerancePct == null ? null : Number(org.gsmTolerancePct),
   };
 }
 
@@ -72,7 +72,8 @@ export async function saveReceivingSettings(orgId: string, body: any) {
     exporter = { partyId: await requireExporter(orgId, body.partyId), wastageBasis: body.wastageBasis };
   }
 
-  const extra: { labDipProcesses?: string[]; chemLeadDays?: number } = {};
+  const extra: { labDipProcesses?: string[]; chemLeadDays?: number; gsmTolerancePct?: string | null } = {};
+  if (body?.gsmTolerancePct !== undefined) extra.gsmTolerancePct = body.gsmTolerancePct === "" || body.gsmTolerancePct === null ? null : percent(body.gsmTolerancePct, "GSM tolerance");
   if (body?.labDipProcesses !== undefined) {
     if (!Array.isArray(body.labDipProcesses) || body.labDipProcesses.some((p: unknown) => !(PROCESSES as readonly string[]).includes(p as string))) fail("Unknown process.");
     extra.labDipProcesses = body.labDipProcesses;

@@ -453,6 +453,21 @@ BATCH FUNCTIONS — QBO bulk upload / download / delete / modify job log
 - fk org_id → organisations.id
 - fk user_id → users.id
 
+### batch_steps
+One line of a batch through one step of its route (0179).
+- id: uuid pk NN
+- org_id: uuid NN
+- batch_id: uuid NN
+- lot_id: uuid NN
+- step: varchar(12) NN
+- operator: varchar(128)
+- settings: jsonb NN
+- measures: jsonb NN
+- done_by: uuid
+- done_at: timestamp NN
+- fk org_id → organisations.id
+- unique indexes: batch_steps_unique
+
 ### billing_audit_logs
 BILLING AUDIT LOG
 - id: uuid pk NN
@@ -2915,6 +2930,8 @@ What the supplier said. kind: confirm | revise | decline. A revision NEVER touch
 - lot_id: uuid NN
 - qty: numeric(20, 6) NN
 - rolls: integer — 0176: whole rolls of this lot in this batch
+- out_qty: numeric(20, 6) — 0179: finished kg of this line, weighed at its last step
+- out_rolls: integer
 - created_at: timestamp NN
 - fk org_id → organisations.id
 - fk batch_id → process_batches.id
@@ -2929,6 +2946,9 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - liquor_ratio: numeric(8, 2) — 0176
 - day_seq: integer — 0178: order within its planned day
 - start_override_reason: varchar(255) — 0178: why a blocked batch was started
+- drained_at: timestamp — 0179: the bath emptied (chemicals are used up then), why without a matched shade, and chemicals added at the bath.
+- drain_override_reason: varchar(255)
+- additions: jsonb
 - mo_id: uuid
 - seq: integer NN =1
 - planned_qty: numeric(20, 6) NN
@@ -3251,6 +3271,7 @@ RATE LIMITS — fixed-window limiter backed by Postgres (see lib/rate-limit.ts)
 - weight_limit_pct: numeric(6, 2) NN =1
 - lab_dip_processes: text[] — 0178: null = every dyeing process
 - chem_lead_days: integer
+- gsm_tolerance_pct: numeric(5, 2) — 0179
 - fk org_id → organisations.id
 
 ### recurring_templates

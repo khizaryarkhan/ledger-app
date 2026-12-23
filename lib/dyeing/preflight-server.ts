@@ -3,10 +3,12 @@
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
-  dyeLots, inventoryLots, lotReceiving, processBatches, processBatchLots, receivingSettings, shades, workCentres,
+  batchSteps, dyeLots, inventoryLots, lotReceiving, processBatches, processBatchLots, receivingSettings, shades, workCentres,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
+import { dyeLotDetail } from "@/lib/dyeing/dye-lot-server";
+import { STEP_LABELS } from "@/lib/dyeing/routes";
 import { preflight, requiresLabDip, shortages, needsCleanDown, type Need } from "@/lib/dyeing/preflight";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -80,6 +82,23 @@ async function batchOf(orgId: string, batchId: string) {
   return row ?? fail("Batch not found.");
 }
 
+/** Steps each line of this batch needs before the bath that nobody has recorded. */
+async function preDyePending(orgId: string, batchId: string, dyeLotId: string | null) {
+  if (!dyeLotId) return [];
+  const [lot, shares, done] = await Promise.all([
+    dyeLotDetail(orgId, dyeLotId),
+    db.select({ lotId: processBatchLots.lotId }).from(processBatchLots).where(and(eq(processBatchLots.orgId, orgId), eq(processBatchLots.batchId, batchId))),
+    db.select().from(batchSteps).where(and(eq(batchSteps.orgId, orgId), eq(batchSteps.batchId, batchId))),
+  ]);
+  return shares.flatMap(s => {
+    const line = lot.lines.find(l => l.lotId === s.lotId);
+    if (!line) return [];
+    return line.route.slice(0, line.route.indexOf("dye"))
+      .filter(step => !done.some(d => d.lotId === s.lotId && d.step === step))
+      .map(step => `${STEP_LABELS[step]} (${line.label})`);
+  });
+}
+
 /** Everything worth knowing before a batch is started. */
 export async function preflightFor(orgId: string, batchId: string) {
   const { b, w } = await batchOf(orgId, batchId);
@@ -97,6 +116,7 @@ export async function preflightFor(orgId: string, batchId: string) {
     previousDarker: darker ? before!.name : null,
     underMin: min != null && num(b.plannedQty) < min ? min : null,
     depthNotAllowed: mine?.depth && w.shadeDepths?.length && !w.shadeDepths.includes(mine.depth) ? mine.depth : null,
+    preDyePending: await preDyePending(orgId, batchId, mine?.dyeLotId ?? null),
   });
   return { batchId, batchNo: b.batchNo, status: b.status, machineId: w.id, machine: w.name, cleanDown: !!darker, ...got };
 }

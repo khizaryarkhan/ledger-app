@@ -42,7 +42,7 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     customerId: processBatches.ownerPartyId, customerName: parties.name, formulaSnapshot: processBatches.formulaSnapshot,
     formulaCode: formulas.code, formulaReference: formulas.reference, formulaName: formulas.name,
     rerunReason: processBatches.rerunReason, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty,
-    startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, status: processBatches.status, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost,
+    startedAt: processBatches.startedAt, endedAt: processBatches.endedAt, drainedAt: processBatches.drainedAt, status: processBatches.status, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
@@ -52,7 +52,7 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
   const truncated = rows.length > MAX_LOADS;
   const used = truncated ? rows.slice(0, MAX_LOADS) : rows;
 
-  const extras = await loadExtras(orgId, used.map(r => ({ id: r.id, status: r.status, workCentreId: r.workCentreId, startedAt: r.startedAt, endedAt: r.endedAt })));
+  const extras = await loadExtras(orgId, used.map(r => ({ id: r.id, status: r.status, workCentreId: r.workCentreId, startedAt: r.startedAt, endedAt: r.drainedAt ?? r.endedAt })));
   const all: (LoadFact & { rework: boolean })[] = used.map(r => {
     const snap = r.formulaSnapshot as { code?: string; name?: string } | null;
     const code = r.formulaCode ?? snap?.code ?? null;
@@ -63,7 +63,7 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
       formulaCode: code, formulaLabel: code ? (r.formulaReference ?? r.formulaName ?? snap?.name ?? null) : null,
       // A re-run is a load with a reason; a re-run saved without one still counts as a re-run.
       rerunReason: r.rerunReason ?? (r.rerunOfId ? "other" : null),
-      inQty: num(r.inQty), outQty: num(r.outQty), hours: hoursBetween(r.startedAt, r.endedAt), downtimeMinutes: extras.get(r.id)?.downtimeMinutes ?? 0,
+      inQty: num(r.inQty), outQty: num(r.outQty), hours: hoursBetween(r.startedAt, r.drainedAt ?? r.endedAt), downtimeMinutes: extras.get(r.id)?.downtimeMinutes ?? 0,
       ingredientCost: r.ingredientCost == null ? null : num(r.ingredientCost),
       serviceCost: r.serviceCost == null ? null : num(r.serviceCost),
     };

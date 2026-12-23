@@ -76,12 +76,12 @@ async function sharesFor(orgId: string, lotIds: string[], stream: Stream): Promi
   const [batches, sources] = await Promise.all([
     db.select({ id: processBatches.id, rerunOfId: processBatches.rerunOfId, fromReturn: processBatches.fromReturn, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty })
       .from(processBatches).where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, ids))),
-    db.select({ batchId: processBatchLots.batchId, lotId: processBatchLots.lotId, qty: processBatchLots.qty })
+    db.select({ batchId: processBatchLots.batchId, lotId: processBatchLots.lotId, qty: processBatchLots.qty, outQty: processBatchLots.outQty })
       .from(processBatchLots).where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.batchId, ids))),
   ]);
   const out: FinishedShare[] = [];
   for (const b of batches) {
-    const parts = apportion(num(b.inQty), num(b.outQty), sources.filter(s => s.batchId === b.id).map(s => ({ lotId: s.lotId, qty: num(s.qty) })));
+    const parts = apportion(num(b.inQty), num(b.outQty), sources.filter(s => s.batchId === b.id).map(s => ({ lotId: s.lotId, qty: num(s.qty), outQty: s.outQty == null ? null : num(s.outQty) })));
     for (const p of parts) out.push({ batchId: b.id, rerun: !!b.rerunOfId && !b.fromReturn, lotId: p.lotId, inQty: p.inQty, outQty: p.outQty });
   }
   return out;
@@ -277,7 +277,7 @@ export async function loadDetail(orgId: string, id: string) {
     .where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
   if (!b) return fail("Batch not found.");
   const [sources, checks, reruns] = await Promise.all([
-    db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name })
+    db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty, outQty: processBatchLots.outQty, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name })
       .from(processBatchLots).innerJoin(inventoryLots, eq(inventoryLots.id, processBatchLots.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
       .where(and(eq(processBatchLots.batchId, id), eq(processBatchLots.orgId, orgId))),
     db.select().from(loadChecks).where(and(eq(loadChecks.batchId, id), eq(loadChecks.orgId, orgId))).orderBy(asc(loadChecks.checkedAt)),
@@ -286,7 +286,7 @@ export async function loadDetail(orgId: string, id: string) {
   ]);
   const quality = qualityStatus(checks);
   const inQty = b!.b.actualInQty == null ? null : num(b!.b.actualInQty), outQty = b!.b.actualOutQty == null ? null : num(b!.b.actualOutQty);
-  const thisLoad = inQty != null && outQty != null ? apportion(inQty, outQty, sources.map(s => ({ lotId: s.lotId, qty: num(s.qty) }))) : [];
+  const thisLoad = inQty != null && outQty != null ? apportion(inQty, outQty, sources.map(s => ({ lotId: s.lotId, qty: num(s.qty), outQty: (s as { outQty?: unknown }).outQty == null ? null : num((s as { outQty?: unknown }).outQty) }))) : [];
   const lotRows = await lossRowsFor(orgId, sources.map(s => s.lotId), b!.b.reworkLineId ? "rework" : "first");
   const [orig] = b!.b.rerunOfId ? await db.select({ no: processBatches.batchNo }).from(processBatches).where(eq(processBatches.id, b!.b.rerunOfId)).limit(1) : [];
   const already = roundQty(reruns.filter(r => r.status !== "Cancelled" && !r.fromReturn).reduce((s, r) => s + num(r.qty), 0));

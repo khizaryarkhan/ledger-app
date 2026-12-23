@@ -28,6 +28,12 @@ export async function dropUnusedDyeLot(orgId: string, dyeLotId: string) {
     sql`not exists (select 1 from dye_lot_lines l where l.dye_lot_id = ${dyeLotId})`));
 }
 
+export async function isDyeLotBatch(orgId: string, batchId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(batchId)) return false;
+  const [row] = await db.select({ dyeLotId: processBatches.dyeLotId }).from(processBatches).where(and(eq(processBatches.orgId, orgId), eq(processBatches.id, batchId))).limit(1);
+  return !!row?.dyeLotId;
+}
+
 /** A batch of this dye lot has started (or finished): its lines and number are fixed from then on. */
 export async function dyeLotStarted(orgId: string, dyeLotId: string) {
   const [row] = await db.select({ id: processBatches.id }).from(processBatches)

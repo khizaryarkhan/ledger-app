@@ -144,7 +144,9 @@ describe("weighing is validated against real lots", () => {
   });
   it("using it up takes exactly the weighed lots, and says so when they no longer hold it", () => {
     const fn = server.slice(server.indexOf("export async function consumeLoadIngredients"), server.indexOf("export async function saveWeighing"));
-    expect(fn).toContain("exactPicks: w.picks");
+    // The weighed lots, exactly; a top-up at the bath is added on top of them.
+    expect(fn).toContain(": w.picks;");
+    expect(fn).toContain("exactPicks: picks");
     expect(fn).toContain("no longer in the lots");
   });
   it("the weighing route needs the Manufacturing module and inventory permission", () => {

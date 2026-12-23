@@ -1,8 +1,8 @@
 /** Process routes, database half (rules are pure, in routes.ts). */
 
 import { db } from "@/db";
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { dyeLotLines, processRoutes } from "@/db/schema";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { dyeLotLines, processBatches, processBatchLots, processRoutes } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { PROCESSES } from "@/lib/dyeing/receiving";
 import { BUILT_IN_ROUTES, FABRIC_TYPES, FORMS, readSteps, type RouteRule } from "@/lib/dyeing/routes";
@@ -52,6 +52,10 @@ export async function setLineRoute(orgId: string, dyeLotId: string, lotId: strin
     if ("error" in got) fail(got.error);
     value = (got as { steps: string[] }).steps;
   }
+  const [drained] = await db.select({ id: processBatches.id }).from(processBatches)
+    .innerJoin(processBatchLots, eq(processBatchLots.batchId, processBatches.id))
+    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.dyeLotId, dyeLotId), eq(processBatchLots.lotId, lotId), isNotNull(processBatches.drainedAt))).limit(1);
+  if (drained) fail("This line has already been dyed, so its route is fixed.");
   const done = await db.update(dyeLotLines).set({ route: value })
     .where(and(eq(dyeLotLines.orgId, orgId), eq(dyeLotLines.dyeLotId, dyeLotId), eq(dyeLotLines.lotId, lotId))).returning({ id: dyeLotLines.id });
   if (!done.length) fail("Line not found.");

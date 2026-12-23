@@ -15,6 +15,7 @@ import { LAB_DIPS, LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
 import { reachCheck, type ProcessLimit } from "@/lib/dyeing/reach";
 import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
 import { LotDrawer } from "@/components/dye-lots/lot-drawer";
+import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { LineRouteDrawer } from "@/components/dye-lots/routes-drawer";
 import { STEP_LABELS } from "@/lib/dyeing/routes";
@@ -33,6 +34,7 @@ export function DyeLotDetail({ id }: { id: string }) {
   const [err, setErr] = useState("");
   const [planning, setPlanning] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const [routing, setRouting] = useState<string | null>(null);   // the line whose route is being edited
   const [adding, setAdding] = useState<ReceivedLine[] | null>(null);
   const [limits, setLimits] = useState<Record<string, ProcessLimit>>({});
@@ -212,7 +214,9 @@ export function DyeLotDetail({ id }: { id: string }) {
                         </label>
                       </>}
                       {b.formula && <a href={`/print/weigh-out/${b.id}`} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">Weigh-out sheet</a>}
-                      <Link href="/supply-chain/loads" className="text-sky-400 hover:underline">{b.status === "Running" ? "Finish" : "Machine batches"}</Link>
+                      {b.status === "Planned"
+                        ? <Link href="/supply-chain/loads" className="text-sky-400 hover:underline">Machine batches</Link>
+                        : <button type="button" onClick={() => setWorking(b.id)} className="text-sky-400 hover:underline">{b.status === "Done" ? "Steps" : b.drainedAt ? "Finishing" : "Shade and steps"}</button>}
                     </div>
                   )}
                 </div>
@@ -225,6 +229,7 @@ export function DyeLotDetail({ id }: { id: string }) {
         const l = lot.lines.find(x => x.lotId === routing)!;
         return <LineRouteDrawer dyeLotId={id} lotId={l.lotId} name={l.label} current={l.route} edited={l.routeEdited} onClose={() => setRouting(null)} onDone={m => { setRouting(null); say(m); load(); }} />;
       })()}
+      {working && <FinishingDrawer batchId={working} onClose={() => { setWorking(null); load(); }} />}
       {starting && <PreflightDrawer batchId={starting} onClose={() => setStarting(null)} onStarted={m => { setStarting(null); say(m); load(); }} />}
       {planning && (
         <BatchDrawer lotId={id} lotNo={lot.dyeLotNo} partyId={lot.partyId}

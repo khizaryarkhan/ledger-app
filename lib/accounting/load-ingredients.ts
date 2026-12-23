@@ -12,12 +12,12 @@
  */
 
 import { db } from "@/db";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { apItems, inventoryLots, journalEntries, processBatches } from "@/db/schema";
 import { postJournalEntry, LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot, commitIssue, loadItemCostInfo, planIssue, reverseInventoryByEntry } from "@/lib/inventory/valuation";
 import { deleteEntry } from "@/lib/inventory/void";
-import { cleanWeighing, consumeBlocker, ingredientEntryLines, quantityToUse, usageFromSnapshot, varianceOf, type Usage, type Weighing } from "@/lib/dyeing/consumption";
+import { cleanWeighing, consumeBlocker, ingredientEntryLines, quantityToUse, usageFromSnapshot, varianceOf, withAdditions, type Usage, type Weighing } from "@/lib/dyeing/consumption";
 import { round2, roundQty } from "@/lib/inventory/round";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -30,6 +30,7 @@ async function loadBatch(orgId: string, id: string) {
     id: processBatches.id, batchNo: processBatches.batchNo, status: processBatches.status, endedAt: processBatches.endedAt,
     formulaId: processBatches.formulaId, snapshot: processBatches.formulaSnapshot, consumedAt: processBatches.consumedAt,
     cost: processBatches.ingredientCost, entryId: processBatches.consumptionEntryId, actuals: processBatches.ingredientActuals,
+    drainedAt: processBatches.drainedAt, additions: processBatches.additions,
   }).from(processBatches).where(and(eq(processBatches.id, id), eq(processBatches.orgId, orgId))).limit(1);
   if (!b) return fail("Batch not found.");
   return b!;
@@ -53,11 +54,23 @@ async function ownLotOffers(orgId: string, itemIds: string[]) {
   })).filter(l => l.available > 0);
 }
 
+/** The weighed picks with `extra` more, drawn from the oldest free lots; null when there is not enough. */
+async function addOldestFirst(orgId: string, itemId: string, picks: { lotId: string; qty: number }[], extra: number) {
+  const out = new Map(picks.map(p => [p.lotId, p.qty]));
+  const offers = (await ownLotOffers(orgId, [itemId])).sort((a, b) => (a.receivedDate ?? "").localeCompare(b.receivedDate ?? "") || a.lotId.localeCompare(b.lotId));
+  let left = extra;
+  for (const o of offers) {
+    const take = roundQty(Math.min(left, o.available - (out.get(o.lotId) ?? 0)));
+    if (take > 0) { out.set(o.lotId, roundQty((out.get(o.lotId) ?? 0) + take)); left = roundQty(left - take); }
+  }
+  return left > 1e-6 ? null : [...out].map(([lotId, qty]) => ({ lotId, qty }));
+}
+
 /** What a load's ingredients are, whether they have been used up, and what stands in the way. For the load's screen. */
 export async function ingredientsFor(orgId: string, batchId: string) {
   const b = await loadBatch(orgId, batchId);
   const snap = b.snapshot as { code?: string; version?: number; name?: string; lines?: any[] } | null;
-  const usage = usageFromSnapshot(snap);
+  const usage = withAdditions(usageFromSnapshot(snap), b.additions);
   const stock = usage.length ? await db.select({ id: apItems.id, onHand: apItems.onHandQty }).from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, usage.map(u => u.itemId)))) : [];
   const onHand = new Map(stock.map(s => [s.id, num(s.onHand)]));
   const weighed = weighingsOf(b);
@@ -68,13 +81,15 @@ export async function ingredientsFor(orgId: string, batchId: string) {
     const [e] = await db.select({ docNumber: journalEntries.docNumber }).from(journalEntries).where(and(eq(journalEntries.id, b.entryId), eq(journalEntries.orgId, orgId))).limit(1);
     docNumber = e?.docNumber ?? null;
   }
-  const blocker = consumeBlocker({ status: b.status, consumedAt: b.consumedAt, formulaId: b.formulaId, usageCount: usage.length });
+  const added = Array.isArray(b.additions) && b.additions.length > 0;
+  const blocker = consumeBlocker({ status: b.status, consumedAt: b.consumedAt, formulaId: b.formulaId, usageCount: usage.length, drained: !!b.drainedAt, added });
   return {
     hasFormula: !!b.formulaId, formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
     // Once used up there is nothing short: today's stock says nothing about a load that has already taken its share.
     lines: usage.map(u => {
       const w = weighed.get(u.itemId);
-      const use = quantityToUse(u.qty, w);
+      const base = usageFromSnapshot(snap).find(x => x.itemId === u.itemId)?.qty ?? 0;
+      const use = w ? roundQty(quantityToUse(base, w) + (u.qty - base)) : u.qty;
       return {
         ...u, onHand: onHand.get(u.itemId) ?? 0, short: b.consumedAt ? 0 : Math.max(0, roundQty(use - (onHand.get(u.itemId) ?? 0))),
         // What was weighed (null = the plan will be used) and how far it is from the plan.
@@ -91,13 +106,15 @@ export async function ingredientsFor(orgId: string, batchId: string) {
 /** Use up the load's ingredients now. Refused in words if the load is not finished, has no formula, was already done, or stock is short. */
 export async function consumeLoadIngredients(orgId: string, batchId: string, actorId: string | null) {
   const b = await loadBatch(orgId, batchId);
-  const usage: Usage[] = usageFromSnapshot(b.snapshot as any);
-  const blocked = consumeBlocker({ status: b.status, consumedAt: b.consumedAt, formulaId: b.formulaId, usageCount: usage.length });
+  const usage: Usage[] = withAdditions(usageFromSnapshot(b.snapshot as any), b.additions);
+  const added = Array.isArray(b.additions) && b.additions.length > 0;
+  const blocked = consumeBlocker({ status: b.status, consumedAt: b.consumedAt, formulaId: b.formulaId, usageCount: usage.length, drained: !!b.drainedAt, added });
   if (blocked) fail(blocked);
 
   // PLAN: read-only. A shortfall is refused by name here, before anything is claimed or written.
   const items = await loadItemCostInfo(orgId, usage.map(u => u.itemId));
   const weighed = weighingsOf(b);
+  const formulaQty = new Map(usageFromSnapshot(b.snapshot as any).map(u => [u.itemId, u.qty]));
   const plans: { usage: Usage; plan: Awaited<ReturnType<typeof planIssue>>; planned: number }[] = [];
   for (const u of usage) {
     const item = items.get(u.itemId);
@@ -105,10 +122,15 @@ export async function consumeLoadIngredients(orgId: string, batchId: string, act
     if (!item!.tracked) fail(`${item!.name} is not a stocked item, so there is no stock to use up. Take it off the formula or make it a stocked item.`);
     const w = weighed.get(u.itemId);
     if (w?.picks.length) {
-      // What the operator weighed, from the lots they took it from. Our own lots only: a customer's lot is not offered to the planner.
-      const plan = await planIssue(orgId, item!, quantityToUse(u.qty, w), { exactPicks: w.picks });
+      // What the operator weighed, from the lots they took it from, plus anything added at the bath (oldest lot first).
+      // Our own lots only: a customer's lot is not offered to the planner.
+      const extra = roundQty(u.qty - (formulaQty.get(u.itemId) ?? 0));
+      const picks = extra > 0 ? await addOldestFirst(orgId, u.itemId, w.picks, extra) : w.picks;
+      if (!picks) fail(`${item!.name}: not enough free stock for what was added at the bath. Nothing was posted.`);
+      const qty = roundQty(quantityToUse(formulaQty.get(u.itemId) ?? 0, w) + extra);
+      const plan = await planIssue(orgId, item!, qty, { exactPicks: picks! });
       if (plan.shortfallQty > 0) fail(`${item!.name}: ${plan.shortfallQty}${item!.baseUom ? ` ${item!.baseUom}` : ""} of what was weighed is no longer in the lots it was taken from. Weigh it again from lots that have it. Nothing was posted.`);
-      plans.push({ usage: { ...u, qty: quantityToUse(u.qty, w) }, plan, planned: u.qty });
+      plans.push({ usage: { ...u, qty }, plan, planned: u.qty });
     } else {
       plans.push({ usage: u, plan: await planIssue(orgId, item!, u.qty), planned: u.qty });
     }
@@ -119,12 +141,12 @@ export async function consumeLoadIngredients(orgId: string, batchId: string, act
 
   // CLAIM: one statement, so two clicks (or a finish and a retry) cannot both use the stock.
   const claimed = await db.update(processBatches).set({ consumedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), isNull(processBatches.consumedAt)))
+    .where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId), or(eq(processBatches.status, "Done"), and(eq(processBatches.status, "Running"), isNotNull(processBatches.drainedAt))), isNull(processBatches.consumedAt)))
     .returning({ id: processBatches.id });
   if (!claimed.length) fail("This batch's ingredients were just used up by someone else.");
   const release = () => db.update(processBatches).set({ consumedAt: null, updatedAt: new Date() }).where(and(eq(processBatches.id, batchId), eq(processBatches.orgId, orgId)));
 
-  const date = (b.endedAt ? new Date(b.endedAt) : new Date()).toISOString().slice(0, 10);
+  const date = new Date(b.drainedAt ?? b.endedAt ?? new Date()).toISOString().slice(0, 10);
   let entryId: string | null = null;
   try {
     if (lines.length) {
@@ -197,7 +219,8 @@ export async function saveWeighing(orgId: string, batchId: string, input: unknow
 export async function consumeOnFinish(orgId: string, batchId: string, actorId: string | null): Promise<{ posted: true; cost: number } | { posted: false; reason: string } | null> {
   try {
     const b = await loadBatch(orgId, batchId);
-    if (!b.formulaId) return null;
+    // Already used up when the bath was drained: finishing has nothing more to do.
+    if (b.consumedAt || (!b.formulaId && !(Array.isArray(b.additions) && b.additions.length))) return null;
     const r = await consumeLoadIngredients(orgId, batchId, actorId);
     return { posted: true, cost: r.cost };
   } catch (e: any) {

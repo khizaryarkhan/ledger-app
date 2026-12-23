@@ -101,7 +101,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
             {d.status === "Done" && <p className={`text-[12px] ${d.deliverable ? "text-stone-400" : "text-amber-400"}`}>{d.deliverable ? "These goods may be delivered." : `These goods are ${d.quality === "Hold" ? "on hold" : "failed"} and are left out of delivery until a check is passed.`}</p>}
           </Section>
 
-          {ing?.hasFormula && (
+          {(ing?.hasFormula || !!ing?.lines.length) && ing && (
             <Section title="Dyes and chemicals" desc={`${ing.formula ? `${ing.formula.code} v${ing.formula.version} · ` : ""}Record what was actually weighed and from which lots; it is used up from your own stock at lot cost when the batch is finished, and anything left blank is used at the plan. The cost is booked against each item's cost account.`}>
               {ing.consumed ? (
                 <div className="rounded-lg border border-stone-800 overflow-hidden">
@@ -120,7 +120,8 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
                   </table>
                 </div>
               ) : (
-                <WeighIngredients id={id} lines={ing.lines} call={call} onSaved={load} />
+                ing.hasFormula ? <WeighIngredients id={id} lines={ing.lines} call={call} onSaved={load} />
+                  : <p className="text-[12px] text-stone-300">{ing.lines.map(l => `${fmt.qty(l.qty)} ${l.baseUom ?? ""} ${l.itemName}`).join(", ")} added at the bath.</p>
               )}
               {ing.consumed
                 ? <p className="text-[12px] text-emerald-400">Used up · cost {fmt.num2(ing.cost ?? 0)}{ing.docNumber ? ` · entry ${ing.docNumber}` : ""}</p>

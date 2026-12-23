@@ -43,6 +43,8 @@ export type PreflightFacts = {
   previousDarker: string | null;
   underMin: number | null;
   depthNotAllowed: string | null;
+  /** Route steps before the bath (such as heat-setting) not yet recorded. */
+  preDyePending?: string[];
 };
 
 export function preflight(f: PreflightFacts): { blocks: string[]; warnings: string[] } {
@@ -53,6 +55,7 @@ export function preflight(f: PreflightFacts): { blocks: string[]; warnings: stri
   if (f.previousDarker) warnings.push(`The last batch on this machine was darker (${f.previousDarker}): clean it down first.`);
   if (f.underMin != null) warnings.push(`Under this machine's smallest batch of ${f.underMin}.`);
   if (f.depthNotAllowed) warnings.push(`This machine is not kept for ${f.depthNotAllowed} shades.`);
+  if (f.preDyePending?.length) warnings.push(`Not yet done before dyeing: ${f.preDyePending.join(", ")}.`);
   return { blocks, warnings };
 }
 

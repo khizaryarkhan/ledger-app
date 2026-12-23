@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-647 routes.
+648 routes.
 
 ## accounting (29)
 
@@ -88,7 +88,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (89)
+## manufacturing (90)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -149,6 +149,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,PATCH /api/production/batches/[id]`
 - `POST /api/production/batches/[id]/checks`
 - `POST /api/production/batches/[id]/complete`
+- `GET,POST /api/production/batches/[id]/finishing` — body: overrideReason
 - `DELETE,POST /api/production/batches/[id]/formula`
 - `GET,POST,PUT /api/production/batches/[id]/ingredients` — body: lines
 - `GET,POST /api/production/batches/[id]/preflight`

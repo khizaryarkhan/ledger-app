@@ -56,7 +56,7 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
   if (!loads.length) return [];
   const ids = loads.map(l => l.id);
   const [sources, checks, reruns, delivered] = await Promise.all([
-    db.select({ batchId: processBatchLots.batchId, lotId: processBatchLots.lotId, qty: processBatchLots.qty, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name, uom: apItems.baseUom })
+    db.select({ batchId: processBatchLots.batchId, lotId: processBatchLots.lotId, qty: processBatchLots.qty, outQty: processBatchLots.outQty, lotNo: inventoryLots.lotNo, sourceLotNo: inventoryLots.sourceLotNo, itemName: apItems.name, uom: apItems.baseUom })
       .from(processBatchLots).innerJoin(inventoryLots, eq(inventoryLots.id, processBatchLots.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
       .where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.batchId, ids))),
     db.select({ batchId: loadChecks.batchId, name: loadChecks.name, result: loadChecks.result, checkedAt: loadChecks.checkedAt })
@@ -75,7 +75,7 @@ export async function deliverableFor(orgId: string, partyId: string): Promise<Sh
   for (const ld of loads) {
     const srcs = sources.filter(s => s.batchId === ld.id);
     const quality = qualityStatus(checks.filter(c => c.batchId === ld.id));
-    for (const part of apportion(num(ld.inQty), num(ld.outQty), srcs.map(s => ({ lotId: s.lotId, qty: num(s.qty) })))) {
+    for (const part of apportion(num(ld.inQty), num(ld.outQty), srcs.map(s => ({ lotId: s.lotId, qty: num(s.qty), outQty: s.outQty == null ? null : num(s.outQty) })))) {
       const s = srcs.find(x => x.lotId === part.lotId)!;
       const rerunTaken = roundQty(num(reruns.find(r => r.of === ld.id && r.lotId === part.lotId)?.qty));
       const done = roundQty(num(delivered.find(d => d.batchId === ld.id && d.lotId === part.lotId)?.qty));

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { cleanDownMinutes, needsCleanDown, preflight, requiresLabDip, shortages, suggestOrder } from "@/lib/dyeing/preflight";
+import { qualityStatus } from "@/lib/dyeing/loss";
+
+describe("the wet shade check", () => {
+  const at = (name: string, result: string, min: number) => ({ name, result, checkedAt: new Date(2026, 11, 23, 10, min) });
+  it("is not an inspection on its own, and a later check supersedes it", () => {
+    expect(qualityStatus([at("Wet shade", "Pass", 1)])).toBe("None");
+    expect(qualityStatus([at("Wet shade", "Fail", 1)])).toBe("Failed");
+    expect(qualityStatus([at("Wet shade", "Fail", 1), at("Appearance", "Pass", 2)])).toBe("Passed");
+    expect(qualityStatus([at("Wet shade", "Pass", 1), at("Appearance", "Fail", 2)])).toBe("Failed");
+  });
+});
 
 describe("shade order", () => {
   it("runs light to dark, then by date", () => {

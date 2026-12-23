@@ -43,7 +43,11 @@ const nameKey = (s: string) => s.trim().toLowerCase();
  * The quality status of a load from its checks. The latest result per check name counts, so a failed check is cleared by
  * recording a new pass for it. Any Hold holds the load; otherwise any Fail fails it; otherwise all-Pass passes it.
  */
-export function qualityStatus(checks: { name: string; result: string; checkedAt: string | Date }[]): QualityStatus {
+export function qualityStatus(all: { name: string; result: string; checkedAt: string | Date }[]): QualityStatus {
+  // The wet shade is judged in the bath. Once the goods have any other check, that check speaks for them; alone, its
+  // hold or fail still counts but a match is not an inspection.
+  const others = all.filter(c => c.name !== "Wet shade");
+  const checks = others.length ? others : all;
   const latest = new Map<string, { result: string; at: number; i: number }>();
   checks.forEach((c, i) => {
     const at = new Date(c.checkedAt).getTime();
@@ -55,7 +59,7 @@ export function qualityStatus(checks: { name: string; result: string; checkedAt:
   const results = [...latest.values()].map(v => v.result);
   if (results.includes("Hold")) return "Hold";
   if (results.includes("Fail")) return "Failed";
-  return "Passed";
+  return others.length ? "Passed" : "None";
 }
 
 /** Whether a load's goods may be delivered: finished, and not held or failed. (Delivery itself is a later phase.) */
@@ -70,16 +74,18 @@ export function completionError(i: { inQty: number; outQty: number }): string | 
 }
 
 /** Share `inQty` and `outQty` across a load's source lots in proportion to the quantity each supplied. Sums stay exact. */
-export function apportion(inQty: number, outQty: number, sources: { lotId: string; qty: number }[]): { lotId: string; inQty: number; outQty: number }[] {
+export function apportion(inQty: number, outQty: number, sources: { lotId: string; qty: number; outQty?: number | null }[]): { lotId: string; inQty: number; outQty: number }[] {
   const total = sources.reduce((s, x) => s + x.qty, 0);
   if (!sources.length || !(total > 0)) return [];
+  // Each line weighed on its own (a dye lot batch): rib and body lose differently, so nothing is shared out.
+  const weighed = sources.every(s => s.outQty != null);
   let inLeft = roundQty(inQty), outLeft = roundQty(outQty);
   return sources.map((s, i) => {
     const last = i === sources.length - 1;
     const a = last ? inLeft : roundQty((inQty * s.qty) / total);
     const b = last ? outLeft : roundQty((outQty * s.qty) / total);
     inLeft = roundQty(inLeft - a); outLeft = roundQty(outLeft - b);
-    return { lotId: s.lotId, inQty: a, outQty: b };
+    return { lotId: s.lotId, inQty: a, outQty: weighed ? roundQty(s.outQty!) : b };
   });
 }
 
