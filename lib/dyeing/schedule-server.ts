@@ -8,6 +8,8 @@ import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { parties, processBatches, productionDowntime, workCentres } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { cardsByBatch } from "@/lib/dyeing/job-cards-server";
+import { chemicalShortages, dyeSettings, lastShadeByMachine, shadeByBatch } from "@/lib/dyeing/preflight-server";
+import { cleanDownMinutes, suggestOrder } from "@/lib/dyeing/preflight";
 import { addDay, dayStart, machineCells, pushForward, type SchedBatch, type SchedMachine, type Stoppage } from "@/lib/dyeing/schedule";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -16,7 +18,7 @@ const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const tzOf = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= 840 ? n : 0; };
 
-export type FullBatch = SchedBatch & { customer: string | null; formula: string | null; uom: string | null; shade: string | null; promisedDate: string | null };
+export type FullBatch = SchedBatch & { daySeq: number | null; depth: string | null; short: string[] | null; noFormula: boolean; customer: string | null; formula: string | null; uom: string | null; shade: string | null; promisedDate: string | null };
 
 export async function scheduleFacts(orgId: string, tz: number) {
   const [wcs, rows, down] = await Promise.all([
@@ -24,7 +26,7 @@ export async function scheduleFacts(orgId: string, tz: number) {
     // Everything still open, plus finished batches (they took machine time on the day they ran).
     db.select({
       id: processBatches.id, batchNo: processBatches.batchNo, workCentreId: processBatches.workCentreId, status: processBatches.status,
-      plannedStart: processBatches.plannedStart, startedAt: processBatches.startedAt, qty: processBatches.plannedQty,
+      plannedStart: processBatches.plannedStart, startedAt: processBatches.startedAt, qty: processBatches.plannedQty, daySeq: processBatches.daySeq,
       snapshot: processBatches.formulaSnapshot, customer: parties.name,
     }).from(processBatches).leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
       .where(and(eq(processBatches.orgId, orgId), or(inArray(processBatches.status, ["Planned", "Running"]), and(eq(processBatches.status, "Done"), isNotNull(processBatches.endedAt))))),
@@ -40,10 +42,18 @@ export async function scheduleFacts(orgId: string, tz: number) {
   const uomBy = new Map(wcs.map(w => [w.id, w.loadUom]));
   const localDay = (d: Date) => new Date(d.getTime() - tz * 60_000).toISOString().slice(0, 10);
   const cards = await cardsByBatch(orgId, rows.filter(r => r.status !== "Done").map(r => r.id));
+  const depths = await shadeByBatch(orgId, rows.map(r => r.id));
+  // Dyes and chemicals are checked for planned batches due within the organisation's own number of days.
+  const settings = await dyeSettings(orgId);
+  const horizon = addDay(localDay(new Date()), settings.chemLeadDays);
+  const soon = rows.filter(r => r.status === "Planned" && r.plannedStart && r.plannedStart <= horizon);
+  const short = await chemicalShortages(orgId, soon.map(r => ({ id: r.id, day: r.plannedStart!, snapshot: r.snapshot })));
+  const soonIds = new Set(soon.map(r => r.id));
   const batches: FullBatch[] = rows.map(r => {
     const snap = r.snapshot as { code?: string; name?: string } | null;
     return {
       id: r.id, batchNo: r.batchNo, workCentreId: r.workCentreId, status: r.status, qty: num(r.qty),
+      daySeq: r.daySeq, depth: depths.get(r.id)?.depth ?? null, noFormula: r.status === "Planned" && !r.snapshot, short: soonIds.has(r.id) ? short.get(r.id) ?? null : null,
       // A batch that has started sits on the day it actually started.
       day: r.startedAt ? localDay(r.startedAt) : r.plannedStart,
       customer: r.customer, formula: snap ? [snap.code, snap.name].filter(Boolean).join(" ") : null, uom: uomBy.get(r.workCentreId) ?? null,
@@ -66,9 +76,26 @@ export async function scheduleBoard(orgId: string, from: unknown, days: unknown,
   const { machines, batches, stops } = await scheduleFacts(orgId, tz);
   const shown = new Set(range);
   const lo = dayStart(range[0], tz), hi = dayStart(addDay(range[n - 1], 1), tz);
+  const last = await lastShadeByMachine(orgId, null);
+  const wcs = new Map((await db.select({ id: workCentres.id, minutes: workCentres.changeoverMinutes }).from(workCentres).where(eq(workCentres.orgId, orgId))).map(w => [w.id, w.minutes]));
+  const byId = new Map(batches.map(b => [b.id, b]));
+  const inOrder = (ids: string[]) => [...ids].sort((a, b) => (byId.get(a)!.daySeq ?? 1e9) - (byId.get(b)!.daySeq ?? 1e9) || String(byId.get(a)!.batchNo).localeCompare(String(byId.get(b)!.batchNo)));
   return {
     days: range,
-    machines: machines.map(m => ({ ...m, cells: machineCells(m, batches, stops, range, tz) })),
+    machines: machines.map(m => {
+      // Clean-down time is added where a lighter shade follows a darker one, carried from day to day.
+      let previous = last.get(m.id)?.depth ?? null;
+      const cells = machineCells(m, batches, stops, range, tz).map(c => {
+        const ids = inOrder(c.batches);
+        const planned = ids.filter(id => byId.get(id)!.status === "Planned").map(id => byId.get(id)!.depth);
+        const hours = Math.round((cleanDownMinutes(previous, planned, wcs.get(m.id) ?? null) / 60) * 100) / 100;
+        previous = [...planned].reverse().find(Boolean) ?? previous;
+        const booked = Math.round((c.bookedHours + hours) * 100) / 100;
+        return { ...c, batches: ids, cleanDownHours: hours, bookedHours: booked, over: c.availableHours != null && booked > c.availableHours + 1e-6,
+          usedPct: c.availableHours ? Math.round((booked / c.availableHours) * 100) : c.usedPct };
+      });
+      return { ...m, cells };
+    }),
     batches: batches.filter(b => (b.day && shown.has(b.day)) || b.status === "Running" || b.status === "Planned"),
     stoppages: stops.filter(s => s.end >= lo && s.start < hi).sort((a, b) => a.start - b.start),
   };
@@ -121,4 +148,20 @@ export async function moveBatches(orgId: string, moves: unknown) {
     moved += done.length;
   }
   return { moved, skipped: writes.length - moved };
+}
+
+/** Put one machine's planned batches of a day in the suggested order: light to dark, then by completion date. */
+export async function orderDay(orgId: string, workCentreId: unknown, day: unknown) {
+  if (!isUuid(workCentreId)) return fail("Choose a machine.");
+  if (!isDay(day)) return fail("Choose a day.");
+  const rows = await db.select({ id: processBatches.id, batchNo: processBatches.batchNo }).from(processBatches)
+    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.workCentreId, workCentreId), eq(processBatches.status, "Planned"), eq(processBatches.plannedStart, day)));
+  if (!rows.length) return { ordered: 0 };
+  const ids = rows.map(r => r.id);
+  const [depths, cards] = await Promise.all([shadeByBatch(orgId, ids), cardsByBatch(orgId, ids)]);
+  const order = suggestOrder(rows.map(r => ({ id: r.id, no: r.batchNo, depth: depths.get(r.id)?.depth ?? null, due: cards.get(r.id)?.promisedDate ?? null })));
+  for (let i = 0; i < order.length; i++) {
+    await db.update(processBatches).set({ daySeq: i + 1 }).where(and(eq(processBatches.orgId, orgId), eq(processBatches.id, order[i].id)));
+  }
+  return { ordered: order.length };
 }

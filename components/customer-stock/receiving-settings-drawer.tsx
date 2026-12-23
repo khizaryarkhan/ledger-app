@@ -19,11 +19,14 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [labDips, setLabDips] = useState<string[]>([]);
+  const [leadDays, setLeadDays] = useState("2");
 
   useEffect(() => {
     fetch("/api/customer-stock/receiving-options").then(r => r.json()).then(d => {
       if (d?.weightLimitPct == null) return setErr(d?.error || "Could not load the settings.");
       setLimit(String(d.weightLimitPct));
+      setLabDips(d.labDipProcesses ?? []); setLeadDays(String(d.chemLeadDays ?? 2));
       setRows(Object.fromEntries(Object.entries(d.processes as Record<string, any>).map(([k, v]) => [k, { lossPct: String(v.lossPct), maxShortenPct: String(v.maxShortenPct), maxLengthenPct: String(v.maxLengthenPct) }])));
       setLoaded(true);
     }).catch(() => setErr("Could not load the settings."));
@@ -39,7 +42,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
     try {
       const res = await fetch("/api/customer-stock/receiving-settings", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weightLimitPct: limit, processes: PROCESSES.map(p => ({ process: p, ...(rows[p] ?? blank) })), ...(partyId ? { partyId, wastageBasis: basis } : {}) }),
+        body: JSON.stringify({ weightLimitPct: limit, labDipProcesses: labDips, chemLeadDays: Number(leadDays), processes: PROCESSES.map(p => ({ process: p, ...(rows[p] ?? blank) })), ...(partyId ? { partyId, wastageBasis: basis } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Could not save the settings");
@@ -51,6 +54,15 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
     <Drawer title="Receiving settings" size="xl" onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save settings" err={err} saveDisabled={!loaded} />}>
       <div className="space-y-5">
+        <Field label="Processes that need an approved lab dip" hint="Dyeing cannot start while the dip is pending. Sample runs are never held.">
+          <div className="flex flex-wrap gap-1.5">
+            {PROCESSES.map(p => (
+              <button key={p} type="button" aria-pressed={labDips.includes(p)} onClick={() => setLabDips(x => (x.includes(p) ? x.filter(y => y !== p) : [...x, p]))}
+                className={labDips.includes(p) ? "rounded-md px-2 py-1 text-[12px] ring-1 ring-stone-500 bg-stone-700 text-stone-100" : "rounded-md px-2 py-1 text-[12px] ring-1 ring-stone-700 text-stone-400"}>{p}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Check dyes and chemicals this many days ahead" className="max-w-xs"><input inputMode="numeric" className={controlInset} value={leadDays} onChange={e => setLeadDays(e.target.value)} /></Field>
         <Field label="Weight difference limit %" hint="A bigger difference from the gate pass asks for a reason." className="max-w-xs">
           <input inputMode="decimal" className={controlInset} value={limit} onChange={e => setLimit(e.target.value)} />
         </Field>

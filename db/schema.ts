@@ -2427,6 +2427,7 @@ export const dyeLots = pgTable("dye_lots", {
   process:      varchar("process", { length: 16 }),
   expectedDate: date("expected_date"),
   labDip:       varchar("lab_dip", { length: 12 }),
+  isSample:     boolean("is_sample").notNull().default(false),   // 0178: a sample run is never blocked on a lab dip
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -2538,6 +2539,8 @@ export const lotWeightCorrections = pgTable("lot_weight_corrections", {
 export const receivingSettings = pgTable("receiving_settings", {
   orgId:          uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
   weightLimitPct: numeric("weight_limit_pct", { precision: 6, scale: 2 }).notNull().default("1"),
+  labDipProcesses: text("lab_dip_processes").array(),   // 0178: null = every dyeing process
+  chemLeadDays:    integer("chem_lead_days"),
 });
 
 export const processLimits = pgTable("process_limits", {
@@ -2762,6 +2765,8 @@ export const workCentres = pgTable("work_centres", {
   steps:             text("steps").array(),
   fabricForm:        varchar("fabric_form", { length: 4 }),
   changeoverMinutes: integer("changeover_minutes"),
+  shadeDepths:       text("shade_depths").array(),       // 0178: null = any depth
+  boiledOutAt:       timestamp("boiled_out_at"),         // 0178: last clean-down
   createdAt:    timestamp("created_at").notNull().defaultNow(),
   updatedAt:    timestamp("updated_at").notNull().defaultNow(),
 });
@@ -2776,6 +2781,8 @@ export const processBatches = pgTable("process_batches", {
   workCentreId: uuid("work_centre_id").notNull().references(() => workCentres.id),
   dyeLotId:     uuid("dye_lot_id"),                            // 0176
   liquorRatio:  numeric("liquor_ratio", { precision: 8, scale: 2 }),   // 0176
+  daySeq:       integer("day_seq"),                             // 0178: order within its planned day
+  startOverrideReason: varchar("start_override_reason", { length: 255 }),   // 0178: why a blocked batch was started
   moId:         uuid("mo_id"),
   seq:          integer("seq").notNull().default(1),
   plannedQty:   numeric("planned_qty", { precision: 20, scale: 6 }).notNull(),

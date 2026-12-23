@@ -11,6 +11,7 @@ import { PauseCircle, RefreshCw, ScanLine } from "lucide-react";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, controlInset } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
+import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { SUGGESTED_CHECKS } from "@/lib/dyeing/loss";
 import { dueState } from "@/lib/dyeing/job-card";
@@ -68,15 +69,8 @@ export function FloorStation() {
   // Another station may have moved a batch along.
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 60_000); return () => clearInterval(t); }, []);
 
-  async function start(b: Batch) {
-    if (!await askConfirm(`Start ${b.batchNo} on ${b.machine}?`)) return;
-    setBusy(b.id);
-    const r = await fetch(`/api/production/batches/${b.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "Running" }) });
-    const d = await r.json().catch(() => ({}));
-    setBusy(null);
-    say(r.ok ? `${b.batchNo} started.` : d?.error || "Could not start the batch", r.ok ? "success" : "error");
-    setTick(x => x + 1);
-  }
+  const [starting, setStarting] = useState<string | null>(null);
+  const start = (b: Batch) => setStarting(b.id);
 
   async function check(b: Batch, name: string, result: "Pass" | "Hold" | "Fail", value: string) {
     setBusy(b.id);
@@ -174,6 +168,7 @@ export function FloorStation() {
           </div>
         )}
       </div>
+      {starting && <PreflightDrawer batchId={starting} onClose={() => setStarting(null)} onStarted={msg => { setStarting(null); say(msg, "success"); setTick(x => x + 1); }} />}
 
       {finishing && <FinishLoadDrawer load={finishing} onClose={() => setFinishing(null)} onDone={(msg, warn) => { setFinishing(null); say(msg, warn ? "error" : "success"); setTick(x => x + 1); }} />}
       {weighing && <WeighDrawer batch={weighing} onClose={() => setWeighing(null)} />}

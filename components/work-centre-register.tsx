@@ -22,7 +22,7 @@ import { askConfirm } from "@/lib/dialogs";
 
 type WC = {
   id: string; code: string | null; name: string; labourRate: number; overheadRate: number; status: string;
-  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number; hoursPerDay: number | null; liquorRatio: number | null; steps: string[] | null; fabricForm: string | null; changeoverMinutes: number | null;
+  kind: string | null; maxLoad: number | null; minLoad: number | null; loadUom: string | null; cycleHours: number | null; parallelUnits: number; hoursPerDay: number | null; liquorRatio: number | null; steps: string[] | null; fabricForm: string | null; changeoverMinutes: number | null; shadeDepths: string[] | null;
 };
 
 export function WorkCentreRegister() {
@@ -98,6 +98,7 @@ export function WorkCentreRegister() {
 
 function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: () => void; onSaved: (msg: string) => void }) {
   const [steps, setSteps] = useState<string[]>(wc?.steps ?? []);
+  const [depths, setDepths] = useState<string[]>(wc?.shadeDepths ?? []);
   const [f, setF] = useState({
     name: wc?.name ?? "", code: wc?.code ?? "", labourRate: String(wc?.labourRate ?? ""), overheadRate: String(wc?.overheadRate ?? ""), status: wc?.status ?? "Active",
     kind: wc?.kind ?? "", maxLoad: wc?.maxLoad != null ? String(wc.maxLoad) : "", minLoad: wc?.minLoad != null ? String(wc.minLoad) : "",
@@ -110,7 +111,7 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
     setSaving(true); setErr(null);
     const r = await fetch(wc ? `/api/production/work-centres/${wc.id}` : "/api/production/work-centres", {
       method: wc ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...f, steps, labourRate: f.labourRate || 0, overheadRate: f.overheadRate || 0 }),
+      body: JSON.stringify({ ...f, steps, shadeDepths: depths, labourRate: f.labourRate || 0, overheadRate: f.overheadRate || 0 }),
     });
     const d = await r.json().catch(() => ({}));
     setSaving(false);
@@ -159,6 +160,14 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
               </SelectField>
             </Field>
             <Field label="Clean-down before a lighter shade" hint="Minutes, such as a boil-out."><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
+            <Field label="Shade depths it runs" hint="None ticked means any.">
+              <div className="flex gap-1.5">
+                {["light", "medium", "dark"].map(d => (
+                  <button key={d} type="button" aria-pressed={depths.includes(d)} onClick={() => setDepths(x => (x.includes(d) ? x.filter(y => y !== d) : [...x, d]))}
+                    className={depths.includes(d) ? "rounded-md px-2 py-1 text-[12px] capitalize ring-1 ring-stone-500 bg-stone-700 text-stone-100" : "rounded-md px-2 py-1 text-[12px] capitalize ring-1 ring-stone-700 text-stone-400"}>{d}</button>
+                ))}
+              </div>
+            </Field>
             <Field label="Steps this machine does" className="col-span-2">
               <div className="flex flex-wrap gap-1.5">
                 {STEPS.map(s => (

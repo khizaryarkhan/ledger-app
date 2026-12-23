@@ -1023,6 +1023,7 @@ What a dye lot takes from a received line (0176). The line itself is never alter
 - process: varchar(16) — 0176: the job the lot carries.
 - expected_date: date
 - lab_dip: varchar(12)
+- is_sample: boolean NN =false — 0178: a sample run is never blocked on a lab dip
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id
@@ -2926,6 +2927,8 @@ A machine load (0160): a planned quantity run on one work centre. It may mix pie
 - work_centre_id: uuid NN
 - dye_lot_id: uuid — 0176
 - liquor_ratio: numeric(8, 2) — 0176
+- day_seq: integer — 0178: order within its planned day
+- start_override_reason: varchar(255) — 0178: why a blocked batch was started
 - mo_id: uuid
 - seq: integer NN =1
 - planned_qty: numeric(20, 6) NN
@@ -3246,6 +3249,8 @@ RATE LIMITS — fixed-window limiter backed by Postgres (see lib/rate-limit.ts)
 ### receiving_settings
 - org_id: uuid pk NN
 - weight_limit_pct: numeric(6, 2) NN =1
+- lab_dip_processes: text[] — 0178: null = every dyeing process
+- chem_lead_days: integer
 - fk org_id → organisations.id
 
 ### recurring_templates
@@ -4174,6 +4179,8 @@ Where work is done, and what an hour of it costs (0099). The RATE lives here, no
 - steps: text[] — 0177: the route steps this machine does (lib/dyeing/routes.ts), the fabric form it takes, and the clean-down before a lighter shade.
 - fabric_form: varchar(4)
 - changeover_minutes: integer
+- shade_depths: text[] — 0178: null = any depth
+- boiled_out_at: timestamp — 0178: last clean-down
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id

@@ -57,6 +57,13 @@ export function BatchSchedule() {
     setTick(x => x + 1);
   }
 
+  async function order(m: Machine, day: string) {
+    const r = await fetch("/api/production/schedule", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: { workCentreId: m.id, day } }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) say(d?.error || "Could not set the order", "error"); else say(`${m.name}, ${formatDateShort(day)}: light to dark.`);
+    setTick(x => x + 1);
+  }
+
   async function push(m: Machine) {
     const r = await fetch(`/api/production/schedule?push=${m.id}&from=${today}&tz=${tz}`);
     const d = await r.json().catch(() => ({}));
@@ -89,7 +96,9 @@ export function BatchSchedule() {
         <span className="font-mono text-[11px] text-stone-100">{b.batchNo}</span>
         {b.status !== "Planned" && <span className={`text-[11px] ${b.status === "Running" ? "text-sky-400" : "text-stone-500"}`}>{b.status}</span>}
       </div>
-      <div className="text-[11px] text-stone-400 truncate">{b.customer ?? "Our own stock"}</div>
+      <div className="text-[11px] text-stone-400 truncate">{b.customer ?? "Our own stock"}{(b as any).depth ? ` · ${(b as any).depth}` : ""}</div>
+      {(b as any).noFormula && <div className="text-[11px] text-amber-400">No formula (chemicals unchecked)</div>}
+      {(b as any).short?.length > 0 && <div className="text-[11px] text-rose-400 break-words">Short: {(b as any).short.join(", ")}</div>}
       <div className="text-[11px] text-stone-500 truncate">{fmt.qty(b.qty)} {b.uom ?? ""}{b.formula ? ` · ${b.formula}` : ""}</div>
       {(b.shade || b.promisedDate) && (
         // Red once the planned day, or today for one with no day, is past what the customer was promised.
@@ -170,6 +179,8 @@ export function BatchSchedule() {
                               <div className={`text-[11px] mt-0.5 tabular-nums ${c.over ? "text-rose-400" : "text-stone-500"}`}>{fmt.qty(c.bookedHours)} of {fmt.qty(c.availableHours)} h</div>
                             </div>
                           )}
+                          {(c as any).cleanDownHours > 0 && <div className="text-[11px] text-amber-400 mb-1">includes {fmt.qty((c as any).cleanDownHours)} h clean-down</div>}
+                          {c.batches.length > 1 && <button type="button" onClick={() => order(m, c.day)} className="mb-1 text-[11px] text-sky-400 hover:underline">Suggest order</button>}
                           {c.downHours > 0 && <div className="text-[11px] text-amber-400 mb-1">stopped {fmt.qty(c.downHours)} h</div>}
                           <div className="space-y-1">{c.batches.map(id => by.get(id)).filter((b): b is Batch => !!b).map(chip)}</div>
                         </td>

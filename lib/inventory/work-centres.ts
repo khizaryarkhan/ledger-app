@@ -3,7 +3,7 @@ export interface CapacityFields {
   kind?: string | null; maxLoad?: string | null; minLoad?: string | null; loadUom?: string | null;
   cycleHours?: string | null; parallelUnits?: number;
   liquorRatio?: string | null;
-  steps?: string[] | null; fabricForm?: string | null; changeoverMinutes?: number | null;
+  steps?: string[] | null; fabricForm?: string | null; changeoverMinutes?: number | null; shadeDepths?: string[] | null;
   hoursPerDay?: string | null;
 }
 
@@ -51,6 +51,12 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
     const n = clear(b.changeoverMinutes) ? null : Number(b.changeoverMinutes);
     if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 1440)) return { error: "The changeover must be whole minutes, up to 1440." };
     f.changeoverMinutes = n;
+  }
+  if (b?.shadeDepths !== undefined) {
+    if (b.shadeDepths !== null && !Array.isArray(b.shadeDepths)) return { error: "Choose the shade depths." };
+    const d = [...new Set((b.shadeDepths ?? []).map(String))] as string[];
+    if (d.some(x => !["light", "medium", "dark"].includes(x))) return { error: "Unknown shade depth." };
+    f.shadeDepths = d.length && d.length < 3 ? d : null;
   }
   if (b?.hoursPerDay !== undefined) {
     const v = qty(b.hoursPerDay);

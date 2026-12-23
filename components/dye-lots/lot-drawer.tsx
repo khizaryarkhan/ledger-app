@@ -28,6 +28,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
   const [no, setNo] = useState("");
   const [expected, setExpected] = useState(() => lines.map(l => l.expectedDate).filter(Boolean).sort()[0] ?? "");
   const [labDip, setLabDip] = useState("");
+  const [isSample, setIsSample] = useState(false);
   const [shadeId, setShadeId] = useState("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -64,7 +65,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
     try {
       const res = await fetch(lot ? `/api/customer-stock/dye-lots/${lot.id}` : "/api/customer-stock/dye-lots", {
         method: lot ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(lot ? { lines: payload } : { dyeLotNo: no, process: process || null, expectedDate: expected || null, labDip: labDip || null, shadeId: shadeId || null, lines: payload }),
+        body: JSON.stringify(lot ? { lines: payload } : { dyeLotNo: no, process: process || null, expectedDate: expected || null, labDip: labDip || null, isSample, shadeId: shadeId || null, lines: payload }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d?.error || "Could not save the dye lot");
@@ -96,6 +97,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
                 {LAB_DIPS.map(d => <option key={d} value={d}>{LAB_DIP_LABELS[d]}</option>)}
               </SelectField>
             </Field>
+            <label className="flex items-center gap-2 text-[13px] text-stone-300 self-end pb-2"><input type="checkbox" checked={isSample} onChange={e => setIsSample(e.target.checked)} /> Sample run</label>
             {!lineShade && (
               <Field label="Shade" required hint="These lines were received without one.">
                 <SelectField inset value={shadeId} onChange={e => setShadeId(e.target.value)}>

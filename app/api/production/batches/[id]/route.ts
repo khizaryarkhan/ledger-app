@@ -9,6 +9,8 @@ import { FLOOR_ROLE } from "@/lib/floor";
 import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
 import { setLoadStatus } from "@/lib/dyeing/batches-server";
+import { assertCanStart } from "@/lib/dyeing/preflight-server";
+import { isAdminRole } from "@/lib/formulas/route-helpers";
 import { loadDetail } from "@/lib/dyeing/tracking-server";
 
 /** GET → one load in full: figures, checks and derived quality, loss per source lot, re-runs. Read-only. */
@@ -42,6 +44,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (to === "Done") return bad("Finish a batch with the quantities that went in and came out (Finish on Machine batches).");
   if (!["Running", "Cancelled"].includes(to)) return bad("Choose Running or Cancelled.");
   try {
+    // Every start goes through the pre-flight checks, whichever screen pressed it.
+    if (to === "Running") await assertCanStart(orgId!, params.id, isAdminRole(role), body?.overrideReason);
     return ok(await setLoadStatus(orgId!, params.id, to));
   } catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);

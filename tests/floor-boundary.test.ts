@@ -29,6 +29,8 @@ const src = (p: string) => readFileSync(p, "utf8");
 const ALLOWED: Record<string, string[]> = {
   "production/batches/route.ts": ["GET"],
   "production/batches/[id]/route.ts": ["PATCH"],
+  // The checks shown when the station presses Start, and recording the clean-down. No money in either.
+  "production/batches/[id]/preflight/route.ts": ["GET", "POST"],
   "production/batches/[id]/complete/route.ts": ["POST"],
   "production/batches/[id]/checks/route.ts": ["POST"],
   "production/batches/[id]/ingredients/route.ts": ["GET", "PUT"],

@@ -158,6 +158,36 @@ async function main() {
       await db.delete(S.processRoutes).where(eq(S.processRoutes.orgId, orgId));
     }
 
+    // ── pre-flight ──
+    const P = await import("../lib/dyeing/preflight-server");
+    const Sch = await import("../lib/dyeing/schedule-server");
+    const light = (await H.createShade(orgId, { partyId, name: "E2E Ivory", depth: "light" }, null)).shade!;
+    const pale = await R.receiveGatePass(orgId, { partyId, gatePassNo: `L-${stamp}`, gatePassDate: "2026-12-20", receivedDate: "2026-12-21",
+      lines: [line({ itemId: rib, shadeId: light.id, rollsGate: 2, weightGate: 40, rollsReceived: 2, weightReceived: 40 })] } as any, null);
+    const [pl] = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, pale.id));
+    const paleLot = await D.createDyeLot(orgId, { dyeLotNo: `L ${stamp}`, labDip: "pending", lines: [{ lotId: pl.id, rolls: 2, kg: 40 }] }, null);
+    const day = "2026-12-28";
+    const made = await D.planDyeBatches(orgId, paleLot.id, { batches: [{ workCentreId: machine, plannedStart: day, shares: [{ lotId: pl.id, rolls: 2, kg: 40 }] }] }, null);
+    const pb = made.batches[0].id;
+    await db.update(S.workCentres).set({ changeoverMinutes: 120, shadeDepths: ["light"] }).where(eq(S.workCentres.id, machine));
+    let pre = await P.preflightFor(orgId, pb);
+    check("a pending lab dip blocks, and the rest warns", pre.blocks.length === 1 && pre.warnings.some(w => /No formula/.test(w)), JSON.stringify(pre));
+    check("a lighter shade after a darker one asks for a clean-down", pre.cleanDown, JSON.stringify(pre.warnings));
+    const noAdmin = await refused(P.assertCanStart(orgId, pb, false, "x"));
+    const noReason = await refused(P.assertCanStart(orgId, pb, true, ""));
+    check("only an admin with a reason may start it anyway", /admin/.test(noAdmin) && /reason/i.test(noReason), noAdmin + " | " + noReason);
+    await P.assertCanStart(orgId, pb, true, "Buyer approved by phone");
+    const [kept] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, pb));
+    check("the reason is kept on the batch", kept.startOverrideReason === "Buyer approved by phone");
+    await D.updateDyeLot(orgId, paleLot.id, { isSample: true });
+    check("a sample run is never held for a lab dip", (await P.preflightFor(orgId, pb)).blocks.length === 0);
+    pre = await P.recordCleanDown(orgId, pb);
+    check("recording the clean-down clears the warning", !pre.cleanDown, JSON.stringify(pre.warnings));
+    const board = await Sch.scheduleBoard(orgId, day, 3, 0);
+    const onBoard = board.batches.find(b => b.id === pb);
+    check("the schedule shows depth and unchecked chemicals", onBoard?.depth === "light" && onBoard.noFormula === true, JSON.stringify(onBoard));
+    check("and orders a day", (await Sch.orderDay(orgId, machine, day)).ordered === 1);
+
     const x = await refused(D.dyeLotDetail(otherOrg, first.id));
     check("another organisation cannot see the lot", /not found/.test(x), x);
     check("nothing posted to the books", (await journals()) === before);

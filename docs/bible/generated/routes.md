@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-646 routes.
+647 routes.
 
 ## accounting (29)
 
@@ -88,7 +88,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/edi/sales-orders/[id]`
 - `GET,POST /api/edi/shipments/[id]`
 
-## manufacturing (88)
+## manufacturing (89)
 
 - `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
@@ -151,6 +151,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/production/batches/[id]/complete`
 - `DELETE,POST /api/production/batches/[id]/formula`
 - `GET,POST,PUT /api/production/batches/[id]/ingredients` — body: lines
+- `GET,POST /api/production/batches/[id]/preflight`
 - `POST /api/production/batches/[id]/rerun`
 - `GET,POST,PUT /api/production/batches/[id]/service-cost`
 - `GET /api/production/batches/[id]/weigh-out`
@@ -174,7 +175,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/production/mos/[id]/complete` — query: preview
 - `GET /api/production/mos/[id]/report` — query: download
 - `GET /api/production/performance` — query: asOf, from, to
-- `GET,POST /api/production/schedule` — query: days, from, push, tz
+- `GET,POST /api/production/schedule` — query: days, from, push, tz — body: order
 - `GET,PUT /api/production/utility-rates` — body: rate
 - `GET,POST /api/production/work-centres`
 - `DELETE,PATCH /api/production/work-centres/[id]` — body: code, name

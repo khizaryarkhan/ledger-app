@@ -15,6 +15,7 @@ import { LAB_DIPS, LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
 import { reachCheck, type ProcessLimit } from "@/lib/dyeing/reach";
 import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
 import { LotDrawer } from "@/components/dye-lots/lot-drawer";
+import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { LineRouteDrawer } from "@/components/dye-lots/routes-drawer";
 import { STEP_LABELS } from "@/lib/dyeing/routes";
 import { TONE, processName } from "@/components/dye-lots/list";
@@ -31,6 +32,7 @@ export function DyeLotDetail({ id }: { id: string }) {
   const [lot, setLot] = useState<DyeLotData | null>(null);
   const [err, setErr] = useState("");
   const [planning, setPlanning] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
   const [routing, setRouting] = useState<string | null>(null);   // the line whose route is being edited
   const [adding, setAdding] = useState<ReceivedLine[] | null>(null);
   const [limits, setLimits] = useState<Record<string, ProcessLimit>>({});
@@ -60,10 +62,7 @@ export function DyeLotDetail({ id }: { id: string }) {
   }
   const patch = (body: unknown, done: string) => call(`/api/customer-stock/dye-lots/${id}`, "PATCH", body, done);
 
-  async function start(batchId: string) {
-    if (lot?.labDip === "pending" && !await askConfirm("The lab dip is still pending. Start dyeing anyway?")) return;
-    await call(`/api/production/batches/${batchId}`, "PATCH", { status: "Running" }, "Batch started");
-  }
+  const start = (batchId: string) => setStarting(batchId);
   async function cancel(batchId: string, label: string) {
     if (!await askConfirm(`Cancel ${label}? Its quantity goes back to unbatched.`)) return;
     await call(`/api/production/batches/${batchId}`, "PATCH", { status: "Cancelled" }, "Batch cancelled");
@@ -123,6 +122,7 @@ export function DyeLotDetail({ id }: { id: string }) {
               </SelectField>
             </div>
           </label>
+          <label className="flex items-center gap-2 pb-2 text-stone-300"><input type="checkbox" checked={lot.isSample} onChange={e => patch({ isSample: e.target.checked }, "Saved")} /> Sample run</label>
           {finishes.length > 0 && <p className="text-stone-400 pb-2">Finishes: <span className="text-stone-200">{finishes.join(", ")}</span></p>}
         </div>
 
@@ -225,6 +225,7 @@ export function DyeLotDetail({ id }: { id: string }) {
         const l = lot.lines.find(x => x.lotId === routing)!;
         return <LineRouteDrawer dyeLotId={id} lotId={l.lotId} name={l.label} current={l.route} edited={l.routeEdited} onClose={() => setRouting(null)} onDone={m => { setRouting(null); say(m); load(); }} />;
       })()}
+      {starting && <PreflightDrawer batchId={starting} onClose={() => setStarting(null)} onStarted={m => { setStarting(null); say(m); load(); }} />}
       {planning && (
         <BatchDrawer lotId={id} lotNo={lot.dyeLotNo} partyId={lot.partyId}
           lines={lot.lines.map(l => ({ key: l.lotId, label: l.label, kg: l.unbatchedKg, rolls: l.unbatchedRolls, weights: l.unbatchedWeights }))}

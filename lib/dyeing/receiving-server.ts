@@ -36,7 +36,10 @@ export async function receivingSettingsFor(orgId: string) {
   ]);
   const processes: Record<string, ProcessLimit> = Object.fromEntries(rows.map(r =>
     [r.process, { lossPct: Number(r.lossPct), maxShortenPct: Number(r.maxShortenPct), maxLengthenPct: Number(r.maxLengthenPct) }]));
-  return { weightLimitPct: org ? Number(org.weightLimitPct) : DEFAULT_WEIGHT_LIMIT_PCT, processes };
+  return {
+    weightLimitPct: org ? Number(org.weightLimitPct) : DEFAULT_WEIGHT_LIMIT_PCT, processes,
+    labDipProcesses: org?.labDipProcesses ?? PROCESSES.filter(p => p !== "Wash only"), chemLeadDays: org?.chemLeadDays ?? 2,
+  };
 }
 
 const percent = (v: unknown, label: string) => {
@@ -69,8 +72,20 @@ export async function saveReceivingSettings(orgId: string, body: any) {
     exporter = { partyId: await requireExporter(orgId, body.partyId), wastageBasis: body.wastageBasis };
   }
 
+  const extra: { labDipProcesses?: string[]; chemLeadDays?: number } = {};
+  if (body?.labDipProcesses !== undefined) {
+    if (!Array.isArray(body.labDipProcesses) || body.labDipProcesses.some((p: unknown) => !(PROCESSES as readonly string[]).includes(p as string))) fail("Unknown process.");
+    extra.labDipProcesses = body.labDipProcesses;
+  }
+  if (body?.chemLeadDays !== undefined) {
+    const n = Number(body.chemLeadDays);
+    if (!Number.isInteger(n) || n < 0 || n > 60) fail("Days ahead must be a whole number from 0 to 60.");
+    extra.chemLeadDays = n;
+  }
   if (limit != null) await db.insert(receivingSettings).values({ orgId, weightLimitPct: limit })
     .onConflictDoUpdate({ target: receivingSettings.orgId, set: { weightLimitPct: limit } });
+  if (Object.keys(extra).length) await db.insert(receivingSettings).values({ orgId, ...extra })
+    .onConflictDoUpdate({ target: receivingSettings.orgId, set: extra });
   for (const p of processes) {
     if (!p.values) await db.delete(processLimits).where(and(eq(processLimits.orgId, orgId), eq(processLimits.process, p.process)));
     else await db.insert(processLimits).values({ orgId, process: p.process, ...p.values })

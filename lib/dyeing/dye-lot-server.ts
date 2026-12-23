@@ -130,6 +130,7 @@ export async function suggestLotNo(orgId: string, process: string | null) {
 export type TakeInput = { lotId: string; rolls?: number | null; kg?: number | null; rollIds?: string[] };
 export type DyeLotInput = {
   dyeLotNo?: string; process?: string | null; expectedDate?: string | null; labDip?: string | null; lines?: TakeInput[];
+  isSample?: boolean;
   /** For lines received without a shade. */
   shadeId?: string | null;
 };
@@ -231,7 +232,8 @@ async function writeTakes(orgId: string, dyeLotId: string, shadeId: string, take
 }
 
 function header(input: DyeLotInput) {
-  const out: { expectedDate?: string | null; labDip?: string | null } = {};
+  const out: { expectedDate?: string | null; labDip?: string | null; isSample?: boolean } = {};
+  if (input.isSample !== undefined) out.isSample = !!input.isSample;
   if (input.expectedDate !== undefined) {
     if (input.expectedDate && !isDay(input.expectedDate)) fail("The Expected Completion Date must be a real day.");
     out.expectedDate = input.expectedDate || null;
@@ -259,7 +261,7 @@ export async function createDyeLot(orgId: string, input: DyeLotInput, actorId: s
     : got.takes.map(t => t.line.expectedDate).filter(Boolean).sort()[0] ?? null;
   const [lot] = await db.insert(dyeLots).values({
     orgId, partyId: got.partyId, shadeId: got.shadeId, dyeLotNo: no, noKey: dyeLotKey(no)!, process: got.process,
-    expectedDate: expected, labDip: head.labDip ?? null, createdBy: actorId,
+    expectedDate: expected, labDip: head.labDip ?? null, isSample: !!head.isSample, createdBy: actorId,
   }).onConflictDoNothing().returning({ id: dyeLots.id });
   if (!lot) fail(`Dye lot ${no} already exists.`);
   try { await writeTakes(orgId, lot.id, got.shadeId, got.takes, got.needShade); }
@@ -425,7 +427,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
   const kg = kg2(allocs.reduce((s, a) => s + num(a.kg), 0));
   return {
     id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName: party?.name ?? "", shadeId: d.shadeId, shade: shade?.name ?? "",
-    pantone: shade?.pantoneCode ?? null, process: d.process, expectedDate: d.expectedDate, labDip: d.labDip,
+    pantone: shade?.pantoneCode ?? null, process: d.process, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
     kg, rolls: allocs.reduce((s, a) => s + (a.rolls ?? 0), 0),
     started: batches.some(b => b.status === "Running" || b.status === "Done"),
     state: lotState({ kg, batches: batches.map(asLotBatch), reworkWaiting: waitingFor(id) }),

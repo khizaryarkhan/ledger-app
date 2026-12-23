@@ -7,7 +7,7 @@
 import { requireOrg, ok, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
-import { moveBatches, pushPreview, scheduleBoard } from "@/lib/dyeing/schedule-server";
+import { moveBatches, orderDay, pushPreview, scheduleBoard } from "@/lib/dyeing/schedule-server";
 import { run } from "@/lib/formulas/route-helpers";
 
 export const fetchCache = "force-no-store";
@@ -32,7 +32,10 @@ export async function POST(req: Request) {
   if (modErr) return modErr;
   if (!canPostInventoryTxn(role)) return bad("You don't have permission to plan batches", 403);
   const body = await req.json().catch(() => ({}));
-  try { return ok(await moveBatches(orgId!, body?.moves)); }
+  try {
+    if (body?.order) return ok(await orderDay(orgId!, body.order.workCentreId, body.order.day));
+    return ok(await moveBatches(orgId!, body?.moves));
+  }
   catch (e: any) {
     if (e instanceof LedgerValidationError) return bad(e.message);
     console.error("[schedule] move failed:", e);
