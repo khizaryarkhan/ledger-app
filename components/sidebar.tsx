@@ -426,6 +426,16 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/customer-statement", label: "Customer Stock Statement", icon: ScrollText },
       ],
     },
+    // Shared with Receivables and Payables: these four screens keep this menu (use-workspaces.ts). Invoices and Bills need their module.
+    {
+      label: "Customers and suppliers",
+      items: [
+        { href: "/customers", label: "Customers", icon: Users },
+        ...(on("receivables") ? [{ href: "/invoices", label: "Invoices", icon: FileText }] : []),
+        { href: "/payables/suppliers", label: "Suppliers", icon: Building2 },
+        ...(on("payables") ? [{ href: "/payables/bills", label: "Bills", icon: Receipt }] : []),
+      ],
+    },
     {
       label: "Reports",
       items: [

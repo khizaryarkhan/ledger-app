@@ -100,18 +100,22 @@ export function useWorkspaces() {
   // this fixes ("click Products & Services from Supply Chain, land in
   // Accounting") — checking prefixes before the shared/chrome flags looks
   // reasonable until you notice every listed shared URL matches one of them.
+  const [lastDept, setLastDept] = useState<Department>(() => {
+    if (typeof window === "undefined") return "ar";
+    return ((localStorage.getItem("pa:lastDept") as Department) || "ar");
+  });
+  // Raising an invoice or taking a payment opens a document under /accounting. From Co-Manufacturer it keeps that menu; from every
+  // other workspace it behaves as before.
+  const isDocumentFromProcessing = lastDept === "processing" &&
+    (pathname.startsWith("/accounting/new/") || pathname.startsWith("/accounting/transactions/"));
   const pathDepartment: Department | null =
-    (isChrome || isSharedEntity || isProcessingShared) ? null
+    (isChrome || isSharedEntity || isProcessingShared || isDocumentFromProcessing) ? null
     : isPax ? "pax"
     : isResources ? "resources"
     : isProcessing ? "processing"
     : isSupplyChain ? "supplychain" : isAccounting ? "accounting" : isBatch ? "batch" : isReporting ? "reporting"
     : isPayables ? "ap"
     : "ar";
-  const [lastDept, setLastDept] = useState<Department>(() => {
-    if (typeof window === "undefined") return "ar";
-    return ((localStorage.getItem("pa:lastDept") as Department) || "ar");
-  });
   useEffect(() => {
     if (pathDepartment) { setLastDept(pathDepartment); try { localStorage.setItem("pa:lastDept", pathDepartment); } catch {} }
   }, [pathDepartment]);

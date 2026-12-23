@@ -48,6 +48,14 @@ describe("Processing menu", () => {
     expect(order).toEqual(steps);
   });
 
+  it("links customers, invoices, suppliers and bills, and keeps this menu on them and on their documents", () => {
+    for (const h of ["/customers", "/invoices", "/payables/suppliers", "/payables/bills"]) {
+      expect(hrefs(processing), h).toContain(h);
+      expect(between(hook, "const isSharedEntity", "const pathDepartment"), h).toContain(`"${h}"`);
+    }
+    expect(hook).toMatch(/lastDept === "processing" &&\s*\(pathname\.startsWith\("\/accounting\/new\/"\)/);
+  });
+
   it("never names a group Other, More or Misc", () => {
     expect(processing).not.toMatch(/label:\s*"(Other|Others|More|Misc)"/);
   });
