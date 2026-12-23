@@ -17,7 +17,7 @@ const processing = between(sidebar, "const processingSections", "const paxSectio
 const hrefs = (block: string) => [...block.matchAll(/href:\s*"([^"]+)"/g)].map(m => m[1]);
 
 const CUSTOMER_ONLY = [
-  "/supply-chain/customer-stock", "/supply-chain/customer-deliveries", "/supply-chain/loss-claims",
+  "/supply-chain/customer-stock", "/supply-chain/customer-deliveries", "/supply-chain/rework-returns", "/supply-chain/loss-claims",
   "/supply-chain/customer-statement", "/supply-chain/margin", "/supply-chain/customer-materials",
   // Machine batches, formulas and batch reports exist only for processing work, so Supply Chain no longer lists them.
   "/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports",
