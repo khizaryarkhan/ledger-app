@@ -125,6 +125,16 @@ async function main() {
     const nowBillable = (await D.listDeliveries(orgId, { partyId })).find(x => x.id === d2.id)!;
     const chargedPlan = await Inv.planDeliveryInvoice(orgId, [d2.id]);
     check("charged exporter rework is billable", nowBillable.billableLines === 1 && !chargedPlan.problems.some(x => /Nothing to bill/.test(x)) && (chargedPlan.lines.length === 1 || chargedPlan.unpriced.length === 1), JSON.stringify(chargedPlan));
+    const Rates = await import("../lib/dyeing/rates-server");
+    const [income] = await db.select().from(S.accounts).where(and(eq(S.accounts.orgId, orgId), inArray(S.accounts.type, ["Income", "Other Income"]))).limit(1);
+    const [svc] = income ? await db.insert(S.apItems).values({ orgId, name: "E2E rework service " + stamp, productType: "Service", canBeSold: true, incomeAccountId: income.id } as any).returning() : [];
+    if (svc) {
+      const rate = await Rates.createRate(orgId, { serviceItemId: svc.id, rate: 2, basis: "qty_out", partyId });
+      const priced = await Inv.planDeliveryInvoice(orgId, [d2.id]);
+      check("charged rework is priced at the service rate and says so", priced.lines.length === 1 && near(priced.total, 38) && /chargeable rework/.test(priced.lines[0].description), JSON.stringify(priced.lines));
+      await db.delete(S.serviceRates).where(eq(S.serviceRates.id, rate.id));
+      await db.delete(S.apItems).where(eq(S.apItems.id, svc.id));
+    } else console.log("SKIP pricing: no income account in this organisation");
     const cost = (await Rep.loadReports(orgId, "2020-01-01", "2099-12-31")).reworkCost;
     check("cost of rework splits out the exporter's fault", cost.exporter.batches >= 1 && cost.charged.batches >= 1, JSON.stringify(cost));
 
