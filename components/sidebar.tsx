@@ -449,6 +449,19 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         ...(on("payables") ? [{ href: "/payables/bills", label: "Bills", icon: Receipt }] : []),
       ],
     },
+    // Our own stock, apart from the customers' goods: what we buy, hold and use in the bath.
+    {
+      label: "Dyes and chemicals",
+      items: [
+        { href: "/accounting/products", label: "Products & Services", icon: Package },
+        ...mfg(
+          { href: "/accounting/reports/stock-status", label: "Stock Status", icon: ClipboardList },
+          { href: "/supply-chain/reorder", label: "Reorder Suggestions", icon: ShoppingCart },
+          { href: "/supply-chain/adjustments", label: "Stock Adjustments", icon: Scale },
+          { href: "/accounting/reports/lot-traceability", label: "Lots & Movements", icon: History },
+        ),
+      ],
+    },
     {
       label: "Reports",
       items: [
@@ -466,7 +479,6 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
         ...mfg(
           { href: "/supply-chain/work-centres", label: "Machines", icon: Factory },
-          { href: "/accounting/reports/stock-status", label: "Stock Status", icon: ClipboardList },
         ),
       ],
     },

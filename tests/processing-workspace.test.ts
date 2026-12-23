@@ -53,15 +53,23 @@ describe("Processing menu", () => {
       expect(hrefs(processing), h).toContain(h);
       expect(between(hook, "const isSharedEntity", "const pathDepartment"), h).toContain(`"${h}"`);
     }
-    expect(between(hook, "const isDocumentFromProcessing", "const pathDepartment")).toContain('pathname.startsWith("/accounting/new/")');
+    expect(between(hook, "const isBorrowedByProcessing", "const pathDepartment")).toContain('pathname.startsWith("/accounting/new/")');
   });
 
   it("lists all four purchase screens together, and offers the board as a list only", () => {
-    const purchases = between(processing, 'label: "Purchases"', 'label: "Reports"');
+    const purchases = between(processing, 'label: "Purchases"', 'label: "Dyes and chemicals"');
     expect(hrefs(purchases)).toEqual(["/payables/suppliers", "/accounting/trade/purchase-orders", "/supply-chain/receiving", "/payables/bills"]);
     expect(hrefs(processing)).toContain("/board");
     expect(hook).toContain('pathname === "/board"');
     expect(read("app/(app)/board/page.tsx")).toMatch(/\{!listOnly && \(/);
+  });
+
+  it("has the dye and chemical stock screens, and keeps this menu on them", () => {
+    const stock = between(processing, 'label: "Dyes and chemicals"', 'label: "Reports"');
+    expect(hrefs(stock)).toEqual(["/accounting/products", "/accounting/reports/stock-status", "/supply-chain/reorder", "/supply-chain/adjustments", "/accounting/reports/lot-traceability"]);
+    for (const h of ["/supply-chain/reorder", "/supply-chain/adjustments"]) {
+      expect(between(hook, "const isBorrowedByProcessing", "const pathDepartment"), h).toContain(h);
+    }
   });
 
   it("never names a group Other, More or Misc", () => {

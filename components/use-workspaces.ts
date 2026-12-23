@@ -105,12 +105,13 @@ export function useWorkspaces() {
     if (typeof window === "undefined") return "ar";
     return ((localStorage.getItem("pa:lastDept") as Department) || "ar");
   });
-  // Chasing money opens the Collections Board; raising an invoice or taking a payment opens a document under /accounting. From Co-Manufacturer it keeps that menu; from every
+  // Reorder suggestions and stock adjustments stay Supply Chain screens too. Chasing money opens the Collections Board; raising an invoice or taking a payment opens a document under /accounting. From Co-Manufacturer it keeps that menu; from every
   // other workspace it behaves as before.
-  const isDocumentFromProcessing = lastDept === "processing" &&
-    (pathname === "/board" || pathname.startsWith("/accounting/new/") || pathname.startsWith("/accounting/transactions/"));
+  const isBorrowedByProcessing = lastDept === "processing" &&
+    (pathname === "/board" || pathname.startsWith("/supply-chain/reorder") || pathname.startsWith("/supply-chain/adjustments") ||
+    pathname.startsWith("/accounting/new/") || pathname.startsWith("/accounting/transactions/"));
   const pathDepartment: Department | null =
-    (isChrome || isSharedEntity || isProcessingShared || isDocumentFromProcessing) ? null
+    (isChrome || isSharedEntity || isProcessingShared || isBorrowedByProcessing) ? null
     : isPax ? "pax"
     : isResources ? "resources"
     : isProcessing ? "processing"
