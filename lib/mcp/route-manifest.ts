@@ -97,7 +97,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/admin/organisations", methods: ["DELETE","GET","PATCH","POST"], params: ["confirmName","orgId"], body: ["adminEmail","adminName","adminPassword","name","slug"] },
   { path: "/api/admin/organisations/[id]", methods: ["DELETE"] },
   { path: "/api/admin/organisations/[id]/activate", methods: ["POST"] },
-  { path: "/api/admin/organisations/[id]/modules", methods: ["PATCH"] },
+  { path: "/api/admin/organisations/[id]/modules", methods: ["PATCH"], body: ["dyehouseEdition"] },
   { path: "/api/admin/organisations/[id]/resend-welcome", methods: ["POST"], body: ["email"] },
   { path: "/api/admin/organisations/[id]/subdomain", methods: ["PATCH"], body: ["subdomain"] },
   { path: "/api/admin/organisations/[id]/users", methods: ["DELETE","POST"], params: ["userId"] },

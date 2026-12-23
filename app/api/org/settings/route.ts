@@ -5,6 +5,7 @@ import { eq, and } from "drizzle-orm";
 import { DEFAULT_STAGES, ensureLockedStages, Stage } from "@/lib/stages";
 import { CURRENCY_CODES } from "@/lib/accounting/currencies";
 import { visibleModules } from "@/lib/roles";
+import { isDyehouseEdition } from "@/lib/dyehouse-edition";
 import { memberRole } from "@/lib/roles-server";
 import { countryCodeError, normaliseCountryCode, countryCodeFromName } from "@/lib/countries";
 import { glnError } from "@/lib/gs1";
@@ -75,6 +76,7 @@ export async function GET() {
         multicurrencyEnabled: organisations.multicurrencyEnabled,
         fiscalYearStartMonth: organisations.fiscalYearStartMonth,
         enabledModules: organisations.enabledModules,
+        dyehouseEdition: organisations.dyehouseEdition,
       })
       .from(organisations)
       .where(eq(organisations.id, orgId!))
@@ -130,6 +132,7 @@ export async function GET() {
     multicurrencyEnabled: org?.multicurrencyEnabled ?? false,
     fiscalYearStartMonth: org?.fiscalYearStartMonth ?? 1,
     enabledModules: visibleModules((org?.enabledModules as string[]) ?? ["receivables", "payables", "studio", "accounting"], customRole),
+    dyehouseEdition: isDyehouseEdition((org as any)?.dyehouseEdition, visibleModules((org?.enabledModules as string[]) ?? [], customRole)),
     role: customRole ? { id: customRole.id, name: customRole.name, modules: customRole.modules } : null,
   });
 }

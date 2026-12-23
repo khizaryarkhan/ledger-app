@@ -13,6 +13,7 @@ import {
 import type { ComponentType } from "react";
 import { useData } from "./data-provider";
 import { hasModule, type ModuleKey } from "@/lib/modules";
+import { EDITION_WORKSPACES, isDyehouseEdition } from "@/lib/dyehouse-edition";
 
 export type Department = "ar" | "ap" | "reporting" | "batch" | "accounting" | "supplychain" | "processing" | "resources" | "pax";
 
@@ -131,6 +132,9 @@ export function useWorkspaces() {
     // back to the first real workspace instead of drawing the old menu.
     reporting: false,
   };
+  // Dyehouse edition: the other workspaces are hidden, exactly as if the organisation did not have them in the menu.
+  const edition = isDyehouseEdition(orgSettings?.dyehouseEdition, orgSettings?.enabledModules);
+  if (edition) (Object.keys(deptVisible) as Department[]).forEach((d) => { if (!EDITION_WORKSPACES.includes(d)) deptVisible[d] = false; });
   // A module the org doesn't have never supplies the nav — not from the URL
   // (the page itself shows ModuleGate's notice) and not from a remembered
   // lastDept. Fall back to the first workspace the org does have.
@@ -144,7 +148,7 @@ export function useWorkspaces() {
   const TILE = "bg-stone-800 text-stone-300";
   const TILE_ON = "bg-primary-ink/15 text-primary-ink";
   const ACTIVE = "bg-primary-ink/10 text-primary-ink";
-  const workspaces: Workspace[] = [
+  const owned: Workspace[] = [
     ...(on("receivables") ? [{ key: "ar", label: "Receivables", Icon: ArrowLeftRight, href: "/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("payables") ? [{ key: "ap", label: "Payables", Icon: Package, href: "/payables/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(manufacturingEnabled ? [{ key: "supplychain", label: "Supply Chain", Icon: Workflow, href: "/supply-chain/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
@@ -155,6 +159,7 @@ export function useWorkspaces() {
     ...(on("pax_console") ? [{ key: "pax", label: "PAX Intelligence", Icon: Sparkles, href: "/pax-console", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("studio") ? [{ key: "batch", label: "Studio", Icon: Layers, href: "/batch", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
   ];
+  const workspaces = edition ? owned.filter((w) => EDITION_WORKSPACES.includes(w.key)) : owned;
   const current: Workspace = workspaces.find(w => w.key === department) ?? workspaces[0]
     ?? { key: "none", label: "No modules", Icon: Shield, href: "/settings", active: "bg-stone-800 text-stone-400", tile: TILE, tileActive: TILE };
 

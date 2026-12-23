@@ -154,6 +154,21 @@ export default function CustomerDetailPage() {
     } finally { setSavingModules(false); }
   };
 
+  const toggleEdition = async (enabled: boolean) => {
+    setSavingModules(true);
+    try {
+      const r = await fetch(`/api/admin/organisations/${orgId}/modules`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dyehouseEdition: enabled }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { setToast({ type: "success", message: `Dyehouse edition ${enabled ? "on" : "off"}` }); load(); }
+      else setToast({ type: "error", message: d.error ?? `Failed (${r.status})` });
+    } catch (e: any) {
+      setToast({ type: "error", message: e?.message ?? "Network error" });
+    } finally { setSavingModules(false); }
+  };
+
   const openPriceModal = () => {
     const s = data?.subscription;
     setNewAmount(s?.planAmount != null ? String(s.planAmount / 100) : "");
@@ -413,6 +428,15 @@ export default function CustomerDetailPage() {
             );
           })}
         </div>
+        <label className="flex items-start gap-2.5 mt-3 pt-3 border-t border-stone-800 cursor-pointer">
+          <input type="checkbox" checked={!!org.dyehouseEdition} className="mt-0.5 accent-emerald-500"
+            disabled={savingModules || !(Array.isArray(org.enabledModules) && org.enabledModules.includes("customer_stock"))}
+            onChange={(e) => toggleEdition(e.target.checked)} />
+          <div>
+            <span className="text-[13px] font-medium text-stone-100">Dyehouse edition</span>
+            <p className="text-[11px] text-stone-500 leading-snug mt-0.5">Shows only the Co-Manufacturer and Accounting tabs, a short Create menu, and opens on the Dyehouse Dashboard. Hides screens, does not lock them. Needs Co-manufacturing.</p>
+          </div>
+        </label>
       </Card>
 
       {/* Tabs */}

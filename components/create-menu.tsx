@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Plus, ChevronDown } from "lucide-react";
 import { useData } from "@/components/data-provider";
 import { hasModule } from "@/lib/modules";
+import { editionCreateGroups } from "@/lib/dyehouse-edition";
 
 // QBO-style "+ Create" launcher. Each form posts to the ledger tagged with its
 // transaction type (journal_entries.source_type). Items with an href are live;
@@ -72,7 +73,9 @@ export function CreateMenu() {
   // Each set of forms belongs to a module; with that module off there is
   // nothing to create here, so the button goes rather than opening onto
   // forms the org can't use (the pages are blocked by ModuleGate anyway).
-  const GROUPS: Groups | null = pathname.startsWith("/supply-chain")
+  // The Dyehouse edition offers its own short list everywhere.
+  const GROUPS: Groups | null = orgSettings.dyehouseEdition ? editionCreateGroups(orgSettings.enabledModules)
+    : pathname.startsWith("/supply-chain")
     ? (hasModule(orgSettings.enabledModules, "manufacturing") ? SUPPLY_CHAIN_GROUPS : null)
     : (hasModule(orgSettings.enabledModules, "accounting") ? ACCOUNTING_GROUPS : null);
 

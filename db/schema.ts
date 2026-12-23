@@ -72,6 +72,8 @@ export const organisations = pgTable("organisations", {
   // covers every pre-existing org (core AR/AP/Studio/Accounting); vertical
   // modules like "manufacturing" are opt-in, assigned by a platform admin.
   enabledModules: jsonb("enabled_modules").notNull().default(["receivables", "payables", "studio", "accounting"]),
+  // Shows a Co-Manufacturer organisation as its own product (0184, lib/dyehouse-edition.ts): hides other module tabs. Platform admin sets it.
+  dyehouseEdition: boolean("dyehouse_edition").notNull().default(false),
   // Version of the inventory-accounting seed template this org was provisioned
   // from (lib/accounting/account-roles.ts TEMPLATE_VERSION). null = not yet.
   inventoryTemplateVersion: integer("inventory_template_version"),

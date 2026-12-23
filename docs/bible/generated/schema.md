@@ -2535,6 +2535,7 @@ ORGANISATIONS
 - ai_deletes_enabled: boolean NN =true
 - reporting_enabled: boolean NN =false — enables the Reporting module in the sidebar
 - enabled_modules: jsonb NN — Which product modules this org has access to — see lib/modules.ts. Default covers every pre-existing org (core AR/AP/Studio/Accounting); vertical modules like "manufacturing" are opt-in, assigned by a platform admin.
+- dyehouse_edition: boolean NN =false — Shows a Co-Manufacturer organisation as its own product (0184, lib/dyehouse-edition.ts): hides other module tabs. Platform admin sets it.
 - inventory_template_version: integer — Version of the inventory-accounting seed template this org was provisioned from (lib/accounting/account-roles.ts TEMPLATE_VERSION). null = not yet.
 - last_cron_run: timestamp — Cron run tracking — updated at the end of every cron execution
 - last_cron_stats: jsonb — { escalated, emailsSent, skipped, errors[] }

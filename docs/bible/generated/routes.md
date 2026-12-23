@@ -374,7 +374,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `DELETE,GET,PATCH,POST /api/admin/organisations` — query: confirmName, orgId — body: adminEmail, adminName, adminPassword, name, slug
 - `DELETE /api/admin/organisations/[id]`
 - `POST /api/admin/organisations/[id]/activate`
-- `PATCH /api/admin/organisations/[id]/modules`
+- `PATCH /api/admin/organisations/[id]/modules` — body: dyehouseEdition
 - `POST /api/admin/organisations/[id]/resend-welcome` — body: email
 - `PATCH /api/admin/organisations/[id]/subdomain` — body: subdomain
 - `DELETE,POST /api/admin/organisations/[id]/users` — query: userId

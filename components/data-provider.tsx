@@ -31,6 +31,7 @@ type DataContextType = {
     multicurrencyEnabled: boolean;
     fiscalYearStartMonth: number;
     enabledModules: string[];
+    dyehouseEdition?: boolean;
     company?: Record<string, string | null>;
   };
   refresh: () => Promise<void>;

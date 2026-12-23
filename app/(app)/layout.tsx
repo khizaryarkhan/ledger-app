@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu, Sun, Moon, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import AuthProvider from "@/components/auth-provider";
 import { DataProvider, useData } from "@/components/data-provider";
@@ -18,6 +18,7 @@ import { Toast } from "@/components/ui";
 import { SubscriptionGate } from "@/components/subscription-gate";
 import { ModuleGate } from "@/components/module-gate";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
+import { editionHome } from "@/lib/dyehouse-edition";
 
 function ThemeToggle() {
   const { resolved, setPref } = useTheme();
@@ -34,7 +35,8 @@ function ThemeToggle() {
 }
 
 function AppShell({ children }: { children: React.ReactNode }) {
-  const { loaded, toastState, clearToast } = useData();
+  const { loaded, toastState, clearToast, orgSettings } = useData();
+  const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
@@ -42,6 +44,12 @@ function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (localStorage.getItem("sidebar-collapsed") === "true") setSidebarCollapsed(true);
   }, []);
+
+  // Dyehouse edition: the receivables dashboard is where sign-in lands, so send it on to the dyehouse instead.
+  const sendHome = loaded && !!orgSettings.dyehouseEdition && pathname === "/dashboard";
+  useEffect(() => {
+    if (sendHome) router.replace(editionHome(orgSettings.enabledModules));
+  }, [sendHome, router, orgSettings.enabledModules]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed(v => {
@@ -52,7 +60,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const isAdminRoute  = pathname === "/admin" || pathname.startsWith("/admin/");
   const isReportRoute = pathname === "/ar-report" || pathname.startsWith("/ar-report/");
 
-  if (!loaded) {
+  if (!loaded || sendHome) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-stone-950">
         <div className="text-stone-500 text-sm">Loading…</div>
