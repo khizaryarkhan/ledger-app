@@ -94,7 +94,7 @@ async function main() {
     const rep2 = await R.loadReports(orgId, from, to);
     const s2 = rep2.machines.find(r => r.key === m2.id)!;
     check("a load with no run time adds quantity (199 out) but no hours (still 4)", s2.loads === 2 && near(s2.outQty, 199) && near(s2.hours, 4, 0.01));
-    check("so throughput is not inflated by an instant load: (190 + 9) / 4", near(s2.throughput, 49.75, 0.1), `${s2.throughput}`);
+    check("and throughput leaves its quantity out as well as its hours: 190 / 4", near(s2.throughput, 47.5, 0.1), `${s2.throughput}`);
     // A finished load that never recorded figures is counted and named, not silently dropped.
     const [e] = await db.insert(S.processBatches).values({ orgId, batchNo: "E2E-RPT-E", workCentreId: m2.id, plannedQty: "10", status: "Done", endedAt: new Date() } as any).returning();
     made.batches.push(e.id);

@@ -56,7 +56,7 @@ async function main() {
 
     // ── guards on creating ──
     const over = await refused(B.createLoads(orgId, { lotIds: [own], loads: [{ workCentreId: big.id, qty: 600 }] }, null));
-    check("a load over the machine's largest is refused", !!over && /over this machine's largest load of 500/.test(over), over ?? "");
+    check("a load over the machine's largest is refused", !!over && /over this machine's largest batch of 500/.test(over), over ?? "");
     const inactive = await refused(B.createLoads(orgId, { lotIds: [own], loads: [{ workCentreId: idle.id, qty: 50 }] }, null));
     check("an inactive machine is refused", !!inactive && /inactive/.test(inactive), inactive ?? "");
     const baddate = await refused(B.createLoads(orgId, { lotIds: [own], loads: [{ workCentreId: big.id, qty: 50, plannedStart: "21/12/2026" }] }, null));
@@ -85,7 +85,7 @@ async function main() {
     check("a re-lot cannot take quantity that loads hold", !!relot && /free|nothing/i.test(relot), relot ?? "");
 
     const issue = await refused(V.planIssue(orgId, { id: item.id, name: item.name, productType: item.productType, baseUom: item.baseUom, tracked: true, lotTracked: false,
-      assetAccountId: null, cogsAccountId: null, incomeAccountId: null, expenseAccountId: null, unitCost: null, accounts: null, canBeSold: true, canBePurchased: true } as any, 10));
+      assetAccountId: null, cogsAccountId: null, incomeAccountId: null, expenseAccountId: null, unitCost: null, accounts: null, canBeSold: true, canBePurchased: true } as any, 10, { restrictLotIds: [own] }));
     check("an ordinary issue cannot draw quantity a load holds", !!issue && /only 0/.test(issue), issue ?? "");
     const badDay = await refused(B.createLoads(orgId, { lotIds: [rc.lots[0].id], loads: [{ workCentreId: big.id, qty: 50, plannedStart: "2026-13-45" }] }, null));
     check("an impossible date is a validation error, not a crash", !!badDay && /real day/.test(badDay), badDay ?? "");

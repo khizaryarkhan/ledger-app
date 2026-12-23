@@ -43,7 +43,7 @@ async function main() {
     made.batches.push(bA.id);
     await db.insert(S.processBatchLots).values([{ orgId, batchId: bA.id, lotId: lotA.id, qty: "300" }, { orgId, batchId: bA.id, lotId: lotB.id, qty: "200" }] as any);
 
-    check("a load that has not started cannot be finished", /Start the load/.test(String(await refused(T.completeLoad(orgId, bA.id, { inQty: 500, outQty: 470 })))));
+    check("a load that has not started cannot be finished", /Start the batch/.test(String(await refused(T.completeLoad(orgId, bA.id, { inQty: 500, outQty: 470 })))));
     await B.setLoadStatus(orgId, bA.id, "Running");
     await db.update(S.processBatches).set({ startedAt: hourAgo }).where(eq(S.processBatches.id, bA.id));
     check("nothing in is refused", !!(await refused(T.completeLoad(orgId, bA.id, { inQty: 0, outQty: 5 }))));
@@ -106,7 +106,7 @@ async function main() {
     const rd = await T.loadDetail(orgId, re.id);
     check("it is linked to the original with its reason and takes the lots in proportion", rd.rerunOfNo === "E2E-A" && rd.rerunReason === "Uneven result" && near(rd.sources.find(s => s.lotId === lotA.id)?.qty, 60) && near(rd.sources.find(s => s.lotId === lotB.id)?.qty, 40));
     check("it cannot run more than what came out", /left to run again/.test(String(await refused(T.createRerun(orgId, { fromId: bA.id, reason: "uneven", qty: 400 }, null)))));
-    check("a planned load cannot be run again", /finished load/.test(String(await refused(T.createRerun(orgId, { fromId: re.id, reason: "other", qty: 10 }, null)))));
+    check("a planned load cannot be run again", /finished batch/.test(String(await refused(T.createRerun(orgId, { fromId: re.id, reason: "other", qty: 10 }, null)))));
     check("the original knows what is left to re-run", near((await T.loadDetail(orgId, bA.id)).rerunLeft, 370));
 
     // Finish the re-run: its own loss adds to the lot's loss without counting as new material.

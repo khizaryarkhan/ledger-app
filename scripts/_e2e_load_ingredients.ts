@@ -84,8 +84,8 @@ async function main() {
 
     const dyeBefore = await onHand(Bi.id), saltBefore = await onHand(A.id);
 
-    check("a load that is not finished is refused", /Finish the load first/.test(String(await refused(L.consumeLoadIngredients(orgId, L1.id, null)))));
-    check("the screen's view says why", (await L.ingredientsFor(orgId, L1.id)).blocker?.includes("Finish the load first") === true);
+    check("a load that is not finished is refused", /Finish the batch first/.test(String(await refused(L.consumeLoadIngredients(orgId, L1.id, null)))));
+    check("the screen's view says why", (await L.ingredientsFor(orgId, L1.id)).blocker?.includes("Finish the batch first") === true);
 
     await B.setLoadStatus(orgId, L1.id, "Running"); await T.completeLoad(orgId, L1.id, { inQty: 200, outQty: 190 });
     const r1 = await L.consumeLoadIngredients(orgId, L1.id, null);
@@ -126,7 +126,7 @@ async function main() {
     check("a customer's lot cannot be weighed as an ingredient", /belongs to a customer/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: ownedLot, qty: 1 }]))))));
     check("a lot of another item cannot be weighed for this one", /not a lot of that item/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: dyeLot, qty: 0.1 }]))))));
     check("more than a lot has free is refused", /has only/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: saltLot2, qty: 9999 }]))))));
-    check("an item that is not on the formula is refused", /not on this load/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(crypto.randomUUID(), [{ lotId: saltLot2, qty: 1 }]))))));
+    check("an item that is not on the formula is refused", /not on this batch/.test(String(await refused(L.saveWeighing(orgId, L2.id, w(crypto.randomUUID(), [{ lotId: saltLot2, qty: 1 }]))))));
     check("nothing was saved by the refusals", ((await db.select().from(S.processBatches).where(eq(S.processBatches.id, L2.id)))[0].ingredientActuals ?? null) === null);
 
     const saved = await L.saveWeighing(orgId, L2.id, w(A.id, [{ lotId: saltLot2, qty: 3.5 }]));
