@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardCheck, TrendingDown, RefreshCw, Trash2 } from "lucide-react";
+import { ClipboardCheck, TrendingDown, CalendarClock, RefreshCw, Trash2 } from "lucide-react";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listMoneyCell, type ListColumn,
@@ -32,7 +32,7 @@ export function StockAdjustments() {
   const ccy = orgSettings?.currency ?? "EUR";
   const [rows, setRows] = useState<Adjustment[] | null>(null);
   const [items, setItems] = useState<any[]>([]);
-  const [open, setOpen] = useState<"count" | "writedown" | null>(null);
+  const [open, setOpen] = useState<"count" | "writedown" | "expiry" | null>(null);
   const [toast, setToast] = useState<any>(null);
   async function load() { setRows(await fetch("/api/inventory/adjustments").then(r => r.json()).catch(() => [])); }
   useEffect(() => {
@@ -62,6 +62,7 @@ export function StockAdjustments() {
     <ListPage>
       <ListPageHeader title="Stock Adjustments" subtitle="Counts and write-downs. Each moves stock or its cost lot by lot, and posts one entry.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
+        <Button variant="secondary" icon={CalendarClock} onClick={() => setOpen("expiry")}>Expiry dates</Button>
         <Button variant="secondary" icon={TrendingDown} onClick={() => setOpen("writedown")}>Write down a lot</Button>
         <Button icon={ClipboardCheck} onClick={() => setOpen("count")}>Count stock</Button>
       </ListPageHeader>
@@ -94,6 +95,7 @@ export function StockAdjustments() {
       )}
       {open === "count" && <CountDrawer items={items} onClose={() => setOpen(null)} onDone={m => { setOpen(null); load(); setToast({ message: m, type: "success" }); }} />}
       {open === "writedown" && <WritedownDrawer items={items} onClose={() => setOpen(null)} onDone={m => { setOpen(null); load(); setToast({ message: m, type: "success" }); }} />}
+      {open === "expiry" && <ExpiryDrawer items={items} onClose={() => setOpen(null)} onDone={m => { setOpen(null); setToast({ message: m, type: "success" }); }} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );
@@ -258,6 +260,49 @@ function WritedownDrawer({ items, onClose, onDone }: { items: any[]; onClose: ()
         </Field>
         <Field label="Notes"><input className={controlInset} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
         {amount >= 0.005 && <p className={t.secondary}>Writes <b className="text-stone-200">{fmt.num2(amount)}</b> off to Inventory write-downs.</p>}
+      </div>
+    </Drawer>
+  );
+}
+
+function ExpiryDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => void; onDone: (m: string) => void }) {
+  const [itemId, setItemId] = useState("");
+  // Only the lots the user has touched; the rest keep what they have.
+  const [edited, setEdited] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const lots = useLots(itemId);
+  const changed = (lots ?? []).filter(l => edited[l.id] !== undefined && edited[l.id] !== (l.expiryDate ?? ""));
+  async function save() {
+    setSaving(true); setErr(null);
+    const r = await fetch("/api/inventory/adjustments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lots: changed.map(l => ({ lotId: l.id, expiryDate: edited[l.id] || null })) }) });
+    const d = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) { setErr(d?.error || "Could not save the expiry dates."); return; }
+    onDone(d.updated === 1 ? "Expiry date saved" : `${d.updated} expiry dates saved`);
+  }
+  return (
+    <Drawer title="Expiry dates" subtitle="Add or correct the expiry date of lots already in stock. Stock and accounts do not change." onClose={onClose}
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save dates" err={err} saveDisabled={!changed.length} />}>
+      <div className="space-y-4">
+        <ItemPicker items={items} value={itemId} onChange={v => { setItemId(v); setEdited({}); setErr(null); }} />
+        {itemId && (
+          <div className="rounded-lg border border-stone-800 overflow-hidden">
+            <table className="w-full text-[12px]">
+              <thead><tr className="border-b border-stone-800"><th className={th}>Lot</th><th className={`${th} text-right`}>In stock</th><th className={`${th} w-44`}>Expiry date</th></tr></thead>
+              <tbody>
+                {lots === null && <tr><td colSpan={3} className="px-3 py-3 text-center text-stone-500">Loading…</td></tr>}
+                {lots?.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-center text-stone-500">This item has no lots in stock.</td></tr>}
+                {lots?.map(l => (
+                  <tr key={l.id} className="border-b border-stone-800/50">
+                    <td className="px-3 py-1.5 font-mono text-[12px] text-stone-300">{l.lotNo || "—"}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-stone-400">{fmt.qty(l.remaining)} {l.baseUom || ""}</td>
+                    <td className="px-3 py-1"><input type="date" aria-label={`Expiry date of lot ${l.lotNo ?? ""}`} className={cell} value={edited[l.id] ?? l.expiryDate ?? ""} onChange={e => setEdited(x => ({ ...x, [l.id]: e.target.value }))} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Drawer>
   );

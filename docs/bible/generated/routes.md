@@ -93,7 +93,7 @@ Names only: a listed query parameter or body field is something the route reads,
 
 ## manufacturing (90)
 
-- `DELETE,GET,POST /api/inventory/adjustments` — query: entryId, lotsFor
+- `DELETE,GET,PATCH,POST /api/inventory/adjustments` — query: entryId, lotsFor
 - `GET /api/inventory/alerts`
 - `DELETE,POST /api/inventory/bom-lines` — query: id — body: itemId
 - `DELETE,POST /api/inventory/bom-operations` — query: id — body: description, sortOrder

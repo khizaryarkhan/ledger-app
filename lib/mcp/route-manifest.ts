@@ -290,7 +290,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/guide/[key]", methods: ["GET"] },
   { path: "/api/health", methods: ["GET"] },
   { path: "/api/interest", methods: ["POST"], body: ["companyName","companySize","country","email","fullName","interestedService","message","phone","utmCampaign","utmMedium","utmSource","website"] },
-  { path: "/api/inventory/adjustments", methods: ["DELETE","GET","POST"], params: ["entryId","lotsFor"] },
+  { path: "/api/inventory/adjustments", methods: ["DELETE","GET","PATCH","POST"], params: ["entryId","lotsFor"] },
   { path: "/api/inventory/alerts", methods: ["GET"] },
   { path: "/api/inventory/bom-lines", methods: ["DELETE","POST"], params: ["id"], body: ["itemId"] },
   { path: "/api/inventory/bom-operations", methods: ["DELETE","POST"], params: ["id"], body: ["description","sortOrder"] },

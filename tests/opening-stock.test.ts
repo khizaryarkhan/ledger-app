@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { countContra, openingCountError, expiryDateError } from "@/lib/inventory/adjustment-rules";
+import { countContra, openingCountError, expiryDateError, lotExpiryChanges } from "@/lib/inventory/adjustment-rules";
 
 // Opening stock is not a count gain. A gain credits Inventory adjustments (a
 // cost-of-sales account), which would overstate the first period's margin by
@@ -61,5 +61,23 @@ describe("expiry date on counted-in stock", () => {
     const src = readFileSync("lib/inventory/adjustments.ts", "utf8");
     expect(src).toContain("expiryDateError(input)");
     expect(src).toContain("expiryDate: f.expiryDate || null");
+  });
+});
+
+describe("expiry date on lots already in stock", () => {
+  it("cleans the changes: blank clears, the last entry for a lot wins", () => {
+    expect(lotExpiryChanges([{ lotId: "a", expiryDate: "2027-01-31" }, { lotId: "b", expiryDate: "" }, { lotId: "a", expiryDate: "2027-02-28" }]))
+      .toEqual({ changes: [{ lotId: "a", expiryDate: "2027-02-28" }, { lotId: "b", expiryDate: null }] });
+  });
+  it("refuses nothing to change, a missing lot and a bad date", () => {
+    for (const bad of [undefined, [], [{ expiryDate: "2027-01-01" }], [{ lotId: "a", expiryDate: "2027-02-30" }], [{ lotId: "a" }], [{ lotId: "a", expiryDate: 20270101 }]]) {
+      expect(lotExpiryChanges(bad)).toHaveProperty("error");
+    }
+  });
+  it("checks every lot, including ownership, before writing any", () => {
+    const src = readFileSync("lib/inventory/adjustments.ts", "utf8");
+    const fn = src.slice(src.indexOf("export async function setLotExpiry"), src.indexOf("export async function lotsForItem"));
+    expect(fn.indexOf("ownerPartyId) err(")).toBeGreaterThan(0);
+    expect(fn.indexOf("ownerPartyId) err(")).toBeLessThan(fn.indexOf("db.update(inventoryLots)"));
   });
 });

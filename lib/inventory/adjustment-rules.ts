@@ -38,13 +38,32 @@ export function openingCountError(input: CountShape): string | null {
  * expired or not. The parts are checked as written, never through a Date.
  */
 export function expiryDateError(input: CountShape): string | null {
-  for (const f of input.found ?? []) {
-    if (!f?.expiryDate) continue;
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f.expiryDate));
-    const [y, mo, d] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
-    const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
-    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1] ?? 0;
-    if (!m || y < 1900 || d < 1 || d > days) return "Enter the expiry date as a real date, or leave it blank.";
+  const bad = (input.found ?? []).some(f => f?.expiryDate && !isCalendarDate(String(f.expiryDate)));
+  return bad ? "Enter the expiry date as a real date, or leave it blank." : null;
+}
+
+/** True for a YYYY-MM-DD that exists. */
+export function isCalendarDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1] ?? 0;
+  return y >= 1900 && d >= 1 && d <= days;
+}
+
+export type LotExpiryChange = { lotId: string; expiryDate: string | null };
+
+/** The requested expiry changes, cleaned (blank = no date), or why they can't be saved. */
+export function lotExpiryChanges(input: unknown): { changes: LotExpiryChange[] } | { error: string } {
+  if (!Array.isArray(input) || !input.length) return { error: "Change at least one expiry date." };
+  const changes = new Map<string, string | null>();
+  for (const row of input) {
+    const lotId = typeof row?.lotId === "string" ? row.lotId : "";
+    const raw = row?.expiryDate;
+    if (!lotId) return { error: "Which lot?" };
+    if (raw !== null && raw !== "" && !(typeof raw === "string" && isCalendarDate(raw))) return { error: "Enter the expiry date as a real date, or leave it blank." };
+    changes.set(lotId, raw || null);
   }
-  return null;
+  return { changes: [...changes].map(([lotId, expiryDate]) => ({ lotId, expiryDate })) };
 }

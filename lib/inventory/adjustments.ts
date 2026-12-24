@@ -24,8 +24,9 @@ import { postJournalEntry, LedgerValidationError, type PostLine } from "@/lib/le
 import { loadItemCostInfo, planIssue, commitIssue, commitLotIncrease, commitReceipt, revalueLot, allocatedByLot } from "@/lib/inventory/valuation";
 import { roleAccount } from "@/lib/accounting/account-roles-server";
 import { openingEquityAccountId } from "@/lib/accounting/opening-balances";
-import { openingCountError, countContra, expiryDateError } from "@/lib/inventory/adjustment-rules";
+import { openingCountError, countContra, expiryDateError, lotExpiryChanges } from "@/lib/inventory/adjustment-rules";
 import { resolveLocationId } from "@/lib/inventory/locations";
+import { logEvent } from "@/lib/audit";
 import { round2, round6, roundQty, QTY_EPSILON } from "@/lib/inventory/round";
 
 const err = (m: string): never => { throw new LedgerValidationError(m); };
@@ -186,7 +187,36 @@ export async function listAdjustments(orgId: string) {
   return rows.map(r => ({ ...r, amount: num(r.amount) }));
 }
 
-/** Open lots of an item, for the count and write-down drawers. */
+/**
+ * Set, correct or clear the expiry date of lots already in stock. It moves no
+ * stock and posts nothing; each change is audited with the date it replaced.
+ * Own stock only: a customer's lot is changed where their goods are received.
+ */
+export async function setLotExpiry(orgId: string, input: unknown, actor: { id: string | null; name: string | null }) {
+  const parsed = lotExpiryChanges(input);
+  if ("error" in parsed) err(parsed.error);
+  const { changes } = parsed as { changes: { lotId: string; expiryDate: string | null }[] };
+  const lots = await db.select({ id: inventoryLots.id, lotNo: inventoryLots.lotNo, expiryDate: inventoryLots.expiryDate, ownerPartyId: inventoryLots.ownerPartyId })
+    .from(inventoryLots).where(and(eq(inventoryLots.orgId, orgId), inArray(inventoryLots.id, changes.map(c => c.lotId))));
+  const byId = new Map(lots.map(l => [l.id, l]));
+  // Every lot is checked before any is written.
+  for (const c of changes) {
+    const lot = byId.get(c.lotId);
+    if (!lot) err("One of the lots was not found.");
+    if (lot!.ownerPartyId) err(`Lot ${lot!.lotNo ?? ""} belongs to a customer, so it is not changed here.`);
+  }
+  let updated = 0;
+  for (const c of changes) {
+    const lot = byId.get(c.lotId)!;
+    if ((lot.expiryDate ?? null) === c.expiryDate) continue;
+    await db.update(inventoryLots).set({ expiryDate: c.expiryDate }).where(and(eq(inventoryLots.id, lot.id), eq(inventoryLots.orgId, orgId)));
+    await logEvent({ orgId, eventType: "lot_expiry_set", docId: lot.id, actorId: actor.id, actorName: actor.name, meta: { lotNo: lot.lotNo, from: lot.expiryDate ?? null, to: c.expiryDate } });
+    updated++;
+  }
+  return { updated };
+}
+
+/** Open lots of an item, for the count, write-down and expiry drawers. */
 export async function lotsForItem(orgId: string, itemId: string) {
   // Own stock only: a count or write-down posts to the ledger, and customer-owned goods are not on it.
   const rows = (await db.select().from(inventoryLots)
