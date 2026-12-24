@@ -24,7 +24,7 @@ import { postJournalEntry, LedgerValidationError, type PostLine } from "@/lib/le
 import { loadItemCostInfo, planIssue, commitIssue, commitLotIncrease, commitReceipt, revalueLot, allocatedByLot } from "@/lib/inventory/valuation";
 import { roleAccount } from "@/lib/accounting/account-roles-server";
 import { openingEquityAccountId } from "@/lib/accounting/opening-balances";
-import { openingCountError, countContra } from "@/lib/inventory/adjustment-rules";
+import { openingCountError, countContra, expiryDateError } from "@/lib/inventory/adjustment-rules";
 import { resolveLocationId } from "@/lib/inventory/locations";
 import { round2, round6, roundQty, QTY_EPSILON } from "@/lib/inventory/round";
 
@@ -38,7 +38,7 @@ export type CountInput = {
   date: string;
   lines: { lotId: string; countedQty: number }[];
   /** Stock found that belongs to no lot: a new lot at the stated cost. */
-  found?: { itemId: string; qty: number; unitCost: number; lotNo?: string | null; locationId?: string | null }[];
+  found?: { itemId: string; qty: number; unitCost: number; lotNo?: string | null; locationId?: string | null; expiryDate?: string | null }[];
   notes?: string | null;
   /**
    * Opening stock: what the company already held when it started here. New
@@ -52,6 +52,8 @@ export async function postStockCount(orgId: string, input: CountInput, actorId: 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) err("A valid count date is required.");
   const openingWhy = openingCountError(input);
   if (openingWhy) err(openingWhy);
+  const expiryWhy = expiryDateError(input);
+  if (expiryWhy) err(expiryWhy);
   const opening = input.opening === true;
   const lines = (input.lines ?? []).map(l => ({ lotId: String(l.lotId), counted: roundQty(Math.max(0, Number(l.countedQty) || 0)) }));
   const found = (input.found ?? []).filter(f => f?.itemId && Number(f.qty) > 0);
@@ -124,7 +126,7 @@ export async function postStockCount(orgId: string, input: CountInput, actorId: 
   for (const f of found) {
     const item = items.get(f.itemId)!;
     await commitReceipt(orgId, {
-      itemId: f.itemId, qty: roundQty(Number(f.qty)), unitCost: round6(Number(f.unitCost)), productType: item.productType, lotNo: f.lotNo ?? null,
+      itemId: f.itemId, qty: roundQty(Number(f.qty)), unitCost: round6(Number(f.unitCost)), productType: item.productType, lotNo: f.lotNo ?? null, expiryDate: f.expiryDate || null,
       sourceType: "adjustment", receivedDate: input.date, refType: "StockCount", refId: ref, entryId: entry?.id ?? null, createdBy: actorId,
       note: opening ? "Opening stock" : "Found in count", locationId: f.locationId ? await resolveLocationId(orgId, f.locationId, { label: "Location" }) : null,
     });

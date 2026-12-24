@@ -124,7 +124,7 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
   const [itemId, setItemId] = useState("");
   const [date, setDate] = useState(localToday());
   const [counted, setCounted] = useState<Record<string, string>>({});
-  const [found, setFound] = useState({ qty: "", unitCost: "", lotNo: "" });
+  const [found, setFound] = useState({ qty: "", unitCost: "", lotNo: "", expiryDate: "" });
   const [notes, setNotes] = useState("");
   // Opening stock: what was already held when the books started here. It posts
   // against Opening balance equity, not Inventory adjustments, and is new stock only.
@@ -154,7 +154,7 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
     setSaving(true); setErr(null);
     const lines = opening ? [] : Object.entries(counted).filter(([, v]) => v !== "").map(([lotId, v]) => ({ lotId, countedQty: Number(v) || 0 }));
     const body: any = { kind: "count", date, lines, notes, opening };
-    if (Number(found.qty) > 0) body.found = [{ itemId, qty: Number(found.qty), unitCost: Number(found.unitCost), lotNo: found.lotNo || null }];
+    if (Number(found.qty) > 0) body.found = [{ itemId, qty: Number(found.qty), unitCost: Number(found.unitCost), lotNo: found.lotNo || null, expiryDate: found.expiryDate || null }];
     const r = await fetch("/api/inventory/adjustments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     setSaving(false);
@@ -166,7 +166,7 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Post count" err={err} saveDisabled={!itemId} />}>
       <div className="space-y-5">
         <div className="grid grid-cols-2 gap-4">
-          <ItemPicker items={items} value={itemId} onChange={v => { setItemId(v); setCounted({}); }} />
+          <ItemPicker items={items} value={itemId} onChange={v => { setItemId(v); setCounted({}); setFound({ qty: "", unitCost: "", lotNo: "", expiryDate: "" }); }} />
           <Field label="Count date"><input type="date" className={controlInset} value={date} onChange={e => setDate(e.target.value)} /></Field>
         </div>
         {!opening && <ScanLotInput onLot={scanLot} placeholder="Scan a lot label to count it" />}
@@ -200,10 +200,11 @@ function CountDrawer({ items, onClose, onDone }: { items: any[]; onClose: () => 
         )}
         {itemId && (
           <Section title={opening ? "Opening stock" : "Found stock"} desc={opening ? "Becomes a new lot at the cost you state: the value the stock is carried at." : "Stock that belongs to no lot becomes a new lot at the cost you state."}>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <Field label={`Quantity${item?.baseUom ? ` (${item.baseUom})` : ""}`}><input type="number" min="0" step="any" className={controlInset} value={found.qty} onChange={e => setFound(f => ({ ...f, qty: e.target.value }))} /></Field>
               <Field label="Unit cost"><input type="number" min="0" step="any" className={controlInset} value={found.unitCost} onChange={e => setFound(f => ({ ...f, unitCost: e.target.value }))} /></Field>
               <Field label="Lot no."><input className={controlInset} value={found.lotNo} onChange={e => setFound(f => ({ ...f, lotNo: e.target.value }))} placeholder="optional" /></Field>
+              <Field label="Expiry date" hint="Optional"><input type="date" className={controlInset} value={found.expiryDate} onChange={e => setFound(f => ({ ...f, expiryDate: e.target.value }))} /></Field>
             </div>
           </Section>
         )}

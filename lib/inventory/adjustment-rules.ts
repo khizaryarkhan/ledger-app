@@ -11,7 +11,7 @@
 export type CountShape = {
   opening?: boolean;
   lines?: { lotId: string; countedQty: number }[];
-  found?: { itemId: string; qty: number; unitCost: number }[];
+  found?: { itemId: string; qty: number; unitCost: number; expiryDate?: string | null }[];
 };
 
 /** Which account the stock side of a count posts against. */
@@ -29,5 +29,22 @@ export function openingCountError(input: CountShape): string | null {
   const found = (input.found ?? []).filter(f => f?.itemId && Number(f.qty) > 0);
   if (!found.length) return "Enter the quantity and unit cost of the opening stock.";
   if (found.some(f => !(Number(f.unitCost) > 0))) return "Opening stock needs a unit cost above zero: it is the value the stock is carried at.";
+  return null;
+}
+
+/**
+ * null when every stated expiry date is a real calendar date, else why not. It is
+ * optional, and a past date is allowed: a count records what is on the shelf,
+ * expired or not. The parts are checked as written, never through a Date.
+ */
+export function expiryDateError(input: CountShape): string | null {
+  for (const f of input.found ?? []) {
+    if (!f?.expiryDate) continue;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f.expiryDate));
+    const [y, mo, d] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+    const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1] ?? 0;
+    if (!m || y < 1900 || d < 1 || d > days) return "Enter the expiry date as a real date, or leave it blank.";
+  }
   return null;
 }

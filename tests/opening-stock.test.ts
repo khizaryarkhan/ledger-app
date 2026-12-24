@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { countContra, openingCountError } from "@/lib/inventory/adjustment-rules";
+import { countContra, openingCountError, expiryDateError } from "@/lib/inventory/adjustment-rules";
 
 // Opening stock is not a count gain. A gain credits Inventory adjustments (a
 // cost-of-sales account), which would overstate the first period's margin by
@@ -41,5 +41,25 @@ describe("opening stock", () => {
     expect(src).toContain("openingCountError(input)");
     expect(src).toContain("openingEquityAccountId(orgId)");
     expect(src).toMatch(/accountId: openingEquity, credit: amount/);
+  });
+});
+
+describe("expiry date on counted-in stock", () => {
+  const found = (expiryDate?: string) => ({ found: [{ itemId: "i1", qty: 5, unitCost: 4, expiryDate }] });
+  it("is optional, and a past date is allowed", () => {
+    expect(expiryDateError(found())).toBeNull();
+    expect(expiryDateError(found(""))).toBeNull();
+    expect(expiryDateError(found("2020-01-31"))).toBeNull();
+    expect(expiryDateError(found("2028-02-29"))).toBeNull();
+  });
+  it("refuses a date that does not exist", () => {
+    for (const bad of ["2027-02-29", "2027-13-01", "2027-04-31", "31/12/2027", "0000-01-01"]) {
+      expect(expiryDateError(found(bad))).toMatch(/real date/);
+    }
+  });
+  it("is checked before posting and saved on the new lot", () => {
+    const src = readFileSync("lib/inventory/adjustments.ts", "utf8");
+    expect(src).toContain("expiryDateError(input)");
+    expect(src).toContain("expiryDate: f.expiryDate || null");
   });
 });
