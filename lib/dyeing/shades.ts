@@ -19,7 +19,10 @@ export function colourRef(s: { pantoneCode?: string | null; pantoneSuffix?: stri
   const pantone = s.pantoneCode ? `Pantone ${s.pantoneCode}${s.pantoneSuffix ? ` ${s.pantoneSuffix}` : ""}` : null;
   const name = COLOUR_STANDARDS.find(m => m.value === s.matchAgainst)?.label;
   const other = name && s.matchAgainst !== "pantone" ? [name, s.colorRef].filter(Boolean).join(" ") : s.colorRef ?? null;
-  return [pantone, other].filter(Boolean).join(" · ") || (name ?? null);
+  // The same number typed as both the Pantone code and the reference is said once.
+  const plain = (v: string | null) => (v ?? "").toLowerCase().replace(/pantone|\s/g, "");
+  const again = !!s.pantoneCode && [plain(pantone), plain(s.pantoneCode)].includes(plain(other));
+  return [pantone, again ? null : other].filter(Boolean).join(" · ") || (name ?? null);
 }
 export const SHADE_IMPORT_MAX = 500;
 

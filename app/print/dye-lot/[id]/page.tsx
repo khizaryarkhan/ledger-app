@@ -97,13 +97,15 @@ export default function PrintDyeLotPage() {
         </table>
 
         {batches.length === 0 && <p style={{ fontSize: "9pt" }}>No batches planned yet.</p>}
-        {batches.map(b => (
+        {batches.map(b => {
+          const ratio: number | null = b.liquorRatio ?? b.formula?.mediumRatio ?? null;
+          return (
           <div key={b.id} className="batch">
             <h2>{b.label} · {b.batchNo} · {b.machine}</h2>
             <div className="meta">
               <span>Weight: {fmt.qty(b.qty)} kg</span>
-              <span>Liquor ratio: {b.liquorRatio ? `1:${fmt.qty(b.liquorRatio)}` : "—"}</span>
-              <span>Water: {b.liquorRatio ? `${fmt.qty(Math.round(b.qty * b.liquorRatio))} L` : "—"}</span>
+              <span>Liquor ratio: {ratio ? `1:${fmt.qty(ratio)}` : "—"}</span>
+              <span>Water: {ratio ? `${fmt.qty(Math.round(b.qty * ratio))} L` : "—"}</span>
               <span>{b.shares.map(s => `${nameOf.get(s.lotId) ?? "Line"} ${s.rolls != null ? `${s.rolls} rolls ` : ""}${fmt.qty(s.kg)} kg`).join(" · ")}</span>
             </div>
             {b.formula?.lines?.length ? (
@@ -125,7 +127,8 @@ export default function PrintDyeLotPage() {
               <tbody><tr><td>{b.operator ?? ""}</td><td /><td /><td /></tr></tbody>
             </table>
           </div>
-        ))}
+          );
+        })}
 
         <h2>Result</h2>
         <table className="write">

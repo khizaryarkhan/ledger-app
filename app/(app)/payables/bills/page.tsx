@@ -87,6 +87,7 @@ interface Bill {
   qboId: string | null;
   xeroId: string | null;
   source?: string;
+  entryId?: string | null;
   createdAt: string;
 }
 
@@ -354,7 +355,7 @@ export default function BillsPage() {
                     <td className={listMoneyCell}>
                       {/* Native bills only: a synced bill is paid in QuickBooks/Xero, and posting a payment here would double count it. */}
                       {bill.source === "native" && bill.supplierId && bill.balance > 0 && bill.accountingStatus !== "Voided" && (
-                        <Link href={`/accounting/new/BillPayment?party=${bill.supplierId}`} onClick={(e) => e.stopPropagation()}
+                        <Link href={`/accounting/new/BillPayment?party=${bill.supplierId}${bill.entryId ? `&doc=${bill.entryId}` : ""}`} onClick={(e) => e.stopPropagation()}
                           className="mr-3 text-[12px] font-medium text-emerald-400 hover:text-emerald-300">Pay now</Link>
                       )}
                       <span className="font-medium text-stone-300 text-[13px]">{fmt.money(bill.balance, bill.currency)}</span>
@@ -385,7 +386,7 @@ export default function BillsPage() {
                 actions={[
                   { label: "Open bill", href: `/payables/bills/${p.id}` },
                   ...(p.source === "native" && p.supplierId && p.balance > 0 && p.accountingStatus !== "Voided"
-                    ? [{ label: "Make payment", href: `/accounting/new/BillPayment?party=${p.supplierId}` }] : []),
+                    ? [{ label: "Make payment", href: `/accounting/new/BillPayment?party=${p.supplierId}${p.entryId ? `&doc=${p.entryId}` : ""}` }] : []),
                 ]}
                 onClose={() => setPeekId(null)}
               />

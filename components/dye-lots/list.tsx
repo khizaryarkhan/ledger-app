@@ -25,7 +25,7 @@ const th = "px-2 py-2 text-left text-[12px] font-semibold text-stone-300";
 export function DyeLotList() {
   const router = useRouter();
   const [data, setData] = useState<{ lots: Lot[]; waiting: ReceivedLine[]; shades: ShadeOption[] } | null>(null);
-  const [tab, setTab] = useState<"waiting" | "lots">("waiting");
+  const [chosenTab, setTab] = useState<"waiting" | "lots" | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [creating, setCreating] = useState<ReceivedLine[] | null>(null);
   const [routes, setRoutes] = useState(false);
@@ -43,6 +43,8 @@ export function DyeLotList() {
 
   const today = localToday();
   const waiting = data?.waiting ?? [];
+  // Until someone picks a tab: goods waiting for a lot first, and the lots when nothing waits.
+  const tab = chosenTab ?? (data && waiting.length === 0 ? "lots" : "waiting");
   const chosen = waiting.filter(l => picked.includes(l.lotId));
   const oneJob = chosen.length > 0 && new Set(chosen.map(l => l.partyId)).size === 1
     && new Set(chosen.map(l => l.shadeId ?? "").filter(Boolean)).size <= 1;

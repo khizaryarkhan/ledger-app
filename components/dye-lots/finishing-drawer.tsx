@@ -107,7 +107,9 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
                 {steps.map(s => {
                   const id = `${line.lotId}:${s.step}`, isLast = line.after[line.after.length - 1].step === s.step;
                   // The last step can be sent again if the batch did not finish the first time.
-                  const can = state.status === "Running" && (next.some(x => x.step === s.step)
+                  // A step before the bath may be done while the batch is still only planned.
+                  const early = state.status === "Planned" && !s.done && line.before.some(x => x.step === s.step);
+                  const can = early || state.status === "Running" && (next.some(x => x.step === s.step)
                     || (isLast && s.done && (line.outKg == null || state.lines.every(l => l.outKg != null))));
                   const gsm = s.measures?.gsm;
                   const off = gsm != null && line.reqGsm && state.gsmTolerancePct != null && Math.abs(gsm - line.reqGsm) / line.reqGsm * 100 > state.gsmTolerancePct;

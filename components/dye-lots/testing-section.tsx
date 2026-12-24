@@ -68,6 +68,7 @@ function ReportDrawer({ dyeLotId, draft, onClose, onDone }: { dyeLotId: string; 
     return "error" in read ? { failures: [read.error], missing: [] as string[] } : lineVerdict(l, read.figures, draft.limits);
   });
   const computed: Result = computedResult(verdicts);
+  const judged = Object.values(draft.limits).some(v => typeof v === "number");
   const set = (lotId: string, key: string, v: string) => setFigures(f => ({ ...f, [lotId]: { ...f[lotId], [key]: v } }));
 
   async function save() {
@@ -114,8 +115,7 @@ function ReportDrawer({ dyeLotId, draft, onClose, onDone }: { dyeLotId: string; 
           </tbody>
         </table>
         <div className="text-[12px] space-y-0.5">
-          <p className="text-[13px]">Verdict from the figures: <span className={RESULT_TONE[computed]}>{computed}</span></p>
-          {!Object.values(draft.limits).some(v => typeof v === "number") && <p className="text-amber-400">No test limits are set for this customer, so these figures are recorded but not judged.</p>}
+          {judged ? <p className="text-[13px]">Verdict from the figures: <span className={RESULT_TONE[computed]}>{computed}</span></p> : <p className="text-amber-400">No test limits are set for this customer, so these figures are recorded but not judged. Choose the result yourself.</p>}
           {verdicts.map((v, i) => v.failures.length || v.missing.length ? (
             <p key={draft.lines[i].lotId} className="text-stone-400">{draft.lines[i].label}: {[...v.failures, ...(v.missing.length ? [`not recorded: ${v.missing.join(", ")}`] : [])].join("; ")}</p>
           ) : null)}

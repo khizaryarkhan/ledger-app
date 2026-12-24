@@ -84,7 +84,7 @@ export function LoadsDrawer({ lots, onClose, onDone }: { lots: PlanLot[]; onClos
         body: JSON.stringify({ lotIds: ids, loads: rows.map(r => ({ workCentreId: r.workCentreId, qty: Number(r.qty), plannedStart: r.plannedStart || null, lotId: r.lotId, rollIds: r.rollIds })) }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d?.error || "Could not plan the batches");
-      onDone(`${d.loads.length} batch${d.loads.length === 1 ? "" : "s"} planned: ${d.loads.map((l: any) => l.batchNo).join(", ")}.`);
+      onDone(`${d.loads.length} batch${d.loads.length === 1 ? "" : "es"} planned: ${d.loads.map((l: any) => l.batchNo).join(", ")}.`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
 

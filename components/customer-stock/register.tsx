@@ -149,7 +149,7 @@ export function CustomerStockRegister() {
                     </td>
                     <td className="px-2 py-2 font-mono text-[12px] text-stone-300">{r.lotNo}</td>
                     <td className="px-2 py-2 font-mono text-[12px] text-stone-400">{r.sourceLotNo ?? "—"}</td>
-                    <td className="px-2 py-2 text-stone-500">{r.receivedDate ?? "—"}</td>
+                    <td className="px-2 py-2 text-stone-500 whitespace-nowrap">{r.receivedDate ? formatDateShort(r.receivedDate) : "—"}</td>
                     <td className={`${listNumCell} text-stone-400`}>{fmt.qty(r.received)} {r.baseUom}</td>
                     <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.remaining)} {r.baseUom}</td>
                     <td className={`${listNumCell} text-stone-500`}>
@@ -196,7 +196,7 @@ export function CustomerStockRegister() {
                   <li key={r.id} className="flex items-center gap-3 py-1.5">
                     <span className="font-mono text-[12px] text-stone-300 w-24">{r.receiptNo}</span>
                     <span className="text-stone-200 flex-1">{r.partyName}{r.clientRef ? <span className="text-stone-500"> · {r.clientRef}</span> : null}</span>
-                    <span className="text-stone-500">{r.receivedDate}</span>
+                    <span className="text-stone-500 whitespace-nowrap">{formatDateShort(r.receivedDate)}</span>
                     {r.photoName ? (
                       <a href={`/api/customer-stock/${r.id}/photo`} target="_blank" rel="noopener noreferrer" className="text-[12px] text-sky-400 hover:underline">Photo</a>
                     ) : r.status !== "Void" && (

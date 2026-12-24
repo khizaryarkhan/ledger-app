@@ -30,12 +30,12 @@ type Kind = "estimates" | "purchase-orders" | "sales-orders";
 // hand-rolled header) has no leading-icon slot — neither reference page
 // (invoices, payables/purchase-orders) shows one either, so this isn't a
 // regression, it's the same header shape every other converted list uses.
-const META: Record<Kind, { title: string; singular: string; newType: string; convertTo: string; invoiceVerb: string; fulfil?: string }> = {
-  "estimates":       { title: "Estimates",       singular: "estimate",       newType: "Estimate",     convertTo: "invoice", invoiceVerb: "Invoice" },
-  "purchase-orders": { title: "Purchase Orders", singular: "purchase order", newType: "PurchaseOrder", convertTo: "bill",    invoiceVerb: "Bill" },
+const META: Record<Kind, { title: string; singular: string; newType: string; convertTo: string; invoiceVerb: string; billed: string; fulfil?: string }> = {
+  "estimates":       { title: "Estimates",       singular: "estimate",       newType: "Estimate",     convertTo: "invoice", invoiceVerb: "Invoice", billed: "Invoiced" },
+  "purchase-orders": { title: "Purchase Orders", singular: "purchase order", newType: "PurchaseOrder", convertTo: "bill",    invoiceVerb: "Bill", billed: "Billed" },
   // Sales Orders are fulfilled via Shipping (not converted directly), so the
   // convert action is hidden — see `canConvert` below.
-  "sales-orders":    { title: "Sales Orders",    singular: "sales order",    newType: "SalesOrder",   convertTo: "",        invoiceVerb: "", fulfil: "/supply-chain/shipping" },
+  "sales-orders":    { title: "Sales Orders",    singular: "sales order",    newType: "SalesOrder",   convertTo: "",        invoiceVerb: "", billed: "Invoiced", fulfil: "/supply-chain/shipping" },
 };
 const linkType = (k: Kind) => k === "estimates" ? "Estimate" : k === "purchase-orders" ? "PurchaseOrder" : "SalesOrder";
 
@@ -94,7 +94,7 @@ function buildColumns(kind: Kind, stages: PoStageSet): ListColumn<DocRow>[] {
     // line already carries that information visually, as it always has), but
     // filtering by the underlying status is still useful, so it hangs off this
     // column rather than adding a column the table never used to have.
-    { key: "progress", label: meta.fulfil ? "Fulfilment" : `${meta.invoiceVerb}d`, sort: r => r.pct,
+    { key: "progress", label: meta.fulfil ? "Fulfilment" : meta.billed, sort: r => r.pct,
       filter: { kind: "multi", value: r => r.status } },
   ];
 }
@@ -119,10 +119,10 @@ function exportColumns(kind: Kind, stages: PoStageSet): ExportColumn<DocRow>[] {
     { header: "Currency", value: r => r.currency, width: 9 },
     { header: "Total", value: r => Number(r.total ?? 0), width: 14 },
     ...(meta.fulfil ? [] : [
-      { header: `${meta.invoiceVerb}d (net)`, value: (r: DocRow) => r.invoicedNet, width: 14 },
+      { header: `${meta.billed} (net)`, value: (r: DocRow) => r.invoicedNet, width: 14 },
       { header: "Remaining (net)", value: (r: DocRow) => r.remainingNet, width: 14 },
     ]),
-    { header: meta.fulfil ? "Fulfilled %" : `${meta.invoiceVerb}d %`, value: r => r.pct, width: 12 },
+    { header: meta.fulfil ? "Fulfilled %" : `${meta.billed} %`, value: r => r.pct, width: 12 },
     { header: "Status", value: r => r.status, width: 10 },
   ];
 }
@@ -436,7 +436,7 @@ export function TradeDocList({ kind }: { kind: Kind }) {
                             <button onClick={() => invoiceFull(r.id)} disabled={busyId === r.id} className="text-[11px] font-medium bg-stone-800 hover:bg-stone-700 text-stone-200 rounded px-2 py-1 disabled:opacity-50">{meta.invoiceVerb} remaining</button>
                           </>
                         ) : (
-                          <span className="text-[10px] font-medium border rounded-full px-2 py-0.5 bg-emerald-500/12 text-emerald-400 border-emerald-800/50">Fully {meta.invoiceVerb.toLowerCase()}d</span>
+                          <span className="text-[10px] font-medium border rounded-full px-2 py-0.5 bg-emerald-500/12 text-emerald-400 border-emerald-800/50">Fully {meta.billed.toLowerCase()}</span>
                         )}
                         <a href={`/api/print/pdf?kind=trade&id=${r.id}`}
                           className="p-1 rounded hover:bg-stone-700 text-stone-600 hover:text-stone-200" title={`Download ${meta.singular} PDF`}><Download size={12} /></a>
@@ -495,7 +495,7 @@ export function TradeDocList({ kind }: { kind: Kind }) {
                     ...(kind === "estimates" ? [] : [{ label: "Confirmation", value: p.confirmation }]),
                     ...(p.partyRef ? [{ label: kind === "purchase-orders" ? "Supplier ref" : "Customer PO", value: p.partyRef }] : []),
                     { label: "Lines", value: p.lineCount },
-                    { label: `${meta.invoiceVerb}ed so far`, value: `${Math.round(p.pct)}%` },
+                    { label: `${meta.billed} so far`, value: `${Math.round(p.pct)}%` },
                   ]}
                   actions={[{ label: "View document", href: `/print/trade/${kind}/${p.id}` }]}
                   onClose={() => setPeekId(null)}

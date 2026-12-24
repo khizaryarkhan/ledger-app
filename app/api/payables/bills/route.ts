@@ -42,6 +42,7 @@ export async function GET(req: Request) {
       qboId:           apBills.qboId,
       xeroId:          apBills.xeroId,
       source:          apBills.source,
+      entryId:         apBills.entryId,
       assignedApproverId:  apBills.assignedApproverId,
       approverEmail:          apBills.approverEmail,
       lastApprovalSentAt:     apBills.lastApprovalSentAt,

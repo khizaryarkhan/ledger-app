@@ -3,9 +3,12 @@
 /** The printed delivery challan: grey against finished weight by dye lot, with a total per lot. No prices. */
 
 import { fmt, formatDate } from "@/lib/format";
+import { PrintLetterhead } from "@/components/print-letterhead";
+import type { Letterhead } from "@/lib/dyeing/letterhead";
 import { groupByLot, waste, totalsOf, type ChallanLine, type Totals } from "@/lib/dyeing/challan";
 
 export type ChallanData = {
+  from?: Letterhead;
   deliveryNo: string | null; deliveryDate: string; ref: string | null; note: string | null; status: string; partyName: string | null;
   vehicle: string | null; driver: string | null;
   lines: { lotId: string; qtyOut: number; challan: ChallanLine | null }[];
@@ -51,6 +54,7 @@ export function DeliveryChallan({ data }: { data: ChallanData }) {
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="bar"><button onClick={() => window.print()}>Print</button><span>Delivery challan · {data.deliveryNo ?? ""}</span></div>
       <div className="page">
+        <PrintLetterhead from={data.from} />
         <h1>Delivery challan {data.deliveryNo}</h1>
         {data.status === "Void" && <div className="void">VOID: this delivery was cancelled.</div>}
         <div className="meta">

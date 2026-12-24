@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { fmt, formatDate } from "@/lib/format";
+import { PrintLetterhead } from "@/components/print-letterhead";
 import { METRICS, metricsFor } from "@/lib/dyeing/testing";
 import type { reportById, ReportHeader, ReportLine } from "@/lib/dyeing/testing-server";
 
@@ -63,6 +64,7 @@ export default function PrintTestingReportPage() {
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="bar"><button onClick={() => window.print()}>Print</button><span>Testing report · {report.reportNo} v{report.revision}</span></div>
       <div className="page">
+        <PrintLetterhead from={report.from} />
         <h1>Testing report</h1>
         <div className="meta">{meta.map(([k, v]) => <div key={k}><b>{k}</b>{v}</div>)}</div>
         <table>

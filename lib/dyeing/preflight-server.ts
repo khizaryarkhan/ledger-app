@@ -109,6 +109,7 @@ export async function preflightFor(orgId: string, batchId: string) {
   const mine = shade.get(batchId), before = last.get(w.id);
   const darker = before && needsCleanDown(before.depth, mine?.depth);
   const min = w.minLoad == null ? null : num(w.minLoad);
+  const preDye = await preDyePending(orgId, batchId, mine?.dyeLotId ?? null);
   const got = preflight({
     labDipBlocks: !!mine && !mine.isSample && mine.labDip === "pending" && requiresLabDip(mine.processes, settings.labDipProcesses),
     hasFormula: !!b.formulaId,
@@ -116,9 +117,9 @@ export async function preflightFor(orgId: string, batchId: string) {
     previousDarker: darker ? before!.name : null,
     underMin: min != null && num(b.plannedQty) < min ? min : null,
     depthNotAllowed: mine?.depth && w.shadeDepths?.length && !w.shadeDepths.includes(mine.depth) ? mine.depth : null,
-    preDyePending: await preDyePending(orgId, batchId, mine?.dyeLotId ?? null),
+    preDyePending: preDye,
   });
-  return { batchId, batchNo: b.batchNo, status: b.status, machineId: w.id, machine: w.name, cleanDown: !!darker, ...got };
+  return { batchId, batchNo: b.batchNo, status: b.status, machineId: w.id, machine: w.name, cleanDown: !!darker, preDye: preDye.length > 0, ...got };
 }
 
 /**

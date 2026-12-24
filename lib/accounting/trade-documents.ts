@@ -11,6 +11,7 @@
  * never be over-invoiced, and every invoice is linked back to the estimate.
  */
 
+import { billedNet, billedStatus } from "@/lib/accounting/trade-progress";
 import { db } from "@/db";
 import { tradeDocuments, tradeDocumentLines, apTaxRates, apItems, itemSupplierSkus, parties, projects, stockLocations } from "@/db/schema";
 import { isTracked, itemCanBeSold } from "@/lib/inventory/item-kinds";
@@ -360,21 +361,24 @@ export async function listTradeDocs(orgId: string, kind: TradeKind, today: strin
     arr.push({ orderedBaseQty: Number(l.orderedBaseQty), receivedQty: Number(l.receivedQty), closed: l.closed, requestedDate: l.requestedDate, promisedDate: l.promisedDate });
     linesByDoc.set(l.documentId, arr);
   }
-  const agg = ids.length
+  const amounts = ids.length
     ? await db.select({
-        documentId: tradeDocumentLines.documentId,
-        net: sql<string>`sum(${tradeDocumentLines.amount})`,
-        invoiced: sql<string>`sum(${tradeDocumentLines.invoicedAmount})`,
-      }).from(tradeDocumentLines).where(inArray(tradeDocumentLines.documentId, ids)).groupBy(tradeDocumentLines.documentId)
+        documentId: tradeDocumentLines.documentId, amount: tradeDocumentLines.amount, invoicedAmount: tradeDocumentLines.invoicedAmount,
+        billedQty: tradeDocumentLines.billedQty, orderedBaseQty: tradeDocumentLines.orderedBaseQty,
+      }).from(tradeDocumentLines).where(inArray(tradeDocumentLines.documentId, ids))
     : [];
-  const aggById = new Map(agg.map(a => [a.documentId, { net: Number(a.net ?? 0), invoiced: Number(a.invoiced ?? 0) }]));
+  const aggById = new Map<string, { net: number; invoiced: number }>();
+  for (const l of amounts) {
+    const a = aggById.get(l.documentId) ?? { net: 0, invoiced: 0 };
+    aggById.set(l.documentId, { net: a.net + Number(l.amount), invoiced: a.invoiced + billedNet(l) });
+  }
   return rows.map(r => {
     const a = aggById.get(r.id) ?? { net: Number(r.subtotal), invoiced: 0 };
     const remaining = round2(a.net - a.invoiced);
     return {
       id: r.id, docNumber: r.docNumber, partyLabel: r.partyLabel,
       issueDate: r.issueDate, expiryDate: r.expiryDate, currency: r.currency,
-      total: Number(r.total), status: r.status,
+      total: Number(r.total), status: billedStatus(r.status, a.net, a.invoiced),
       invoicedNet: round2(a.invoiced), netTotal: round2(a.net), remainingNet: remaining,
       pct: a.net > 0 ? Math.round((a.invoiced / a.net) * 100) : 0,
       salesOrderId: r.salesOrderId ?? null,
@@ -399,7 +403,7 @@ export async function tradeDocLines(orgId: string, id: string) {
     .orderBy(tradeDocumentLines.lineNo);
   return lines.map(l => ({
     id: l.id, description: l.description, amount: Number(l.amount),
-    invoiced: Number(l.invoicedAmount), remaining: round2(Number(l.amount) - Number(l.invoicedAmount)),
+    invoiced: billedNet(l), remaining: round2(Number(l.amount) - billedNet(l)),
     taxRateId: l.taxRateId,
     orderedBaseQty: Number(l.orderedBaseQty), receivedQty: Number(l.receivedQty), closed: l.closed,
     requestedDate: l.requestedDate, promisedDate: l.promisedDate,
@@ -427,7 +431,7 @@ export async function convertTradeDoc(orgId: string, id: string, actorId: string
   const pct = plan.percent != null ? Math.max(0, Math.min(100, plan.percent)) : null;
 
   const take = lines.map(l => {
-    const remaining = round2(Number(l.amount) - Number(l.invoicedAmount));
+    const remaining = round2(Number(l.amount) - billedNet(l));
     let net: number;
     if (byId) net = round2(Math.min(byId.get(l.id) ?? 0, remaining));
     else if (pct != null) net = round2(remaining * pct / 100);
@@ -492,7 +496,7 @@ export async function convertTradeDoc(orgId: string, id: string, actorId: string
 
   // Recompute document status from the fresh totals.
   const totalNet = round2(lines.reduce((s, l) => s + Number(l.amount), 0));
-  const invoicedNet = round2(lines.reduce((s, l) => s + Number(l.invoicedAmount), 0) + take.reduce((s, t) => s + t.net, 0));
+  const invoicedNet = round2(lines.reduce((s, l) => s + billedNet(l), 0) + take.reduce((s, t) => s + t.net, 0));
   const status = invoicedNet >= totalNet - 0.005 ? "Closed" : invoicedNet > 0.005 ? "Partial" : "Open";
   await db.update(tradeDocuments)
     .set({ status, convertedEntryId: doc.convertedEntryId ?? entry.id, updatedAt: new Date() })

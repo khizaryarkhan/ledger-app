@@ -9,6 +9,7 @@
 import { requireOrg } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { customerStatement } from "@/lib/dyeing/statement-server";
+import { letterhead } from "@/lib/dyeing/letterhead";
 import { run } from "@/lib/formulas/route-helpers";
 
 export const fetchCache = "force-no-store";
@@ -20,5 +21,7 @@ export async function GET(req: Request) {
   const { error: modErr } = await requireModule(orgId!, "customer_stock");
   if (modErr) return modErr;
   const q = new URL(req.url).searchParams;
-  return run("customer statement", () => customerStatement(orgId!, q.get("partyId"), q.get("from"), q.get("to")));
+  return run("customer statement", async () => ({
+    ...await customerStatement(orgId!, q.get("partyId"), q.get("from"), q.get("to")), sender: await letterhead(orgId!),
+  }));
 }

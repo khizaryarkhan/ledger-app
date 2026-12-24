@@ -6,8 +6,11 @@
  */
 
 import { fmt, formatDate } from "@/lib/format";
+import { PrintLetterhead } from "@/components/print-letterhead";
+import type { Letterhead } from "@/lib/dyeing/letterhead";
 
 export type StatementSheetData = {
+  sender?: Letterhead;
   customer: { id: string; name: string }; from: string; to: string; balanced: boolean;
   rows: { lotId: string; lotNo: string | null; sourceLotNo: string | null; descriptor: string | null; itemName: string; uom: string | null; opening: number; received: number; converted: number; other: number; deliveredOut: number; loss: number; closing: number; rework: number; reworkLoss: number }[];
   totals: { uom: string; opening: number; received: number; converted: number; other: number; delivered: number; loss: number; closing: number; rework: number; reworkLoss: number }[];
@@ -40,6 +43,7 @@ export function CustomerStatementSheet({ data }: { data: StatementSheetData }) {
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="bar"><button onClick={() => window.print()}>Print</button><span>Stock statement · {data.customer.name}</span></div>
       <div className="page">
+        <PrintLetterhead from={data.sender} />
         <h1>Stock statement</h1>
         <div className="meta">
           <div><b>Customer</b>{data.customer.name}</div>

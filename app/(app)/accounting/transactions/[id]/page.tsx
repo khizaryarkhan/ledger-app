@@ -136,8 +136,8 @@ export default function TransactionDetailPage() {
   const partyLine = (data?.lines ?? []).find((l: any) => l.nameId && (l.nameType === "Customer" || l.nameType === "Vendor"));
   const partyForPay: string | null = partyLine?.nameId ?? docPartyId;
   const payHref = e && !reversed && !isReversal && partyForPay
-    ? (e.sourceType === "Invoice" ? { label: "Receive payment", href: `/accounting/new/Payment?party=${partyForPay}` }
-      : e.sourceType === "Bill" ? { label: "Pay bill", href: `/accounting/new/BillPayment?party=${partyForPay}` } : null)
+    ? (e.sourceType === "Invoice" ? { label: "Receive payment", href: `/accounting/new/Payment?party=${partyForPay}&doc=${e.id}` }
+      : e.sourceType === "Bill" ? { label: "Pay bill", href: `/accounting/new/BillPayment?party=${partyForPay}&doc=${e.id}` } : null)
     : null;
   // Opening a posted transaction shows the SAME form it was entered on
   // (QBO/QBD parity) for every type that form already knows how to edit —

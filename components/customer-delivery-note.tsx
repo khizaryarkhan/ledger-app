@@ -6,8 +6,11 @@
  */
 
 import { fmt, formatDate } from "@/lib/format";
+import { PrintLetterhead } from "@/components/print-letterhead";
+import type { Letterhead } from "@/lib/dyeing/letterhead";
 
 export type DeliveryNoteData = {
+  from?: Letterhead;
   deliveryNo: string | null; deliveryDate: string; ref: string | null; note: string | null; status: string; partyName: string | null;
   lines: { id: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; uom: string | null; descriptor: string | null; batchNo: string | null; qtyOut: number; released: number; loss: number; lossPct: number | null; checks: { name: string; result: string; value: string | null }[]; rework?: boolean }[];
   totals: { qtyOut: number; released: number; loss: number };
@@ -41,6 +44,7 @@ export function CustomerDeliveryNote({ data }: { data: DeliveryNoteData }) {
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="bar"><button onClick={() => window.print()}>Print</button><span>Delivery note · {data.deliveryNo ?? ""}</span></div>
       <div className="page">
+        <PrintLetterhead from={data.from} />
         <h1>Delivery note</h1>
         {data.status === "Void" && <div className="void">VOID: this delivery was cancelled.</div>}
         <div className="meta">

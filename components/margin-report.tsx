@@ -67,7 +67,7 @@ export function MarginReportPage() {
         {err ? <p className="text-[13px] text-rose-400">{err}</p> : !rep ? <p className="text-[13px] text-stone-500">Preparing…</p> : (
           <>
             {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} batches. Only the earliest are shown: choose a shorter period.</div>}
-            {rep.total.uncostedLoads > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.total.uncostedLoads} batch{rep.total.uncostedLoads === 1 ? " has" : "s have"} no cost recorded (no formula and no cost to run), so the margin below is overstated by what {rep.total.uncostedLoads === 1 ? "it" : "they"} cost.</div>}
+            {rep.total.uncostedLoads > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.total.uncostedLoads} batch{rep.total.uncostedLoads === 1 ? " has" : "es have"} no cost recorded (no formula and no cost to run), so the margin below is overstated by what {rep.total.uncostedLoads === 1 ? "it" : "they"} cost.</div>}
             {rep.rows.length === 0 ? <p className={t.secondary}>No customer batch finished in this period.</p> : (
               <div className="rounded-lg border border-stone-800 overflow-x-auto">
                 <table className="w-full text-[12px]">

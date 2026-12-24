@@ -93,7 +93,7 @@ export function LoadReportsPage() {
         <div className="flex flex-wrap items-end gap-4 mt-3">
           <div className="w-40"><Field label="Finished from"><input type="date" className={controlInset} value={from} onChange={e => setFrom(e.target.value)} /></Field></div>
           <div className="w-40"><Field label="to"><input type="date" className={controlInset} value={to} onChange={e => setTo(e.target.value)} /></Field></div>
-          {rep && <p className="text-[13px] text-stone-300 pb-1.5"><b className="tabular-nums">{rep.overall.loads}</b> batch{rep.overall.loads === 1 ? "" : "s"}{rep.overall.reruns > 0 ? ` (${rep.overall.reruns} re-run${rep.overall.reruns === 1 ? "" : "s"}${rep.overall.rerunPct != null ? `, ${fmt.qty(rep.overall.rerunPct)} % of first-time batches` : ""})` : ""}
+          {rep && <p className="text-[13px] text-stone-300 pb-1.5"><b className="tabular-nums">{rep.overall.loads}</b> batch{rep.overall.loads === 1 ? "" : "es"}{rep.overall.reruns > 0 ? ` (${rep.overall.reruns} re-run${rep.overall.reruns === 1 ? "" : "s"}${rep.overall.rerunPct != null ? `, ${fmt.qty(rep.overall.rerunPct)} % of first-time batches` : ""})` : ""}
             {rep.overall.perUnit.map(u => <span key={u.uom} className="text-stone-400"> · {fmt.qty(u.inQty)} in, {fmt.qty(u.outQty)} out {u.uom}{u.lossPct != null ? `, loss ${fmt.qty(u.lossPct)} %` : ""}</span>)}</p>}
         </div>
       </div>
@@ -101,7 +101,7 @@ export function LoadReportsPage() {
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
         {err ? <p className="text-[13px] text-rose-400">{err}</p> : !rep ? <p className="text-[13px] text-stone-500">Preparing…</p> : (
           <>
-            {rep.withoutFigures > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.withoutFigures} finished batch{rep.withoutFigures === 1 ? "" : "s"} in this period never recorded what went in and came out, so {rep.withoutFigures === 1 ? "it is" : "they are"} not in the figures below.</div>}
+            {rep.withoutFigures > 0 && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">{rep.withoutFigures} finished batch{rep.withoutFigures === 1 ? "" : "es"} in this period never recorded what went in and came out, so {rep.withoutFigures === 1 ? "it is" : "they are"} not in the figures below.</div>}
             {rep.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rep.limit.toLocaleString()} batches. Only the earliest are shown: choose a shorter period.</div>}
             {rep.reworkCost && rep.reworkCost.total > 0 && <CostOfRework c={rep.reworkCost} />}
             {rep.rework && rep.rework.loads > 0 && (
@@ -166,7 +166,7 @@ function RightFirstTime({ rft }: { rft: Rft }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(240px,300px)_1fr]">
         <div className="rounded-lg border border-stone-800 px-4 py-3">
           <div className="text-[34px] leading-none font-semibold text-stone-100 tabular-nums">{o.rftPct == null ? dash : `${fmt.qty(o.rftPct)} %`}</div>
-          <p className="text-[13px] text-stone-300 mt-2"><b className="tabular-nums">{o.right}</b> of <b className="tabular-nums">{o.judged}</b> first-time batch{o.judged === 1 ? "" : "s"} right first time</p>
+          <p className="text-[13px] text-stone-300 mt-2"><b className="tabular-nums">{o.right}</b> of <b className="tabular-nums">{o.judged}</b> first-time batch{o.judged === 1 ? "" : "es"} right first time</p>
           {o.misses > 0 && <p className="text-[12px] text-amber-400 mt-0.5">{o.misses} had to be done again or failed a check</p>}
           {o.pending > 0 && <p className="text-[12px] text-stone-400 mt-0.5">{o.pending} on hold, not counted yet</p>}
           {o.perUnit.map(u => <p key={u.uom} className="text-[12px] text-stone-400 mt-1">By quantity: {fmt.qty(u.rightQty)} of {fmt.qty(u.judgedQty)} {u.uom} ({u.rftPct == null ? "—" : `${fmt.qty(u.rftPct)} %`})</p>)}

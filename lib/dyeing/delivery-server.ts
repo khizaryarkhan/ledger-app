@@ -10,6 +10,7 @@
  */
 
 import { db } from "@/db";
+import { letterhead } from "@/lib/dyeing/letterhead";
 import { waitingForReport } from "@/lib/dyeing/testing-server";
 import { shareInfo, type ShareInfo } from "@/lib/dyeing/challan-server";
 import { greyPart, type ChallanLine } from "@/lib/dyeing/challan";
@@ -370,7 +371,7 @@ export async function deliveryNote(orgId: string, id: string) {
     return { ...l, challan: l.challan as ChallanLine | null, rework: !!l.reworkLineId, qtyOut, released, loss: num(l.loss), lossPct: released > 0 ? Math.round(((released - qtyOut) / released) * 1e6) / 1e4 : null, checks: latest(l.batchId), invoiceEntryId: inv.get(l.id)?.entryId ?? null };
   });
   return {
-    id: d!.d.id, deliveryNo: d!.d.deliveryNo, deliveryDate: d!.d.deliveryDate, ref: d!.d.ref, note: d!.d.note, vehicle: d!.d.vehicle, driver: d!.d.driver, status: d!.d.status, partyName: d!.partyName,
+    id: d!.d.id, deliveryNo: d!.d.deliveryNo, deliveryDate: d!.d.deliveryDate, ref: d!.d.ref, note: d!.d.note, vehicle: d!.d.vehicle, driver: d!.d.driver, status: d!.d.status, partyName: d!.partyName, from: await letterhead(orgId),
     lines: out, totals: { qtyOut: roundQty(out.reduce((s, l) => s + l.qtyOut, 0)), released: roundQty(out.reduce((s, l) => s + l.released, 0)), loss: roundQty(out.reduce((s, l) => s + l.loss, 0)) },
   };
 }

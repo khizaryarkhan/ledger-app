@@ -32,7 +32,7 @@ import { suggestLot as suggestLotNo } from "@/lib/inventory/lot-suggestion-clien
 const isFPWIP = (it: any) => ["FinishedProduct", "WorkInProgress"].includes(kindOf(it?.productType).kind);
 import { CREDIT_REASONS, CREDIT_TYPES, RECEIVED_DATE_TYPES } from "@/lib/accounting/entry-reasons";
 import { CalcInput, CellSelect, Field, QtyUnitField, Section, SelectField, cell, control, fieldLabel, tableHead, th as thCls } from "@/components/form-kit";
-import { localToday, ymd, fmt } from "@/lib/format";
+import { localToday, ymd, fmt, formatDateShort } from "@/lib/format";
 import { useStockLocations } from "@/components/location-picker";
 import { shipToOneLine } from "@/lib/customer-ship-to";
 import { INCOTERMS, incotermOf, termsLabel } from "@/lib/party-terms";
@@ -45,6 +45,8 @@ export type DocType =
 
 type Cfg = {
   title: string;
+  /** What the saved document is called, when the title is an action ("Pay bill" makes a supplier payment). */
+  noun?: string;
   mode: "lineItems" | "payment" | "transfer" | "deposit";
   side?: "sales" | "purchase";
   party?: "Customer" | "Vendor";
@@ -83,8 +85,8 @@ const CFG: Record<DocType, Cfg> = {
   Bill:          { title: "Bill",            mode: "lineItems", side: "purchase",  party: "Vendor",   partyLabel: "Supplier", tax: true, lineMode: "both", terms: true, refLabel: "Supplier ref", submit: "Save bill",           blurb: "A supplier bill to pay later. Posts Dr Expense and Input Tax, Cr Accounts Payable." },
   Expense:       { title: "Expense",         mode: "lineItems", side: "purchase",  party: "Vendor",   partyLabel: "Supplier", tax: true, lineMode: "both", bank: "Paid from", refLabel: "Reference",  submit: "Save expense",        blurb: "A cost paid directly. Posts Dr Expense and Input Tax, Cr Bank." },
   VendorCredit:  { title: "Supplier credit", mode: "lineItems", side: "purchase",  party: "Vendor",   partyLabel: "Supplier", tax: true, lineMode: "both", submit: "Save supplier credit", blurb: "A credit from a supplier. Posts Dr Accounts Payable, Cr Expense and Input Tax." },
-  Payment:       { title: "Receive payment", mode: "payment",   party: "Customer", partyLabel: "Customer", bank: "Deposit to", refLabel: "Reference no.", submit: "Save payment",        blurb: "Record money received from a customer. Posts Dr Bank, Cr Accounts Receivable." },
-  BillPayment:   { title: "Pay bill",        mode: "payment",   party: "Vendor",   partyLabel: "Supplier", bank: "Paid from",  refLabel: "Reference no.", submit: "Save payment",        blurb: "Pay a supplier. Posts Dr Accounts Payable, Cr Bank." },
+  Payment:       { title: "Receive payment", noun: "customer payment", mode: "payment",   party: "Customer", partyLabel: "Customer", bank: "Deposit to", refLabel: "Reference no.", submit: "Save payment",        blurb: "Record money received from a customer. Posts Dr Bank, Cr Accounts Receivable." },
+  BillPayment:   { title: "Pay bill", noun: "supplier payment", mode: "payment",   party: "Vendor",   partyLabel: "Supplier", bank: "Paid from",  refLabel: "Reference no.", submit: "Save payment",        blurb: "Pay a supplier. Posts Dr Accounts Payable, Cr Bank." },
   Deposit:       { title: "Bank deposit",    mode: "deposit",   lineMode: "account", bank: "Deposit to", submit: "Save deposit",        blurb: "Money into a bank account. Posts Dr Bank, Cr the source accounts." },
   Transfer:      { title: "Transfer",        mode: "transfer",  submit: "Save transfer",       blurb: "Move money between two accounts. Posts Dr the destination, Cr the source." },
   Estimate:      { title: "Estimate",        mode: "lineItems", side: "sales",    party: "Customer", partyLabel: "Customer", tax: true, lineMode: "both", trade: "estimates",       dateLabel2: "Valid until",  submit: "Save estimate",       blurb: "A quote for a customer — no ledger impact until you convert it to an invoice." },
@@ -482,7 +484,9 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   // "?party=<id>" opens a NEW document already addressed to that party ("Make
   // payment" on a supplier row, "Pay now" on a bill). One shot, new documents
   // only, and only for a party the loaded list actually contains.
+  // "&doc=<entry id>" also ticks that bill or invoice, so "Pay now" on one pays that one.
   const prefilledParty = useRef(false);
+  const wantedDoc = useRef<string | null>(null);
   useEffect(() => {
     if (prefilledParty.current || parties.length === 0 || editIdProp || editId) return;
     const q = new URLSearchParams(window.location.search);
@@ -490,6 +494,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     const want = q.get("party");
     if (!want || !parties.some(p => p.id === want)) return;
     prefilledParty.current = true;
+    wantedDoc.current = q.get("doc");
     onParty(want);
     // eslint-disable-next-line
   }, [parties]);
@@ -588,7 +593,13 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
       setOpenDocs(null); setAlloc({}); setCredits(null); setCreditAlloc({});
       const side = cfg.party === "Vendor" ? "vendor" : "customer";
       fetch(`/api/transactions/open?side=${side}&partyId=${id}`).then(r => r.json())
-        .then(d => setOpenDocs(Array.isArray(d) ? d : [])).catch(() => setOpenDocs([]));
+        .then(d => {
+          const open: any[] = Array.isArray(d) ? d : [];
+          setOpenDocs(open);
+          const hit = open.find(x => x.id === wantedDoc.current);
+          wantedDoc.current = null;
+          if (hit) { setAlloc({ [hit.id]: String(hit.openFx) }); setAmount(String(hit.openFx)); }
+        }).catch(() => setOpenDocs([]));
       fetch(`/api/transactions/credits?side=${side}&partyId=${id}`).then(r => r.json())
         .then(d => setCredits(Array.isArray(d) ? d : [])).catch(() => setCredits([]));
     } else { setOpenDocs(null); setAlloc({}); setCredits(null); setCreditAlloc({}); }
@@ -1187,14 +1198,14 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
       <div className="p-6 max-w-2xl mx-auto">
         <div className="rounded-lg bg-stone-900 border border-stone-800 p-8 text-center">
           <div className="w-12 h-12 rounded-full bg-emerald-500/15 flex items-center justify-center mx-auto mb-4"><Check size={24} className="text-emerald-400" /></div>
-          <h2 className="text-[18px] font-semibold text-white">{cfg.title} posted</h2>
+          <h2 className="text-[18px] font-semibold text-white">{cfg.noun ? "Payment" : cfg.title} posted</h2>
           <p className="text-[13px] text-stone-400 mt-1">
             {done.docNumber && <span className="font-mono">{done.docNumber}</span>}
             {done.txnNo != null && <span className="text-stone-600"> · TXN-{String(done.txnNo).padStart(6, "0")}</span>}
             {" "}for <span className="text-stone-200 font-medium">{money(totals.total)}</span> {currency || home}
           </p>
           <div className="flex items-center justify-center gap-3 mt-6">
-            <button onClick={reset} className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-[13px] font-medium">New {cfg.title.toLowerCase()}</button>
+            <button onClick={reset} className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-[13px] font-medium">New {cfg.noun ?? cfg.title.toLowerCase()}</button>
             <Link href={cfg.trade ? `/accounting/trade/${cfg.trade}` : "/accounting/reports/general-ledger"} className="px-4 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[13px]">{cfg.trade ? `View ${cfg.title.toLowerCase()}s` : "View in ledger"}</Link>
           </div>
         </div>
@@ -1234,7 +1245,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/20 flex items-center justify-center shrink-0"><FileText size={17} className="text-emerald-400" /></div>
             <div className="min-w-0">
-              <h1 className="text-[18px] font-semibold text-stone-100 leading-tight truncate">{editId ? (readOnly ? "View" : "Edit") : "New"} {cfg.title.toLowerCase()}</h1>
+              <h1 className="text-[18px] font-semibold text-stone-100 leading-tight truncate">{editId ? (readOnly ? "View" : "Edit") : "New"} {cfg.noun ?? cfg.title.toLowerCase()}</h1>
               <p className="text-[11px] text-stone-500 truncate">{cfg.blurb}</p>
             </div>
           </div>
@@ -1314,7 +1325,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                   </Field>
                 </>
               )}
-              <Field label={`${cfg.title} no.`}>
+              <Field label={`${cfg.noun ? "Payment" : cfg.title} no.`}>
                 <input value={docNumber} onChange={e => setDocNumber(e.target.value)} placeholder="Auto" className={`${input} font-mono`} />
               </Field>
               <Field label="Date" required>
@@ -1495,8 +1506,8 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                             return (
                               <tr key={d.id} className="border-b border-stone-800/50">
                                 <td className="px-3 py-2"><input type="checkbox" checked={checked} onChange={() => toggleRow(d)} className="accent-emerald-600" /></td>
-                                <td className="px-3 py-2"><span className="text-stone-200 font-medium">{d.docNumber}</span> <span className="text-[11px] text-stone-500">({d.date})</span></td>
-                                <td className={`px-3 py-2 ${overdue ? "text-rose-400" : "text-stone-400"}`}>{d.dueDate || "—"}{overdue ? " ⚠" : ""}</td>
+                                <td className="px-3 py-2"><span className="text-stone-200 font-medium">{d.docNumber}</span> <span className="text-[11px] text-stone-500">({formatDateShort(d.date)})</span></td>
+                                <td className={`px-3 py-2 ${overdue ? "text-rose-400" : "text-stone-400"}`}>{d.dueDate ? formatDateShort(d.dueDate) : "—"}{overdue ? " ⚠" : ""}</td>
                                 <td className="px-3 py-2 text-right tabular-nums text-stone-400">{money(d.totalFx)}</td>
                                 <td className="px-3 py-2 text-right tabular-nums text-stone-300">{money(d.openFx)}</td>
                                 <td className="px-3 py-2 text-right">

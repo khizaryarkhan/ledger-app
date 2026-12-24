@@ -13,7 +13,7 @@ import { useData } from "@/components/data-provider";
 import { suggestLot } from "@/lib/inventory/lot-suggestion-client";
 import { Plus, RefreshCw, X, Loader, Check, Trash2, FileText, ChevronLeft, ChevronRight, Truck, Package, Boxes, Pencil, Search, Clock, Tag } from "lucide-react";
 import { kindOf } from "@/lib/inventory/item-kinds";
-import { fmt, localToday } from "@/lib/format";
+import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { orderOptions, type OrderOption } from "@/lib/inventory/order-options";
 import { Field, Section, SelectField, controlInset, Drawer, QtyUnitField } from "@/components/form-kit";
@@ -158,7 +158,7 @@ export function ReceivingConsole() {
                       </td>
                       <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.receiptNo || r.id.slice(0, 8)}</td>
                       <td className="px-2 py-2 text-stone-200">{r.supplierLabel || "—"}</td>
-                      <td className="px-2 py-2 text-stone-400">{r.receiptDate}</td>
+                      <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(r.receiptDate)}</td>
                       <td className={`${listNumCell} text-stone-300`}>{money(r.grirTotal)}</td>
                       <td className={`${listNumCell} text-stone-400`}>{money(r.billedAmount)}</td>
                       <td className={listMoneyCell}><span className={r.open > 0.005 ? "text-amber-400 font-medium" : "text-stone-500"}>{money(r.open)}</span></td>
@@ -559,7 +559,7 @@ function PostedScreen({ info, onAnother, onBill, onOpen, onDone }: {
             className="w-full text-left rounded-lg bg-primary hover:bg-primary-hover text-white px-4 py-3 flex items-center gap-3 disabled:opacity-60">
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-semibold">Create the bill for this receipt</span>
-              <span className="block text-[12px] text-white/75 mt-0.5">Have the supplier's invoice? Match it now.</span>
+              <span className="block text-[12px] opacity-80 mt-0.5">Have the supplier's invoice? Match it now.</span>
             </span>
             <ChevronRight size={16} className="shrink-0" />
           </button>

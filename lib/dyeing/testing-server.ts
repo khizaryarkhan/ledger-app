@@ -4,6 +4,7 @@
  */
 
 import { db } from "@/db";
+import { letterhead } from "@/lib/dyeing/letterhead";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { batchSteps, loadChecks, parties, receivingSettings, testLimits, testReports } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
@@ -160,7 +161,8 @@ export async function createReport(orgId: string, input: ReportInput, isAdmin: b
 export async function reportById(orgId: string, id: string) {
   if (!isUuid(id)) fail("Report not found.");
   const [row] = await db.select().from(testReports).where(and(eq(testReports.orgId, orgId), eq(testReports.id, id))).limit(1);
-  return row ?? fail("Report not found.");
+  if (!row) return fail("Report not found.");
+  return { ...row, from: await letterhead(orgId) };
 }
 
 /** What passed reports actually achieved, newest first: fed back to receiving for the same fabric and required GSM. */

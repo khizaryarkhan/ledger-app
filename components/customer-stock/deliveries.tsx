@@ -64,7 +64,7 @@ export function DeliveryRegister() {
     { key: "inv", label: "Invoiced", sort: r => (r.invoiced ? 1 : 0), filter: { kind: "multi", value: r => (r.invoiced ? "Invoiced" : "Not invoiced") } },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
-  const lv = useListView(list, COLS, { storageKey: "customer-deliveries", defaultSort: "date" });
+  const lv = useListView(list, COLS, { storageKey: "customer-deliveries", defaultSort: "date", defaultDir: "desc" });
   const sel = useRowSelection(lv.rows);
   // Only posted, not-yet-invoiced deliveries of ONE customer can go on an invoice.
   const picked = lv.rows.filter(r => sel.isSelected(r.id));

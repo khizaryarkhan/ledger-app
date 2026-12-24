@@ -399,7 +399,9 @@ export default function InvoicesPage() {
         // A native invoice opens its real form first, as QBO's "Edit invoice" does;
         // the collections page (chase, disputes, commitments) is the secondary view.
         const actions = p.journalEntryId
-          ? [{ label: "Edit invoice", href: `/accounting/transactions/${p.journalEntryId}` }, { label: "Collections view", href: `/invoices/${p.id}` }]
+          ? [{ label: "Edit invoice", href: `/accounting/transactions/${p.journalEntryId}` },
+            ...(p.outstanding > 0 && p.customerId ? [{ label: "Receive payment", href: `/accounting/new/Payment?party=${p.customerId}&doc=${p.journalEntryId}` }] : []),
+            { label: "Collections view", href: `/invoices/${p.id}` }]
           : [{ label: "Open invoice", href: `/invoices/${p.id}` }];
         return (
           <TxnPeek
