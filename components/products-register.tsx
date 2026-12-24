@@ -691,14 +691,19 @@ function SkuDrawer({ item, sku, onClose, onSaved }: { item: any; sku?: any; onCl
 
 /* ----------------------------- Supplier-link drawer ----------------------------- */
 
-function SupplierSkuDrawer({ item, open, link, onClose, onSaved }: { item: any; open: boolean; link?: any; onClose: () => void; onSaved: () => void }) {
+export function SupplierSkuDrawer({ item, open, link, forSupplier, elevated, onClose, onSaved }: {
+  item: any; open: boolean; link?: any;
+  /** Opened from a document already addressed to this supplier: the link is for them and nobody else. */
+  forSupplier?: { id: string; name: string; currency?: string | null };
+  elevated?: boolean; onClose: () => void; onSaved: () => void;
+}) {
   const [suppliers, setSuppliers] = useState<any[]>([]);
   // The real supplier-creation drawer (same one used from Payables/Suppliers),
   // not a QuickAdd kind — QuickAdd no longer handles "supplier" at all, to
   // avoid two different "Add new supplier" forms existing in the app.
   const [showNewSupplier, setShowNewSupplier] = useState(false);
   const [f, setF] = useState<Record<string, string>>({
-    supplierId: link?.supplierId ?? "",
+    supplierId: link?.supplierId ?? forSupplier?.id ?? "",
     // Defaults to the item's own unit: links created from purchase history
     // (0090) carry no supplier UoM, and an empty unit reads as a broken record.
     supplierUom: link?.supplierUom || item.baseUom || "",
@@ -748,7 +753,7 @@ function SupplierSkuDrawer({ item, open, link, onClose, onSaved }: { item: any; 
     : `${supplierChain}${crossDim ? ` — enter what 1 ${f.supplierUom} is in ${base} to convert` : ""}`;
 
   // Currency is the SUPPLIER's, set on the supplier and fixed there.
-  const supplier = suppliers.find(s => s.id === f.supplierId);
+  const supplier = forSupplier ?? suppliers.find(s => s.id === f.supplierId);
   const currency = (supplier?.currency || link?.currency || "").trim();
 
   // Price levels on offer: the ones this link actually has.
@@ -795,17 +800,18 @@ function SupplierSkuDrawer({ item, open, link, onClose, onSaved }: { item: any; 
   }
 
   return (
-    <Drawer title={link ? `Edit ${link.supplierName || "supplier link"}` : "Link supplier"}
+    <Drawer title={link ? `Edit ${link.supplierName || "supplier link"}` : forSupplier ? `Link to ${forSupplier.name}` : "Link supplier"}
       subtitle={`${item.name} · stocked in ${base || "no base UoM"}${open ? " · any supplier may supply it" : ""}`}
-      onClose={onClose} wide
+      onClose={onClose} wide elevated={elevated}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={link ? "Save changes" : "Link supplier"} err={err} />}>
       <div className="space-y-3">
         <Fold title="Supplier" summary={link?.supplierName || supplier?.name}>
           <Field label="Supplier" required>
-            <SelectField inset value={f.supplierId} disabled={!!link} title={link ? "A link's supplier can't change — link the item to the other supplier instead." : undefined}
+            <SelectField inset value={f.supplierId} disabled={!!link || !!forSupplier} title={link ? "A link's supplier can't change — link the item to the other supplier instead." : undefined}
               onChange={e => { if (e.target.value === "__add__") { setShowNewSupplier(true); return; } set("supplierId")(e.target.value); }}>
               <option value="">Select supplier…</option>
               {link && !suppliers.some(s => s.id === link.supplierId) && <option value={link.supplierId}>{link.supplierName || "Current supplier"}</option>}
+              {forSupplier && !suppliers.some(s => s.id === forSupplier.id) && <option value={forSupplier.id}>{forSupplier.name}</option>}
               {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               <option value="__add__">+ Add new supplier…</option>
             </SelectField>

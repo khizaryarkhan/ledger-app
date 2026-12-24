@@ -231,3 +231,11 @@ export function sourcingViolations(
   }
   return out;
 }
+
+/**
+ * Purchasable items that only lack a link to this supplier: what a purchase form offers under "Not linked yet".
+ * An item that cannot be bought at all is not one of them, because linking it would not help.
+ */
+export function unlinkedItems<T extends SourcingItem>(items: T[], linkedItemIds: Set<string>): T[] {
+  return items.filter(it => itemCanBePurchased(it) && !allowsAnySupplier(it.sourcingPolicy) && !linkedItemIds.has(it.id));
+}

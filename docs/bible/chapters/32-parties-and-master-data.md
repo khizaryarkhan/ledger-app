@@ -56,6 +56,7 @@ A "party" is a business or person we trade with. Customers and suppliers live in
 - `restricted` items may only be bought on PO / Bill / Expense lines from suppliers linked in `item_supplier_skus`; `open` items from anyone, in the base unit, with NO pack configuration. New tracked items default to restricted; services and non-inventory to open.
 - The link holds the supplier's unit (`supplier_uom`), optional inner/outer pack sizes and types, a `conversion_factor` (base per supplier unit, needed when units are of different kinds), the price as quoted (`quoted_price` at `price_basis` unit/inner/outer), the supplier's currency, lead time, minimum order and `is_preferred` (one per item, database-enforced).
 - Prices are quoted per ONE supplier unit; a line's rate per order unit is derived through the base unit so every pack level reconciles. A supplier's price is only defaulted on a document whose currency equals the link's currency.
+- A Purchase Order, Bill or Expense form lists the items its supplier is not linked to under "Not linked to <supplier> yet". Choosing one opens the link drawer for that supplier, and once saved the item goes on the line with the price and packs just entered. Linking is an admin action (`POST /api/inventory/supplier-skus`).
 - Once a document uses a link, the fields that decide quantity (unit, pack sizes, conversion factor) are frozen; names, price, lead time and barcodes stay editable. A link's supplier never changes.
 - Item names are unique per organisation, ignoring case and spacing.
 

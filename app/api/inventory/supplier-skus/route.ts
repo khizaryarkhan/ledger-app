@@ -130,7 +130,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { error, orgId, role } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!["company_admin", "super_admin"].includes(role!)) return bad("Only an admin can link a supplier to an item. Ask an admin to link it.", 403);
   const b = await req.json().catch(() => ({}));
   const item = await loadItem(orgId!, String(b?.itemId));
   if (!item) return bad("Item not found", 404);

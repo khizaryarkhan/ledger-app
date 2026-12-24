@@ -19,10 +19,10 @@ import { DocumentEmailModal } from "@/components/document-email-modal";
 import { DocumentAttachmentsPanel } from "@/components/document-attachments-panel";
 import { upload } from "@vercel/blob/client";
 import { DocumentAuditPanel } from "@/components/document-audit-panel";
-import { NewItemDrawer } from "@/components/products-register";
+import { NewItemDrawer, SupplierSkuDrawer } from "@/components/products-register";
 import { isTracked, kindOf } from "@/lib/inventory/item-kinds";
 import { orderOptions, salesOrderOptions, perSupplierUnit, ratePerOrderUnit, type OrderOption } from "@/lib/inventory/order-options";
-import { sourcingViolations, SOURCING_ENFORCED_TYPES, allowsAnySupplier } from "@/lib/inventory/sourcing";
+import { sourcingViolations, SOURCING_ENFORCED_TYPES, allowsAnySupplier, unlinkedItems } from "@/lib/inventory/sourcing";
 import { calcLineTax, type TaxCodeRates } from "@/lib/accounting/tax-engine";
 import { suggestLot as suggestLotNo } from "@/lib/inventory/lot-suggestion-client";
 
@@ -202,6 +202,9 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   const [supplierLinks, setSupplierLinks] = useState<any[] | null>(null);
   // The escape hatch: show every item regardless of kind or supplier link.
   const [showAllItems, setShowAllItems] = useState(false);
+  // An item picked before this supplier was linked to it: linked here, then put on its line.
+  const [linking, setLinking] = useState<{ item: any; lineIndex: number } | null>(null);
+  const [linkedPick, setLinkedPick] = useState<{ itemId: string; lineIndex: number } | null>(null);
   const [taxes, setTaxes] = useState<any[]>([]);
   // Native tax engine (Phase 3c/3d) — only populated for a native (non-synced)
   // org; empty array for a synced one, so the picker below simply shows no
@@ -734,6 +737,41 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     return list;
   }, [items, showAllItems, cfg.side, supplierLinks]);
   const hiddenItemCount = items.length - visibleItems.length;
+  const notLinked = useMemo(
+    () => (SOURCING_ENFORCED_TYPES.has(type) && supplierLinks ? unlinkedItems(items, new Set(supplierLinks.map((l: any) => l.itemId))) : []),
+    [items, supplierLinks, type]);
+  /** The picker's items, then the ones this supplier is not linked to yet: choosing one opens the link first. */
+  function itemOptions(current: string): ReactNode {
+    const pending = new Set(notLinked.map(x => x.id));
+    const shown = visibleItems.some(x => x.id === current) || !current ? visibleItems : [...visibleItems, items.find(x => x.id === current)].filter(Boolean);
+    const waiting = notLinked.filter(x => x.id !== current);
+    return (
+      <>
+        {shown.filter((x: any) => x.id === current || !pending.has(x.id)).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        {waiting.length > 0 && (
+          <optgroup label={`Not linked to ${selectedParty?.name || "this supplier"} yet`}>
+            {waiting.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </optgroup>
+        )}
+      </>
+    );
+  }
+  // Runs once the supplier's links have been read again, so the line takes the new price and packs.
+  useEffect(() => {
+    if (!linkedPick) return;
+    setLinkedPick(null);
+    onItem(linkedPick.lineIndex, linkedPick.itemId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedPick]);
+  async function onSupplierLinked() {
+    if (!linking) return;
+    const rows = await fetch(`/api/inventory/supplier-skus?supplierId=${encodeURIComponent(partyId)}`).then(r => r.json()).catch(() => null);
+    const pick = { itemId: linking.item.id, lineIndex: linking.lineIndex };
+    setLinking(null);
+    if (!Array.isArray(rows)) { setErr("The supplier is linked, but the form could not read it back. Reload the page to use it."); return; }
+    setSupplierLinks(rows);
+    setLinkedPick(pick);
+  }
   const partyLockedCurrency: string | null = mcEnabled && selectedParty?.currency ? selectedParty.currency : null;
 
   // A Bank/Credit Card account can carry its own currency (Chart of Accounts
@@ -882,6 +920,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     if (itemId === "__add__") { setQuickAdd({ kind: "item", lineIndex: i }); return; }
     const it = items.find(x => x.id === itemId);
     if (!it) { setLine(i, { itemId: "" }); return; }
+    if (notLinked.some(x => x.id === itemId)) { setLinking({ item: it, lineIndex: i }); return; }
     applyItem(i, it);
     if (cfg.trade === "purchase-orders" || cfg.trade === "sales-orders") loadPacks(itemId);
   }
@@ -1824,16 +1863,15 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                                     <option value="">Select item…</option>
                                     {/* An item already on the line stays selectable even when the
                                         narrowing would hide it — reopening must not blank a line. */}
-                                    {(visibleItems.some(x => x.id === l.itemId) || !l.itemId
-                                      ? visibleItems
-                                      : [...visibleItems, items.find(x => x.id === l.itemId)].filter(Boolean)
-                                    ).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                                    {itemOptions(l.itemId)}
                                     <option value={ADD}>+ Add new item…</option>
                                   </CellSelect>
                                   {l.itemId && <input value={l.description} onChange={e => setLine(i, { description: e.target.value })} placeholder="Description" className={`${cell} !h-7 !text-[12px] text-stone-400 mt-0.5`} />}
                                 </td>
                                 <td className="px-1.5 py-1 align-top">
                                   {!l.itemId ? <div className="px-2 py-1.5 text-stone-600">—</div>
+                                    : notLinked.some(x => x.id === l.itemId)
+                                      ? <button type="button" onClick={() => setLinking({ item: it, lineIndex: i })} className="px-2 py-1.5 text-[12px] font-medium text-amber-400 hover:underline">Link to this supplier</button>
                                     : links.length === 0
                                       ? <div className="px-2 py-1.5 text-[12px] text-stone-500" title="This supplier has no SKU for the item, so it is ordered in the item's base unit.">No SKU · base unit</div>
                                       : (
@@ -2085,10 +2123,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                                 {/* An item already on the line always stays selectable, even when
                                     the current narrowing would hide it — otherwise reopening a saved
                                     document silently blanks its own lines. */}
-                                {(visibleItems.some(x => x.id === l.itemId) || !l.itemId
-                                  ? visibleItems
-                                  : [...visibleItems, items.find(x => x.id === l.itemId)].filter(Boolean)
-                                ).map((it: any) => <option key={it.id} value={it.id}>{it.name}</option>)}
+                                {itemOptions(l.itemId)}
                                 <option value={ADD}>+ Add new item…</option>
                               </CellSelect>
                               {isOrderDoc && l.itemId && (() => {
@@ -2416,6 +2451,11 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
       {quickAdd && (quickAdd.kind === "customer" || quickAdd.kind === "supplier") && (
         <PartyDrawer type={quickAdd.kind === "customer" ? "customers" : "suppliers"} elevated
           onClose={() => setQuickAdd(null)} onCreated={onQuickCreated} />
+      )}
+      {linking && selectedParty && (
+        <SupplierSkuDrawer item={linking.item} open={false} elevated
+          forSupplier={{ id: partyId, name: selectedParty.name, currency: selectedParty.currency }}
+          onClose={() => setLinking(null)} onSaved={onSupplierLinked} />
       )}
       {quickAdd && quickAdd.kind === "item" && (
         <NewItemDrawer initialProductType="Service" elevated simple
