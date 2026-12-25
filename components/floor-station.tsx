@@ -141,7 +141,7 @@ export function FloorStation() {
                   <div className="text-[20px] font-semibold text-stone-100 leading-tight">{b.shade ?? <span className="text-stone-500">No shade recorded</span>}</div>
                   <div className="text-[13px] text-stone-400">
                     {b.ownerName ?? "Our own stock"} · {b.sources.map(s => s.itemName).filter((v, i, a) => a.indexOf(v) === i).join(", ")}
-                    <br />{fmt.qty(b.plannedQty)} {b.loadUom ?? ""}{b.rollCount ? ` · ${b.rollCount} roll${b.rollCount === 1 ? "" : "s"}` : ""} · {b.machine}
+                    <br />{fmt.weight(b.plannedQty)} {b.loadUom ?? ""}{b.rollCount ? ` · ${b.rollCount} roll${b.rollCount === 1 ? "" : "s"}` : ""} · {b.machine}
                     <br />Lot {b.sources.map(s => s.lotNo).join(", ")}
                   </div>
                   <div className="text-[13px]">
@@ -176,7 +176,7 @@ export function FloorStation() {
       {finishing && <FinishLoadDrawer load={finishing} onClose={() => setFinishing(null)} onDone={(msg, warn) => { setFinishing(null); say(msg, warn ? "error" : "success"); setTick(x => x + 1); }} />}
       {weighing && <WeighDrawer batch={weighing} onClose={() => setWeighing(null)} />}
       {stopOpen && <StoppageDrawer machines={machines} onClose={() => setStopOpen(false)} onDone={() => { setStopOpen(false); say("Stoppage recorded."); }} />}
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
@@ -225,7 +225,7 @@ function WeighDrawer({ batch, onClose }: { batch: Batch; onClose: () => void }) 
 
   return (
     <Drawer title={`Weigh ${batch.batchNo ?? "batch"}`} size="2xl" onClose={onClose}
-      subtitle={`${batch.formula ? `${batch.formula.code} v${batch.formula.version} · ${batch.formula.name} · ` : ""}${fmt.qty(batch.plannedQty)} ${batch.loadUom ?? ""} on ${batch.machine}`}
+      subtitle={`${batch.formula ? `${batch.formula.code} v${batch.formula.version} · ${batch.formula.name} · ` : ""}${fmt.weight(batch.plannedQty)} ${batch.loadUom ?? ""} on ${batch.machine}`}
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       {lines === null ? <p className="text-[13px] text-stone-500">{err ?? "Loading…"}</p>
         : consumed ? <p className="text-[13px] text-emerald-400">The ingredients for this batch have already been used up.</p>

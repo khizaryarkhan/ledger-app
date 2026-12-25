@@ -79,10 +79,10 @@ export const dueStatusBadge = (status: string) => {
   return map[status] || "neutral";
 };
 
-export const Button = ({ children, variant = "primary", size = "md", onClick, disabled, icon: Icon, type = "button", className = "" }: any) => {
+export const Button = ({ children, variant = "primary", size = "md", onClick, disabled, icon: Icon, type = "button", className = "", title }: any) => {
   const variants: Record<string, string> = {
     primary: "bg-emerald-500 text-white hover:bg-emerald-400 disabled:bg-stone-700 disabled:text-stone-500",
-    secondary: "bg-stone-800 text-stone-200 ring-1 ring-stone-700 hover:bg-stone-700 hover:ring-stone-600",
+    secondary: "bg-stone-800 text-stone-200 ring-1 ring-stone-700 hover:bg-stone-700 hover:ring-stone-600 disabled:opacity-50 disabled:cursor-not-allowed",
     ghost: "text-stone-400 hover:bg-stone-800 hover:text-stone-100",
     danger: "bg-rose-600 text-white hover:bg-rose-500",
   };
@@ -90,7 +90,7 @@ export const Button = ({ children, variant = "primary", size = "md", onClick, di
   // text-sm gave and is why buttons read heavier here than in the portal.
   const sizes: Record<string, string> = { sm: "h-7 px-2.5 text-[12px] gap-1.5", md: "h-9 px-3.5 text-[13px] gap-2", lg: "h-10 px-4 text-[13px] gap-2" };
   return (
-    <button type={type} onClick={onClick} disabled={disabled}
+    <button type={type} onClick={onClick} disabled={disabled} title={title}
       className={`inline-flex items-center justify-center font-semibold rounded-md transition-colors ${variants[variant]} ${sizes[size]} ${className}`}>
       {Icon && <Icon size={size === "sm" ? 13 : 15} strokeWidth={2} />}
       {children}
@@ -181,14 +181,16 @@ export const EmptyState = ({ icon: Icon, title, description, action }: any) => (
   </div>
 );
 
-export const Toast = ({ toast, onClose }: any) => {
+/** Takes the whole `toast` object. Typed on purpose: seven screens once passed `message=` instead, which drew nothing, so
+ *  every error on them was silent. */
+export const Toast = ({ toast, onClose }: { toast: { message: ReactNode; type: string } | null; onClose: () => void }) => {
   useEffect(() => {
-    if (toast) { const t = setTimeout(onClose, 3500); return () => clearTimeout(t); }
+    if (toast) { const t = setTimeout(onClose, toast.type === "error" ? 8000 : 3500); return () => clearTimeout(t); }
   }, [toast, onClose]);
   if (!toast) return null;
   const variants: Record<string, string> = { success: "bg-emerald-600", error: "bg-rose-600", info: "bg-stone-800 border border-stone-700" };
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-toast">
+    <div role={toast.type === "error" ? "alert" : "status"} className="fixed bottom-6 right-6 z-[70] max-w-md animate-toast">
       <div className={`${variants[toast.type] || variants.info} text-white px-4 py-2.5 rounded-lg shadow-xl text-[13px] font-medium flex items-center gap-2`}>
         {toast.type === "success" && <Check size={16} />}
         {toast.type === "error" && <AlertCircle size={16} />}

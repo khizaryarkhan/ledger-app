@@ -123,7 +123,7 @@ export function DyeLotList() {
         <LotDrawer lines={creating} free={waiting} shades={data.shades} onClose={() => setCreating(null)}
           onDone={id => { setCreating(null); router.push(`/supply-chain/dye-lots/${id}`); }} />
       )}
-      {toast && <Toast message={toast.message} type={toast.type as any} onClose={() => setToast(null)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );
 }

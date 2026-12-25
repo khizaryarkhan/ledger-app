@@ -395,7 +395,10 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   const mfg = (...items: NavItem[]): NavItem[] => (on("manufacturing") ? items : []);
   const processingSections: { label?: string; items: NavItem[] }[] = [
     // The exceptions page reads machine batches, so it needs Manufacturing too.
-    { label: "Today", items: mfg({ href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard }) },
+    { label: "Today", items: mfg(
+      { href: "/supply-chain/jobs", label: "Job Board", icon: Kanban },
+      { href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard },
+    ) },
     {
       label: "1. Receive",
       items: [

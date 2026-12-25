@@ -13,7 +13,8 @@ import type { draftFor } from "@/lib/dyeing/testing-server";
 type Draft = Awaited<ReturnType<typeof draftFor>>;
 export const RESULT_TONE: Record<string, string> = { Pass: "text-emerald-400", Hold: "text-amber-400", Fail: "text-rose-400" };
 
-export function TestingSection({ dyeLotId, stamp, onSaved }: { dyeLotId: string; stamp: string; onSaved: (message: string) => void }) {
+/** `openKey` changes when the page asks for the report drawer (the job's next step). */
+export function TestingSection({ dyeLotId, stamp, openKey = 0, onSaved }: { dyeLotId: string; stamp: string; openKey?: number; onSaved: (message: string) => void }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(false);
@@ -24,6 +25,8 @@ export function TestingSection({ dyeLotId, stamp, onSaved }: { dyeLotId: string;
   }, [dyeLotId]);
   useEffect(() => { load().catch(() => setErr("Could not load the testing reports")); }, [load, stamp]);
 
+  useEffect(() => { if (openKey > 0) setOpen(true); }, [openKey]);
+
   return (
     <section>
       <div className="flex items-center justify-between mb-2 gap-3">
@@ -31,7 +34,7 @@ export function TestingSection({ dyeLotId, stamp, onSaved }: { dyeLotId: string;
         <div className="flex items-center gap-3">
           {draft?.required && <span className="text-[12px] text-stone-500">Required before dispatch for this customer</span>}
           {draft?.notReady && <span className="text-[12px] text-stone-500">{draft.notReady}</span>}
-          <Button icon={FlaskConical} disabled={!draft || !!draft.notReady} onClick={() => setOpen(true)}>{draft?.reports.length ? "Record re-test" : "Record report"}</Button>
+          <Button variant="secondary" icon={FlaskConical} disabled={!draft || !!draft.notReady} onClick={() => setOpen(true)}>{draft?.reports.length ? "Record re-test" : "Record report"}</Button>
         </div>
       </div>
       {err && <p className="text-[13px] text-rose-400">{err}</p>}
@@ -47,7 +50,7 @@ export function TestingSection({ dyeLotId, stamp, onSaved }: { dyeLotId: string;
           </li>
         ))}
       </ul>
-      {open && draft && <ReportDrawer dyeLotId={dyeLotId} draft={draft} onClose={() => setOpen(false)} onDone={m => { setOpen(false); load(); onSaved(m); }} />}
+      {open && draft && !draft.notReady && <ReportDrawer dyeLotId={dyeLotId} draft={draft} onClose={() => setOpen(false)} onDone={m => { setOpen(false); load(); onSaved(m); }} />}
     </section>
   );
 }

@@ -10,7 +10,7 @@
 
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, inventoryLots, parties, processBatches, processBatchLots, workCentres } from "@/db/schema";
+import { apItems, dyeLots, inventoryLots, parties, processBatches, processBatchLots, workCentres } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { assertNotInDyeLot } from "@/lib/dyeing/dye-lot-links";
@@ -235,8 +235,9 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
     startedAt: processBatches.startedAt, endedAt: processBatches.endedAt,
     workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, cycleHours: workCentres.cycleHours, loadUom: workCentres.loadUom,
     ownerPartyId: processBatches.ownerPartyId, ownerName: parties.name,
-    formulaId: processBatches.formulaId, formulaSnapshot: processBatches.formulaSnapshot, dyeLotId: processBatches.dyeLotId, drainedAt: processBatches.drainedAt,
+    formulaId: processBatches.formulaId, formulaSnapshot: processBatches.formulaSnapshot, dyeLotId: processBatches.dyeLotId, dyeLotNo: dyeLots.dyeLotNo, drainedAt: processBatches.drainedAt,
   }).from(processBatches)
+    .leftJoin(dyeLots, eq(dyeLots.id, processBatches.dyeLotId))
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
     .where(and(...conds)).orderBy(desc(processBatches.createdAt), asc(processBatches.seq)).limit(1000);

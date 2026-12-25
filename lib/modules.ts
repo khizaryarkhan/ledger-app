@@ -135,6 +135,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/supply-chain/customer-deliveries", owner: "customer_stock" },   // handing those goods back after processing
   { path: "/supply-chain/loss-claims", owner: "customer_stock" },           // compensation for process loss above tolerance
   { path: "/supply-chain/on-time", owner: "customer_stock" },              // dye lots delivered against their Expected Completion Date
+  { path: "/supply-chain/jobs", owner: "customer_stock" },                 // every job by stage, with its next step
   { path: "/supply-chain/dye-lots", owner: "customer_stock" },             // the job: received goods grouped for one shade and process
   { path: "/supply-chain/rework-returns", owner: "customer_stock" },        // goods sent back to be worked again
   { path: "/supply-chain/customer-statement", owner: "customer_stock" },    // what a customer's goods did while with us, and where they are in the work

@@ -128,9 +128,10 @@ export function DeliveryRegister() {
   );
 }
 
-function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
+/** `partyId` and `dyeLotNo` open it for one job, with everything of that lot already ticked. */
+export function NewDeliveryDrawer({ partyId: forParty = "", dyeLotNo, onClose, onDone }: { partyId?: string; dyeLotNo?: string; onClose: () => void; onDone: (message: string) => void }) {
   const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
-  const [partyId, setPartyId] = useState("");
+  const [partyId, setPartyId] = useState(forParty);
   const [date, setDate] = useState(localToday());
   const [ref, setRef] = useState("");
   const [note, setNote] = useState("");
@@ -149,7 +150,12 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
   useEffect(() => {
     setShares(null); setQty({}); setRolls({});
     if (!partyId) return;
-    fetch(`/api/customer-stock/deliveries/available?partyId=${partyId}`).then(r => r.json()).then(d => setShares(Array.isArray(d) ? d : [])).catch(() => setShares([]));
+    fetch(`/api/customer-stock/deliveries/available?partyId=${partyId}`).then(r => r.json()).then(d => {
+      const list: Share[] = Array.isArray(d) ? d : [];
+      setShares(list);
+      if (dyeLotNo && partyId === forParty) tick(list.filter(s => s.challan?.dyeLotNo === dyeLotNo), true);
+    }).catch(() => setShares([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partyId]);
 
   // A line already handed back in full is history, not something to send.
@@ -189,7 +195,7 @@ function NewDeliveryDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
   }
 
   return (
-    <Drawer title="New delivery" subtitle="Hand finished goods back to the customer who owns them." size="2xl" onClose={onClose}
+    <Drawer title={dyeLotNo ? `Deliver dye lot ${dyeLotNo}` : "New delivery"} subtitle="Hand finished goods back to the customer who owns them." size="2xl" onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={post} saveLabel={chosen.length ? `Post delivery · ${fmt.qty(total)}` : "Post delivery"} err={err} saveDisabled={!canPost} />}>
       <div className="space-y-5">
         <div className="grid grid-cols-3 gap-4">

@@ -106,7 +106,7 @@ export function ReworkReturnsPage() {
       </div>
       {adding && <ReworkDrawer onClose={() => setAdding(false)} onDone={m => { setAdding(false); say(m); load(); }} />}
       {planning && <PlanDrawer line={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); say(m); load(); }} />}
-      {toast && <Toast message={toast.message} type={toast.type as any} onClose={() => setToast(null)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

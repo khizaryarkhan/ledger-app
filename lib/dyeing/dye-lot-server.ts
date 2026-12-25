@@ -350,7 +350,7 @@ export async function deleteDyeLot(orgId: string, id: string) {
 
 
 /** Batches of these dye lots with their quality and what has been handed back, plus rework still waiting. */
-async function batchesOf(orgId: string, dyeLotIds: string[]) {
+export async function batchesOf(orgId: string, dyeLotIds: string[]) {
   const rows = dyeLotIds.length ? await db.select({ b: processBatches, machine: workCentres.name, maxLoad: workCentres.maxLoad })
     .from(processBatches).innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.dyeLotId, dyeLotIds)))

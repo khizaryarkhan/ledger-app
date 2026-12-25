@@ -8,7 +8,9 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
-import { t, th } from "@/components/form-kit";
+import { th } from "@/components/form-kit";
+import { JOB_STAGES, JOB_STAGE_LABELS } from "@/lib/dyeing/job-flow";
+import type { Job } from "@/lib/dyeing/job-flow-server";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 
 type B = { id: string; batchNo: string | null; machine: string; customer: string | null; qty: number; uom: string | null; day: string | null };
@@ -28,12 +30,13 @@ type Data = {
 
 const RISK = { late: ["text-rose-400", "Late"], "planned-after": ["text-rose-400", "Planned after the Expected Completion Date"], soon: ["text-amber-400", "Due soon"] } as const;
 
-const q = (n: number, uom: string | null) => `${fmt.qty(n)} ${uom ?? ""}`.trim();
+const q = (n: number, uom: string | null) => `${fmt.weight(n)} ${uom ?? ""}`.trim();
 
 export function DyehouseDashboard() {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [jobs, setJobs] = useState<{ jobs: Job[]; waiting: { freeKg: number }[] } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -43,12 +46,16 @@ export function DyehouseDashboard() {
       if (!live) return;
       if (r.ok && d?.capacity) setData(d); else setErr(d?.error || "Could not prepare the dashboard.");
     }).catch(() => live && setErr("Could not prepare the dashboard."));
+    // The stage strip is extra: without it the exceptions below still stand.
+    fetch("/api/customer-stock/jobs").then(r => (r.ok ? r.json() : null)).then(d => { if (live && d?.jobs) setJobs(d); }).catch(() => {});
     return () => { live = false; };
   }, [tick]);
 
   const booked = data?.capacity.reduce((s, c) => s + (c.availableHours == null ? 0 : c.bookedHours), 0) ?? 0;
   const available = data?.capacity.reduce((s, c) => s + (c.availableHours ?? 0), 0) ?? 0;
   const overDays = data?.capacity.reduce((s, c) => s + c.overDays.length, 0) ?? 0;
+
+  const decisions = !!data && [data.runningLong, data.quality, data.overLoss, data.toDeliver, data.toInvoice].some(x => x.length > 0);
 
   const batchRows = (rows: B[]) => rows.map(b => [<span key="n" className="font-mono text-stone-200">{b.batchNo}</span>, b.machine, b.customer ?? "Our own stock", q(b.qty, b.uom), b.day ? formatDateShort(b.day) : "—"]);
   const BATCH = ["Batch", "Machine", "Customer", "Quantity", "Planned day"];
@@ -71,45 +78,52 @@ export function DyehouseDashboard() {
                 <Tile label="Machine time taken, next 7 days" value={available ? `${Math.round((booked / available) * 100)} %` : "—"}
                   sub={available ? `${fmt.qty(booked)} of ${fmt.qty(available)} hours` : "Set working hours on Machines"} />
                 <Tile label="Over-booked machine days" value={String(overDays)} sub="In the next 7 days" bad={overDays > 0} />
-                <Tile label="Right first time, last 30 days" value={data.rft.rftPct == null ? "—" : `${fmt.qty(data.rft.rftPct)} %`} sub={`${data.rft.right} of ${data.rft.judged} batches`} />
+                <Tile label="Right first time, last 30 days" value={data.rft.rftPct == null ? "—" : `${Math.round(data.rft.rftPct)} %`} sub={`${data.rft.right} of ${data.rft.judged} batches`} />
                 <Tile label="Delivered, not yet invoiced" value={String(data.toInvoice.length)} sub="Deliveries" bad={data.toInvoice.length > 0} />
               </div>
 
-              <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Before it happens</h2>
+              {jobs && <Stages jobs={jobs.jobs} waiting={jobs.waiting} />}
+
+              <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Can still be put right</h2>
               <Section title="Expected Completion Date: late or at risk" href="/supply-chain/customer-stock" link="Job cards" count={data.promises.length}
-                head={["Customer", "Lot", "Shade", "Still here", "Expected Completion Date", "Where it stands", "Risk"]} empty="No Expected Completion Date is late or at risk."
+                head={["Customer", "Lot", "Shade", "Still here", "Expected Completion Date", "Where it stands", "Risk"]}
                 rows={data.promises.map(p => [p.customer, p.lot, p.shade ?? "—", q(p.qty, p.uom), formatDateShort(p.promisedDate), p.stands,
                   <span key="r" className={RISK[p.risk][0]}>{RISK[p.risk][1]}</span>])} />
               <Section title="Machine capacity, next 7 days" href="/supply-chain/schedule" link="Open schedule" head={["Machine", "Hours planned", "Hours available", "Taken", "Over-booked days"]}
                 rows={data.capacity.map(c => [c.name, fmt.qty(c.bookedHours), c.availableHours == null ? "not set" : fmt.qty(c.availableHours), c.usedPct == null ? "—" : `${c.usedPct} %`,
-                  c.overDays.length ? <span key="o" className="text-rose-400">{c.overDays.map(d => formatDateShort(d)).join(", ")}</span> : "—"])} empty="No machines yet." />
+                  c.overDays.length ? <span key="o" className="text-rose-400">{c.overDays.map(d => formatDateShort(d)).join(", ")}</span> : "—"])} />
               <Section title="Dyes and chemicals short for planned batches" href="/accounting/reports/stock-status" link="Stock status" count={data.shortages.length}
-                head={["Ingredient", "Needed (7 days)", "Free", "Short by", "Batches"]} empty="Stock covers every planned batch with a formula."
+                head={["Ingredient", "Needed (7 days)", "Free", "Short by", "Batches"]}
                 rows={data.shortages.map(s => [s.name, q(s.needed, s.uom), q(s.free, s.uom), <span key="s" className="text-rose-400">{q(s.short, s.uom)}</span>, s.batches.join(", ")])} />
               <Section title="Dyes and chemicals expired or expiring within 30 days" href="/supply-chain/adjustments" link="Stock adjustments" count={data.expiring.length}
-                head={["Ingredient", "Lot", "In stock", "Expiry date", "State"]} empty="Nothing in stock is expired or expiring soon."
+                head={["Ingredient", "Lot", "In stock", "Expiry date", "State"]}
                 rows={data.expiring.map(x => [x.name, <span key="l" className="font-mono">{x.lotNo}</span>, q(x.qty, x.uom), formatDateShort(x.expiryDate),
                   <span key="s" className={x.risk === "expired" ? "text-rose-400" : "text-amber-400"}>{x.risk === "expired" ? "Expired" : "Expiring soon"}</span>])} />
-              <Section title="Planned day has passed" href="/supply-chain/schedule" link="Re-plan" count={data.overdue.length} head={BATCH} rows={batchRows(data.overdue)} empty="No planned batch is past its day." />
-              <Section title="No formula chosen yet" href="/supply-chain/loads" link="Machine batches" count={data.noFormula.length} head={BATCH} rows={batchRows(data.noFormula)} empty="Every planned batch has a formula." />
-              <Section title="No day set" href="/supply-chain/schedule" link="Plan them" count={data.unscheduled.length} head={BATCH} rows={batchRows(data.unscheduled)} empty="Every planned batch has a day." />
+              <Section title="Planned day has passed" href="/supply-chain/schedule" link="Re-plan" count={data.overdue.length} head={BATCH} rows={batchRows(data.overdue)} />
+              <Section title="No formula chosen yet" href="/supply-chain/loads" link="Machine batches" count={data.noFormula.length} head={BATCH} rows={batchRows(data.noFormula)} />
+              <Section title="No day set" href="/supply-chain/schedule" link="Plan them" count={data.unscheduled.length} head={BATCH} rows={batchRows(data.unscheduled)} />
 
-              <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Needs a decision</h2>
+              {decisions && <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Needs a decision</h2>}
               <Section title="Running longer than the usual time" href="/supply-chain/loads" link="Machine batches" count={data.runningLong.length}
-                head={["Batch", "Machine", "Customer", "Running", "Usual"]} empty="Nothing is running over time."
+                head={["Batch", "Machine", "Customer", "Running", "Usual"]}
                 rows={data.runningLong.map(b => [b.batchNo, b.machine, b.customer ?? "Our own stock", <span key="h" className="text-amber-400">{fmt.qty(b.hours)} h</span>, `${fmt.qty(b.expected)} h`])} />
               <Section title="Held or failed on quality, not run again" href="/supply-chain/loads" link="Machine batches" count={data.quality.length}
-                head={["Batch", "Machine", "Customer", "Quantity", "Result"]} empty="No finished batch is held."
+                head={["Batch", "Machine", "Customer", "Quantity", "Result"]}
                 rows={data.quality.map(b => [b.batchNo, b.machine, b.customer ?? "Our own stock", q(b.qty, b.uom), <span key="r" className="text-rose-400">{b.quality}</span>])} />
               <Section title="Loss above tolerance, no claim recorded" href="/supply-chain/loss-claims" link="Loss claims" count={data.overLoss.length}
-                head={["Lot", "Customer", "Goods", "Loss", "Over tolerance by"]} empty="No lot has lost more than allowed."
+                head={["Lot", "Customer", "Goods", "Loss", "Over tolerance by"]}
                 rows={data.overLoss.map(r => [`${r.lotNo ?? ""}${r.theirLotNo ? ` (${r.theirLotNo})` : ""}`, r.customer ?? "Our own stock", r.item, `${fmt.qty(r.lossPct ?? 0)} % (allowed ${fmt.qty(r.tolerancePct ?? 0)} %)`, <span key="o" className="text-amber-400">{q(r.over, r.uom)}</span>])} />
               <Section title="Finished and ready to deliver" href="/supply-chain/customer-deliveries" link="Deliveries" count={data.toDeliver.length}
-                head={["Customer", "Lot", "Batch", "Goods", "Ready"]} empty="Nothing is waiting to go out."
+                head={["Customer", "Lot", "Batch", "Goods", "Ready"]}
                 rows={data.toDeliver.map(r => [r.customer, `${r.lotNo ?? ""}${r.theirLotNo ? ` (${r.theirLotNo})` : ""}`, r.batchNo, r.item, q(r.qty, r.uom)])} />
               <Section title="Delivered, not yet invoiced" href="/supply-chain/customer-deliveries" link="Create invoices" count={data.toInvoice.length}
-                head={["Delivery", "Customer", "Date", "Quantity"]} empty="Every delivery is invoiced."
-                rows={data.toInvoice.map(d => [d.deliveryNo, d.customer, formatDateShort(d.date), fmt.qty(d.qty)])} />
+                head={["Delivery", "Customer", "Date", "Quantity"]}
+                rows={data.toInvoice.map(d => [d.deliveryNo, d.customer, formatDateShort(d.date), fmt.weight(d.qty)])} />
+              <Clear checks={[
+                [data.promises, "completion dates"], [data.shortages, "dye and chemical stock"], [data.expiring, "expiry dates"], [data.overdue, "planned days"],
+                [data.noFormula, "formulas"], [data.unscheduled, "scheduling"], [data.runningLong, "running time"], [data.quality, "quality holds"],
+                [data.overLoss, "process loss"], [data.toDeliver, "deliveries"], [data.toInvoice, "invoicing"],
+              ]} />
             </>
           )}
         </div>
@@ -128,23 +142,53 @@ function Tile({ label, value, sub, bad }: { label: string; value: string; sub: s
   );
 }
 
-function Section({ title, head, rows, empty, href, link, count }: { title: string; head: string[]; rows: ReactNode[][]; empty: string; href: string; link: string; count?: number }) {
+/** How many jobs stand at each stage; opens the Job Board. */
+function Stages({ jobs, waiting }: { jobs: Job[]; waiting: { freeKg: number }[] }) {
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-3 mb-1">
+        <h2 className="text-[15px] font-semibold text-stone-100">Where the work is</h2>
+        <Link href="/supply-chain/jobs" className="text-[12px] text-sky-400 hover:underline shrink-0">Open the job board</Link>
+      </div>
+      <Link href="/supply-chain/jobs" className="flex overflow-x-auto rounded-lg border border-stone-800 bg-card divide-x divide-stone-800 hover:border-stone-700">
+        {JOB_STAGES.filter(s => s !== "closed").map(s => {
+          const here = jobs.filter(j => j.flow.stage === s), count = s === "waiting" ? waiting.length : here.length;
+          const kg = s === "waiting" ? waiting.reduce((t, l) => t + l.freeKg, 0) : here.reduce((t, j) => t + j.kg, 0);
+          return (
+            <span key={s} className="flex-1 min-w-[104px] px-3 py-2.5">
+              <span className="block text-[12px] text-stone-400">{JOB_STAGE_LABELS[s]}</span>
+              <span className={`block text-[20px] leading-tight font-semibold tabular-nums ${count ? "text-stone-100" : "text-stone-500"}`}>{count}</span>
+              <span className="block text-[11px] text-stone-500 tabular-nums">{count ? `${fmt.weight(kg)} kg` : "\u00a0"}</span>
+            </span>
+          );
+        })}
+      </Link>
+    </section>
+  );
+}
+
+function Clear({ checks }: { checks: [unknown[], string][] }) {
+  const fine = checks.filter(([rows]) => !rows.length).map(([, name]) => name);
+  return fine.length ? <p className="text-[13px] text-stone-400"><span className="text-emerald-400 font-semibold">All clear:</span> {fine.join(", ")}.</p> : null;
+}
+
+/** Draws nothing when there is nothing to say: <Clear> says in one place what is fine. */
+function Section({ title, head, rows, href, link, count }: { title: string; head: string[]; rows: ReactNode[][]; href: string; link: string; count?: number }) {
+  if (!rows.length) return null;
   return (
     <section>
       <div className="flex items-baseline justify-between gap-3 mb-1">
         <h3 className="text-[15px] font-semibold text-stone-100">{title}{count ? <span className="ml-2 text-[13px] text-amber-400 tabular-nums">{count}</span> : null}</h3>
         <Link href={href} className="text-[12px] text-sky-400 hover:underline shrink-0">{link}</Link>
       </div>
-      {rows.length === 0 ? <p className={t.secondary}>{empty}</p> : (
-        <div className="rounded-lg border border-stone-800 overflow-x-auto">
+      <div className="rounded-lg border border-stone-800 overflow-x-auto">
           <table className="w-full text-[12px]">
             <thead><tr className="border-b border-stone-800">{head.map((h, i) => <th key={h} className={`${th} ${i >= 3 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
             <tbody>{rows.map((r, i) => (
               <tr key={i} className="border-b border-stone-800/60 last:border-0">{r.map((c, j) => <td key={j} className={`px-2.5 py-1.5 text-stone-300 ${j >= 3 ? "text-right tabular-nums" : ""}`}>{c}</td>)}</tr>
             ))}</tbody>
           </table>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

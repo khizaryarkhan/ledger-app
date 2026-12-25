@@ -99,7 +99,7 @@ export function BatchSchedule() {
       <div className="text-[11px] text-stone-400 truncate">{b.customer ?? "Our own stock"}{(b as any).depth ? ` · ${(b as any).depth}` : ""}</div>
       {(b as any).noFormula && <div className="text-[11px] text-amber-400">No formula (chemicals unchecked)</div>}
       {(b as any).short?.length > 0 && <div className="text-[11px] text-rose-400 break-words">Short: {(b as any).short.join(", ")}</div>}
-      <div className="text-[11px] text-stone-500 truncate">{fmt.qty(b.qty)} {b.uom ?? ""}{b.formula ? ` · ${b.formula}` : ""}</div>
+      <div className="text-[11px] text-stone-500 truncate">{fmt.weight(b.qty)} {b.uom ?? ""}{b.formula ? ` · ${b.formula}` : ""}</div>
       {(b.shade || b.promisedDate) && (
         // Red once the planned day, or today for one with no day, is past what the customer was promised.
         <div className={`text-[11px] break-words ${b.status !== "Done" && b.promisedDate && (b.day ?? today) > b.promisedDate ? "text-rose-400" : "text-stone-300"}`}>
@@ -206,7 +206,7 @@ export function BatchSchedule() {
       {moving && board && <MoveDrawer batch={moving} machines={board.machines} today={today} onClose={() => setMoving(null)}
         onMove={(day, workCentreId) => { setMoving(null); send([{ id: moving.id, day, workCentreId }], `${moving.batchNo} moved.`); }} />}
       {stopOpen && board && <StoppageDrawer machines={board.machines} onClose={() => setStopOpen(false)} onDone={() => { setStopOpen(false); setTick(x => x + 1); say("Stoppage recorded. Use Push plan forward on that machine to re-plan it."); }} />}
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
@@ -252,7 +252,7 @@ function MoveDrawer({ batch, machines, today, onClose, onMove }: { batch: Batch;
   const [day, setDay] = useState(batch.day ?? today);
   const [workCentreId, setWc] = useState(batch.workCentreId);
   return (
-    <Drawer title={`Move ${batch.batchNo}`} subtitle={`${batch.customer ?? "Our own stock"} · ${fmt.qty(batch.qty)} ${batch.uom ?? ""}`} onClose={onClose}
+    <Drawer title={`Move ${batch.batchNo}`} subtitle={`${batch.customer ?? "Our own stock"} · ${fmt.weight(batch.qty)} ${batch.uom ?? ""}`} onClose={onClose}
       footer={<DrawerFooter saving={false} onClose={onClose} onSave={() => onMove(day || null, workCentreId)} saveLabel="Move batch" />}>
       <div className="space-y-4">
         <Field label="Machine"><SelectField inset value={workCentreId} onChange={e => setWc(e.target.value)}>{machines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField></Field>

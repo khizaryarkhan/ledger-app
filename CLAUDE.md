@@ -7367,3 +7367,12 @@ Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan c
 - **On-time delivery (0183):** per dye lot, last delivery on or before the Expected Completion Date; lab dip still pending on that date = held, not
   scored (`lib/dyeing/on-time.ts`). **Returned goods are billed again only when fault is exporter and Charge is on** (`delivery-invoice.ts` and the
   billable count in `listDeliveries` must agree). Cost of rework is on Batch Reports (`lib/dyeing/rework-cost.ts`).
+
+## Job Board: the dye lot is the spine (2026-12-25)
+
+After a poor demo ("does not follow a structured process"): the parts worked but no screen said where a job stood or what came next.
+- **`lib/dyeing/job-flow.ts` is the one answer** to a dye lot's stage, what stops it and its ONE next step. The Job Board (`/supply-chain/jobs`), the dye lot
+  page and the dashboard strip all read it. Never work out a stage or a next step in a component. Stages are derived, never stored or dragged.
+- **`components/jobs/actions.tsx` opens the drawer for a step** wherever it is shown. A new step = an action in job-flow plus one line there.
+- `fmt.weight` (2 decimals) is for READING weights; inputs and stored figures keep `fmt.qty`.
+- **`Toast` takes `toast={...}`.** Seven dyehouse screens passed `message=` and drew nothing, so every refusal was silent. It is typed now; do not loosen it to `any`.

@@ -22,6 +22,13 @@ async function main() {
   const D = await import("../lib/dyeing/dye-lot-server");
   const B = await import("../lib/dyeing/batches-server");
   const O = await import("../lib/dyeing/owned-stock-server");
+  const J = await import("../lib/dyeing/job-flow-server");
+  // The Job Board's reading of a lot: stage, then the next step.
+  const at = async (id: string, want: string, when: string) => {
+    const { flow } = await J.jobFlowOf(orgId, id);
+    const got = `${flow.stage}/${flow.next?.action ?? "-"}`;
+    check(`job board ${when}: ${want}`, got === want, got);
+  };
 
   const orgs = await db.select({ id: S.organisations.id }).from(S.organisations).limit(2);
   const [orgId, otherOrg] = [orgs[0].id, orgs[1].id];
@@ -198,6 +205,7 @@ async function main() {
     const wl = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.sourceId, wet.id));
     const wt = wl.find(l => l.itemId === terry)!.id, wr = wl.find(l => l.itemId === rib)!.id;
     const fLot = await D.createDyeLot(orgId, { dyeLotNo: `F ${stamp}`, lines: [{ lotId: wt, rolls: 4, kg: 100 }, { lotId: wr, rolls: 1, kg: 20 }] }, null);
+    await at(fLot.id, "plan/plan", "with no batch");
     const fb = (await D.planDyeBatches(orgId, fLot.id, { batches: [{ workCentreId: machine, shares: [{ lotId: wt, rolls: 4, kg: 100 }, { lotId: wr, rolls: 1, kg: 20 }] }] }, null)).batches[0].id;
     await D.updateDyeLot(orgId, fLot.id, { processes: ["Reactive", "Disperse"] });
     check("a blend takes two processes, set on the dye lot", (await D.dyeLotDetail(orgId, fLot.id)).processes?.join() === "Reactive,Disperse");
@@ -207,7 +215,9 @@ async function main() {
     const treated = (await D.dyeLotDetail(orgId, fLot.id)).lines.find(l => l.lotId === wt)!;
     check("treatments are kept per line", treated.finishes.join() === "Heat-set,Bio-polish", treated.finishes.join());
     await Routes.setLineRoute(orgId, fLot.id, wt, null);
+    await at(fLot.id, "planned/formula", "planned without a formula");
     await B.setLoadStatus(orgId, fb, "Running");
+    await at(fLot.id, "dyeing/work", "in the bath");
     let st = await Fin.finishingState(orgId, fb);
     const tl = () => st.lines.find(l => l.lotId === wt)!, rl = () => st.lines.find(l => l.lotId === wr)!;
     check("each line shows its own steps", tl().after.map(s => s.step).join() === "hydro,slit,dry,stenter,compact" && rl().after.map(s => s.step).join() === "hydro,dry,compact", tl().after.map(s => s.step).join() + " | " + rl().after.map(s => s.step).join());
@@ -221,6 +231,7 @@ async function main() {
     check("a top-up cannot use a customer\u0027s goods", /never an ingredient/.test(theirs), theirs);
     await Fin.drain(orgId, fb, false, "");
     check("after a match it drains", !!(await Fin.finishingState(orgId, fb)).drainedAt);
+    await at(fLot.id, "finishing/work", "drained");
     const noCancel = await refused(B.setLoadStatus(orgId, fb, "Cancelled"));
     check("a drained batch cannot be cancelled", /drained/.test(noCancel), noCancel);
     const fixedRoute = await refused((await import("../lib/dyeing/routes-server")).setLineRoute(orgId, fLot.id, wt, ["dye", "dry"]));
@@ -249,12 +260,14 @@ async function main() {
     await Test.saveLimits(orgId, { partyId, limits: { shrinkLPct: 5 }, reportRequired: true });
     const shipRows = async () => (await TDel.deliverableFor(orgId, partyId)).filter(r => r.batchId === fb);
     check("without a report nothing of the lot can be delivered", (await shipRows()).every(r => r.blocked === "report" && r.available === 0), JSON.stringify((await shipRows()).map(r => r.blocked)));
+    await at(fLot.id, "check/report", "finished, report needed");
     const tdraft = await Test.draftFor(orgId, fLot.id);
     check("the draft starts from the finishing figures", !tdraft.notReady && tdraft.lines.find(l => l.lotId === wt)!.measured.finGsm === 182, JSON.stringify(tdraft.lines.map(l => l.measured)));
     const figures = (shrinkL: number) => ({ dyeLotId: fLot.id, testDate: "2026-12-23", lines: [{ lotId: wt, figures: { finGsm: 182, finWidth: 60, shrinkL } }, { lotId: wr, figures: { shrinkL: -2 } }] });
     const failed = await Test.createReport(orgId, figures(-8), false, null);
     check("a figure outside its limit fails the report", failed.result === "Fail" && failed.revision === 1, JSON.stringify(failed));
     check("and keeps the goods back", (await shipRows()).every(r => r.blocked === "failed"));
+    await at(fLot.id, "check/report", "after a failed report");
     const notAdmin = await refused(Test.createReport(orgId, { ...figures(-8), result: "Pass", concessionReason: "ok" }, false, null));
     check("only an admin passes a fail", /admin/.test(notAdmin), notAdmin);
     const retest = await Test.createReport(orgId, figures(-4), false, null);
@@ -262,6 +275,7 @@ async function main() {
     const all = (await Test.draftFor(orgId, fLot.id)).reports;
     check("the failed version is kept", all.length === 2 && all[1].result === "Fail");
     check("a passed report releases the goods", (await shipRows()).some(r => r.available > 0));
+    await at(fLot.id, "ready/deliver", "after a passed re-test");
     const hist = (await Test.gsmHistory(orgId)).filter(h => h.reportNo === retest.reportNo);
     check("finished GSM is kept for the next receipt", hist.some(h => h.gsm === 182 && h.reqGsm === 180), JSON.stringify(hist));
     // ── delivery challan ──
@@ -271,6 +285,8 @@ async function main() {
     check("a share knows its grey weight and dye lot", ribBefore.challan?.greyTotal === 20 && ribBefore.challan.dyeLotNo === "F " + stamp, JSON.stringify(ribBefore.challan));
     const one = await send(7, 0);
     const two = await send((await ribShare()).available, 1);
+    await at(fLot.id, "ready/deliver", "part delivered");
+    check("the part already gone can be billed", (await J.jobFlowOf(orgId, fLot.id)).flow.also?.action === "invoice");
     const notes = [await TDel.deliveryNote(orgId, one.id), await TDel.deliveryNote(orgId, two.id)];
     const greys = notes.map(n => n.lines[0].challan!.grey!);
     check("two part deliveries add back to the grey weight", Math.abs(greys[0] + greys[1] - 20) < 0.001, greys.join(" + "));
@@ -281,6 +297,10 @@ async function main() {
     const third = rest.length ? await TDel.postDelivery(orgId, { partyId, date: "2026-12-23", lines: rest.map(r => ({ batchId: r.batchId, lotId: r.lotId, qty: r.available })) }, null) : null;
     const judged = await lotRow();
     check("on time: judged by the delivery that completed the lot", judged.finalDate === "2026-12-23", JSON.stringify(judged));
+    await at(fLot.id, "invoice/invoice", "all delivered");
+    const board2 = await J.jobBoard(orgId, false);
+    check("the board lists the open jobs and what waits for a lot", board2.jobs.some(j => j.id === fLot.id) && board2.waiting.some(w => w.partyId === partyId));
+    check("another organisation cannot read a job", /not found/.test(await refused(J.jobFlowOf(otherOrg, fLot.id))));
     if (third) await TDel.voidDelivery(orgId, third.id);
     check("the challan keeps lot, colour, vehicle and number", notes[0].vehicle === "LEA-1" && notes[0].lines[0].challan!.colour === "E2E Navy" && !!notes[0].deliveryNo, notes[0].deliveryNo + " " + notes[0].lines[0].challan!.colour);
     await TDel.voidDelivery(orgId, two.id);

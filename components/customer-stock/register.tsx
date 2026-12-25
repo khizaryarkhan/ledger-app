@@ -51,6 +51,12 @@ export function CustomerStockRegister() {
   const [shadesOpen, setShadesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<any>(null);
+  // The Job Board's Receive goods button lands here with the form open.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("new") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setReceiving(true);
+  }, []);
   const say = (message: string, type = "success") => setToast({ message, type });
 
   async function load() {
@@ -106,7 +112,7 @@ export function CustomerStockRegister() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Receive goods" subtitle="Goods you hold for a customer. They are tracked by lot to the roll or bag, cost nothing and never appear on your books. Convert a lot into internal lots when you split or re-lot it.">
+      <ListPageHeader title="Receive goods" subtitle="Goods your customers sent you, by lot. They stay the customer's and never appear on your books.">
         <button type="button" onClick={() => setShadesOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Shades</button>
         <button type="button" onClick={() => setSettingsOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Receiving settings</button>
         <Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>
@@ -223,7 +229,7 @@ export function CustomerStockRegister() {
       {relotting && <RelotDrawer lot={relotting} onClose={() => setRelotting(null)} onDone={m => { setRelotting(null); say(m); load(); }} />}
       {shadesOpen && <ShadesDrawer onClose={() => setShadesOpen(false)} />}
       {settingsOpen && <ReceivingSettingsDrawer onClose={() => setSettingsOpen(false)} onDone={m => { setSettingsOpen(false); say(m); }} />}
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );
 }

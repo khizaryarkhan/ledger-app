@@ -210,6 +210,12 @@ export const fmt = {
     return tinyButNotZero(v, QTY_MAX_DP)
       ?? v.toLocaleString(undefined, { maximumFractionDigits: QTY_MAX_DP });
   },
+  /** A weight or volume as a scale shows it: up to 2 decimals. Reading only; an input or a stored figure keeps fmt.qty. */
+  weight: (n: number | string | null | undefined) => {
+    const v = Number(n ?? 0);
+    if (isNaN(v)) return "—";
+    return tinyButNotZero(v, 2) ?? v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  },
   // Always includes year — use formatDate(d, orgSettings.dateFormat) for org-specific format.
   // Goes through formatDateShort, so a YYYY-MM-DD due date is rendered as the
   // date it literally is, not as a UTC instant re-read in the viewer's zone.
