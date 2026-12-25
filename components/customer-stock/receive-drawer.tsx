@@ -5,7 +5,7 @@
  * money: the goods are the exporter's, held at no cost, tracked by lot. Gate pass and received figures are both kept.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
@@ -18,25 +18,27 @@ import { reachCheck, type ProcessLimit, type WidthForm } from "@/lib/dyeing/reac
 import {
   DEFAULT_WEIGHT_LIMIT_PCT, DIFF_REASONS, FINISHES, lineFigures, receivingError, weightDifference,
 } from "@/lib/dyeing/receiving";
+import { receivingAgainst } from "@/lib/dyeing/orders";
+import type { OpenOrderLine } from "@/lib/dyeing/orders-server";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
 
 type Party = { id: string; name: string };
 type Item = { id: string; name: string; code?: string | null; baseUom: string | null; productType: string; status?: string | null; materialSpec?: { type?: string } | null };
 type Options = {
   weightLimitPct: number; processes: Record<string, ProcessLimit>;
-  shades: { id: string; name: string }[]; dyeLots: { no: string; shadeId: string }[];
+  shades: { id: string; name: string }[]; dyeLots: { no: string; shadeId: string }[]; orderLines: OpenOrderLine[];
 };
-const NO_OPTIONS: Options = { weightLimitPct: DEFAULT_WEIGHT_LIMIT_PCT, processes: {}, shades: [], dyeLots: [] };
+const NO_OPTIONS: Options = { weightLimitPct: DEFAULT_WEIGHT_LIMIT_PCT, processes: {}, shades: [], dyeLots: [], orderLines: [] };
 
 type Line = {
-  itemId: string; shadeId: string; processes: string[]; finishes: string[]; pdoNo: string; styleNo: string; exporterRef: string;
+  orderLineId: string; itemId: string; shadeId: string; processes: string[]; finishes: string[]; pdoNo: string; styleNo: string; exporterRef: string;
   sourceLotNo: string; dyeLotNo: string; expectedDate: string;
   reqGsm: string; reqWidth: string; reqWidthForm: WidthForm; greyGsm: string; greyWidth: string; greyWidthForm: WidthForm;
   rollsGate: string; weightGate: string; method: "total" | "rolls"; rollsReceived: string; weightReceived: string; rolls: string;
   diffReason: string; diffNote: string; descriptor: string; wash: string; altQty: string; altUom: string;
 };
 const blankLine: Line = {
-  itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
+  orderLineId: "", itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
   reqGsm: "", reqWidth: "", reqWidthForm: "open", greyGsm: "", greyWidth: "", greyWidthForm: "open",
   rollsGate: "", weightGate: "", method: "total", rollsReceived: "", weightReceived: "", rolls: "",
   diffReason: "", diffNote: "", descriptor: "", wash: "", altQty: "", altUom: "",
@@ -44,15 +46,26 @@ const blankLine: Line = {
 /** A new line copies what describes the one above; what is counted and weighed is always entered. */
 const copyLine = (l: Line): Line => ({ ...l, rollsGate: "", weightGate: "", rollsReceived: "", weightReceived: "", rolls: "", diffReason: "", diffNote: "", altQty: "" });
 
+/** A receiving line that already says what the order says. What is counted and weighed is still entered. A date already past is left for a new one. */
+const fromOrder = (o: OpenOrderLine, receivedDate: string): Line => ({
+  ...blankLine, orderLineId: o.id, itemId: o.itemId, shadeId: o.shadeId, processes: o.processes ?? [], finishes: o.finishes ?? [], pdoNo: o.customerRef ?? "", styleNo: o.styleNo ?? "",
+  reqGsm: o.reqGsm == null ? "" : String(o.reqGsm), reqWidth: o.reqWidth == null ? "" : String(o.reqWidth), reqWidthForm: o.reqWidthForm === "tube" ? "tube" : "open",
+  expectedDate: o.expectedDate && o.expectedDate >= receivedDate ? o.expectedDate : "",
+});
+const orderName = (o: OpenOrderLine) => (o.customerRef ? `${o.customerRef} (${o.orderNo})` : o.orderNo);
+
 const nowTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 const link = "text-[12px] text-sky-400 hover:underline";
 
-export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone: (summary: string) => void }) {
+export function ReceiveDrawer({ against, onClose, onDone }: {
+  /** Opened from an order: its fabric still to come fills the lines (one colour of it when named). */
+  against?: { orderId: string; partyId: string; colourId?: string };
+  onClose: () => void; onDone: (summary: string) => void }) {
   const [parties, setParties] = useState<Party[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [opts, setOpts] = useState<Options>(NO_OPTIONS);
-  const [head, setHead] = useState({ partyId: "", gatePassNo: "", gatePassDate: localToday(), receivedDate: localToday(), receivedTime: nowTime(), expectedDate: "", vehicle: "", driver: "", note: "" });
+  const [head, setHead] = useState({ partyId: against?.partyId ?? "", gatePassNo: "", gatePassDate: localToday(), receivedDate: localToday(), receivedTime: nowTime(), expectedDate: "", vehicle: "", driver: "", note: "" });
   const [photo, setPhoto] = useState<File | null>(null);
   const [history, setHistory] = useState<{ itemId: string; reqGsm: number; form: string | null; gsm: number; width: number | null; reportNo: string }[]>([]);
   useEffect(() => { fetch("/api/customer-stock/testing-reports?history=1").then(r => r.json()).then(d => { if (Array.isArray(d)) setHistory(d); }).catch(() => {}); }, []);
@@ -70,7 +83,9 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
   const loadOptions = useCallback(async (partyId: string) => {
     const res = await fetch(`/api/customer-stock/receiving-options?partyId=${partyId}`);
     const data = await res.json().catch(() => null);
-    if (res.ok && data?.shades) setOpts(data); else setErr(data?.error || "Could not load shades and limits.");
+    if (!res.ok || !data?.shades) { setErr(data?.error || "Could not load shades and limits."); return null; }
+    setOpts({ ...data, orderLines: data.orderLines ?? [] });
+    return (data.orderLines ?? []) as OpenOrderLine[];
   }, []);
 
   useEffect(() => {
@@ -79,12 +94,33 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
       .catch(() => setErr("Could not load customers."));
     loadItems().catch(() => setErr("Could not load materials."));
   }, [loadItems]);
-  useEffect(() => { loadOptions(head.partyId).catch(() => setErr("Could not load shades and limits.")); }, [head.partyId, loadOptions]);
+  const filled = useRef(false);
+  useEffect(() => {
+    loadOptions(head.partyId).then(all => {
+      if (!against || filled.current || !all) return;
+      filled.current = true;
+      const mine = all.filter(o => o.orderId === against.orderId && (!against.colourId || o.colourId === against.colourId) && o.toCome > 0);
+      if (mine.length) setLines(mine.map(o => fromOrder(o, localToday()))); else setErr("All the fabric of this order has already arrived.");
+    }).catch(() => setErr("Could not load shades and limits."));
+  }, [head.partyId, loadOptions, against]);
 
   const set = (idx: number, patch: Partial<Line>) => setLines(ls => ls.map((l, i) => i === idx ? { ...l, ...patch } : l));
   const setH = (patch: Partial<typeof head>) => setHead(h => ({ ...h, ...patch }));
   const itemById = useMemo(() => new Map(items.map(i => [i.id, i])), [items]);
-  const chooseExporter = (partyId: string) => { setH({ partyId }); setLines(ls => ls.map(l => ({ ...l, shadeId: "", dyeLotNo: "" }))); };
+  const chooseExporter = (partyId: string) => { setH({ partyId }); setLines(ls => ls.map(l => ({ ...l, orderLineId: "", shadeId: "", dyeLotNo: "" }))); };
+  /** Order lines for this material and shade. A line keeps its order while it still fits, and takes the only one that still expects some. */
+  const fits = (l: Pick<Line, "itemId" | "shadeId">) => opts.orderLines.filter(o => o.itemId === l.itemId && o.shadeId === l.shadeId);
+  const choose = (idx: number, patch: Partial<Line>) => setLines(ls => ls.map((l, i) => {
+    if (i !== idx) return l;
+    const next = { ...l, ...patch }, all = fits(next), due = all.filter(o => o.toCome > 0);
+    return { ...next, orderLineId: all.some(o => o.id === next.orderLineId) ? next.orderLineId : due.length === 1 ? due[0].id : "" };
+  }));
+  const orders = useMemo(() => [...new Map(opts.orderLines.filter(o => o.toCome > 0).map(o => [o.orderId, o])).values()], [opts.orderLines]);
+  /** The lines of an order still to come replace an untouched form, and are added to one already started. */
+  const fillFrom = (orderId: string) => {
+    const mine = opts.orderLines.filter(o => o.orderId === orderId && o.toCome > 0 && !lines.some(l => l.orderLineId === o.id)).map(o => fromOrder(o, head.receivedDate));
+    if (mine.length) setLines(ls => [...ls.filter(l => l.itemId), ...mine]);
+  };
 
   async function save() {
     const payload = {
@@ -137,6 +173,12 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                 {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </SelectField>
             </Field>
+            <Field label="Customer order" hint={!head.partyId || orders.length ? "Fills the lines below" : "No order of this customer is waiting for fabric"}>
+              <SelectField inset value="" disabled={!orders.length} onChange={e => { if (e.target.value) fillFrom(e.target.value); }}>
+                <option value="">{orders.length ? "Fill from an order…" : "None open"}</option>
+                {orders.map(o => <option key={o.orderId} value={o.orderId}>{orderName(o)}</option>)}
+              </SelectField>
+            </Field>
             <Field label="Customer's gate pass no." required><input className={controlInset} value={head.gatePassNo} onChange={e => setH({ gatePassNo: e.target.value })} /></Field>
             <Field label="Gate pass date" required><input type="date" className={controlInset} value={head.gatePassDate} onChange={e => setH({ gatePassDate: e.target.value })} /></Field>
             <Field label="Received on" required>
@@ -166,13 +208,13 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                 <div key={idx} className="rounded-lg border border-stone-800 p-3 space-y-3">
                   <div className="grid grid-cols-4 gap-3">
                     <Field label={`Line ${idx + 1} material`} required hint={<button type="button" className={link} onClick={() => setNewMaterialFor(idx)}>New material</button>}>
-                      <SelectField inset value={l.itemId} onChange={e => set(idx, { itemId: e.target.value })}>
+                      <SelectField inset value={l.itemId} onChange={e => choose(idx, { itemId: e.target.value })}>
                         <option value="">Choose…</option>
                         {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
                       </SelectField>
                     </Field>
                     <Field label="Shade" required hint={head.partyId ? <button type="button" className={link} onClick={() => setNewShadeFor(idx)}>New shade</button> : "Choose the customer first"}>
-                      <SelectField inset value={l.shadeId} onChange={e => set(idx, { shadeId: e.target.value, dyeLotNo: "" })}>
+                      <SelectField inset value={l.shadeId} onChange={e => choose(idx, { shadeId: e.target.value, dyeLotNo: "" })}>
                         <option value="">Choose…</option>
                         {opts.shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </SelectField>
@@ -185,6 +227,25 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
                       <input type="date" className={controlInset} value={l.expectedDate || head.expectedDate} onChange={e => set(idx, { expectedDate: e.target.value })} />
                     </Field>
                   </div>
+                  {(() => {
+                    const all = l.itemId && l.shadeId ? fits(l) : [];
+                    if (!all.length) return null;
+                    const o = all.find(x => x.id === l.orderLineId);
+                    // Another line of this same receipt may take from the same order line.
+                    const others = o ? lines.reduce((s, x, i) => s + (i !== idx && x.orderLineId === o.id ? lineFigures(x).weightReceived || 0 : 0), 0) : 0;
+                    const says = o ? receivingAgainst(o.ordered, o.received + others, f.weightReceived || 0) : null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="w-80">
+                          <SelectField inset aria-label={`Line ${idx + 1} customer order`} value={l.orderLineId} onChange={e => set(idx, { orderLineId: e.target.value })}>
+                            <option value="">Not against an order</option>
+                            {all.map(x => <option key={x.id} value={x.id}>Order {orderName(x)} · {fmt.weight(x.toCome)} kg to come</option>)}
+                          </SelectField>
+                        </div>
+                        {says && <p className={`text-[12px] ${says.over ? "text-amber-400" : "text-stone-400"}`}>{says.text}{o!.expectedDate && o!.expectedDate < head.receivedDate ? " The order's completion date has passed: agree a new one." : ""}</p>}
+                      </div>
+                    );
+                  })()}
                   <div className="flex flex-wrap items-center gap-4 text-[12px]">
                     <span className="text-stone-500">Process, if stated</span>
                     <ProcessPicker value={l.processes} onChange={v => set(idx, { processes: v })} />
@@ -282,7 +343,7 @@ export function ReceiveDrawer({ onClose, onDone }: { onClose: () => void; onDone
       {/* After the drawer in the DOM, so they open on top of it and confirmations still open above both. */}
       {newMaterialFor != null && (
         <MaterialDrawer onClose={() => setNewMaterialFor(null)}
-          onSaved={async id => { const at = newMaterialFor; setNewMaterialFor(null); await loadItems(); if (id) set(at, { itemId: id }); }} />
+          onSaved={async id => { const at = newMaterialFor; setNewMaterialFor(null); await loadItems(); if (id) choose(at, { itemId: id }); }} />
       )}
       {newShadeFor != null && head.partyId && (
         <ShadesDrawer partyId={head.partyId} onClose={() => setNewShadeFor(null)}

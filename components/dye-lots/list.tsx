@@ -61,8 +61,8 @@ export function DyeLotList() {
   const waiting = useMemo<Line[]>(() => (data?.waiting ?? []).map(l => ({ ...l, id: l.lotId })), [data]);
   // Until someone picks a tab: goods waiting for a lot first, and the open lots when nothing waits.
   const tab: Tab = chosenTab ?? (waiting.length ? "waiting" : "open");
-  const lines = useMemo(() => waiting.filter(l => matches(q, [l.gatePassNo, l.partyName, l.itemName, l.lotNo, l.shade, l.pdoNo, l.styleNo])), [waiting, q]);
-  const jobs = useMemo(() => (data?.jobs ?? []).filter(j => matches(q, [j.dyeLotNo, j.partyName, j.shade, j.colourCode, ...j.machines])), [data, q]);
+  const lines = useMemo(() => waiting.filter(l => matches(q, [l.gatePassNo, l.partyName, l.itemName, l.lotNo, l.shade, l.pdoNo, l.styleNo, l.order?.no, l.order?.customerRef])), [waiting, q]);
+  const jobs = useMemo(() => (data?.jobs ?? []).filter(j => matches(q, [j.dyeLotNo, j.partyName, j.shade, j.colourCode, ...j.machines, ...j.orders.flatMap(o => [o.no, o.customerRef])])), [data, q]);
   const inTab = (j: Job, k: Tab) => (k === "all" ? true : k === "closed" ? j.flow.stage === "closed" : k === "stopped" ? j.flow.stops.length > 0 : j.flow.stage !== "closed");
   const shown = useMemo(() => jobs.filter(j => inTab(j, tab)), [jobs, tab]);
   const count = (k: Tab) => jobs.filter(j => inTab(j, k)).length;

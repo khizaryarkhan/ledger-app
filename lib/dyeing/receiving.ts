@@ -38,6 +38,8 @@ export const DEFAULT_WEIGHT_LIMIT_PCT = 1;
 export const WASTAGE_BASES = ["received", "gate"] as const;
 
 export type GatePassLine = {
+  /** The customer order line these goods came against, when there is one. */
+  orderLineId?: string | null;
   itemId?: string | null;
   shadeId?: string | null;
   processes?: string[] | null;
@@ -181,7 +183,7 @@ export function receivingError(input: GatePassInput, weightLimitPct: number): st
 
 /** What stays true of a line when its lot is converted or merged. The gate pass figures do not: they are of the line. */
 export const CARRIED_FIELDS = [
-  "receiptId", "shadeId", "dyeLotId", "processes", "finishes", "pdoNo", "styleNo", "exporterRef",
+  "receiptId", "orderLineId", "shadeId", "dyeLotId", "processes", "finishes", "pdoNo", "styleNo", "exporterRef",
   "reqGsm", "reqWidth", "reqWidthForm", "greyGsm", "greyWidth", "greyWidthForm",
 ] as const;
 type Carried = Partial<Record<(typeof CARRIED_FIELDS)[number], unknown>>;

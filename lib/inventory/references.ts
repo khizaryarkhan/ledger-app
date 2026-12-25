@@ -13,7 +13,7 @@ import {
   inventoryLots, inventoryMovements, bomLines, boms, tradeDocumentLines,
   goodsReceiptLines, shipmentLines, productionRuns,
   journalLines, tradeDocuments, invoices, goodsReceipts, salesShipments, expectedDeliveryLines,
-  formulas, formulaLines, serviceRates, jobWorkOrders,
+  formulas, formulaLines, serviceRates, jobWorkOrders, dyeOrders, dyeOrderFabrics,
 } from "@/db/schema";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 
@@ -30,7 +30,7 @@ const pack = (entries: [string, number][]): Blocker[] =>
 
 /** Dependents that block deleting an inventory item. */
 export async function itemReferences(orgId: string, itemId: string): Promise<Blocker[]> {
-  const [stock, orderLines, receipts, shipments, bomUse, bomOut, runs, expected, formulaUse, ingredientUse, rates, jobs] = await Promise.all([
+  const [stock, orderLines, receipts, shipments, bomUse, bomOut, runs, expected, formulaUse, ingredientUse, rates, jobs, dyeing] = await Promise.all([
     count(inventoryLots, and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId))!),
     count(tradeDocumentLines, and(eq(tradeDocumentLines.orgId, orgId), eq(tradeDocumentLines.itemId, itemId))!),
     count(goodsReceiptLines, and(eq(goodsReceiptLines.orgId, orgId), eq(goodsReceiptLines.itemId, itemId))!),
@@ -43,6 +43,7 @@ export async function itemReferences(orgId: string, itemId: string): Promise<Blo
     count(formulaLines, and(eq(formulaLines.orgId, orgId), eq(formulaLines.itemId, itemId))!),
     count(serviceRates, and(eq(serviceRates.orgId, orgId), or(eq(serviceRates.goodsItemId, itemId), eq(serviceRates.serviceItemId, itemId)))!),
     count(jobWorkOrders, and(eq(jobWorkOrders.orgId, orgId), or(eq(jobWorkOrders.sentItemId, itemId), eq(jobWorkOrders.receivedItemId, itemId)))!),
+    count(dyeOrderFabrics, and(eq(dyeOrderFabrics.orgId, orgId), eq(dyeOrderFabrics.itemId, itemId))!),
   ]);
   return pack([
     ["cost lots / stock movements", stock],
@@ -55,6 +56,7 @@ export async function itemReferences(orgId: string, itemId: string): Promise<Blo
     ["formulas", formulaUse + ingredientUse],
     ["service rates", rates],
     ["job work orders", jobs],
+    ["customer orders", dyeing],
   ]);
 }
 
@@ -102,6 +104,7 @@ export async function partyReferences(orgId: string, type: "customers" | "suppli
   const entries: [string, number][] = [["posted transactions", txns], ["estimates / orders", orders]];
   if (type === "customers") {
     entries.push(["receivable invoices", await count(invoices, and(eq(invoices.orgId, orgId), eq(invoices.customerId, id))!)]);
+    entries.push(["customer orders", await count(dyeOrders, and(eq(dyeOrders.orgId, orgId), eq(dyeOrders.partyId, id))!)]);
     entries.push(["shipments", await count(salesShipments, and(eq(salesShipments.orgId, orgId), eq(salesShipments.customerId, id))!)]);
   } else if (type === "suppliers") {
     entries.push(["goods receipts", await count(goodsReceipts, and(eq(goodsReceipts.orgId, orgId), eq(goodsReceipts.supplierId, id))!)]);

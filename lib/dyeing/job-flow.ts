@@ -6,11 +6,11 @@
 
 import { KG_TOLERANCE, kg2, type LotBatch } from "@/lib/dyeing/dye-lot";
 
-/** Board columns in the order a job moves. "waiting" is goods received but not yet in a dye lot. */
-export const JOB_STAGES = ["waiting", "plan", "planned", "dyeing", "finishing", "check", "ready", "invoice", "closed"] as const;
+/** Board columns in the order a job moves. "ordered" is fabric a customer order still expects; "waiting" is goods received but not yet in a dye lot. */
+export const JOB_STAGES = ["ordered", "waiting", "plan", "planned", "dyeing", "finishing", "check", "ready", "invoice", "closed"] as const;
 export type JobStage = (typeof JOB_STAGES)[number];
 export const JOB_STAGE_LABELS: Record<JobStage, string> = {
-  waiting: "Received", plan: "To plan", planned: "Ready to dye", dyeing: "Dyeing", finishing: "Finishing",
+  ordered: "Ordered", waiting: "Received", plan: "To plan", planned: "Ready to dye", dyeing: "Dyeing", finishing: "Finishing",
   check: "To check", ready: "To deliver", invoice: "To invoice", closed: "Closed",
 };
 

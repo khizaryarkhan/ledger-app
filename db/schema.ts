@@ -2479,10 +2479,72 @@ export const dyeLotLines = pgTable("dye_lot_lines", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// What a customer wants dyed, before the fabric arrives (0185): fabrics across, colours down, kg in each cell. Moves no stock, posts
+// nothing. The unique customer number per live order is a partial index in the SQL migration. Rules: lib/dyeing/orders.ts.
+export const dyeOrders = pgTable("dye_orders", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  orderNo:      varchar("order_no", { length: 32 }).notNull(),
+  partyId:      uuid("party_id").notNull(),
+  customerRef:  varchar("customer_ref", { length: 64 }),   // the customer's own order (PDO) number
+  refKey:       varchar("ref_key", { length: 64 }),
+  orderDate:    date("order_date").notNull(),
+  expectedDate: date("expected_date"),
+  note:         text("note"),
+  status:       varchar("status", { length: 12 }).notNull().default("Open"),   // Open | Closed (no more fabric is coming) | Cancelled
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+  updatedAt:    timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  dye_orders_org_idx: index("dye_orders_org_idx").on(t.orgId, t.partyId),
+}));
+
+export const dyeOrderFabrics = pgTable("dye_order_fabrics", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  orderId:      uuid("order_id").notNull().references(() => dyeOrders.id, { onDelete: "cascade" }),
+  itemId:       uuid("item_id").notNull(),
+  styleNo:      varchar("style_no", { length: 64 }),
+  reqGsm:       numeric("req_gsm", { precision: 10, scale: 2 }),
+  reqWidth:     numeric("req_width", { precision: 10, scale: 3 }),
+  reqWidthForm: varchar("req_width_form", { length: 4 }),
+  processes:    text("processes").array(),
+  finishes:     text("finishes").array(),
+  sortOrder:    integer("sort_order").notNull().default(0),
+}, (t) => ({
+  dye_order_fabrics_order_idx: index("dye_order_fabrics_order_idx").on(t.orderId),
+}));
+
+export const dyeOrderColours = pgTable("dye_order_colours", {
+  id:               uuid("id").defaultRandom().primaryKey(),
+  orgId:            uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  orderId:          uuid("order_id").notNull().references(() => dyeOrders.id, { onDelete: "cascade" }),
+  shadeId:          uuid("shade_id").notNull().references(() => shades.id),
+  labDip:           varchar("lab_dip", { length: 12 }),
+  labDipApprovedOn: date("lab_dip_approved_on"),
+  expectedDate:     date("expected_date"),   // null = the order's own date
+  sortOrder:        integer("sort_order").notNull().default(0),
+}, (t) => ({
+  dye_order_colours_order_idx: index("dye_order_colours_order_idx").on(t.orderId),
+}));
+
+export const dyeOrderLines = pgTable("dye_order_lines", {
+  id:       uuid("id").defaultRandom().primaryKey(),
+  orgId:    uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  orderId:  uuid("order_id").notNull().references(() => dyeOrders.id, { onDelete: "cascade" }),
+  colourId: uuid("colour_id").notNull().references(() => dyeOrderColours.id, { onDelete: "cascade" }),
+  fabricId: uuid("fabric_id").notNull().references(() => dyeOrderFabrics.id, { onDelete: "cascade" }),
+  kg:       numeric("kg", { precision: 20, scale: 6 }).notNull(),
+}, (t) => ({
+  dye_order_lines_unique:    uniqueIndex("dye_order_lines_unique").on(t.colourId, t.fabricId),
+  dye_order_lines_order_idx: index("dye_order_lines_order_idx").on(t.orderId),
+}));
+
 export const lotReceiving = pgTable("lot_receiving", {
   lotId:          uuid("lot_id").primaryKey().references(() => inventoryLots.id, { onDelete: "cascade" }),
   orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
   receiptId:      uuid("receipt_id"),
+  orderLineId:    uuid("order_line_id").references(() => dyeOrderLines.id),   // 0185: the order line these goods came against
   shadeId:        uuid("shade_id").references(() => shades.id),
   dyeLotId:       uuid("dye_lot_id").references(() => dyeLots.id, { onDelete: "set null" }),
   processes:      text("processes").array(),   // 0180: what the exporter asked for, if it was stated

@@ -15,6 +15,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { kindOf } from "@/lib/inventory/item-kinds";
 import { allocatedByLot, commitReceipt, recalcItemCache, reachableSlices } from "@/lib/inventory/valuation";
+import { assertOneOrderLine } from "@/lib/dyeing/order-links";
 import { assertNotInDyeLot } from "@/lib/dyeing/dye-lot-links";
 import { ensureDefaultLocation, placementsForLots, placeQty, takeQty } from "@/lib/inventory/locations";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
@@ -57,6 +58,7 @@ export async function mergeLots(orgId: string, input: MergeCommand, actorId: str
   if (ids.some(id => !byId.has(id))) fail("One of the lots was not found.");
   await assertNotInDyeLot(orgId, ids, "Remove them from the dye lot before merging them.");
   await assertNoFreeRolls(orgId, ids);
+  await assertOneOrderLine(orgId, ids);
   const held = await allocatedByLot(orgId, [...new Set(ids)], null);
 
   const lots: MergeLot[] = wanted.map(w => {

@@ -13,14 +13,16 @@ import { Button, EmptyState, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader } from "@/components/list-view";
 import { ListSearch } from "@/components/list-chrome";
 import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
+import { useOrderActions } from "@/components/customer-orders/actions";
 import { useJobActions } from "@/components/jobs/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { dueState } from "@/lib/dyeing/job-card";
 import { JOB_STAGES, JOB_STAGE_LABELS, type JobStage } from "@/lib/dyeing/job-flow";
 import type { Job } from "@/lib/dyeing/job-flow-server";
+import type { AwaitedColour } from "@/lib/dyeing/orders-server";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
-type Board = { jobs: Job[]; waiting: ReceivedLine[]; closed: number; shades: ShadeOption[] };
+type Board = { jobs: Job[]; waiting: ReceivedLine[]; ordered: AwaitedColour[]; closed: number; shades: ShadeOption[] };
 /** Received lines that can go into one dye lot: one customer and one shade. */
 type Group = { key: string; partyName: string; shade: string | null; kg: number; rolls: number; gatePasses: string[]; expectedDate: string | null; lines: ReceivedLine[] };
 
@@ -68,22 +70,25 @@ export function JobBoard() {
 
   const { act, drawer } = useJobActions({ onChanged: message => { if (message) setToast({ message, type: "success" }); load(); } });
 
+  const orderActions = useOrderActions({ onChanged: (message, type = "success") => { if (message) setToast({ message, type }); load(); } });
+
   const groups = useMemo(() => groupWaiting(data?.waiting ?? []), [data]);
   const isLate = (d: string | null, stage?: JobStage) => dueState(d, today) === "late" && stage !== "invoice" && stage !== "closed";
   const text = search.trim().toLowerCase();
   const has = (...v: (string | null | undefined)[]) => !text || v.some(x => x?.toLowerCase().includes(text));
-  const jobs = (data?.jobs ?? []).filter(j => has(j.dyeLotNo, j.partyName, j.shade, j.colourCode, ...j.machines)
+  const jobs = (data?.jobs ?? []).filter(j => has(j.dyeLotNo, j.partyName, j.shade, j.colourCode, ...j.machines, ...j.orders.flatMap(o => [o.no, o.customerRef]))
     && (only !== "late" || isLate(j.expectedDate, j.flow.stage)) && (only !== "stopped" || j.flow.stops.length > 0));
   const waiting = groups.filter(g => has(g.partyName, g.shade, ...g.gatePasses) && (only !== "late" || isLate(g.expectedDate)) && only !== "stopped");
-  const late = (data?.jobs ?? []).filter(j => isLate(j.expectedDate, j.flow.stage)).length + groups.filter(g => isLate(g.expectedDate)).length;
+  const ordered = (data?.ordered ?? []).filter(o => has(o.orderNo, o.customerRef, o.partyName, o.shade, o.colourRef, ...o.fabrics) && (only !== "late" || isLate(o.expectedDate)) && only !== "stopped");
+  const late = (data?.ordered ?? []).filter(o => isLate(o.expectedDate)).length + (data?.jobs ?? []).filter(j => isLate(j.expectedDate, j.flow.stage)).length + groups.filter(g => isLate(g.expectedDate)).length;
   const stopped = (data?.jobs ?? []).filter(j => j.flow.stops.length > 0).length;
   const stages = JOB_STAGES.filter(s => s !== "closed" || closed);
-  const nothing = !!data && !data.jobs.length && !groups.length && !data.closed;
+  const nothing = !!data && !data.jobs.length && !groups.length && !data.ordered.length && !data.closed;
 
   return (
     <ListPage>
-      <ListPageHeader title="Job board" subtitle="Every job from goods received to invoiced. Each card shows the next thing to do.">
-        <ListSearch value={search} onChange={setSearch} placeholder="Search lot, customer, shade…" />
+      <ListPageHeader title="Job board" subtitle="Every job from the customer's order to the invoice. Each card shows the next thing to do.">
+        <ListSearch value={search} onChange={setSearch} placeholder="Search lot, order, shade…" />
         <button type="button" aria-pressed={only === "late"} className={pill(only === "late")} onClick={() => setOnly(o => (o === "late" ? null : "late"))}>Late ({late})</button>
         <button type="button" aria-pressed={only === "stopped"} className={pill(only === "stopped")} onClick={() => setOnly(o => (o === "stopped" ? null : "stopped"))}>Stopped ({stopped})</button>
         <button type="button" aria-pressed={closed} className={pill(closed)} onClick={() => setClosed(c => !c)}>Closed ({data?.closed ?? 0})</button>
@@ -92,14 +97,14 @@ export function JobBoard() {
       </ListPageHeader>
       {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
       {!data ? (!err && <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>)
-        : nothing ? <div className="p-6"><EmptyState icon={PackagePlus} title="No jobs yet" description="Receive a customer's goods. They appear here, and each step tells you the next one until the invoice." /></div>
+        : nothing ? <div className="p-6"><EmptyState icon={PackagePlus} title="No jobs yet" description="Enter a customer's order, or receive their goods. They appear here, and each step tells you the next one until the invoice." /></div>
         : (
           <div className="flex-1 overflow-auto px-6 py-4">
             <div className="flex gap-2.5 min-h-full">
               {stages.map(stage => {
                 const cards = jobs.filter(j => j.flow.stage === stage);
-                const count = stage === "waiting" ? waiting.length : cards.length;
-                const kg = stage === "waiting" ? waiting.reduce((s, g) => s + g.kg, 0) : cards.reduce((s, j) => s + j.kg, 0);
+                const count = stage === "ordered" ? ordered.length : stage === "waiting" ? waiting.length : cards.length;
+                const kg = stage === "ordered" ? ordered.reduce((s, o) => s + o.toCome, 0) : stage === "waiting" ? waiting.reduce((s, g) => s + g.kg, 0) : cards.reduce((s, j) => s + j.kg, 0);
                 return (
                   <section key={stage} aria-label={JOB_STAGE_LABELS[stage]} className="flex-1 min-w-[148px] max-w-[320px]">
                     <header className="sticky top-0 z-10 bg-stone-950 pb-2 mb-1 border-b border-stone-800">
@@ -107,7 +112,22 @@ export function JobBoard() {
                       <p className="text-[11px] text-stone-500 tabular-nums">{count ? `${fmt.weight(kg)} kg` : "Nothing here"}</p>
                     </header>
                     <ul className="space-y-2 pt-1">
-                      {stage === "waiting" ? waiting.map(g => (
+                      {stage === "ordered" ? ordered.map(o => {
+                        const ref = { orderId: o.orderId, partyId: o.partyId, colourId: o.id, shade: o.shade };
+                        return (
+                          <li key={o.id} className="rounded-lg border border-stone-800 bg-card p-3 text-[12px]">
+                            <Link href={`/supply-chain/customer-orders/${o.orderId}`} className="block rounded-md group">
+                              <p className="font-mono text-[13px] font-semibold text-stone-100 group-hover:underline break-words">{o.customerRef ?? o.orderNo}</p>
+                              <p className="text-stone-200">{o.partyName}</p>
+                              <p className="text-stone-300">{o.shade}</p>
+                              <p className="text-stone-500 tabular-nums">{fmt.weight(o.toCome)} kg to come{o.received > 0 ? ` of ${fmt.weight(o.ordered)}` : ""}</p>
+                            </Link>
+                            <Due date={o.expectedDate} today={today} />
+                            {o.labDip === "pending" && <Next label="Approve the lab dip" detail="It can be settled before the fabric arrives." onClick={() => orderActions.act(ref, "labdip")} />}
+                            <Next label="Receive the fabric" onClick={() => orderActions.act(ref, "receive")} />
+                          </li>
+                        );
+                      }) : stage === "waiting" ? waiting.map(g => (
                         <li key={g.key} className="rounded-lg border border-stone-800 bg-card p-3 text-[12px]">
                           <p className="text-[13px] font-semibold text-stone-100">{g.partyName}</p>
                           <p className="text-stone-300">{g.shade ?? <span className="text-amber-400">No shade given</span>}</p>
@@ -140,6 +160,7 @@ export function JobBoard() {
       {creating && data && <LotDrawer lines={creating} free={data.waiting} shades={data.shades} onClose={() => setCreating(null)}
         onDone={id => { setCreating(null); router.push(`/supply-chain/dye-lots/${id}`); }} />}
       {drawer}
+      {orderActions.drawer}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );

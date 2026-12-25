@@ -36,7 +36,7 @@ export function DyehouseDashboard() {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [jobs, setJobs] = useState<{ jobs: Job[]; waiting: { freeKg: number }[] } | null>(null);
+  const [jobs, setJobs] = useState<{ jobs: Job[]; waiting: { freeKg: number }[]; ordered?: { toCome: number }[] } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -82,7 +82,7 @@ export function DyehouseDashboard() {
                 <Tile label="Delivered, not yet invoiced" value={String(data.toInvoice.length)} sub="Deliveries" bad={data.toInvoice.length > 0} />
               </div>
 
-              {jobs && <Stages jobs={jobs.jobs} waiting={jobs.waiting} />}
+              {jobs && <Stages jobs={jobs.jobs} waiting={jobs.waiting} ordered={jobs.ordered ?? []} />}
 
               <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Can still be put right</h2>
               <Section title="Expected Completion Date: late or at risk" href="/supply-chain/customer-stock" link="Job cards" count={data.promises.length}
@@ -143,7 +143,7 @@ function Tile({ label, value, sub, bad }: { label: string; value: string; sub: s
 }
 
 /** How many jobs stand at each stage; opens the Job Board. */
-function Stages({ jobs, waiting }: { jobs: Job[]; waiting: { freeKg: number }[] }) {
+function Stages({ jobs, waiting, ordered }: { jobs: Job[]; waiting: { freeKg: number }[]; ordered: { toCome: number }[] }) {
   return (
     <section>
       <div className="flex items-baseline justify-between gap-3 mb-1">
@@ -152,8 +152,8 @@ function Stages({ jobs, waiting }: { jobs: Job[]; waiting: { freeKg: number }[] 
       </div>
       <Link href="/supply-chain/jobs" className="flex overflow-x-auto rounded-lg border border-stone-800 bg-card divide-x divide-stone-800 hover:border-stone-700">
         {JOB_STAGES.filter(s => s !== "closed").map(s => {
-          const here = jobs.filter(j => j.flow.stage === s), count = s === "waiting" ? waiting.length : here.length;
-          const kg = s === "waiting" ? waiting.reduce((t, l) => t + l.freeKg, 0) : here.reduce((t, j) => t + j.kg, 0);
+          const here = jobs.filter(j => j.flow.stage === s), count = s === "ordered" ? ordered.length : s === "waiting" ? waiting.length : here.length;
+          const kg = s === "ordered" ? ordered.reduce((t, o) => t + o.toCome, 0) : s === "waiting" ? waiting.reduce((t, l) => t + l.freeKg, 0) : here.reduce((t, j) => t + j.kg, 0);
           return (
             <span key={s} className="flex-1 min-w-[104px] px-3 py-2.5">
               <span className="block text-[12px] text-stone-400">{JOB_STAGE_LABELS[s]}</span>

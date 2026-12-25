@@ -73,7 +73,7 @@ A module is a unit an organisation buys or has switched on. An organisation's `e
 - Opt-in module (an admin switches it on per organisation)
 - Work on goods a customer owns (tolling, contract processing, co-packing, consignment): the Co-Manufacturer workspace, with customer materials and stock tracked by lot, never on your books
 - Home screen: `/supply-chain/customer-stock`
-- Pages owned: `/supply-chain/customer-stock`, `/supply-chain/customer-deliveries`, `/supply-chain/loss-claims`, `/supply-chain/on-time`, `/supply-chain/jobs`, `/supply-chain/dye-lots`, `/supply-chain/rework-returns`, `/supply-chain/customer-statement`, `/supply-chain/margin`, `/supply-chain/customer-materials`, `/supply-chain/dyehouse`
+- Pages owned: `/supply-chain/customer-stock`, `/supply-chain/customer-deliveries`, `/supply-chain/loss-claims`, `/supply-chain/on-time`, `/supply-chain/jobs`, `/supply-chain/customer-orders`, `/supply-chain/dye-lots`, `/supply-chain/rework-returns`, `/supply-chain/customer-statement`, `/supply-chain/margin`, `/supply-chain/customer-materials`, `/supply-chain/dyehouse`
 - API routes owned: `/api/production/margin`, `/api/customer-stock`
 
 ## shared — never gated

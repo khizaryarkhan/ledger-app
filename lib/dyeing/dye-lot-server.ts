@@ -19,6 +19,8 @@ import { limitsOf } from "@/lib/dyeing/batches-server";
 import { askedProcesses, cleanProcesses, dyeLotKey, processesError } from "@/lib/dyeing/receiving";
 import { dropUnusedDyeLot, dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { attachFormula } from "@/lib/formulas/formula-server";
+import { ordersOfLots, stateOrderLabDip } from "@/lib/dyeing/order-links";
+import { askedLabDip } from "@/lib/dyeing/orders";
 import { listRoutes } from "@/lib/dyeing/routes-server";
 import { lineRoute, type Step } from "@/lib/dyeing/routes";
 import {
@@ -29,6 +31,8 @@ import {
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+/** The person's own calendar day, else the server's. */
+const dayOf = (v: unknown) => (isDay(v) ? v : new Date().toISOString().slice(0, 10));
 const num = (v: unknown) => Number(v ?? 0);
 const orNull = (v: unknown) => (v == null ? null : Number(v));
 /** A roll is in no batch, or only in a cancelled one. */
@@ -45,6 +49,8 @@ export type ReceivedLine = {
   finishes: string[] | null; pdoNo: string | null; styleNo: string | null; exporterRef: string | null;
   fabricType: string | null; lycra: boolean;
   receivedKg: number; receivedRolls: number | null; gateKg: number | null;
+  /** The customer order the goods came against, with the lab dip of this colour on it. */
+  order: { id: string; no: string; customerRef: string | null; colourId: string; labDip: string | null } | null;
   freeKg: number; freeRolls: number | null;
   /** For a line weighed roll by roll: the rolls that can still be taken. */
   rolls: { id: string; rollNo: number; tag: string | null; weight: number }[] | null;
@@ -66,11 +72,11 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     .leftJoin(clientReceipts, eq(clientReceipts.id, lotReceiving.receiptId))
     .where(and(eq(inventoryLots.orgId, orgId), sql`${inventoryLots.ownerPartyId} is not null`, sql`lower(coalesce(${apItems.baseUom}, '')) = 'kg'`,
       lotIds ? inArray(inventoryLots.id, lotIds) : eq(inventoryLots.status, "Open")))
-    .orderBy(asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt)).limit(2000);
+    .orderBy(asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt)).limit(lotIds ? lotIds.length : 2000);   // lots asked for by name are never cut off
   if (!rows.length) return [];
   const ids = rows.map(r => r.lot.id);
 
-  const [held, allocs, batched, rolls] = await Promise.all([
+  const [held, allocs, batched, rolls, orders] = await Promise.all([
     allocatedByLot(orgId, ids, null),
     db.select().from(dyeLotLines).where(and(eq(dyeLotLines.orgId, orgId), inArray(dyeLotLines.lotId, ids))),
     db.select({ lotId: processBatchLots.lotId, qty: sql<string>`sum(${processBatchLots.qty})` }).from(processBatchLots)
@@ -80,6 +86,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
       .groupBy(processBatchLots.lotId),
     db.select({ id: lotRolls.id, lotId: lotRolls.lotId, rollNo: lotRolls.rollNo, tag: lotRolls.tag, weight: lotRolls.weight, dyeLotId: lotRolls.dyeLotId, free: noBatch })
       .from(lotRolls).where(and(eq(lotRolls.orgId, orgId), inArray(lotRolls.lotId, ids))).orderBy(asc(lotRolls.rollNo)),
+    ordersOfLots(orgId, ids),
   ]);
   const batchedBy = new Map(batched.map(b => [b.lotId, num(b.qty)]));
 
@@ -97,6 +104,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     let freeRolls = listed.length ? freeList.length
       : receivedRolls == null ? null : Math.max(0, receivedRolls - mine.reduce((s, a) => s + (a.rolls ?? 0), 0));
     if (freeKg < KG_TOLERANCE || freeRolls === 0) { freeKg = 0; freeRolls = freeRolls == null ? null : 0; }
+    const order = orders.get(lot.id);
     return {
       lotId: lot.id, lotNo: lot.lotNo, partyId: lot.ownerPartyId!, partyName, itemId: lot.itemId, itemName,
       shadeId: r?.shadeId ?? null, shade: shade ?? card?.shade ?? null, pantone: pantone ?? null, processes: r?.processes ?? null,
@@ -106,6 +114,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
       finishes: r?.finishes ?? null, pdoNo: r?.pdoNo ?? null, styleNo: r?.styleNo ?? null, exporterRef: r?.exporterRef ?? null,
       fabricType: (spec as { type?: string } | null)?.type ?? null, lycra: !!(spec as { lycra?: boolean } | null)?.lycra,
       receivedKg, receivedRolls, gateKg: orNull(r?.weightGate),
+      order: order ? { id: order.orderId, no: order.orderNo, customerRef: order.customerRef, colourId: order.colourId, labDip: order.labDip } : null,
       freeKg, freeRolls, rolls: listed.length ? freeList : null,
     };
   });
@@ -113,6 +122,11 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
 
 export async function waitingLines(orgId: string) {
   return (await receivedLines(orgId, null)).filter(l => l.freeKg >= KG_TOLERANCE);
+}
+
+/** Kg of each lot that no dye lot, batch or delivery has taken yet. */
+export async function freeKgByLot(orgId: string, lotIds: string[]) {
+  return new Map((await receivedLines(orgId, lotIds)).map(l => [l.lotId, l.freeKg]));
 }
 
 // ── lot numbers ──
@@ -190,7 +204,7 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     return { line, rolls: line.freeRolls == null ? null : rolls, kg, rollIds };
   });
   // Until the planner says otherwise, the lot does what its lines asked for.
-  return { takes: out, partyId: partyId!, shadeId: shadeId!, asked: askedProcesses(out.map(t => t.line.processes)), needShade };
+  return { takes: out, partyId: partyId!, shadeId: shadeId!, asked: askedProcesses(out.map(t => t.line.processes)), dip: askedLabDip(out.map(t => t.line.order?.labDip)), needShade };
 }
 
 /** Write the allocations, then make sure no line ended up over-taken by a save made at the same moment. */
@@ -263,11 +277,12 @@ export async function createDyeLot(orgId: string, input: DyeLotInput, actorId: s
     : got.takes.map(t => t.line.expectedDate).filter(Boolean).sort()[0] ?? null;
   const [lot] = await db.insert(dyeLots).values({
     orgId, partyId: got.partyId, shadeId: got.shadeId, dyeLotNo: no, noKey: dyeLotKey(no)!, processes: input.processes !== undefined ? cleanProcesses(input.processes) : got.asked,
-    expectedDate: expected, labDip: head.labDip ?? null, isSample: !!head.isSample, createdBy: actorId,
+    expectedDate: expected, labDip: head.labDip ?? got.dip, isSample: !!head.isSample, createdBy: actorId,
   }).onConflictDoNothing().returning({ id: dyeLots.id });
   if (!lot) fail(`Dye lot ${no} already exists.`);
   try { await writeTakes(orgId, lot.id, got.shadeId, got.takes, got.needShade); }
   catch (e) { await dropUnusedDyeLot(orgId, lot.id); throw e; }
+  if (head.labDip && head.labDip !== got.dip) await stateOrderLabDip(orgId, lot.id, head.labDip, dayOf(input.today));
   return { id: lot.id, dyeLotNo: no };
 }
 
@@ -287,7 +302,7 @@ export async function updateDyeLot(orgId: string, id: string, input: DyeLotInput
   // from our own delay.
   if (input.labDip !== undefined && patch.labDip !== lot.labDip) {
     patch.labDipApprovedOn = lot.labDip === "pending" && patch.labDip !== "pending"
-      ? (input.today && isDay(input.today) ? input.today : new Date().toISOString().slice(0, 10)) : null;
+      ? dayOf(input.today) : null;
   }
   const started = await dyeLotStarted(orgId, id);
   if (input.dyeLotNo !== undefined) {
@@ -314,8 +329,11 @@ export async function updateDyeLot(orgId: string, id: string, input: DyeLotInput
     const got = await checkTakes(orgId, { ...input, shadeId: null }, { partyId: lot.partyId, shadeId: lot.shadeId });
     await writeTakes(orgId, id, lot.shadeId, got.takes, got.needShade);
     if (input.processes === undefined && !lot.processes && got.asked) patch.processes = got.asked;
+    // Goods of an order still waiting for its lab dip hold the whole lot: nothing has started yet.
+    if (input.labDip === undefined && got.dip && (!lot.labDip || got.dip === "pending")) { patch.labDip = got.dip; patch.labDipApprovedOn = null; }
   }
   if (Object.keys(patch).length) await db.update(dyeLots).set(patch).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id)));
+  if (input.labDip && input.labDip !== lot.labDip) await stateOrderLabDip(orgId, id, input.labDip, dayOf(input.today));
   return { id };
 }
 

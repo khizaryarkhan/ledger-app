@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0157` at `when` `1796500000000`;
+  this silently dropped a table in prod once). Latest is `0185` at `when` `1799300000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7379,3 +7379,13 @@ After a poor demo ("does not follow a structured process"): the parts worked but
   named button, everything else is in `RowMenu` with its name. Never a line of unlabelled icons. Tabs with counts (`StatusTabs`) and a search sit above.
   A refresh after an action must not blank the list. Every Co-Manufacturer list uses it; use it for any other list. Dye Lots reads the
   Job Board's own data, so the two can never name a different stage.
+
+## Customer orders: the colour breakdown before the fabric (2026-12-25, migration `0185`)
+
+- `dye_orders` + fabrics (across) + colours (down) + lines (a kg cell). Rules pure in `lib/dyeing/orders.ts`, db half `orders-server.ts`, links shared with receiving and dye lots in
+  `order-links.ts`. An order moves no stock and posts nothing; **progress is always derived** from `lot_receiving.order_line_id`, dye lots and deliveries, never stored.
+- Receiving against an order is optional; the material and shade must match, over-receipt is said and never refused. One lab dip per colour, kept the same both ways (`syncDyeLotDips`; a lot holding two orders waits for both):
+  a change on the order reaches its dye lots and back. Lots of different orders cannot be merged. Closed = no more fabric is coming; Cancelled only while nothing has arrived.
+- An order is written with **`db.batch`, which neon-http runs as ONE transaction** (unlike `db.transaction`, which throws): use it for a multi-table write that needs no reads in between.
+- The Job Board's first column is `ordered` (order colours still waiting for fabric); a dye lot is never at that stage. Check: `scripts/_e2e_customer_orders.ts`.
+- Not built: price per colour on the order, a printed order confirmation, linking goods already received to an order, import of a whole order from Excel (only a kg block can be pasted).

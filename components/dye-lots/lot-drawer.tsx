@@ -9,6 +9,7 @@ import { fmt } from "@/lib/format";
 import { LAB_DIPS, LAB_DIP_LABELS, kg2 } from "@/lib/dyeing/dye-lot";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
 import { askedProcesses } from "@/lib/dyeing/receiving";
+import { askedLabDip } from "@/lib/dyeing/orders";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 export type ShadeOption = { id: string; partyId: string; name: string };
@@ -31,7 +32,9 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
   const first = processes[0] ?? "";
   const [no, setNo] = useState("");
   const [expected, setExpected] = useState(() => lines.map(l => l.expectedDate).filter(Boolean).sort()[0] ?? "");
-  const [labDip, setLabDip] = useState("");
+  // The lab dip on the customer order these goods came against, until someone chooses here.
+  const [pickedDip, setLabDip] = useState<string | null>(null);
+  const labDip = pickedDip ?? askedLabDip(takes.map(t => t.line.order?.labDip)) ?? "";
   const [isSample, setIsSample] = useState(false);
   const [shadeId, setShadeId] = useState("");
   const [saving, setSaving] = useState(false);
@@ -117,7 +120,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
               <div>
                 <p className="text-[13px] text-stone-100">{t.line.itemName}</p>
                 <p className="text-[12px] text-stone-500">
-                  Gate pass {t.line.gatePassNo ?? "—"} · lot {t.line.lotNo} · free {t.line.freeRolls != null ? `${t.line.freeRolls} rolls, ` : ""}{fmt.qty(t.line.freeKg)} kg
+                  {t.line.order ? `Order ${t.line.order.customerRef ?? t.line.order.no} · ` : ""}Gate pass {t.line.gatePassNo ?? "—"} · lot {t.line.lotNo} · free {t.line.freeRolls != null ? `${t.line.freeRolls} rolls, ` : ""}{fmt.qty(t.line.freeKg)} kg
                 </p>
               </div>
               <button type="button" title="Leave this line out" onClick={() => setTakes(ts => ts.filter((_, k) => k !== i))}

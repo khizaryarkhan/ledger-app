@@ -15,6 +15,8 @@ import { REPORT_CHECK } from "@/lib/dyeing/testing";
 import { requiresLabDip } from "@/lib/dyeing/preflight";
 import { limitsFor, waitingForReport } from "@/lib/dyeing/testing-server";
 import { KG_TOLERANCE, kg2 } from "@/lib/dyeing/dye-lot";
+import { awaitedColours } from "@/lib/dyeing/orders-server";
+import { ordersOfLots } from "@/lib/dyeing/order-links";
 import { byUrgency, jobFlow, type JobFlow } from "@/lib/dyeing/job-flow";
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -24,6 +26,8 @@ export type Job = {
   processes: string[] | null; expectedDate: string | null; isSample: boolean; kg: number; rolls: number;
   machines: string[]; plannedStart: string | null; flow: JobFlow; toInvoice: { id: string; no: string | null }[];
   deliveredKg: number;
+  /** The customer orders its goods came against. */
+  orders: { id: string; no: string; customerRef: string | null }[];
   /** Goods of this lot came back and are not finished with yet. */
   reworking: boolean;
 };
@@ -52,18 +56,19 @@ async function unbilled(orgId: string, batchIds: string[]) {
   return rows.filter(r => isBillable(r) && !billed.has(r.lineId));
 }
 
-async function jobs(orgId: string, id: string | null): Promise<Job[]> {
+async function jobs(orgId: string, only: string[] | null): Promise<Job[]> {
   const lots = await db.select({ d: dyeLots, partyName: parties.name, shade: shades.name, code: shades.pantoneCode, depth: shades.depth }).from(dyeLots)
     .innerJoin(parties, eq(parties.id, dyeLots.partyId)).innerJoin(shades, eq(shades.id, dyeLots.shadeId))
-    .where(and(eq(dyeLots.orgId, orgId), id ? eq(dyeLots.id, id) : undefined)).orderBy(desc(dyeLots.createdAt)).limit(1000);
+    .where(and(eq(dyeLots.orgId, orgId), only ? inArray(dyeLots.id, only) : undefined)).orderBy(desc(dyeLots.createdAt)).limit(1000);
   if (!lots.length) return [];
   const ids = lots.map(l => l.d.id);
   const [lines, { batches, waitingFor }, settings] = await Promise.all([
-    db.select({ dyeLotId: dyeLotLines.dyeLotId, kg: dyeLotLines.kg, rolls: dyeLotLines.rolls }).from(dyeLotLines)
+    db.select({ dyeLotId: dyeLotLines.dyeLotId, lotId: dyeLotLines.lotId, kg: dyeLotLines.kg, rolls: dyeLotLines.rolls }).from(dyeLotLines)
       .where(and(eq(dyeLotLines.orgId, orgId), inArray(dyeLotLines.dyeLotId, ids))),
     batchesOf(orgId, ids), dyeSettings(orgId),
   ]);
   const batchIds = batches.map(b => b.id);
+  const orderOf = await ordersOfLots(orgId, [...new Set(lines.map(l => l.lotId))]);
   const [open, sent, checks] = await Promise.all([
     unbilled(orgId, batchIds), sentLines(orgId, batchIds),
     batchIds.length ? db.select({ batchId: loadChecks.batchId, name: loadChecks.name, result: loadChecks.result, checkedAt: loadChecks.checkedAt }).from(loadChecks)
@@ -101,6 +106,7 @@ async function jobs(orgId: string, id: string | null): Promise<Job[]> {
       expectedDate: d.expectedDate, isSample: d.isSample, kg, rolls: own.reduce((s, l) => s + (l.rolls ?? 0), 0),
       machines: [...new Set(live.map(b => b.machine))], plannedStart: live.map(b => b.plannedStart).filter(Boolean).sort()[0] ?? null, toInvoice,
       deliveredKg: kg2(sent.filter(x => mine.some(b => b.id === x.batchId)).reduce((s, x) => s + x.qty, 0)),
+      orders: [...new Map(own.flatMap(l => orderOf.get(l.lotId) ?? []).map(o => [o.orderId, { id: o.orderId, no: o.orderNo, customerRef: o.customerRef }])).values()],
       reworking: waitingFor(d.id) > KG_TOLERANCE || mine.some(b => b.fromReturn && b.status !== "Cancelled" && leftOf(b) > KG_TOLERANCE),
       flow: jobFlow({
         kg, reworkWaiting: waitingFor(d.id), reportRequired: report.required, toInvoice,
@@ -114,16 +120,21 @@ async function jobs(orgId: string, id: string | null): Promise<Job[]> {
   });
 }
 
-/** Everything the Job Board shows: goods waiting for a dye lot, every open job, and how many are closed. */
+/** Everything the Job Board shows: fabric still to come, goods waiting for a dye lot, every open job, and how many are closed. */
 export async function jobBoard(orgId: string, withClosed: boolean) {
-  const [all, waiting] = await Promise.all([jobs(orgId, null), waitingLines(orgId)]);
+  const [all, waiting, ordered] = await Promise.all([jobs(orgId, null), waitingLines(orgId), awaitedColours(orgId)]);
   const open = all.filter(j => j.flow.stage !== "closed");
-  return { jobs: byUrgency(withClosed ? all : open), closed: all.length - open.length, waiting };
+  return { jobs: byUrgency(withClosed ? all : open), closed: all.length - open.length, waiting, ordered };
+}
+
+/** The stage each of these dye lots is at, for the order they came from. */
+export async function stagesOf(orgId: string, dyeLotIds: string[]) {
+  return dyeLotIds.length ? (await jobs(orgId, dyeLotIds)).map(j => ({ id: j.id, stage: j.flow.stage, stops: j.flow.stops, kg: j.kg, deliveredKg: j.deliveredKg })) : [];
 }
 
 export async function jobFlowOf(orgId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new LedgerValidationError("Dye lot not found.");
-  const [job] = await jobs(orgId, id);
+  const [job] = await jobs(orgId, [id]);
   if (!job) throw new LedgerValidationError("Dye lot not found.");
-  return { flow: job.flow, toInvoice: job.toInvoice };
+  return { flow: job.flow, toInvoice: job.toInvoice, orders: job.orders };
 }

@@ -19,6 +19,9 @@ import {
   type GatePassInput, type GatePassLine, askedProcesses, cleanProcesses } from "@/lib/dyeing/receiving";
 import type { ProcessLimit } from "@/lib/dyeing/reach";
 import { dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
+import { orderLinesById } from "@/lib/dyeing/order-links";
+import { openOrderLines } from "@/lib/dyeing/orders-server";
+import { askedLabDip } from "@/lib/dyeing/orders";
 import { takeWholeLine } from "@/lib/dyeing/dye-lot-server";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -99,14 +102,15 @@ export async function saveReceivingSettings(orgId: string, body: any) {
 /** What the receiving screen needs for one exporter. */
 export async function receivingOptions(orgId: string, partyId: string | null) {
   const settings = await receivingSettingsFor(orgId);
-  if (!isUuid(partyId)) return { ...settings, shades: [], dyeLots: [], wastageBasis: "received" };
-  const [list, lots, [basis]] = await Promise.all([
+  if (!isUuid(partyId)) return { ...settings, shades: [], dyeLots: [], orderLines: [], wastageBasis: "received" };
+  const [list, lots, [basis], orderLines] = await Promise.all([
     listShades(orgId, partyId),
     db.select({ no: dyeLots.dyeLotNo, shadeId: dyeLots.shadeId }).from(dyeLots).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.partyId, partyId))),
     db.select().from(exporterReceivingSettings)
       .where(and(eq(exporterReceivingSettings.orgId, orgId), eq(exporterReceivingSettings.partyId, partyId))).limit(1),
+    openOrderLines(orgId, partyId),
   ]);
-  return { ...settings, shades: list, dyeLots: lots, wastageBasis: basis?.wastageBasis ?? "received" };
+  return { ...settings, shades: list, dyeLots: lots, orderLines, wastageBasis: basis?.wastageBasis ?? "received" };
 }
 
 // ── dye lots ──
@@ -141,6 +145,9 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
   if (itemIds.some(i => !isUuid(i))) fail("One of the materials was not found.");
   const items = new Map((await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, itemIds)))).map(i => [i.id, i]));
   const shadeById = new Map((await listShades(orgId, partyId)).map(s => [s.id, s]));
+  const orderLineIds = [...new Set(lines.map(l => text(l.orderLineId)).filter(Boolean))] as string[];
+  if (orderLineIds.some(x => !isUuid(x))) fail("One of the order lines was not found.");
+  const orderLines = await orderLinesById(orgId, orderLineIds);
   const newLots = new Map<string, string>();   // dye lot key -> shade, for numbers not yet on file
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i], n = `Line ${i + 1}`;
@@ -149,6 +156,12 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
     if (item!.status === "Inactive") fail(`${n}: ${item!.name} is switched off.`);
     if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`${n}: ${item!.name} is kept in ${item!.baseUom ?? "no unit"}, and receiving records kilograms.`);
     if (!shadeById.has(String(l.shadeId))) fail(`${n}: that shade does not belong to this customer.`);
+    if (text(l.orderLineId)) {
+      const o = orderLines.get(text(l.orderLineId)!);
+      if (!o || o.partyId !== partyId) fail(`${n}: that order line does not belong to this customer.`);
+      if (o!.status !== "Open") fail(`${n}: order ${o!.orderNo} is ${o!.status.toLowerCase()}. Reopen it, or receive the goods without an order.`);
+      if (o!.itemId !== l.itemId || o!.shadeId !== l.shadeId) fail(`${n}: the material or shade is not the one on order ${o!.orderNo}.`);
+    }
     const no = text(l.dyeLotNo);
     if (!no) continue;
     const key = dyeLotKey(no)!;
@@ -179,7 +192,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
       },
       afterLots: async (lotIds, receiptId) => {
         const rows: (typeof lotReceiving.$inferInsert)[] = [];
-        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; processes: string[] | null; expected: string | null }[] = [];
+        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; processes: string[] | null; expected: string | null; labDip: string | null }[] = [];
         for (let i = 0; i < lines.length; i++) {
           const l = lines[i], f = lineFigures(l), trim = isTrim(l), diff = weightDifference(l, settings.weightLimitPct);
           const no = text(l.dyeLotNo);
@@ -187,9 +200,10 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
           if (no) takes.push({
             dyeLotId: await dyeLotFor(orgId, partyId, String(l.shadeId), no, actorId, made), lotId: lotIds[i],
             rolls: f.rollsReceived, kg: f.weightReceived, gateKg: f.weightGate, processes: cleanProcesses(l.processes), expected: text(l.expectedDate || input.expectedDate),
+            labDip: orderLines.get(String(l.orderLineId))?.labDip ?? null,
           });
           rows.push({
-            orgId, lotId: lotIds[i], receiptId, shadeId: String(l.shadeId),
+            orgId, lotId: lotIds[i], receiptId, orderLineId: text(l.orderLineId), shadeId: String(l.shadeId),
             processes: cleanProcesses(l.processes), finishes: l.finishes?.length ? [...new Set(l.finishes)] : null,
             pdoNo: text(l.pdoNo), styleNo: text(l.styleNo), exporterRef: text(l.exporterRef),
             reqGsm: trim ? null : measure(l.reqGsm), reqWidth, reqWidthForm: reqWidth ? l.reqWidthForm || "open" : null,
@@ -200,6 +214,12 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
           });
         }
         await db.insert(lotReceiving).values(rows);
+        // The order may have been closed or changed since it was checked: then this receipt is undone, not left on it.
+        const still = await orderLinesById(orgId, orderLineIds);
+        for (const [id, was] of orderLines) {
+          const now = still.get(id);
+          if (now?.status !== "Open" || now.itemId !== was.itemId || now.shadeId !== was.shadeId) fail(`Order ${was.orderNo} was changed while you were receiving. Nothing was recorded; try again.`);
+        }
         for (const t of takes) {
           await takeWholeLine(orgId, t.dyeLotId, t.lotId, t);
           await db.update(dyeLots).set({
@@ -210,6 +230,8 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
         for (const id of new Set(takes.map(t => t.dyeLotId))) {
           const asked = askedProcesses(takes.filter(t => t.dyeLotId === id).map(t => t.processes));
           if (asked) await db.update(dyeLots).set({ processes: asked }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id), sql`${dyeLots.processes} is null`));
+          const dip = askedLabDip(takes.filter(t => t.dyeLotId === id).map(t => t.labDip));
+          if (dip) await db.update(dyeLots).set({ labDip: dip, labDipApprovedOn: null }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id), dip === "pending" ? undefined : sql`${dyeLots.labDip} is null`));
         }
       },
     });

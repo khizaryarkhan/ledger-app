@@ -28,7 +28,7 @@ import { ChooseFormulaDrawer } from "@/components/loads/formula-drawer";
 import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
 import type { dyeLotDetail, ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
-export type DyeLotData = Awaited<ReturnType<typeof dyeLotDetail>> & { flow: JobFlow; toInvoice: { id: string; no: string | null }[] };
+export type DyeLotData = Awaited<ReturnType<typeof dyeLotDetail>> & { flow: JobFlow; toInvoice: { id: string; no: string | null }[]; orders: { id: string; no: string; customerRef: string | null }[] };
 
 const th = "px-2 py-2 text-left text-[12px] font-semibold text-stone-300";
 const gsmWidth = (gsm: number | null, width: number | null, form: string | null) =>
@@ -133,6 +133,7 @@ export function DyeLotDetail({ id }: { id: string }) {
       </ListPageHeader>
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
         <JobProgress flow={lot.flow} onAct={next => act({ id, dyeLotNo: lot.dyeLotNo, partyId: lot.partyId, toInvoice: lot.toInvoice }, next)} />
+        {lot.orders.length > 0 && <p className="text-[13px] text-stone-400">Customer order: {lot.orders.map((o, i) => <span key={o.id}>{i ? ", " : ""}<Link href={`/supply-chain/customer-orders/${o.id}`} className="text-sky-400 hover:underline">{o.customerRef ?? o.no}</Link></span>)}</p>}
         <div className="flex flex-wrap items-end gap-4 text-[13px]">
           <label className="text-stone-400">Lot number
             <input className={`${controlCompact} block mt-1 w-36`} value={no} disabled={lot.started}

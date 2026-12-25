@@ -1049,6 +1049,64 @@ What a dye lot takes from a received line (0176). The line itself is never alter
 - fk org_id → organisations.id
 - fk shade_id → shades.id
 
+### dye_order_colours
+- id: uuid pk NN
+- org_id: uuid NN
+- order_id: uuid NN
+- shade_id: uuid NN
+- lab_dip: varchar(12)
+- lab_dip_approved_on: date
+- expected_date: date — null = the order's own date
+- sort_order: integer NN =0
+- fk org_id → organisations.id
+- fk order_id → dye_orders.id
+- fk shade_id → shades.id
+
+### dye_order_fabrics
+- id: uuid pk NN
+- org_id: uuid NN
+- order_id: uuid NN
+- item_id: uuid NN
+- style_no: varchar(64)
+- req_gsm: numeric(10, 2)
+- req_width: numeric(10, 3)
+- req_width_form: varchar(4)
+- processes: text[]
+- finishes: text[]
+- sort_order: integer NN =0
+- fk org_id → organisations.id
+- fk order_id → dye_orders.id
+
+### dye_order_lines
+- id: uuid pk NN
+- org_id: uuid NN
+- order_id: uuid NN
+- colour_id: uuid NN
+- fabric_id: uuid NN
+- kg: numeric(20, 6) NN
+- fk org_id → organisations.id
+- fk order_id → dye_orders.id
+- fk colour_id → dye_order_colours.id
+- fk fabric_id → dye_order_fabrics.id
+- unique indexes: dye_order_lines_unique
+
+### dye_orders
+What a customer wants dyed, before the fabric arrives (0185): fabrics across, colours down, kg in each cell. Moves no stock, posts nothing. The unique customer number per live order is a partial index in the SQL migration. Rules: lib/dyeing/orders.ts.
+- id: uuid pk NN
+- org_id: uuid NN
+- order_no: varchar(32) NN
+- party_id: uuid NN
+- customer_ref: varchar(64) — the customer's own order (PDO) number
+- ref_key: varchar(64)
+- order_date: date NN
+- expected_date: date
+- note: text
+- status: varchar(12) NN =Open — Open | Closed (no more fabric is coming) | Cancelled
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
 ### edi_gateways
 EDI gateway credentials (0153): ONE secret per organisation per gateway. The gateway (SFTP / AS2 server) calls /api/public/edi-gateway/* with it; the org comes from the credential, never from a request. Only a hash is kept.
 - id: uuid pk NN
@@ -2138,6 +2196,7 @@ Job card (0171): what a customer asked for on one lot of their goods. One per lo
 - lot_id: uuid pk NN
 - org_id: uuid NN
 - receipt_id: uuid
+- order_line_id: uuid — 0185: the order line these goods came against
 - shade_id: uuid
 - dye_lot_id: uuid
 - processes: text[] — 0180: what the exporter asked for, if it was stated
@@ -2160,6 +2219,7 @@ Job card (0171): what a customer asked for on one lot of their goods. One per lo
 - diff_note: varchar(255)
 - fk lot_id → inventory_lots.id
 - fk org_id → organisations.id
+- fk order_line_id → dye_order_lines.id
 - fk shade_id → shades.id
 - fk dye_lot_id → dye_lots.id
 

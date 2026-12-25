@@ -400,8 +400,9 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       { href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard },
     ) },
     {
-      label: "1. Receive",
+      label: "1. Order and receive",
       items: [
+        { href: "/supply-chain/customer-orders", label: "Customer Orders", icon: ClipboardList },
         { href: "/supply-chain/customer-stock", label: "Receive Goods", icon: Package },
         { href: "/supply-chain/rework-returns", label: "Rework Returns", icon: Undo2 },
       ],
