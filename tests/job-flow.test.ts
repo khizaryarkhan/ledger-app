@@ -6,7 +6,7 @@ const batch = (p: Partial<JobBatch> = {}): JobBatch => ({
   drained: false, hasFormula: true, plannedStart: null, reportMissing: false, ...p,
 });
 const facts = (p: Partial<JobFacts> = {}): JobFacts => ({
-  kg: 300, batches: [], reworkWaiting: 0, labDipPending: false, reportRequired: false, toInvoice: [], unchargedKg: 0, ...p,
+  kg: 300, batches: [], reworkWaiting: 0, labDipPending: false, reportRequired: false, toInvoice: [], ...p,
 });
 const flow = (b: Partial<JobBatch>[], p: Partial<JobFacts> = {}) => jobFlow(facts({ batches: b.map(x => batch(x)), ...p }));
 const states = (f: ReturnType<typeof jobFlow>) => f.steps.map(s => s.state);
@@ -82,8 +82,9 @@ describe("what stops a job", () => {
   it("batches that lost different amounts still close once nothing is left of them", () => {
     expect(flow([{ id: "a", qty: 150, status: "Done", quality: "Passed", left: 0 }, { id: "b", qty: 150, status: "Done", left: 0 }]).stage).toBe("closed");
   });
-  it("says when re-dyed goods went out without a charge", () => {
-    expect(flow([{ status: "Done", quality: "Failed", left: 0 }, { rerunOfId: "b1", status: "Done", quality: "Passed", left: 0 }], { unchargedKg: 290 }).note).toContain("290 kg");
+  it("re-dyed goods that went out are invoiced like any others", () => {
+    const got = flow([{ status: "Done", quality: "Failed", left: 0 }, { id: "r", rerunOfId: "b1", status: "Done", quality: "Passed", left: 0 }], { toInvoice: [{ id: "d", no: "CD-1" }] });
+    expect(got.next?.action).toBe("invoice");
   });
   it("a pending lab dip stops dyeing, not planning", () => {
     expect(flow([], { labDipPending: true }).next?.action).toBe("plan");

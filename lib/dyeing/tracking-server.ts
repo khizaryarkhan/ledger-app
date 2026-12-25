@@ -8,12 +8,12 @@
 import { REPORT_CHECK } from "@/lib/dyeing/testing";
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, inventoryLots, loadChecks, lossTolerances, parties, processBatchLots, processBatches, productionDowntime, workCentres } from "@/db/schema";
+import { apItems, customerDeliveries, customerDeliveryLines, inventoryLots, loadChecks, lossTolerances, parties, processBatchLots, processBatches, productionDowntime, workCentres } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { roundQty } from "@/lib/inventory/round";
 import {
-  RERUN_REASONS, apportion, completionError, isCheckResult, isDeliverable, isRerunReason, lossVerdict, lotLoss, overlapMinutes, qualityStatus,
+  RERUN_REASONS, apportion, completionError, isCheckResult, isDeliverable, isRerunReason, leftToRerun, lossVerdict, lotLoss, overTaken, overlapMinutes, qualityStatus,
   rerunQtyError, toleranceError, toleranceFor, type FinishedShare, type QualityStatus,
 } from "@/lib/dyeing/loss";
 
@@ -186,9 +186,25 @@ const isReportCheck = (name: string) => name.replace(/\s+/g, " ").trim().toLower
 
 /* ───────────────────────────── re-run ───────────────────────────── */
 
+/** What came out of a finished load per source lot, and what live re-runs and deliveries have taken from it. */
+async function takenFrom(orgId: string, b: { id: string; actualInQty: unknown; actualOutQty: unknown }) {
+  const [srcs, reruns, sent] = await Promise.all([
+    db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty, outQty: processBatchLots.outQty }).from(processBatchLots)
+      .where(and(eq(processBatchLots.batchId, b.id), eq(processBatchLots.orgId, orgId))),
+    db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty }).from(processBatches).innerJoin(processBatchLots, eq(processBatchLots.batchId, processBatches.id))
+      .where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, b.id), eq(processBatches.fromReturn, false), inArray(processBatches.status, ["Planned", "Running", "Done"]))),
+    db.select({ lotId: customerDeliveryLines.lotId, qty: customerDeliveryLines.qtyOut }).from(customerDeliveryLines)
+      .innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+      .where(and(eq(customerDeliveryLines.orgId, orgId), eq(customerDeliveryLines.batchId, b.id), eq(customerDeliveries.status, "Posted"))),
+  ]);
+  const shares = apportion(num(b.actualInQty), num(b.actualOutQty), srcs.map(s => ({ lotId: s.lotId, qty: num(s.qty), outQty: s.outQty == null ? null : num(s.outQty) })));
+  return { shares, gone: [...reruns, ...sent].map(g => ({ lotId: g.lotId, qty: num(g.qty) })) };
+}
+const rerunnable = async (orgId: string, b: Parameters<typeof takenFrom>[1]) => { const t = await takenFrom(orgId, b); return leftToRerun(t.shares, t.gone); };
+
 /**
  * A new planned load that runs (part of) what came out of a FINISHED load again, linked to it with a reason. It draws from the
- * same source lots in the same proportions. It does not hold the lots again: the original load already holds them (see
+ * same source lots, in proportion to what is still here of each. It does not hold the lots again: the original load already holds them (see
  * allocatedByLot), so a re-run can never be refused for quantity the goods already account for.
  */
 export async function createRerun(orgId: string, input: { fromId?: unknown; reason?: unknown; qty?: unknown; workCentreId?: unknown; plannedStart?: unknown; note?: unknown }, actorId: string | null) {
@@ -198,9 +214,8 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   if (!o) return fail("Batch not found.");
   if (o!.status !== "Done" || o!.actualOutQty == null) fail("Only a finished batch can be run again.");
   const out = num(o!.actualOutQty);
-  const live = await db.select({ qty: processBatches.plannedQty }).from(processBatches)
-    .where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, o!.id), eq(processBatches.fromReturn, false), inArray(processBatches.status, ["Planned", "Running", "Done"])));
-  const already = roundQty(live.reduce((s, r) => s + num(r.qty), 0));
+  const left = await rerunnable(orgId, o!);
+  const already = roundQty(out - left.reduce((s, l) => s + l.qty, 0));
   const qty = input.qty == null || input.qty === "" ? roundQty(out - already) : roundQty(Number(input.qty));
   const qErr = rerunQtyError(qty, out, already);
   if (qErr) fail(qErr);
@@ -212,8 +227,7 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   if (wc!.maxLoad != null && qty > num(wc!.maxLoad) + 1e-9) fail(`${wc!.name} takes at most ${num(wc!.maxLoad)} at once; run it in several re-runs.`);
   if (input.plannedStart && !isDay(input.plannedStart)) fail("The planned date must be a real day (YYYY-MM-DD).");
 
-  const srcs = await db.select({ lotId: processBatchLots.lotId, qty: processBatchLots.qty }).from(processBatchLots).where(and(eq(processBatchLots.batchId, o!.id), eq(processBatchLots.orgId, orgId)));
-  const shares = apportion(qty, 0, srcs.map(s => ({ lotId: s.lotId, qty: num(s.qty) }))).filter(s => s.inQty > 0);
+  const shares = apportion(qty, 0, left).filter(s => s.inQty > 0);
   if (!shares.length) fail("That batch has no source lots to run again.");
 
   const batchNo = await nextDocNumber(orgId, "ProcessBatch");
@@ -227,6 +241,12 @@ export async function createRerun(orgId: string, input: { fromId?: unknown; reas
   } catch (e) {
     await db.delete(processBatches).where(eq(processBatches.id, nb.id)).catch(c => console.error("[batches] COULD NOT remove the re-run after a failed plan:", nb.id, c));
     throw e;
+  }
+  // Someone may have delivered these goods, or planned the same re-run, since they were counted above.
+  const after = await takenFrom(orgId, o!);
+  if (overTaken(after.shares.filter(s => shares.some(x => x.lotId === s.lotId)), after.gone)) {
+    await db.delete(processBatches).where(eq(processBatches.id, nb.id));
+    fail("Someone else just delivered or re-ran these goods. Reload and try again; nothing was planned.");
   }
   return { id: nb.id, batchNo: nb.batchNo, qty, reason: RERUN_REASONS[input.reason as keyof typeof RERUN_REASONS] };
 }
@@ -295,7 +315,7 @@ export async function loadDetail(orgId: string, id: string) {
   const thisLoad = inQty != null && outQty != null ? apportion(inQty, outQty, sources.map(s => ({ lotId: s.lotId, qty: num(s.qty), outQty: (s as { outQty?: unknown }).outQty == null ? null : num((s as { outQty?: unknown }).outQty) }))) : [];
   const lotRows = await lossRowsFor(orgId, sources.map(s => s.lotId), b!.b.reworkLineId ? "rework" : "first");
   const [orig] = b!.b.rerunOfId ? await db.select({ no: processBatches.batchNo }).from(processBatches).where(eq(processBatches.id, b!.b.rerunOfId)).limit(1) : [];
-  const already = roundQty(reruns.filter(r => r.status !== "Cancelled" && !r.fromReturn).reduce((s, r) => s + num(r.qty), 0));
+  const rerunLeft = b!.b.status === "Done" && outQty != null ? roundQty((await rerunnable(orgId, b!.b)).reduce((s, l) => s + l.qty, 0)) : 0;
   return {
     id: b!.b.id, batchNo: b!.b.batchNo, status: b!.b.status, machine: b!.machine, loadUom: b!.loadUom, ownerName: b!.ownerName,
     plannedQty: num(b!.b.plannedQty), inQty, outQty, startedAt: b!.b.startedAt, endedAt: b!.b.endedAt, operator: b!.b.operator, completionNote: b!.b.completionNote,
@@ -303,6 +323,6 @@ export async function loadDetail(orgId: string, id: string) {
     quality, deliverable: isDeliverable(b!.b.status, quality), rework: !!b!.b.reworkLineId,
     sources: sources.map(s => ({ ...s, qty: num(s.qty), thisIn: thisLoad.find(t => t.lotId === s.lotId)?.inQty ?? null, thisOut: thisLoad.find(t => t.lotId === s.lotId)?.outQty ?? null })),
     checks, lots: lotRows, reruns: reruns.map(r => ({ ...r, qty: num(r.qty) })),
-    canRerun: b!.b.status === "Done" && outQty != null && roundQty(outQty - already) > 0, rerunLeft: outQty == null ? 0 : roundQty(Math.max(0, outQty - already)),
+    canRerun: rerunLeft > 0, rerunLeft,
   };
 }

@@ -1,18 +1,20 @@
 /**
  * Margin per customer: the database half (rules are pure, in margin.ts). READ-ONLY: it writes nothing and posts nothing.
  *
- * Loads finished in the period, for goods a customer owns. For each: its recorded cost (ingredients and cost to run), the net amount invoiced
- * on its delivery lines (the links an invoice leaves on them) and how much of its output that covers. A re-run follows its original's billing.
+ * Jobs whose first batch finished in the period, for goods a customer owns, with every re-run of them whenever it finished: revenue sits on the
+ * batch the goods went out of, so splitting a job over two periods would put its cost in one and its revenue in the other. Rework of returned
+ * goods counts when it finished. For each: its recorded cost (ingredients and cost to run), the net amount invoiced
+ * on its delivery lines (the links an invoice leaves on them) and how much of its output that covers. A batch and its re-runs are one job and share its billing.
  * Credits issued for process loss in the period reduce the customer's revenue. Amounts are net of tax and in the books' own currency.
  */
 
 import { db } from "@/db";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { customerDeliveries, customerDeliveryLines, lossClaims, parties, processBatches, transactionLinks } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { DELIVERY_INVOICE_RELATION } from "@/lib/dyeing/delivery-server";
 import { LOSS_CLAIM_CREDIT_RELATION } from "@/lib/dyeing/claims-server";
-import { summariseMargin, totalMargin, type MarginLoad } from "@/lib/dyeing/margin";
+import { jobOutput, summariseMargin, totalMargin, type MarginLoad } from "@/lib/dyeing/margin";
 
 const num = (v: unknown) => Number(v ?? 0);
 const MAX_LOADS = 5000;
@@ -30,28 +32,35 @@ export async function marginReport(orgId: string, from: unknown, to: unknown) {
   if (from > to) throw new LedgerValidationError("The end date must not be before the start date.");
   const f = String(from), t = String(to);
 
-  // The loads finished in the period, for a customer's goods.
+  // First batches, and rework of returned goods, finished in the period.
   const loads = await db.select({
     id: processBatches.id, customerId: processBatches.ownerPartyId, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId,
     out: processBatches.actualOutQty, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost,
   }).from(processBatches).where(and(
     eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), sql`${processBatches.ownerPartyId} is not null`, sql`${processBatches.actualOutQty} is not null`,
+    sql`(${processBatches.rerunOfId} is null or ${processBatches.reworkLineId} is not null)`,
     sql`${processBatches.endedAt} >= ${f}::date and ${processBatches.endedAt} < (${t}::date + 1)`,
   )).limit(MAX_LOADS + 1);
   const truncated = loads.length > MAX_LOADS;
   const used = truncated ? loads.slice(0, MAX_LOADS) : loads;
 
-  // Each load's root (a re-run follows its original, however far back), fetched when the original finished before the period.
-  const known = new Map<string, { id: string; rerunOfId: string | null; reworkLineId: string | null; out: number }>(used.map(l => [l.id, { id: l.id, rerunOfId: l.rerunOfId, reworkLineId: l.reworkLineId, out: num(l.out) }]));
-  for (let depth = 0; depth < 5; depth++) {
-    const need = [...new Set([...known.values()].map(k => k.rerunOfId).filter((x): x is string => !!x && !known.has(x)))];
-    if (!need.length) break;
-    const more = await db.select({ id: processBatches.id, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, out: processBatches.actualOutQty }).from(processBatches)
-      .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, need)));
-    for (const m of more) known.set(m.id, { id: m.id, rerunOfId: m.rerunOfId, reworkLineId: m.reworkLineId, out: num(m.out) });
-    if (!more.length) break;
+  // Every batch of the jobs involved: up to the first batch and down to every re-run, whenever each finished.
+  type Member = { id: string; rerunOfId: string | null; reworkLineId: string | null; status: string; took: number; out: number | null; customerId: string | null; ingredientCost: unknown; serviceCost: unknown };
+  const cols = { id: processBatches.id, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, status: processBatches.status, took: processBatches.plannedQty, out: processBatches.actualOutQty,
+    customerId: processBatches.ownerPartyId, ingredientCost: processBatches.ingredientCost, serviceCost: processBatches.serviceCost };
+  const known = new Map<string, Member>();
+  const looked = new Set<string>();
+  let frontier = used.map(l => l.id);
+  while (frontier.length) {
+    frontier.forEach(id => looked.add(id));
+    const rows = await db.select(cols).from(processBatches)
+      .where(and(eq(processBatches.orgId, orgId), or(inArray(processBatches.id, frontier), inArray(processBatches.rerunOfId, frontier))));
+    for (const r of rows) known.set(r.id, { ...r, took: num(r.took), out: r.status === "Done" && r.out != null ? num(r.out) : null });
+    frontier = [...new Set(rows.flatMap(r => [r.id, r.rerunOfId]).filter((x): x is string => !!x && !looked.has(x)))];
   }
-  const rootOf = (id: string): string => { let cur = id; for (let i = 0; i < 6; i++) { const r = known.get(cur)?.rerunOfId; if (!r || !known.has(r)) break; cur = r; } return cur; };
+  const rootOf = (id: string): string => { let cur = id; for (let r = known.get(cur)?.rerunOfId; r && known.has(r); r = known.get(cur)?.rerunOfId) cur = r; return cur; };
+  const jobs = new Map<string, Member[]>();
+  for (const m of known.values()) { const root = rootOf(m.id); jobs.set(root, [...(jobs.get(root) ?? []), m]); }
 
   // What has been invoiced on the delivery lines of every load involved: the net amount, and the output it covers.
   const batchIds = [...known.keys()];
@@ -72,15 +81,22 @@ export async function marginReport(orgId: string, from: unknown, to: unknown) {
     }
   }
 
-  const facts: MarginLoad[] = used.map(l => {
-    const root = rootOf(l.id);
-    const own = billed.get(l.id), rb = billed.get(root);
+  const first = new Set(used.filter(l => !l.reworkLineId).map(l => l.id));
+  const reruns = [...known.values()].filter(m => m.rerunOfId && !m.reworkLineId && m.out != null && first.has(rootOf(m.id)));
+  const facts: MarginLoad[] = [...used, ...reruns].map(l => {
+    const root = known.get(rootOf(l.id))!;
+    const own = billed.get(l.id);
+    // Returned goods were counted as output the first time, so only the job's own batches make up its output and its billing.
+    const members = jobs.get(root.id)!.filter(m => !m.reworkLineId && m.status !== "Cancelled");
     return {
       loadId: l.id, customerId: l.customerId!, outQty: num(l.out),
       ingredientCost: l.ingredientCost == null ? null : num(l.ingredientCost), serviceCost: l.serviceCost == null ? null : num(l.serviceCost),
-      revenue: own?.revenue ?? 0, rootOutQty: known.get(root)?.out ?? num(l.out),
-      // Rework of goods that predate the app is its own root and is never billed, nor is a re-run of it: count its cost as spent.
-      rootInvoicedOut: known.get(root)?.reworkLineId && !known.get(root)?.rerunOfId ? num(known.get(root)!.out) : rb?.out ?? 0,
+      revenue: own?.revenue ?? 0,
+      // Rework of goods that predate the app has no first batch and was billed before it, so its cost counts as spent.
+      ...(root.reworkLineId ? { rootOutQty: 1, rootInvoicedOut: 1 } : {
+        rootOutQty: jobOutput(root.out ?? 0, members.filter(m => m.id !== root.id)),
+        rootInvoicedOut: members.reduce((t, m) => t + (billed.get(m.id)?.out ?? 0), 0),
+      }),
       rework: !!l.reworkLineId,
     };
   });

@@ -2,7 +2,7 @@
  * Dev-database check of service rates and the invoice from deliveries. Proves, against real tables and the real invoice engine, that
  * the work done on delivered goods is billed through an ordinary Invoice (service lines, no stock effect), that the amount is
  * quantity x rate with the right rule, that a delivery line can only be billed once (including two simultaneous attempts), that
- * deleting the invoice frees the delivery again with no change to deleteDocument, that re-run goods are not billed again, and
+ * deleting the invoice frees the delivery again with no change to deleteDocument, that goods re-run before delivery are billed once, and
  * that a stocked item can never be the service. Creates its own data and removes it. Dev endpoint only.
  *
  *   npx tsx scripts/_e2e_delivery_invoice.ts
@@ -64,9 +64,30 @@ async function main() {
     await run(LA.id, 500, 470); await run(LB.id, 500, 480);
     const rerun = await T.createRerun(orgId, { fromId: LB.id, reason: "uneven", qty: 100 }, null); made.batches.push(rerun.id);
     await run(rerun.id, 100, 98);
+    const M = await import("../lib/dyeing/margin-server");
+    const nextDay = new Date(Date.now() + 864e5).toISOString().slice(0, 10), dayBefore = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    for (const id of [LA.id, LB.id, rerun.id]) await db.update(S.processBatches).set({ ingredientCost: "100", serviceCost: "0" } as any).where(eq(S.processBatches.id, id));
+    const margin = async () => (await M.marginReport(orgId, dayBefore, nextDay)).rows.find(r => r.customerId === party!.id)!;
+    const m0 = await margin();
+    const both = await Promise.allSettled([
+      D.postDelivery(orgId, { partyId: party.id, date: "2026-12-21", ref: "INV-T0", lines: [{ batchId: LA.id, lotId: k1.id, qty: 470 }] }, null),
+      T.createRerun(orgId, { fromId: LA.id, reason: "uneven" }, null),
+    ]);
+    check("delivering and re-running the same goods at once: never both", both.filter(r => r.status === "fulfilled").length <= 1, both.map(r => r.status).join(","));
+    if (both[0].status === "fulfilled") { made.deliveries.push((both[0].value as any).id); await D.voidDelivery(orgId, (both[0].value as any).id); }
+    if (both[1].status === "fulfilled") { made.batches.push((both[1].value as any).id); await B.setLoadStatus(orgId, (both[1].value as any).id, "Cancelled"); }
     const d1 = await D.postDelivery(orgId, { partyId: party.id, date: "2026-12-21", ref: "INV-T1", lines: [{ batchId: LA.id, lotId: k1.id, qty: 470 }] }, null); made.deliveries.push(d1.id);
     const d2 = await D.postDelivery(orgId, { partyId: party.id, date: "2026-12-22", ref: "INV-T2", lines: [{ batchId: LB.id, lotId: k1.id, qty: 380 }, { batchId: rerun.id, lotId: k1.id, qty: 98 }] }, null); made.deliveries.push(d2.id);
+    check("goods already delivered cannot be run again, so they can never be billed twice", /Only 0 of/.test(String(await refused(T.createRerun(orgId, { fromId: LA.id, reason: "uneven", qty: 10 }, null)))) && !(await T.loadDetail(orgId, LA.id)).canRerun);
     const lotBefore = await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.id, k1.id));
+
+    // The re-run finished in a later month than its first batch: the job stays whole, in the month of the first.
+    await db.update(S.processBatches).set({ endedAt: new Date(Date.now() - 40 * 864e5) } as any).where(eq(S.processBatches.id, LB.id));
+    const later = (await margin()).unbilledCost;
+    const month = new Date(Date.now() - 41 * 864e5).toISOString().slice(0, 10), monthEnd = new Date(Date.now() - 39 * 864e5).toISOString().slice(0, 10);
+    const earlier = (await M.marginReport(orgId, month, monthEnd)).rows.find(r => r.customerId === party!.id)?.unbilledCost ?? 0;
+    check("margin keeps a job and its re-run in one period", near(m0.unbilledCost - later, 200) && earlier >= 200 - 0.005, `${later} ${earlier}`);
+    await db.update(S.processBatches).set({ endedAt: new Date() } as any).where(eq(S.processBatches.id, LB.id));
 
     // ── Rates: validation.
     check("a stocked item cannot be the service (invoicing must never move stock)", /stocked item/.test(String(await refused(R.createRate(orgId, { serviceItemId: goods.id, rate: 2 })))));
@@ -85,28 +106,32 @@ async function main() {
     const r1 = await R.createRate(orgId, { serviceItemId: svc.id, rate: 2.5, basis: "qty_out" }); made.rates.push(r1.id);
     check("a second active rate for the same scope is refused", /already exists/.test(String(await refused(R.createRate(orgId, { serviceItemId: svc.id, rate: 3 })))));
     const plan = await A.planDeliveryInvoice(orgId, [d1.id, d2.id]);
-    check("the plan bills quantity delivered x rate: (470 + 380) x 2.5 = 2,125 (the re-run is left off)", plan.problems.length === 0 && plan.lines.length === 1 && near(plan.lines[0].qty, 850) && near(plan.lines[0].amount, 2125) && plan.skipped.length === 1, `${plan.lines[0]?.qty} -> ${plan.lines[0]?.amount}`);
+    check("the plan bills quantity delivered x rate: (470 + 380 + 98 re-run) x 2.5 = 2,370", plan.problems.length === 0 && plan.lines.length === 1 && near(plan.lines[0].qty, 948) && near(plan.lines[0].amount, 2370) && plan.skipped.length === 0, `${plan.lines[0]?.qty} -> ${plan.lines[0]?.amount}`);
     check("the preview is read-only", (await entryCount()) === e0);
     check("another organisation cannot plan or invoice them", !!(await refused(A.planDeliveryInvoice(otherOrg, [d1.id]))) && !!(await refused(A.invoiceFromDeliveries(otherOrg, { deliveryIds: [d1.id], invoiceDate: "2026-12-23" }, null))));
     check("a bad invoice date is refused", !!(await refused(A.invoiceFromDeliveries(orgId, { deliveryIds: [d1.id], invoiceDate: "2026-02-31" }, null))));
 
     const inv = await A.invoiceFromDeliveries(orgId, { deliveryIds: [d1.id, d2.id], invoiceDate: "2026-12-23", reference: "E2E-REF" }, null);
     made.invoices.push(inv.id);
-    check("an invoice was posted with a number", !!inv.docNumber && inv.lines === 1 && near(inv.total, 2125), `${inv.docNumber}`);
+    check("an invoice was posted with a number", !!inv.docNumber && inv.lines === 1 && near(inv.total, 2370), `${inv.docNumber}`);
     const lines = await db.select().from(S.journalLines).where(eq(S.journalLines.entryId, inv.id));
     const dr = lines.reduce((s, l) => s + Number(l.debit ?? 0), 0), cr = lines.reduce((s, l) => s + Number(l.credit ?? 0), 0);
     check("the entry balances", near(dr, cr, 0.01), `${dr} / ${cr}`);
-    check("revenue of 2,125 went to the service item's income account", near(lines.filter(l => l.accountId === svc!.incomeAccountId).reduce((s, l) => s + Number(l.credit ?? 0) - Number(l.debit ?? 0), 0), 2125));
+    check("revenue of 2,370 went to the service item's income account", near(lines.filter(l => l.accountId === svc!.incomeAccountId).reduce((s, l) => s + Number(l.credit ?? 0) - Number(l.debit ?? 0), 0), 2370));
     check("invoicing moved no stock: the lot and our own on-hand are unchanged", (await db.select().from(S.inventoryLots).where(eq(S.inventoryLots.id, k1.id)))[0].remainingQty === lotBefore[0].remainingQty && Number((await db.select({ q: S.apItems.onHandQty }).from(S.apItems).where(eq(S.apItems.id, goods!.id)))[0].q) === Number(cacheBefore.q));
 
     // ── The deliveries now know they are invoiced.
     const list = await D.listDeliveries(orgId, { partyId: party.id });
     const l1 = list.find(d => d.id === d1.id)!, l2 = list.find(d => d.id === d2.id)!;
-    check("both deliveries show as invoiced (the re-run line does not count against it)", l1.invoiced && l2.invoiced && l2.billableLines === 1, `${l2.billableLines} billable`);
+    check("both deliveries show as invoiced, the re-run line included", l1.invoiced && l2.invoiced && l2.billableLines === 2, `${l2.billableLines} billable`);
     check("the invoice number is available for display", (await A.invoiceNumbers(orgId, [l1.invoiceEntryId])).get(l1.invoiceEntryId!) === inv.docNumber);
     check("an invoiced delivery cannot be voided", /Delete that invoice first/.test(String(await refused(D.voidDelivery(orgId, d1.id)))));
     check("the same goods cannot be invoiced twice", /already invoiced/.test(String(await refused(A.invoiceFromDeliveries(orgId, { deliveryIds: [d1.id], invoiceDate: "2026-12-24" }, null)))));
     check("nothing extra was posted by the refused repeat", (await entryCount()) === e0 + 1);
+
+    // Three batches cost 100 each and everything they put out has been billed.
+    const m1 = await margin();
+    check("margin: all 300 of cost is paid for, the re-run's included", near(m1.revenue - m0.revenue, 2370) && near(m1.cost - m0.cost, 300) && near(m0.unbilledCost - m1.unbilledCost, 300), JSON.stringify([m0, m1]));
 
     // ── Delete the invoice with the ORDINARY delete: the deliveries are free again, no special code.
     await deleteDocument(orgId, inv.id, null); made.invoices.pop();

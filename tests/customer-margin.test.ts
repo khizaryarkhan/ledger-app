@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { billedFraction, summariseMargin, totalMargin, type MarginLoad } from "@/lib/dyeing/margin";
+import { billedFraction, jobOutput, summariseMargin, totalMargin, type MarginLoad } from "@/lib/dyeing/margin";
 
 let n = 0;
 const L = (o: Partial<MarginLoad> = {}): MarginLoad => ({
@@ -14,6 +14,15 @@ describe("billedFraction", () => {
     expect(billedFraction(100, 150)).toBe(1);
     expect(billedFraction(0, 10)).toBe(0);
     expect(billedFraction(100, -5)).toBe(0);
+  });
+});
+
+describe("jobOutput", () => {
+  it("swaps what each finished re-run took for what it put out", () => {
+    expect(jobOutput(480, [])).toBe(480);
+    expect(jobOutput(480, [{ took: 100, out: 98 }])).toBe(478);
+    expect(jobOutput(480, [{ took: 480, out: 470 }, { took: 70, out: 65 }])).toBe(465);
+    expect(jobOutput(480, [{ took: 100, out: null }])).toBe(480);      // still in the machine
   });
 });
 
@@ -35,9 +44,9 @@ describe("summariseMargin", () => {
     expect(r).toMatchObject({ revenue: 0, cost: 0, unbilledCost: 300, margin: 0, marginPct: null });
   });
 
-  it("charges a re-run to its original job: it carries cost but no revenue of its own", () => {
+  it("a job done twice carries both costs against what was billed once", () => {
     const first = L({ revenue: 600 });
-    const rerun = L({ revenue: 0, outQty: 90, ingredientCost: 80, serviceCost: 40 });       // follows the original's fully billed share
+    const rerun = L({ revenue: 0, outQty: 90, ingredientCost: 80, serviceCost: 40 });       // the job is fully billed, so both costs count
     const [r] = summariseMargin([first, rerun]);
     expect(r.revenue).toBe(600);
     expect(r.cost).toBe(420);              // 300 + 120

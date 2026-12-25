@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { billingQty, pickRule, planServiceLines, rateError, type DeliveryLineFacts, type RateRule } from "@/lib/dyeing/rates";
 
 const R = (over: Partial<RateRule> & { id: string }): RateRule => ({ partyId: null, goodsItemId: null, serviceItemId: "svc", basis: "qty_out", rate: 2, minCharge: null, ...over });
-const L = (over: Partial<DeliveryLineFacts> & { lineId: string }): DeliveryLineFacts => ({ deliveryId: "d1", deliveryNo: "CD-0001", goodsItemId: "g1", goodsName: "Fabric A", qtyOut: 100, released: 106, rerun: false, ...over });
+const L = (over: Partial<DeliveryLineFacts> & { lineId: string }): DeliveryLineFacts => ({ deliveryId: "d1", deliveryNo: "CD-0001", goodsItemId: "g1", goodsName: "Fabric A", qtyOut: 100, released: 106, noCharge: false, ...over });
 
 describe("pickRule", () => {
   const rules = [R({ id: "any" }), R({ id: "goods", goodsItemId: "g1" }), R({ id: "cust", partyId: "c1" }), R({ id: "both", partyId: "c1", goodsItemId: "g1" })];
@@ -61,10 +61,10 @@ describe("planServiceLines", () => {
     expect(p.lines).toEqual([]);
     expect(p.unpriced).toEqual([{ goodsName: "Fabric Z", lineIds: ["a"] }]);
   });
-  it("a re-run is not billed again", () => {
-    const p = planServiceLines([L({ lineId: "a" }), L({ lineId: "b", rerun: true })], [R({ id: "r" })], "c1");
+  it("goods reworked at our cost are left off", () => {
+    const p = planServiceLines([L({ lineId: "a" }), L({ lineId: "b", noCharge: true })], [R({ id: "r" })], "c1");
     expect(p.lines[0].allocations.map(a => a.lineId)).toEqual(["a"]);
-    expect(p.skipped).toEqual([{ lineId: "b", reason: "rerun" }]);
+    expect(p.skipped).toEqual([{ lineId: "b", reason: "noCharge" }]);
   });
   it("different goods can use different services", () => {
     const rules = [R({ id: "dye", goodsItemId: "g1", serviceItemId: "s1", rate: 2 }), R({ id: "fin", goodsItemId: "g2", serviceItemId: "s2", rate: 3 })];

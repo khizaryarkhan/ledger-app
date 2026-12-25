@@ -4,7 +4,7 @@
  *  - A rate rule names a SERVICE item to bill, a rate per unit, a basis (quantity delivered, or quantity received) and optionally a
  *    minimum charge; it may be for one customer and/or one kind of goods, or for every customer / any goods.
  *  - The most specific rule wins: this customer + these goods, then this customer, then these goods for anyone, then the default.
- *  - Goods re-run after a first pass are NOT billed again by default: a re-run adds no new work to the customer's order.
+ *  - Returned goods reworked at our cost are left off (noCharge); which goods those are is decided in billable.ts.
  *  - A delivery line is billed whole, once: the amount of each invoice line is shared back to the delivery lines it covers in
  *    proportion to the quantity billed, and the shares add up to the line exactly.
  */
@@ -34,7 +34,7 @@ export function pickRule(rules: RateRule[], partyId: string | null, goodsItemId:
 export type DeliveryLineFacts = {
   lineId: string; deliveryId: string; deliveryNo: string | null; goodsItemId: string | null; goodsName: string;
   /** Quantity handed back, and the quantity of the customer's lot it frees (what they sent, including their share of loss). */
-  qtyOut: number; released: number; rerun: boolean;
+  qtyOut: number; released: number; noCharge: boolean;
 };
 
 /** The quantity a line is billed on, by the rule's basis. */
@@ -48,8 +48,8 @@ export type Plan = {
   lines: PlannedLine[];
   /** Goods with no rate rule: the invoice cannot be made until one is set. */
   unpriced: { goodsName: string; lineIds: string[] }[];
-  /** Lines left off on purpose (a re-run is not billed again). */
-  skipped: { lineId: string; reason: "rerun" }[];
+  /** Lines left off on purpose (returned goods, reworked at our cost). */
+  skipped: { lineId: string; reason: "noCharge" }[];
 };
 
 /**
@@ -61,7 +61,7 @@ export function planServiceLines(lines: DeliveryLineFacts[], rules: RateRule[], 
   const unpricedBy = new Map<string, string[]>();
   const groups = new Map<string, { rule: RateRule; items: { l: DeliveryLineFacts; qty: number }[] }>();
   for (const l of lines) {
-    if (l.rerun) { skipped.push({ lineId: l.lineId, reason: "rerun" }); continue; }
+    if (l.noCharge) { skipped.push({ lineId: l.lineId, reason: "noCharge" }); continue; }
     const rule = pickRule(rules, partyId, l.goodsItemId);
     if (!rule) { unpricedBy.set(l.goodsName, [...(unpricedBy.get(l.goodsName) ?? []), l.lineId]); continue; }
     const g = groups.get(rule.id) ?? { rule, items: [] };

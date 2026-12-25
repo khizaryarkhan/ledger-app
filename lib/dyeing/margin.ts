@@ -6,8 +6,9 @@
  * Revenue is the net amount of the invoice lines tied to a load's deliveries. A delivery line is billed whole and once, so a load is billed
  * in whole delivery lines; the share of its OUTPUT that has been invoiced says how much of its cost the revenue has paid for. Counting a
  * load's whole cost against half its revenue would make a half-billed load look like a loss, so cost is recognised in that proportion and the
- * rest is reported as work not yet invoiced. A re-run is never billed again (the customer pays once), so its cost follows its ORIGINAL load's
- * share: the margin carries the cost of doing the job twice.
+ * rest is reported as work not yet invoiced. A load and its re-runs are one job: goods are billed when
+ * delivered, out of whichever of them they came, so every load of the job carries the share of the JOB's final output that was invoiced. The
+ * margin therefore carries the cost of doing the job twice. Returned goods reworked follow the job they came from.
  *
  * A load whose cost has not been worked out (no formula costing and no cost to run) is counted and named: a margin built on it would be
  * overstated, and a figure that looks complete when it is not is worse than a gap.
@@ -21,9 +22,9 @@ export type MarginLoad = {
   loadId: string; customerId: string;
   /** What came out of this load, and the cost recorded on it (null = not worked out). */
   outQty: number; ingredientCost: number | null; serviceCost: number | null;
-  /** The net amount invoiced on this load's own delivery lines (a re-run has none: it is not billed again). */
+  /** The net amount invoiced on this load's own delivery lines . */
   revenue: number;
-  /** The load whose billing this load follows: itself for a first-time load, its original for a re-run. With its output and the output invoiced. */
+  /** The job this load belongs to (its first load and every re-run): the final output, and how much of it has been invoiced. */
   rootOutQty: number; rootInvoicedOut: number;
   /** Rework of returned goods: its cost is shown apart as well as counted. */
   rework?: boolean;
@@ -37,6 +38,14 @@ export type MarginRow = {
   /** The part of `cost` that was rework of returned goods. */
   reworkCost: number;
 };
+
+/**
+ * What a job finally puts out: the first load's output, with each finished re-run's input replaced by its output. A re-run still planned or
+ * running has not changed the figure yet.
+ */
+export function jobOutput(firstOut: number, reruns: { took: number; out: number | null }[]): number {
+  return roundQty(reruns.reduce((s, r) => (r.out == null ? s : s - r.took + r.out), firstOut));
+}
 
 /** The share of a load's output that has been invoiced, 0 to 1. */
 export function billedFraction(outQty: number, invoicedOut: number): number {

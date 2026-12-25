@@ -36,8 +36,6 @@ export type JobFacts = {
   reportRequired: boolean;
   /** Posted deliveries of this job with work still to bill. */
   toInvoice: { id: string; no: string | null }[];
-  /** Re-dyed goods delivered without a charge, in kg: the app does not bill a re-dye. */
-  unchargedKg: number;
 };
 
 export type JobAction = "plan" | "formula" | "start" | "work" | "resolve" | "report" | "deliver" | "invoice" | "rework" | "labdip";
@@ -52,8 +50,6 @@ export type JobFlow = {
   /** What stops the job, in words. */
   stops: string[];
   steps: JobStep[];
-  /** Worth knowing, but nothing waits on it. */
-  note: string | null;
 };
 
 const partStage = (b: JobBatch): JobStage => {
@@ -123,8 +119,7 @@ export function jobFlow(f: JobFacts): JobFlow {
     return null;
   }
 
-  const note = f.unchargedKg > KG_TOLERANCE ? `${kg2(f.unchargedKg)} kg of re-dyed goods went out without a charge.` : null;
-  return { stage, next, also, stops, steps: rail(), note };
+  return { stage, next, also, stops, steps: rail() };
 
   function rail(): JobStep[] {
     const n = parts.length;

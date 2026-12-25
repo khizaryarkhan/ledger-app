@@ -1772,7 +1772,7 @@ and **existing functionality must not be disturbed**. So a delivery is its **own
   - **A delivery line is on at most ONE live invoice, enforced by the database**: partial unique index `transaction_links_delivery_line_unique` on
     `from_line_id` where `relation = 'delivery_invoice'`. If linking fails (two invoices at once) the just-posted invoice is deleted again and the error
     names it; if even that fails the message says to delete it by hand. Proven with two simultaneous invoices: exactly one stands, none left behind.
-  - **Re-run lines are not billed again** (a re-run adds no new work to the order), and so do not count against a delivery being "invoiced".
+  - **Goods re-run BEFORE delivery are billed, once (2026-12-25, reverses the old rule).** The one rule is `isBillable` (`lib/dyeing/billable.ts`); only returned goods can be free. So `createRerun` refuses goods already delivered (`leftToRerun`): otherwise they bill twice.
   - A customer invoiced in a foreign currency is refused with the reason (invoice it from the New Invoice form for now): the shipment path does this too.
   - Proven by `tests/service-rates.test.ts` (13) and `scripts/_e2e_delivery_invoice.ts` (27 checks on the dev database, including a real invoice
     that balances and posts revenue to the service's income account, no stock or on-hand change, delete frees the delivery, journal entries back to
@@ -1885,7 +1885,7 @@ ledger half is **`lib/accounting/load-ingredients.ts`**, outside `lib/dyeing` be
   rules `lib/dyeing/margin.ts`, read-only db half `margin-server.ts`, tests `tests/customer-margin.test.ts`. margin = invoiced revenue (net, from the
   `delivery_invoice` links on a load's delivery lines) - loss-claim credits in the period - cost of the work that revenue paid for.
   - **Cost is recognised in proportion to the output invoiced** (`billedFraction`), so a half-billed load does not read as a loss; the rest is shown as
-    "Cost not yet invoiced" and is NOT in the margin. A re-run is never billed again, so it follows its ORIGINAL load's billed share (the margin carries the
+    "Cost not yet invoiced" and is NOT in the margin. A load and its re-runs are one job (`jobOutput`) and share the job's billed share (the margin carries the
     cost of doing the job twice). Loads with no recorded cost (finished before costing existed, or no formula and no cost to run) are COUNTED and named in a
     banner: a margin that looks complete when it is not is worse than a gap. Amounts are in the books' currency (foreign-currency customers are not invoiced
     from deliveries yet). Capped at 5,000 loads (`truncated`).
@@ -7365,8 +7365,7 @@ Check: `scripts/_e2e_dye_lots.ts`. Not built: finishing step, delivery challan c
   Rolls, grey weight and references are frozen on each line (`customer_delivery_lines.challan`). Grey = the exporter's wastage basis, shared by
   finished kg so part deliveries add back exactly (`lib/dyeing/challan.ts`). The series is `DCD-`, renameable under Numbering.
 - **On-time delivery (0183):** per dye lot, last delivery on or before the Expected Completion Date; lab dip still pending on that date = held, not
-  scored (`lib/dyeing/on-time.ts`). **Returned goods are billed again only when fault is exporter and Charge is on** (`delivery-invoice.ts` and the
-  billable count in `listDeliveries` must agree). Cost of rework is on Batch Reports (`lib/dyeing/rework-cost.ts`).
+  scored (`lib/dyeing/on-time.ts`). **Returned goods are billed again only when fault is exporter and Charge is on** (`isBillable`, `lib/dyeing/billable.ts`). Cost of rework is on Batch Reports (`lib/dyeing/rework-cost.ts`).
 
 ## Job Board: the dye lot is the spine (2026-12-25)
 

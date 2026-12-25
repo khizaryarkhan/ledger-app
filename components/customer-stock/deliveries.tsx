@@ -57,7 +57,7 @@ export function DeliveryRegister() {
 
   const list = useMemo(() => rows ?? [], [rows]);
   const canVoid = (r: Row) => r.status === "Posted" && !r.invoiced;
-  const toBill = (r: Row) => canVoid(r) && r.billableLines > 0;   // re-dyed goods alone carry nothing to bill
+  const toBill = (r: Row) => canVoid(r) && r.billableLines > 0;   // returned goods reworked at our cost carry nothing to bill
   const [view, setView] = useState<"all" | "bill" | "billed" | "void">("all");
   const [q, setQ] = useState("");
   const found = useMemo(() => list.filter(r => matches(q, [r.deliveryNo, r.partyName, r.ref, r.invoiceNo])), [list, q]);

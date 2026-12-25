@@ -8,6 +8,7 @@ import {
 import { LedgerValidationError } from "@/lib/ledger";
 import { batchesOf, waitingLines } from "@/lib/dyeing/dye-lot-server";
 import { invoicedLines } from "@/lib/dyeing/delivery-server";
+import { isBillable } from "@/lib/dyeing/billable";
 import { dyeSettings } from "@/lib/dyeing/preflight-server";
 import { qualityStatus } from "@/lib/dyeing/loss";
 import { REPORT_CHECK } from "@/lib/dyeing/testing";
@@ -27,30 +28,28 @@ export type Job = {
   reworking: boolean;
 };
 
-/** Kg handed back from each batch, and whether each delivered line is on an invoice. */
+/** Kg handed back from each batch. */
 async function sentLines(orgId: string, batchIds: string[]) {
   if (!batchIds.length) return [];
-  const rows = await db.select({ lineId: customerDeliveryLines.id, batchId: customerDeliveryLines.batchId, qty: customerDeliveryLines.qtyOut, deliveryId: customerDeliveries.id })
+  const rows = await db.select({ batchId: customerDeliveryLines.batchId, qty: customerDeliveryLines.qtyOut })
     .from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
     .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.batchId, batchIds), eq(customerDeliveries.status, "Posted")));
-  const billed = await invoicedLines(orgId, [...new Set(rows.map(r => r.deliveryId))]);
-  return rows.map(r => ({ batchId: r.batchId, qty: num(r.qty), billed: billed.has(r.lineId) }));
+  return rows.map(r => ({ batchId: r.batchId, qty: num(r.qty) }));
 }
 
-/** Posted deliveries of these batches with work nobody has billed. Re-runs and our own rework are not billed again. */
+/** Posted deliveries of these batches with work nobody has billed. */
 async function unbilled(orgId: string, batchIds: string[]) {
   if (!batchIds.length) return [];
   const rows = await db.select({
     lineId: customerDeliveryLines.id, batchId: customerDeliveryLines.batchId, deliveryId: customerDeliveries.id, no: customerDeliveries.deliveryNo,
+    reworkLineId: processBatches.reworkLineId, fault: reworkLines.fault, charge: reworkLines.charge,
   }).from(customerDeliveryLines)
     .innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
     .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
-    .leftJoin(reworkLines, eq(reworkLines.id, processBatches.reworkLineId))
-    .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.batchId, batchIds), eq(customerDeliveries.status, "Posted"),
-      // The same rule as listDeliveries: first-pass goods, and rework the customer is charged for.
-      sql`((${processBatches.rerunOfId} is null and ${processBatches.reworkLineId} is null) or (${reworkLines.fault} = 'exporter' and ${reworkLines.charge}))`));
+    .leftJoin(reworkLines, and(eq(reworkLines.id, processBatches.reworkLineId), eq(reworkLines.orgId, orgId)))
+    .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.batchId, batchIds), eq(customerDeliveries.status, "Posted")));
   const billed = await invoicedLines(orgId, [...new Set(rows.map(r => r.deliveryId))]);
-  return rows.filter(r => !billed.has(r.lineId));
+  return rows.filter(r => isBillable(r) && !billed.has(r.lineId));
 }
 
 async function jobs(orgId: string, id: string | null): Promise<Job[]> {
@@ -96,7 +95,6 @@ async function jobs(orgId: string, id: string | null): Promise<Job[]> {
       const others = qualityStatus(checks.filter(c => c.batchId === b.id && c.name !== REPORT_CHECK));
       return others === "Hold" || others === "Failed" ? "check" as const : "report" as const;
     };
-    const redyes = new Set(mine.filter(b => b.rerunOfId && !b.fromReturn).map(b => b.id));
     const live = mine.filter(b => b.status === "Planned" || b.status === "Running");
     return {
       id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shade, colourCode: code, depth, processes: d.processes,
@@ -106,7 +104,6 @@ async function jobs(orgId: string, id: string | null): Promise<Job[]> {
       reworking: waitingFor(d.id) > KG_TOLERANCE || mine.some(b => b.fromReturn && b.status !== "Cancelled" && leftOf(b) > KG_TOLERANCE),
       flow: jobFlow({
         kg, reworkWaiting: waitingFor(d.id), reportRequired: report.required, toInvoice,
-        unchargedKg: sent.filter(x => redyes.has(x.batchId) && !x.billed).reduce((s, x) => s + x.qty, 0),
         labDipPending: d.labDip === "pending" && !d.isSample && requiresLabDip(d.processes, settings.labDipProcesses),
         batches: mine.map(b => ({
           id: b.id, status: b.status, qty: num(b.plannedQty), rerunOfId: b.rerunOfId, fromReturn: b.fromReturn, quality: b.quality, drained: !!b.drainedAt,

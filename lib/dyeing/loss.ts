@@ -140,9 +140,23 @@ export function overlapMinutes(winStart: Date, winEnd: Date, dStart: Date, dEnd:
   return e > s ? Math.floor((e - s) / 60000) : 0;
 }
 
-/** Why a re-run of this size cannot be planned, or null. `alreadyRerun` is what live re-runs of the same load already cover. */
-export function rerunQtyError(qty: number, originalOut: number, alreadyRerun: number): string | null {
+/**
+ * What of a finished load is still here to run again, per source lot: what came out, less live re-runs, less what was delivered.
+ * Delivered goods come back only through a rework return; running them again here would deliver, and bill, the same goods twice.
+ */
+export function leftToRerun(shares: { lotId: string; outQty: number }[], gone: { lotId: string; qty: number }[]): { lotId: string; qty: number }[] {
+  return shares.map(s => ({ lotId: s.lotId, qty: roundQty(Math.max(0, s.outQty - gone.filter(g => g.lotId === s.lotId).reduce((t, g) => t + g.qty, 0))) }))
+    .filter(s => s.qty > 0);
+}
+
+/** Whether more has been taken from any lot of a load (re-runs and deliveries together) than came out of it: two people acted at once. */
+export function overTaken(shares: { lotId: string; outQty: number }[], gone: { lotId: string; qty: number }[]): boolean {
+  return shares.some(s => gone.filter(g => g.lotId === s.lotId).reduce((t, g) => t + g.qty, 0) > s.outQty + 1e-5);
+}
+
+/** Why a re-run of this size cannot be planned, or null. `gone` is what live re-runs and deliveries of the same load already took. */
+export function rerunQtyError(qty: number, originalOut: number, gone: number): string | null {
   if (!(Number.isFinite(qty) && qty > 0)) return "Enter the quantity to run again.";
-  if (qty > roundQty(originalOut - alreadyRerun) + 1e-9) return `Only ${roundQty(Math.max(0, originalOut - alreadyRerun))} of what came out of that batch is left to run again.`;
+  if (qty > roundQty(originalOut - gone) + 1e-9) return `Only ${roundQty(Math.max(0, originalOut - gone))} of what came out of that batch is left to run again.`;
   return null;
 }

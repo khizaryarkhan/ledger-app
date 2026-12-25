@@ -119,7 +119,7 @@ async function main() {
     // ── Void puts everything back; an invoiced delivery cannot be voided.
     const entry = (await db.select({ id: S.journalEntries.id }).from(S.journalEntries).where(eq(S.journalEntries.orgId, orgId)).limit(1))[0];
     if (entry) {
-      // A first-pass delivery (d1): goods re-run after a first pass are not billed again, so a delivery of only those has nothing to invoice.
+      // A first-pass delivery (d1): the link below stands in for its invoice.
       const line = (await db.select().from(S.customerDeliveryLines).where(eq(S.customerDeliveryLines.deliveryId, d1.id)))[0];
       const [lk] = await db.insert(S.transactionLinks).values({ orgId, fromType: "CustomerDelivery", fromId: d1.id, fromLineId: line.id, toType: "Invoice", toId: entry.id, relation: D.DELIVERY_INVOICE_RELATION, amount: "0", qty: "470", contextEntryId: entry.id } as any).returning();
       made.links.push(lk.id);

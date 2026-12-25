@@ -25,6 +25,7 @@ import { placeQty, placementsForLots, takeQty } from "@/lib/inventory/locations"
 import { roundQty, QTY_EPSILON } from "@/lib/inventory/round";
 import { apportion, qualityStatus, type QualityStatus } from "@/lib/dyeing/loss";
 import { lossRowsFor } from "@/lib/dyeing/tracking-server";
+import { isBillable } from "@/lib/dyeing/billable";
 import { BLOCKED_TEXT, deliveryLineError, releaseFor, shareAvailability, shareKey, type Blocked } from "@/lib/dyeing/delivery";
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -208,6 +209,14 @@ export async function postDelivery(orgId: string, input: DeliveryInput, actorId:
     })) as any);
   } catch (e) { await db.delete(customerDeliveries).where(eq(customerDeliveries.id, head.id)).catch(() => {}); throw e; }
 
+  // Someone may have sent these goods back to a machine, or delivered them, since they were counted above.
+  const mineNow = new Set(lines.map(l => shareKey(l.batchId, l.lotId)));
+  const clash = (await deliverableFor(orgId, partyId)).some(r => mineNow.has(shareKey(r.batchId, r.lotId)) && r.delivered + r.rerunTaken > r.outQty + 1e-5);
+  if (clash) {
+    await db.delete(customerDeliveries).where(eq(customerDeliveries.id, head.id));
+    fail("Someone else just delivered or re-ran these goods. Reload and try again; nothing was moved.");
+  }
+
   // Claim each lot in one atomic statement, so two deliveries of the same lot cannot both take it.
   const claimed: { lotId: string; qty: number }[] = [];
   for (const lotId of lotIds) {
@@ -332,13 +341,14 @@ export async function listDeliveries(orgId: string, f: { partyId?: string | null
     outTotal: sql<string>`coalesce((select sum(l.qty_out) from customer_delivery_lines l where l.delivery_id = ${customerDeliveries.id}), 0)`,
   }).from(customerDeliveries).leftJoin(parties, eq(parties.id, customerDeliveries.partyId)).where(and(...conds)).orderBy(desc(customerDeliveries.deliveryDate), desc(customerDeliveries.createdAt)).limit(500);
   const inv = await invoicedLines(orgId, rows.map(r => r.id));
-  // A re-run is not billed again, so only first-pass lines and chargeable rework count towards "invoiced".
-  const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, rerun: sql<boolean>`((${processBatches.rerunOfId} is not null or ${processBatches.reworkLineId} is not null) and not exists (select 1 from rework_lines rl where rl.id = ${processBatches.reworkLineId} and rl.fault = 'exporter' and rl.charge))` })
+  // Only lines that are billed count towards "invoiced".
+  const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, reworkLineId: processBatches.reworkLineId, fault: reworkLines.fault, charge: reworkLines.charge })
     .from(customerDeliveryLines).innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
+    .leftJoin(reworkLines, and(eq(reworkLines.id, processBatches.reworkLineId), eq(reworkLines.orgId, orgId)))
     .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.deliveryId, rows.map(r => r.id)))) : [];
   return rows.map(r => {
     // A line already on an invoice stays counted even if the charge is switched off later.
-    const mine = lineIds.filter(l => l.d === r.id && (!l.rerun || inv.has(l.id)));
+    const mine = lineIds.filter(l => l.d === r.id && (isBillable(l) || inv.has(l.id)));
     const done = mine.filter(l => inv.has(l.id));
     return { ...r, outTotal: num(r.outTotal), billableLines: mine.length, invoicedLines: done.length, invoiced: mine.length > 0 && done.length === mine.length, invoiceEntryId: done[0] ? inv.get(done[0].id)!.entryId : null };
   });

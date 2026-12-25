@@ -20,6 +20,7 @@ import { createLink } from "@/lib/accounting/links";
 import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
 import { roundQty } from "@/lib/inventory/round";
 import { DELIVERY_INVOICE_RELATION, invoicedLines } from "@/lib/dyeing/delivery-server";
+import { isBillable, isChargedRework } from "@/lib/dyeing/billable";
 import { activeRules } from "@/lib/dyeing/rates-server";
 import { planServiceLines, RATE_BASES, type Allocation, type DeliveryLineFacts } from "@/lib/dyeing/rates";
 
@@ -99,7 +100,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
 
   const rows = await db.select({
     id: customerDeliveryLines.id, deliveryId: customerDeliveryLines.deliveryId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty,
-    goodsItemId: inventoryLots.itemId, goodsName: apItems.name, rerunOf: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId,
+    goodsItemId: inventoryLots.itemId, goodsName: apItems.name, reworkLineId: processBatches.reworkLineId,
     fault: reworkLines.fault, charge: reworkLines.charge,
   }).from(customerDeliveryLines)
     .innerJoin(inventoryLots, eq(inventoryLots.id, customerDeliveryLines.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
@@ -110,17 +111,16 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const open = rows.filter(r => !done.has(r.id));
   if (!open.length) fail("These deliveries are already invoiced.");
 
-  // Returned goods are billed again only when the fault was the exporter's and an admin chose to charge.
-  const charged = new Set(open.filter(r => r.reworkLineId && r.fault === "exporter" && r.charge).map(r => r.id));
+  const charged = new Set(open.filter(isChargedRework).map(r => r.id));
   const facts: DeliveryLineFacts[] = open.map(r => ({
     lineId: r.id, deliveryId: r.deliveryId, deliveryNo: noOf.get(r.deliveryId) ?? null, goodsItemId: r.goodsItemId, goodsName: r.goodsName,
-    qtyOut: num(r.qtyOut), released: num(r.released), rerun: !charged.has(r.id) && (!!r.rerunOf || !!r.reworkLineId),
+    qtyOut: num(r.qtyOut), released: num(r.released), noCharge: !isBillable(r),
   }));
   const plan = planServiceLines(facts, await activeRules(orgId), partyId);
 
   const problems: string[] = [];
   for (const u of plan.unpriced) problems.push(`No service rate for ${u.goodsName}. Add one under Service rates.`);
-  if (!plan.lines.length && !plan.unpriced.length) problems.push("Nothing to bill: re-runs, and rework not charged to the customer, are not billed again.");
+  if (!plan.lines.length && !plan.unpriced.length) problems.push("Nothing to bill: these are returned goods, reworked without a charge to the customer.");
 
   const svcIds = [...new Set(plan.lines.map(l => l.serviceItemId))];
   const svc = svcIds.length ? await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, svcIds))) : [];
@@ -154,7 +154,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
     customer: { id: party.id, name: party.name }, deliveries: heads.map(h => ({ id: h.id, no: h.deliveryNo })), lines,
     total: round2(lines.reduce((s, l) => s + l.amount, 0)),
     unpriced: plan.unpriced.map(u => ({ goodsName: u.goodsName })),
-    skipped: plan.skipped.map(s => { const f = facts.find(x => x.lineId === s.lineId)!; return { deliveryNo: f.deliveryNo, goodsName: f.goodsName, reason: "A re-run, or rework not charged to the customer, is not billed again" }; }),
+    skipped: plan.skipped.map(s => { const f = facts.find(x => x.lineId === s.lineId)!; return { deliveryNo: f.deliveryNo, goodsName: f.goodsName, reason: "Returned goods, reworked without a charge" }; }),
     alreadyInvoiced: rows.length - open.length, problems, terms: { termsDays: cust?.terms ?? null },
   };
 }

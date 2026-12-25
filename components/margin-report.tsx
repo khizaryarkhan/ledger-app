@@ -56,7 +56,7 @@ export function MarginReportPage() {
     <div className="flex flex-col h-[calc(100vh-44px)]">
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0">
         <h1 className="text-[20px] font-semibold text-white tracking-tight">Margin by customer</h1>
-        <p className="text-[13px] text-stone-400 mt-0.5">What the work for each customer earned after what it cost, for batches that finished in the period.</p>
+        <p className="text-[13px] text-stone-400 mt-0.5">What the work for each customer earned after what it cost, for jobs whose first batch finished in the period. Re-runs are counted with their job.</p>
         <div className="flex flex-wrap items-end gap-4 mt-3">
           <div className="w-40"><Field label="Finished from"><input type="date" className={controlInset} value={from} onChange={e => setFrom(e.target.value)} /></Field></div>
           <div className="w-40"><Field label="to"><input type="date" className={controlInset} value={to} onChange={e => setTo(e.target.value)} /></Field></div>
@@ -83,7 +83,7 @@ export function MarginReportPage() {
                 </table>
               </div>
             )}
-            <p className={t.hint}>Amounts are net of tax. Cost is recognised in proportion to how much of a batch's output has been invoiced; a re-run is not billed again, so its cost lands on the original job. Cost not yet invoiced is work done but not yet billed, and is not in the margin.</p>
+            <p className={t.hint}>Amounts are net of tax. Cost is recognised in proportion to how much of a batch's output has been invoiced; a batch and its re-runs count as one job, so the cost of doing it twice comes off that job's margin. Cost not yet invoiced is work done but not yet billed, and is not in the margin.</p>
           </>
         )}
       </div>

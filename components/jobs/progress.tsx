@@ -33,7 +33,6 @@ export function JobProgress({ flow, onAct }: { flow: JobFlow; onAct: (next: JobN
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-800 px-4 py-3">
         <div className="min-w-0">
           {flow.stops.map(s => <p key={s} className="text-[13px] text-rose-400">{s}</p>)}
-          {flow.note && <p className="text-[13px] text-amber-400">{flow.note}</p>}
           {flow.next
             ? <><p className="text-[15px] font-semibold text-stone-100">Next: {flow.next.label.charAt(0).toLowerCase() + flow.next.label.slice(1)}</p><p className="text-[13px] text-stone-400">{flow.next.detail}</p></>
             : <p className="text-[15px] font-semibold text-stone-100">Delivered, with nothing left to bill.</p>}

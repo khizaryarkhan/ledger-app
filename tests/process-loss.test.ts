@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  apportion, completionError, isDeliverable, lossVerdict, lotLoss, overlapMinutes, qualityStatus, rerunQtyError, toleranceError, toleranceFor,
+  apportion, completionError, isDeliverable, leftToRerun, lossVerdict, lotLoss, overTaken, overlapMinutes, qualityStatus, rerunQtyError, toleranceError, toleranceFor,
   type FinishedShare,
 } from "@/lib/dyeing/loss";
 
@@ -121,6 +121,22 @@ describe("overlapMinutes", () => {
   it("is zero when apart and treats an open stoppage as running to the end of the window", () => {
     expect(overlapMinutes(T(0), T(10), T(20), T(30))).toBe(0);
     expect(overlapMinutes(T(0), T(100), T(40), null)).toBe(60);
+  });
+});
+
+describe("leftToRerun", () => {
+  it("leaves out what was delivered or is already being run again, lot by lot", () => {
+    const shares = [{ lotId: "a", outQty: 250 }, { lotId: "b", outQty: 240 }];
+    expect(leftToRerun(shares, [])).toEqual([{ lotId: "a", qty: 250 }, { lotId: "b", qty: 240 }]);
+    expect(leftToRerun(shares, [{ lotId: "a", qty: 250 }, { lotId: "b", qty: 40 }, { lotId: "b", qty: 100 }])).toEqual([{ lotId: "b", qty: 100 }]);
+  });
+});
+
+describe("overTaken", () => {
+  it("notices when a re-run and a delivery took the same goods", () => {
+    const shares = [{ lotId: "a", outQty: 100 }];
+    expect(overTaken(shares, [{ lotId: "a", qty: 60 }, { lotId: "a", qty: 40 }])).toBe(false);
+    expect(overTaken(shares, [{ lotId: "a", qty: 100 }, { lotId: "a", qty: 5 }])).toBe(true);
   });
 });
 
