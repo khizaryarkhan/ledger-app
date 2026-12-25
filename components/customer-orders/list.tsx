@@ -24,6 +24,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "waiting", label: STATE.waiting }, { key: "work", label: STATE.work }, { key: "done", label: STATE.done }, { key: "cancelled", label: STATE.cancelled }, { key: "all", label: "All orders" },
 ];
 const DUE: Record<string, string> = { none: "text-stone-500", late: "text-rose-400", soon: "text-amber-400", ok: "text-stone-300" };
+const standing = (o: CustomerOrder) => (o.tab === "waiting" && o.total.received > 0 ? "Part received" : STATE[o.tab]);
 const pendingDips = (o: CustomerOrder) => o.colours.filter(c => c.steps.some(s => s.action === "labdip")).length;
 /** The first date any unfinished colour is due. */
 const dueOf = (o: CustomerOrder) => o.colours.filter(c => c.state !== "done" && c.state !== "none").map(c => c.expectedDate).filter(Boolean).sort()[0] ?? o.expectedDate;
@@ -61,7 +62,7 @@ export function CustomerOrders() {
     { key: "ordered", label: "Ordered kg", align: "right", sort: r => r.total.ordered, descFirst: true, sum: r => r.total.ordered, sumFormat: n => fmt.weight(n) },
     { key: "received", label: "Received kg", align: "right", sort: r => r.total.received, descFirst: true, sum: r => r.total.received, sumFormat: n => fmt.weight(n) },
     { key: "due", label: "Expected Completion Date", sort: r => dueOf(r) },
-    { key: "state", label: "Where it stands", sort: r => STATE[r.tab] },
+    { key: "state", label: "Where it stands", sort: standing },
   ], []);
   const view = useListView(shown, COLS, { storageKey: "customer-orders", defaultSort: "due" });
 
@@ -97,7 +98,7 @@ export function CustomerOrders() {
                       <td className={`${listNumCell} text-stone-200`}>{fmt.weight(o.total.ordered)}</td>
                       <td className={`${listNumCell} text-stone-200`}>{fmt.weight(o.total.received)}</td>
                       <td className={`px-2 py-2 ${over ? "text-stone-500" : DUE[dueState(due, today)]}`}>{due ? formatDateShort(due) : "—"}</td>
-                      <td className="px-2 py-2 text-stone-300">{STATE[o.tab]}{dips > 0 && <div className="text-[11px] text-amber-400">{dips} lab dip{dips === 1 ? "" : "s"} not approved</div>}</td>
+                      <td className="px-2 py-2 text-stone-300">{standing(o)}{dips > 0 && <div className="text-[11px] text-amber-400">{dips} lab dip{dips === 1 ? "" : "s"} not approved</div>}</td>
                       <td className="px-2 py-2">
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {o.toCome > 0 && <Button size="sm" variant="secondary" title={`${fmt.weight(o.toCome)} kg still to come`} onClick={() => act({ orderId: o.id, partyId: o.partyId }, "receive")}>Receive the fabric</Button>}

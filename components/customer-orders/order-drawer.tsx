@@ -60,6 +60,9 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
   useEffect(() => { list("/api/customers", "customers").then(d => setParties(d.map(p => ({ id: p.id, name: p.name })).sort(byName))); loadItems(); }, [list, loadItems]);
   useEffect(() => { loadShades(head.partyId); }, [head.partyId, loadShades]);
 
+  // A message about the form is out of date as soon as the form changes.
+  useEffect(() => { setErr(null); }, [head, fabrics, colours]);
+
   const setH = (p: Partial<typeof head>) => setHead(h => ({ ...h, ...p }));
   const setF = (k: string, p: Partial<Fabric>) => setFabrics(fs => fs.map(f => (f.key === k ? { ...f, ...p } : f)));
   const setC = (k: string, p: Partial<Colour>) => setColours(cs => cs.map(c => (c.key === k ? { ...c, ...p } : c)));

@@ -12,8 +12,11 @@ export function DialogHost() {
   const current = queue[0];
   if (!current) return null;
   const isConfirm = current.kind === "confirm";
+  // This host sits outside the app shell that carries the theme, so it takes the theme of the page it opens over.
+  const theme = document.querySelector<HTMLElement>("[data-theme]")?.dataset.theme;
 
   return (
+    <div data-theme={theme} className="contents">
     <Modal open center size="sm"
       title={isConfirm ? "Are you sure?" : "Notice"}
       onClose={() => answerDialog(current.id, false)}
@@ -27,5 +30,6 @@ export function DialogHost() {
       </>}>
       <p className="px-5 py-4 text-[13px] text-stone-300 whitespace-pre-line">{current.message}</p>
     </Modal>
+    </div>
   );
 }

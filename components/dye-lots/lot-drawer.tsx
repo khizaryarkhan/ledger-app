@@ -3,7 +3,7 @@
 /** Make a dye lot from received lines, or add lines to one. Each line takes everything free until reduced. */
 
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, CalcInput } from "@/components/form-kit";
 import { fmt } from "@/lib/format";
 import { LAB_DIPS, LAB_DIP_LABELS, kg2 } from "@/lib/dyeing/dye-lot";
@@ -157,7 +157,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
             </SelectField>
           </Field>
         )}
-        <p className="flex items-center gap-2 text-[13px] text-stone-200"><Plus size={13} className="text-stone-500" /> Total: {totalRolls ? `${totalRolls} rolls, ` : ""}{fmt.qty(totalKg)} kg</p>
+        <p className="text-[13px] text-stone-200">Total: {totalRolls ? `${totalRolls} rolls, ` : ""}{fmt.qty(totalKg)} kg</p>
       </div>
     </Drawer>
   );

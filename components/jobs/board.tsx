@@ -24,7 +24,7 @@ import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 type Board = { jobs: Job[]; waiting: ReceivedLine[]; ordered: AwaitedColour[]; closed: number; shades: ShadeOption[] };
 /** Received lines that can go into one dye lot: one customer and one shade. */
-type Group = { key: string; partyName: string; shade: string | null; kg: number; rolls: number; gatePasses: string[]; expectedDate: string | null; lines: ReceivedLine[] };
+type Group = { key: string; partyName: string; shade: string | null; kg: number; rolls: number; gatePasses: string[]; orders: string[]; expectedDate: string | null; lines: ReceivedLine[] };
 
 const DUE: Record<string, string> = { none: "text-stone-500", late: "text-rose-400 font-semibold", soon: "text-amber-400", ok: "text-stone-400" };
 const pill = (on: boolean) => `h-8 px-3 rounded-md text-[12px] ring-1 ${on ? "ring-stone-600 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
@@ -39,6 +39,7 @@ function groupWaiting(lines: ReceivedLine[]): Group[] {
     key, lines: ls, partyName: ls[0].partyName, shade: ls[0].shade,
     kg: ls.reduce((s, l) => s + l.freeKg, 0), rolls: ls.reduce((s, l) => s + (l.freeRolls ?? 0), 0),
     gatePasses: [...new Set(ls.map(l => l.gatePassNo).filter(Boolean))] as string[],
+    orders: [...new Set(ls.map(l => l.order?.customerRef ?? l.order?.no).filter(Boolean))] as string[],
     expectedDate: ls.map(l => l.expectedDate).filter(Boolean).sort()[0] ?? null,
   })).sort((a, b) => (a.expectedDate ?? "9999").localeCompare(b.expectedDate ?? "9999"));
 }
@@ -78,7 +79,7 @@ export function JobBoard() {
   const has = (...v: (string | null | undefined)[]) => !text || v.some(x => x?.toLowerCase().includes(text));
   const jobs = (data?.jobs ?? []).filter(j => has(j.dyeLotNo, j.partyName, j.shade, j.colourCode, ...j.machines, ...j.orders.flatMap(o => [o.no, o.customerRef]))
     && (only !== "late" || isLate(j.expectedDate, j.flow.stage)) && (only !== "stopped" || j.flow.stops.length > 0));
-  const waiting = groups.filter(g => has(g.partyName, g.shade, ...g.gatePasses) && (only !== "late" || isLate(g.expectedDate)) && only !== "stopped");
+  const waiting = groups.filter(g => has(g.partyName, g.shade, ...g.gatePasses, ...g.orders) && (only !== "late" || isLate(g.expectedDate)) && only !== "stopped");
   const ordered = (data?.ordered ?? []).filter(o => has(o.orderNo, o.customerRef, o.partyName, o.shade, o.colourRef, ...o.fabrics) && (only !== "late" || isLate(o.expectedDate)) && only !== "stopped");
   const late = (data?.ordered ?? []).filter(o => isLate(o.expectedDate)).length + (data?.jobs ?? []).filter(j => isLate(j.expectedDate, j.flow.stage)).length + groups.filter(g => isLate(g.expectedDate)).length;
   const stopped = (data?.jobs ?? []).filter(j => j.flow.stops.length > 0).length;
@@ -132,6 +133,7 @@ export function JobBoard() {
                           <p className="text-[13px] font-semibold text-stone-100">{g.partyName}</p>
                           <p className="text-stone-300">{g.shade ?? <span className="text-amber-400">No shade given</span>}</p>
                           <p className="text-stone-500 tabular-nums">{g.rolls ? `${g.rolls} rolls · ` : ""}{fmt.weight(g.kg)} kg</p>
+                          {g.orders.length > 0 && <p className="text-stone-500">Order {g.orders.join(", ")}</p>}
                           <p className="text-stone-500">{g.gatePasses.length ? `Gate pass ${g.gatePasses.join(", ")}` : `${g.lines.length} line${g.lines.length === 1 ? "" : "s"}`}</p>
                           <Due date={g.expectedDate} today={today} />
                           <Next label="Make the dye lot" onClick={() => setCreating(g.lines)} />
