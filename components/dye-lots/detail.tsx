@@ -74,6 +74,8 @@ export function DyeLotDetail({ id }: { id: string }) {
       if (!want) return;
       window.history.replaceState(null, "", window.location.pathname);
       if (d?.flow.next?.action === want) setTimeout(() => onPage(d.flow.next!), 0);
+      // The lab dip can be settled at any time, not only when it is the next step.
+      else if (want === "labdip" && d) setTimeout(() => onPage({ action: "labdip" }), 0);
     });
     fetch("/api/customer-stock/receiving-options").then(r => r.json()).then(d => setLimits(d?.processes ?? {})).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,7 +236,7 @@ export function DyeLotDetail({ id }: { id: string }) {
                     {b.shares.map(s => <li key={s.lotId} className="flex justify-between gap-2"><span>{nameOf.get(s.lotId) ?? "Line"}</span><span className="tabular-nums">{s.rolls != null ? `${s.rolls} rolls · ` : ""}{fmt.qty(s.kg)} kg</span></li>)}
                   </ul>
                   <p className="text-stone-400">
-                    {fmt.qty(b.qty)} kg
+                    {fmt.qty(b.qty)} kg{b.outKg != null ? <> in, <span className={b.outKg > b.qty + 0.01 ? "text-amber-400 font-semibold" : "text-stone-200"}>{fmt.weight(b.outKg)} kg finished</span></> : ""}
                     {b.liquorRatio ? ` · 1:${fmt.qty(b.liquorRatio)} · ${fmt.qty(Math.round(b.qty * b.liquorRatio))} L` : ""}
                     {b.formula ? ` · ${b.formula.code} v${b.formula.version}` : " · no formula"}
                   </p>

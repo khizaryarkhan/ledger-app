@@ -502,6 +502,46 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
     // eslint-disable-next-line
   }, [parties]);
 
+  // "?items=<item id>:<base qty>,…" opens a NEW purchase order with those lines, so whoever saw a shortage does not type it again.
+  // The lines wait for the supplier, because its prices and packs come from there: an item picked first would take the wrong ones.
+  // An item this supplier is not linked to yet asks for the link first, and takes its quantity once it is linked.
+  const wantedItems = useRef<{ id: string; qty: number; row: number }[]>([]);
+  const [itemsWaiting, setItemsWaiting] = useState<string[]>([]);
+  useEffect(() => {
+    if (type !== "PurchaseOrder" || editIdProp) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("edit") || !q.get("items")) return;
+    wantedItems.current = q.get("items")!.split(",").map(x => { const [id, n] = x.split(":"); return { id, qty: Number(n), row: -1 }; }).filter(x => x.id && x.qty > 0).slice(0, 50);
+    setItemsWaiting(wantedItems.current.map(w => w.id));
+    // eslint-disable-next-line
+  }, []);
+  useEffect(() => {
+    if (!wantedItems.current.length || !items.length) return;
+    const want = wantedItems.current.filter(w => items.some(x => x.id === w.id));
+    wantedItems.current = want;
+    setItemsWaiting(want.map(w => w.id));
+    if (!partyId || !supplierLinks || !want.length) return;
+    // Each takes a row nobody has used; rows first, then what goes in them, because filling a line reads its row.
+    const free = lines.flatMap((l, i) => (!l.itemId && !l.accountId && !l.amount && !want.some(w => w.row === i) ? [i] : []));
+    let next = lines.length;
+    for (const w of want) if (w.row < 0) w.row = free.shift() ?? next++;
+    if (next > lines.length) { setLines(ls => [...ls, ...Array.from({ length: next - ls.length }, () => emptyLine("item"))]); return; }
+    const unlinked = new Set(notLinked.map(x => x.id));
+    const ready = want.filter(w => !unlinked.has(w.id)), left = want.filter(w => unlinked.has(w.id));
+    for (const w of ready) { applyItem(w.row, items.find(x => x.id === w.id)); loadPacks(w.id); }
+    // Asked in the item's base unit; ordered in whole packs where the supplier sells packs.
+    setLines(ls => ls.map((l, i) => {
+      const w = ready.find(x => x.row === i);
+      if (!w || l.itemId !== w.id) return l;
+      const per = l.unitsPerOrderUnit || 1, qty = per > 1 ? Math.ceil(w.qty / per - 1e-9) : w.qty, p = Number(l.priceInput);
+      return { ...l, qty: String(qty), amount: l.priceInput && isFinite(p) ? String(Math.round(qty * p * per / (l.unitsPerPriceUnit || per) * 100) / 100) : l.amount };
+    }));
+    wantedItems.current = left;
+    setItemsWaiting(left.map(w => w.id));
+    if (left.length) setLinking({ item: items.find(x => x.id === left[0].id), lineIndex: left[0].row });
+    // eslint-disable-next-line
+  }, [partyId, supplierLinks, items, lines.length]);
+
   // Purchasing is scoped to the supplier the document is addressed to. Its item
   // links drive BOTH which items the picker offers and which pack configurations
   // each line may order by — fetched once per supplier rather than per item, so
@@ -536,6 +576,11 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   // Account partitions
   const isControl = (a: any) => a.type === "Accounts Receivable" || a.type === "Accounts Payable" || a.subtype === "SalesTaxPayable";
   const banks = useMemo(() => accounts.filter(a => a.type === "Bank" || a.type === "Credit Card"), [accounts]);
+  // One bank account means there is nothing to choose.
+  useEffect(() => {
+    if (cfg.bank && !bankAccountId && !editIdProp && !editId && !readOnly && banks.length === 1) onBankAccount(banks[0].id);
+    // eslint-disable-next-line
+  }, [banks]);
   const lineAccounts = useMemo(() => {
     if (cfg.side === "sales") {
       const inc = accounts.filter(a => a.classification === "Revenue" || a.type === "Income" || a.type === "Other Income");
@@ -1824,6 +1869,12 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
             return (
               <div className="space-y-3">
                 {/* ── ITEMS ───────────────────────────────────────────────── */}
+                {itemsWaiting.length > 0 && !readOnly && (
+                  <p role="status" className="text-[13px] text-amber-400">
+                    {partyId ? "Not linked to this supplier yet, so not on the order" : "Choose the supplier to add"}: {itemsWaiting.map(id => items.find(x => x.id === id)?.name).filter(Boolean).join(", ")}.
+                    {partyId && !linking && <button type="button" className="ml-2 text-sky-400 hover:underline" onClick={() => { const w = wantedItems.current[0]; const it = items.find(x => x.id === w?.id); if (w && it) setLinking({ item: it, lineIndex: Math.max(0, w.row) }); }}>Link it now</button>}
+                  </p>
+                )}
                 <FoldSection title="Items" open={itemsOpen} onToggle={() => setItemsOpen(o => !o)}
                   summary={`${itemIdx.filter(x => x.l.itemId).length} line${itemIdx.filter(x => x.l.itemId).length === 1 ? "" : "s"} · ${sumOf(itemIdx)}`}>
                   <div className="overflow-x-auto">

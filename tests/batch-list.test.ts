@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchStep, inTab, matches } from "@/lib/dyeing/batch-list";
+import { STATIONS, atStation, batchStep, inTab, matches } from "@/lib/dyeing/batch-list";
 
 const row = (o: object = {}) => ({ status: "Planned", formula: null, dyeLotId: null, quality: "None", ...o });
 
@@ -25,6 +25,22 @@ it("stops asking about a failed batch once it is being run again", () => {
   const failed = row({ status: "Done", quality: "Failed", batchNo: "PB-1" });
   expect(batchStep(failed, new Set(["PB-1"]))).toBeNull();
   expect(batchStep(failed, new Set(["PB-2"]))?.action).toBe("resolve");
+});
+
+describe("floor stations", () => {
+  const at = (o: object) => STATIONS.filter(s => atStation(row(o), s));
+  it("a planned batch is weighed while the machine waits for it", () => { expect(at({})).toEqual(["kitchen", "machine"]); });
+  it("a dye lot batch in the bath belongs to the dye master, and after draining to finishing", () => {
+    expect(at({ status: "Running", dyeLotId: "d" })).toEqual(["kitchen", "machine", "shade"]);
+    expect(at({ status: "Running", dyeLotId: "d", drainedAt: "2026-12-25", consumed: true })).toEqual(["finishing"]);
+  });
+  it("inspection lists only goods that are still here and not decided", () => {
+    expect(at({ status: "Done", left: 100 })).toEqual(["inspection"]);
+    expect(at({ status: "Done", left: 100, quality: "Hold" })).toEqual(["inspection"]);
+    expect(at({ status: "Done", left: 0 })).toEqual([]);
+    expect(at({ status: "Done", left: 100, quality: "Passed" })).toEqual([]);
+    expect(at({ status: "Cancelled" })).toEqual([]);
+  });
 });
 
 describe("tabs and search", () => {

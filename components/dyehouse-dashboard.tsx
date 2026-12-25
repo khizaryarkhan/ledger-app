@@ -92,7 +92,7 @@ export function DyehouseDashboard() {
               <Section title="Machine capacity, next 7 days" href="/supply-chain/schedule" link="Open schedule" head={["Machine", "Hours planned", "Hours available", "Taken", "Over-booked days"]}
                 rows={data.capacity.map(c => [c.name, fmt.qty(c.bookedHours), c.availableHours == null ? "not set" : fmt.qty(c.availableHours), c.usedPct == null ? "—" : `${c.usedPct} %`,
                   c.overDays.length ? <span key="o" className="text-rose-400">{c.overDays.map(d => formatDateShort(d)).join(", ")}</span> : "—"])} />
-              <Section title="Dyes and chemicals short for planned batches" href="/accounting/reports/stock-status" link="Stock status" count={data.shortages.length}
+              <Section title="Dyes and chemicals short for planned batches" href="/supply-chain/my-work?role=buyer" link="Order what is short" count={data.shortages.length}
                 head={["Ingredient", "Needed (7 days)", "Free", "Short by", "Batches"]}
                 rows={data.shortages.map(s => [s.name, q(s.needed, s.uom), q(s.free, s.uom), <span key="s" className="text-rose-400">{q(s.short, s.uom)}</span>, s.batches.join(", ")])} />
               <Section title="Dyes and chemicals expired or expiring within 30 days" href="/supply-chain/adjustments" link="Stock adjustments" count={data.expiring.length}

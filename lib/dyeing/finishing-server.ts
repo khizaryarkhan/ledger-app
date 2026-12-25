@@ -7,9 +7,9 @@
 
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, batchSteps, dyeLotLines, inventoryLots, loadChecks, lotReceiving, processBatches, processBatchLots, receivingSettings } from "@/db/schema";
+import { apItems, batchSteps, customerDeliveries, customerDeliveryLines, dyeLotLines, inventoryLots, loadChecks, lossClaims, lossTolerances, lotReceiving, processBatches, processBatchLots, receivingSettings } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
-import { WET_SHADE, qualityStatus } from "@/lib/dyeing/loss";
+import { WET_SHADE, qualityStatus, toleranceFor, weightQuestion } from "@/lib/dyeing/loss";
 import { completeLoad } from "@/lib/dyeing/tracking-server";
 import { dyeLotDetail } from "@/lib/dyeing/dye-lot-server";
 import { dyeSettings } from "@/lib/dyeing/preflight-server";
@@ -69,12 +69,14 @@ async function lastSettings(orgId: string, step: string, itemId: string, reqForm
 export async function finishingState(orgId: string, batchId: string) {
   const b = await batchOf(orgId, batchId);
   const lot = await dyeLotDetail(orgId, b.dyeLotId);
-  const [shares, done, checks, settings, [tol]] = await Promise.all([
+  const [shares, done, checks, settings, [tol], lossRules, fixedBy] = await Promise.all([
     db.select().from(processBatchLots).where(and(eq(processBatchLots.orgId, orgId), eq(processBatchLots.batchId, batchId))),
     db.select().from(batchSteps).where(and(eq(batchSteps.orgId, orgId), eq(batchSteps.batchId, batchId))),
     db.select().from(loadChecks).where(and(eq(loadChecks.orgId, orgId), eq(loadChecks.batchId, batchId))).orderBy(asc(loadChecks.checkedAt)),
     dyeSettings(orgId),
     db.select({ pct: receivingSettings.gsmTolerancePct }).from(receivingSettings).where(eq(receivingSettings.orgId, orgId)).limit(1),
+    db.select({ partyId: lossTolerances.partyId, pct: lossTolerances.tolerancePct }).from(lossTolerances).where(eq(lossTolerances.orgId, orgId)),
+    b.status === "Done" ? weightFixedBy(orgId, batchId) : Promise.resolve(null),
   ]);
   const shade = checks.filter(c => c.name === WET_SHADE);
   const last = shade[shade.length - 1];
@@ -107,8 +109,60 @@ export async function finishingState(orgId: string, batchId: string) {
     matched: last?.result === "Pass",
     additions: (b.additions ?? []) as Addition[], overrideReason: b.drainOverrideReason,
     gsmTolerancePct: tol?.pct == null ? null : num(tol.pct),
+    lossTolerancePct: toleranceFor(b.ownerPartyId, lossRules.map(r => ({ partyId: r.partyId, pct: num(r.pct) }))),
+    /** Finished: what stops a wrong weight being corrected, or null when it still can be. */
+    fixedBy,
     lines,
   };
+}
+
+/** Once goods left, went for a re-dye or are in a loss claim, those records rest on the weight, so it stays as it is. */
+async function weightFixedBy(orgId: string, batchId: string): Promise<string | null> {
+  const [[sent], [rerun], [claim]] = await Promise.all([
+    db.select({ no: customerDeliveries.deliveryNo }).from(customerDeliveryLines).innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+      .where(and(eq(customerDeliveryLines.orgId, orgId), eq(customerDeliveryLines.batchId, batchId), eq(customerDeliveries.status, "Posted"))).limit(1),
+    db.select({ no: processBatches.batchNo }).from(processBatches)
+      .where(and(eq(processBatches.orgId, orgId), eq(processBatches.rerunOfId, batchId), sql`${processBatches.status} <> 'Cancelled'`)).limit(1),
+    db.select({ no: lossClaims.claimNo }).from(lossClaims).innerJoin(processBatchLots, eq(processBatchLots.lotId, lossClaims.lotId))
+      .where(and(eq(lossClaims.orgId, orgId), eq(processBatchLots.batchId, batchId), sql`${lossClaims.status} <> 'Withdrawn'`)).limit(1),
+  ]);
+  if (sent) return `Delivered on ${sent.no ?? "a delivery"}, so the weight cannot change.`;
+  if (rerun) return `Re-dyed as ${rerun.no ?? "another batch"}, so the weight cannot change.`;
+  return claim ? `In loss claim ${claim.no ?? ""}, so the weight cannot change.` : null;
+}
+
+/** The finished weight and rolls of one line, as entered. A weight that looks wrong is asked about once, then taken. */
+function readFinished(input: { outKg?: unknown; outRolls?: unknown; confirmed?: unknown }, inKg: number, tolerancePct: number | null) {
+  const outKg = Math.round(Number(input.outKg) * 100) / 100;
+  if (!(outKg > 0)) fail("Enter the finished weight in kg.");
+  if (outKg > inKg * 3) fail("That is far more than went in. Check the weight.");
+  const outRolls = input.outRolls === "" || input.outRolls == null ? null : Number(input.outRolls);
+  if (outRolls != null && !(Number.isInteger(outRolls) && outRolls > 0 && outRolls < 10000)) fail("Enter whole finished rolls.");
+  const odd = weightQuestion(inKg, outKg, tolerancePct);
+  if (odd && input.confirmed !== true) fail(`${odd} Record it again to confirm.`);
+  return { outKg, outRolls };
+}
+
+/** Put right the finished weight of a line after the batch was finished, while nothing rests on it yet. */
+export async function correctFinished(orgId: string, batchId: string, input: { lotId?: unknown; outKg?: unknown; outRolls?: unknown; reason?: unknown; confirmed?: unknown }) {
+  const state = await finishingState(orgId, batchId);
+  if (state.status !== "Done") fail("This batch is still open: record its last step again instead.");
+  if (state.fixedBy) fail(state.fixedBy);
+  const line = state.lines.find(l => l.lotId === input.lotId) ?? fail("That line is not in this batch.");
+  const reason = text(input.reason, 255);
+  if (!reason) fail("Say why the weight is being corrected.");
+  const { outKg, outRolls } = readFinished(input, line.inKg, state.lossTolerancePct);
+  // The line and the batch total change together, and only while nothing was delivered or re-dyed in the meantime.
+  const free = sql`not exists (select 1 from customer_delivery_lines dl join customer_deliveries d on d.id = dl.delivery_id where dl.batch_id = ${batchId} and d.status = 'Posted')
+    and not exists (select 1 from process_batches r where r.rerun_of_id = ${batchId} and r.status <> 'Cancelled')`;
+  const [changed] = await db.batch([
+    db.update(processBatchLots).set({ outQty: outKg.toFixed(6), ...(outRolls == null ? {} : { outRolls }) })
+      .where(and(eq(processBatchLots.orgId, orgId), eq(processBatchLots.batchId, batchId), eq(processBatchLots.lotId, line.lotId), free)).returning({ id: processBatchLots.lotId }),
+    db.update(processBatches).set({ actualOutQty: sql`(select sum(s.out_qty) from process_batch_lots s where s.batch_id = ${batchId})`, updatedAt: new Date() } as any)
+      .where(and(eq(processBatches.orgId, orgId), eq(processBatches.id, batchId), eq(processBatches.status, "Done"), free)),
+  ]);
+  if (!changed.length) fail("Goods of this batch were delivered or re-dyed just now. Reload it.");
+  return { batchNo: state.batchNo, dyeLotNo: state.dyeLotNo, lot: line.label, from: line.outKg, to: outKg, reason: reason! };
 }
 
 export async function recordShade(orgId: string, batchId: string, input: { result?: unknown; note?: unknown }, actorId: string | null) {
@@ -163,7 +217,7 @@ export async function drain(orgId: string, batchId: string, isAdmin: boolean, ov
   if (!done.length) fail("That batch was drained by someone else.");
 }
 
-export type StepInput = { lotId?: unknown; step?: unknown; operator?: unknown; settings?: unknown; measures?: unknown; outKg?: unknown; outRolls?: unknown };
+export type StepInput = { lotId?: unknown; step?: unknown; operator?: unknown; settings?: unknown; measures?: unknown; outKg?: unknown; outRolls?: unknown; confirmed?: unknown };
 
 /**
  * One line has been through one step. The last step of a line takes its finished rolls and kg; when every line has
@@ -187,17 +241,19 @@ export async function recordStep(orgId: string, batchId: string, input: StepInpu
   const isLast = !!after && line.after[line.after.length - 1].step === step;
   let outKg: number | null = null, outRolls: number | null = null;
   if (isLast) {
-    outKg = Math.round(Number(input.outKg) * 100) / 100;
-    if (!(outKg > 0)) fail("This is the last step: enter the finished weight in kg.");
-    if (outKg > line.inKg * 3) fail("That is far more than went in. Check the weight.");
-    outRolls = input.outRolls === "" || input.outRolls == null ? null : Number(input.outRolls);
-    if (outRolls != null && !(Number.isInteger(outRolls) && outRolls > 0 && outRolls < 10000)) fail("Enter whole finished rolls.");
+    ({ outKg, outRolls } = readFinished(input, line.inKg, state.lossTolerancePct));
   }
   const inserted = await db.insert(batchSteps).values({
     orgId, batchId, lotId: line.lotId, step, operator: text(input.operator, 128), doneBy: actorId,
     settings: numbers(input.settings, SETTING_KEYS), measures: numbers(input.measures, MEASURE_KEYS),
   }).onConflictDoNothing().returning({ id: batchSteps.id });
   if (!inserted.length && !redo) fail("That step was just recorded by someone else.");
+  // Recording the last step again corrects it: a figure given again replaces the old one, a figure left out stays.
+  if (!inserted.length) {
+    const settings = numbers(input.settings, SETTING_KEYS), measures = numbers(input.measures, MEASURE_KEYS);
+    await db.update(batchSteps).set({ settings: { ...after!.settings, ...settings }, measures: { ...after!.measures, ...measures }, operator: text(input.operator, 128) ?? after!.operator })
+      .where(and(eq(batchSteps.orgId, orgId), eq(batchSteps.batchId, batchId), eq(batchSteps.lotId, line.lotId), eq(batchSteps.step, step)));
+  }
   if (!isLast) return null;
   await db.update(processBatchLots).set({ outQty: outKg!.toFixed(6), outRolls }).where(and(eq(processBatchLots.orgId, orgId), eq(processBatchLots.batchId, batchId), eq(processBatchLots.lotId, line.lotId)));
 

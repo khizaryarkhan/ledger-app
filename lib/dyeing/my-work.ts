@@ -1,0 +1,118 @@
+/**
+ * My Work (pure): every open thing in the dye house, given to the person whose job it is, most urgent first. Built from the same
+ * job flow, station and dashboard rules as the screens behind it, so a list never says something its screen does not.
+ */
+
+import { atStation, type StationBatch } from "@/lib/dyeing/batch-list";
+import { dueState } from "@/lib/dyeing/job-card";
+import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
+import type { WorkRole } from "@/lib/dyeing/work-roles";
+
+export type WorkJob = { id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; kg: number; expectedDate: string | null; labDipPending: boolean; flow: JobFlow; toInvoice: { id: string }[] };
+export type WorkBatch = StationBatch & {
+  id: string; batchNo: string | null; dyeLotNo?: string | null; machine: string; plannedQty: number; plannedStart: string | null; ownerName: string | null;
+  shade?: string | null; promisedDate?: string | null; formula: unknown | null; weighed?: boolean;
+};
+export type WorkOrder = { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
+/** Received goods with no dye lot yet, one group per customer and shade. `lineIds` finds them again on the screen that makes the lot. */
+export type WorkGroup = { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null };
+export type WorkFacts = {
+  today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[];
+  shortages: { itemId: string; name: string; uom: string | null; short: number; batches: string[]; supplierId: string | null; supplier: string | null }[];
+  expiring: { lotId: string; name: string; lotNo: string | null; risk: string; expiryDate: string }[];
+  overDays: { machine: string; day: string }[];
+  runningLong: { id: string; batchNo: string | null; machine: string; hours: number; expected: number }[];
+  toInvoice: { id: string; deliveryNo: string | null; customer: string; partyId: string; date: string; qty: number }[];
+  readyLoose: { key: string; customer: string; batchNo: string | null; item: string; qty: number }[];
+};
+
+export type WorkAct =
+  | { kind: "job"; job: WorkJob; next: JobNext }
+  | { kind: "receive" | "labdip"; order: WorkOrder }
+  | { kind: "lot"; group: string }
+  | { kind: "start" | "work"; batchId: string }
+  | { kind: "invoice"; deliveryIds: string[] }
+  | { kind: "go"; href: string };
+export type WorkTask = {
+  key: string; role: WorkRole; title: string; detail: string;
+  /** The day it is needed by. `state` says what that means today; a stopped job is always first. */
+  date: string | null; state: "stopped" | "late" | "soon" | "ok" | "none"; button: string; act: WorkAct;
+};
+
+const kg = (n: number) => `${Math.round(n * 100) / 100} kg`;
+const RANK: Record<WorkTask["state"], number> = { stopped: 0, late: 1, soon: 2, ok: 3, none: 4 };
+const station = (s: string, b: WorkBatch) => `/supply-chain/station?station=${s}&find=${encodeURIComponent(b.batchNo ?? "")}`;
+
+export function workTasks(f: WorkFacts): WorkTask[] {
+  const out: WorkTask[] = [];
+  const add = (role: WorkRole, key: string, date: string | null, title: string, detail: string, button: string, act: WorkAct, state?: WorkTask["state"]) =>
+    out.push({ role, key: `${role}:${key}`, date, title, detail, button, act, state: state ?? dueState(date, f.today) });
+
+  for (const o of f.ordered) {
+    const ref = o.customerRef ?? o.orderNo;
+    add("store", `order:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: ${kg(o.toCome)} still to come.`, "Receive", { kind: "receive", order: o });
+    if (o.labDip === "pending") add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Approved", { kind: "labdip", order: o });
+  }
+  for (const g of f.waiting) {
+    add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.`, "Make the dye lot", { kind: "lot", group: g.key });
+  }
+
+  for (const j of f.jobs) {
+    const name = `${j.dyeLotNo} · ${j.shade}`, n = j.flow.next;
+    const job = (role: WorkRole, next: JobNext, state?: WorkTask["state"]) =>
+      add(role, `job:${j.id}:${next.action}`, j.expectedDate, name, `${j.partyName}, ${kg(j.kg)}. ${next.detail}`, next.label, { kind: "job", job: j, next }, state);
+    const stopped = j.flow.stops.length ? "stopped" as const : undefined;
+    if (j.labDipPending && !["finishing", "check", "ready", "invoice", "closed", "dyeing"].includes(j.flow.stage)) {
+      job("lab", { action: "labdip", label: "Record the answer", detail: "The customer has not approved the lab dip, so dyeing cannot start." }, j.flow.stage === "planned" ? "stopped" : undefined);
+    }
+    if (n && ["plan", "formula", "rework"].includes(n.action)) job("planner", n);
+    if (n && ["report", "resolve"].includes(n.action)) job("quality", n, stopped);
+    for (const x of [n, ...j.flow.also]) if (x?.action === "deliver") job("dispatch", x);
+    // Someone has to know a job is stopped or late even when the next step is another person's.
+    if (stopped) add("manager", `stop:${j.id}`, j.expectedDate, name, `${j.partyName}. ${j.flow.stops.join(" ")}`, "Open", { kind: "go", href: `/supply-chain/dye-lots/${j.id}` }, "stopped");
+    else if (dueState(j.expectedDate, f.today) === "late" && !["invoice", "closed"].includes(j.flow.stage)) {
+      add("manager", `late:${j.id}`, j.expectedDate, name, `${j.partyName}, ${kg(j.kg)}. ${n ? `Next: ${n.label}.` : ""}`, "Open", { kind: "go", href: `/supply-chain/dye-lots/${j.id}` });
+    }
+  }
+
+  for (const b of f.batches) {
+    const name = `${b.batchNo ?? "Batch"}${b.dyeLotNo ? ` · ${b.dyeLotNo}` : ""}${b.shade ? ` · ${b.shade}` : ""}`;
+    const who = `${b.ownerName ?? "Our own stock"}, ${kg(b.plannedQty)} on ${b.machine}.`;
+    if (atStation(b, "kitchen") && b.formula && !b.weighed) add("kitchen", b.id, b.plannedStart, name, who, "Weigh", { kind: "go", href: station("kitchen", b) }, b.status === "Running" ? "late" : undefined);
+    if (b.status === "Planned") {
+      if (!b.formula && !b.dyeLotId) add("planner", `formula:${b.id}`, b.plannedStart, name, `${who} No formula chosen.`, "Choose the formula", { kind: "go", href: "/supply-chain/loads" });
+      if (!b.plannedStart) add("planner", `day:${b.id}`, b.promisedDate ?? null, name, `${who} No day set.`, "Set the day", { kind: "go", href: "/supply-chain/schedule" });
+      else if (b.plannedStart < f.today) add("planner", `missed:${b.id}`, b.plannedStart, name, `${who} Its planned day has passed.`, "Plan again", { kind: "go", href: "/supply-chain/schedule" });
+      add("machine", b.id, b.plannedStart, name, `${who} ${b.formula ? (b.weighed ? "Weighed." : "Not weighed yet.") : "No formula yet."}`, "Start", { kind: "start", batchId: b.id });
+    }
+    if (b.status === "Running" && !b.dyeLotId) add("machine", b.id, b.promisedDate ?? null, name, `${who} Running.`, "Finish", { kind: "go", href: station("machine", b) });
+    if (atStation(b, "shade")) add("dyemaster", b.id, b.promisedDate ?? null, name, `${who} In the bath: check the shade, then drain.`, "Check the shade", { kind: "work", batchId: b.id }, b.quality === "Hold" || b.quality === "Failed" ? "stopped" : undefined);
+    if (atStation(b, "finishing")) add("finishing", b.id, b.promisedDate ?? null, name, `${who} Drained: record the finishing steps.`, "Record steps", { kind: "work", batchId: b.id });
+    // A dye lot is checked once for all its batches, through its testing report (above).
+    if (atStation(b, "inspection") && !b.dyeLotId) add("quality", b.id, b.promisedDate ?? null, name, `${who} Finished and not checked.`, "Check", { kind: "go", href: station("inspection", b) }, b.quality === "Hold" ? "stopped" : undefined);
+  }
+
+  // One order per supplier, with everything short on it.
+  const orderFrom = new Map<string, WorkFacts["shortages"]>();
+  for (const s of f.shortages) orderFrom.set(s.supplierId ?? s.itemId, [...(orderFrom.get(s.supplierId ?? s.itemId) ?? []), s]);
+  for (const [key, ss] of orderFrom) {
+    const items = ss.map(s => `${s.itemId}:${Math.ceil(s.short)}`).join(","), batches = [...new Set(ss.flatMap(s => s.batches))];
+    add("buyer", key, null, ss[0].supplier ? `Order from ${ss[0].supplier}` : `Find a supplier for ${ss[0].name}`,
+      `Short for ${batches.join(", ") || "planned batches"} in the next 7 days: ${ss.map(s => `${s.name} ${Math.round(s.short * 1000) / 1000} ${s.uom ?? ""}`.trim()).join(", ")}.`, "Order",
+      { kind: "go", href: `/accounting/new/PurchaseOrder?${ss[0].supplierId ? `party=${ss[0].supplierId}&` : ""}items=${items}` }, "late");
+  }
+  for (const x of f.expiring) add("store", `expiry:${x.lotId}`, x.expiryDate, `${x.name}, lot ${x.lotNo ?? ""}`, x.risk === "expired" ? "This lot has expired and is still in stock." : "This lot expires soon: use it first.", "Open", { kind: "go", href: "/supply-chain/adjustments" });
+  for (const r of f.readyLoose) add("dispatch", `loose:${r.key}`, null, `${r.batchNo ?? "Batch"} · ${r.item}`, `${r.customer}: ${kg(r.qty)} finished.`, "Deliver", { kind: "go", href: "/supply-chain/customer-deliveries" });
+
+  // One invoice per customer: everything delivered to them that nobody has billed.
+  const billTo = new Map<string, WorkFacts["toInvoice"]>();
+  for (const d of f.toInvoice) billTo.set(d.partyId, [...(billTo.get(d.partyId) ?? []), d]);
+  for (const [partyId, ds] of billTo) {
+    add("accounts", partyId, ds.map(d => d.date).sort()[0], ds[0].customer, `${kg(ds.reduce((s, d) => s + d.qty, 0))} delivered and not billed: ${ds.map(d => d.deliveryNo ?? "a delivery").join(", ")}.`,
+      "Create the invoice", { kind: "invoice", deliveryIds: ds.map(d => d.id) }, "soon");
+  }
+  for (const o of f.overDays) add("manager", `over:${o.machine}:${o.day}`, o.day, `${o.machine} is over-booked`, "More hours are planned than the machine has that day.", "Open the schedule", { kind: "go", href: "/supply-chain/schedule" }, "late");
+  for (const b of f.runningLong) add("manager", `long:${b.id}`, null, `${b.batchNo ?? "Batch"} is running long`, `${b.hours} hours on ${b.machine}, usually ${b.expected}.`, "Open", { kind: "go", href: "/supply-chain/loads" }, "soon");
+
+  return out.sort((a, b) => RANK[a.state] - RANK[b.state] || (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.title.localeCompare(b.title));
+}

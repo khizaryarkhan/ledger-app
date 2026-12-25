@@ -475,10 +475,10 @@ export async function dyeLotDetail(orgId: string, id: string) {
     // Two lines of one material are told apart by our lot number.
     lines: lines.map(l => ({ ...l, label: lines.filter(x => x.itemName === l.itemName).length > 1 ? `${l.itemName} (${l.lotNo ?? ""})` : l.itemName })),
     batches: batches.map(b => ({
-      id: b.id, batchNo: b.batchNo, label: label.get(b.id)!, status: b.status, quality: b.quality, qty: num(b.plannedQty),
+      id: b.id, batchNo: b.batchNo, label: label.get(b.id)!, status: b.status, quality: b.quality, qty: num(b.plannedQty), outKg: b.actualOutQty == null ? null : num(b.actualOutQty),
       workCentreId: b.workCentreId, machine: b.machine, maxLoad: b.maxLoad, liquorRatio: orNull(b.liquorRatio),
       drainedAt: b.drainedAt, shadeChecks: b.shadeChecks, additions: (b.additions ?? []) as { qty: number; baseUom: string | null; itemName: string }[], plannedStart: b.plannedStart, operator: b.operator, startedAt: b.startedAt, endedAt: b.endedAt,
-      isExtra: !!b.rerunOfId || b.fromReturn,
+      isExtra: !!b.rerunOfId || b.fromReturn, rerunOfId: b.fromReturn ? null : b.rerunOfId,
       formulaId: b.formulaId, formula: b.formulaSnapshot as any,
       shares: shares.filter(s => s.batchId === b.id).map(s => ({ lotId: s.lotId, kg: num(s.qty), rolls: s.rolls })),
     })),

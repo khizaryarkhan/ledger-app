@@ -71,6 +71,19 @@ export function lineVerdict(req: LineRequired, f: LineFigures, l: Limits): { fai
   return { failures, missing };
 }
 
+/** Whether any limit applies to these lines at all. When none does, the figures say nothing and a person must choose the result. */
+export const isJudged = (reqs: LineRequired[], l: Limits) => reqs.some(r => lineVerdict(r, {}, l).missing.length > 0);
+
+/**
+ * One line dyed in several batches is measured several times. The figure that speaks for it is the one furthest from what was
+ * asked for (the last one when nothing was), so a good batch never hides a bad one.
+ */
+export function worstOf(values: number[], required: number | null): number | null {
+  if (!values.length) return null;
+  if (!required) return values[values.length - 1];
+  return values.reduce((w, v) => (Math.abs(v - required) > Math.abs(w - required) ? v : w));
+}
+
 export function computedResult(lines: { failures: string[]; missing: string[] }[]): Result {
   if (lines.some(l => l.failures.length)) return "Fail";
   return lines.some(l => l.missing.length) ? "Hold" : "Pass";

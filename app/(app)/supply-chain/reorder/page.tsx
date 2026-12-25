@@ -121,8 +121,8 @@ export default function ReorderSuggestionsPage() {
                 </p>
               </div>
               {g.supplierId && (
-                // The New Document form has no query prefill, so this opens an empty PO.
-                <Link href="/accounting/new/PurchaseOrder"
+                // The order opens with this supplier and these quantities already on it.
+                <Link href={`/accounting/new/PurchaseOrder?party=${g.supplierId}&items=${g.rows.filter((r) => r.suggestedQty > 0).slice(0, 50).map((r) => `${r.id}:${r.suggestedQty}`).join(",")}`}
                   className="flex items-center gap-1.5 text-[12px] font-medium rounded-md px-2.5 py-1.5 border text-stone-200 border-stone-600 bg-stone-800 hover:bg-stone-700 transition-colors">
                   <ShoppingCart size={13} /> Create purchase order
                 </Link>

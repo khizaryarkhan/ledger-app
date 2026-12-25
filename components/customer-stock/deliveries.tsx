@@ -148,6 +148,7 @@ export function DeliveryRegister() {
 
 /** `partyId` and `dyeLotNo` open it for one job, with everything of that lot already ticked. */
 export function NewDeliveryDrawer({ partyId: forParty = "", dyeLotNo, onClose, onDone }: { partyId?: string; dyeLotNo?: string; onClose: () => void; onDone: (message: string) => void }) {
+  const [posted, setPosted] = useState<{ id: string; message: string } | null>(null);
   const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
   const [partyId, setPartyId] = useState(forParty);
   const [date, setDate] = useState(localToday());
@@ -177,7 +178,9 @@ export function NewDeliveryDrawer({ partyId: forParty = "", dyeLotNo, onClose, o
   }, [partyId]);
 
   // A line already handed back in full is history, not something to send.
-  const ready = (shares ?? []).filter(x => x.remaining > 0);
+  // The job this was opened for comes first.
+  const own = (s: Share) => (dyeLotNo && s.challan?.dyeLotNo === dyeLotNo ? 0 : 1);
+  const ready = (shares ?? []).filter(x => x.remaining > 0).sort((a, b) => own(a) - own(b));
   const chosen = (shares ?? []).filter(s => qty[key(s)] !== undefined);
   const problem = (s: Share) => { const q = Number(qty[key(s)]); return !(q > 0) ? "Enter a quantity." : q > s.available + 1e-9 ? `Only ${fmt.qty(s.available)} is left.` : null; };
   const canPost = !!partyId && chosen.length > 0 && chosen.every(s => !problem(s));
@@ -209,8 +212,18 @@ export function NewDeliveryDrawer({ partyId: forParty = "", dyeLotNo, onClose, o
     const d = await r.json().catch(() => ({}));
     setSaving(false);
     if (!r.ok) { setErr(d?.error || "Could not post the delivery."); return; }
-    onDone(`${d.deliveryNo} posted · ${fmt.qty(d.outTotal)} delivered to ${d.partyName}`);
+    setPosted({ id: d.id, message: `${d.deliveryNo} posted · ${fmt.weight(d.outTotal)} delivered to ${d.partyName}` });
   }
+
+  // The goods cannot leave without their paper, so it is offered at the moment the delivery exists.
+  if (posted) return (
+    <Drawer title="Delivery posted" onClose={() => onDone(posted.message)}
+      footer={<div className="flex justify-end gap-2 px-5 py-3"><Button variant="ghost" onClick={() => onDone(posted.message)}>Done</Button>
+        <a href={`/print/customer-delivery/${posted.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-[13px] font-medium text-white hover:bg-emerald-500">Print the challan</a></div>}>
+      <p className="text-[13px] text-stone-200">{posted.message}.</p>
+      <p className="mt-2 text-[13px] text-stone-400">Print the challan now to send with the goods. It can be printed again from Customer Deliveries.</p>
+    </Drawer>
+  );
 
   return (
     <Drawer title={dyeLotNo ? `Deliver dye lot ${dyeLotNo}` : "New delivery"} subtitle="Hand finished goods back to the customer who owns them." size="2xl" onClose={onClose}

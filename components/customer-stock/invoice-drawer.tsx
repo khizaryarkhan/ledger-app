@@ -12,9 +12,9 @@ import { fmt, localToday } from "@/lib/format";
 
 type Plan = {
   customer: { id: string; name: string }; deliveries: { id: string; no: string | null }[];
-  lines: { serviceName: string; description: string; qty: number; rate: number; amount: number; minApplied: boolean; basisLabel: string }[];
+  lines: { serviceName: string; description: string; qty: number; rate: number; amount: number; minApplied: boolean; basisLabel: string; uom?: string | null }[];
   total: number; unpriced: { goodsName: string }[]; skipped: { deliveryNo: string | null; goodsName: string; reason: string }[]; alreadyInvoiced: number; problems: string[];
-  terms: { termsDays: number | null };
+  terms: { termsDays: number | null }; customerRef?: string | null;
 };
 
 export function InvoiceDeliveriesDrawer({ deliveryIds, onClose, onDone }: { deliveryIds: string[]; onClose: () => void; onDone: (message: string) => void }) {
@@ -28,7 +28,7 @@ export function InvoiceDeliveriesDrawer({ deliveryIds, onClose, onDone }: { deli
 
   useEffect(() => {
     fetch("/api/customer-stock/deliveries/invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deliveryIds, preview: true }) })
-      .then(async r => { const d = await r.json().catch(() => null); if (r.ok && d?.lines) setPlan(d); else setLoadErr(d?.error || "Could not prepare the invoice."); })
+      .then(async r => { const d = await r.json().catch(() => null); if (r.ok && d?.lines) { setPlan(d); setReference(x => x || (d.customerRef ?? "")); } else setLoadErr(d?.error || "Could not prepare the invoice."); })
       .catch(() => setLoadErr("Could not prepare the invoice."));
   }, [deliveryIds.join(",")]);
 
@@ -62,7 +62,7 @@ export function InvoiceDeliveriesDrawer({ deliveryIds, onClose, onDone }: { deli
                     <tr key={i} className="border-b border-stone-800/60 last:border-0">
                       <td className="px-2.5 py-1.5 text-stone-200">{l.description}</td>
                       <td className="px-2.5 py-1.5 text-stone-400">{l.minApplied ? "Minimum charge" : l.basisLabel}</td>
-                      <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(l.qty)}</td>
+                      <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.qty(l.qty)} {l.uom ?? ""}</td>
                       <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-300">{fmt.num2(l.rate)}</td>
                       <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-100">{fmt.num2(l.amount)}</td>
                     </tr>

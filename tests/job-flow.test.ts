@@ -44,7 +44,7 @@ describe("a job is where its slowest part is", () => {
       { toInvoice: [{ id: "d1", no: "DCD-0001" }] });
     expect(got.stage).toBe("dyeing");
     expect(got.next?.batchId).toBe("b");
-    expect(got.also?.action).toBe("invoice");
+    expect(got.also.map(a => a.action)).toEqual(["invoice"]);
     expect(got.steps.find(s => s.key === "dye")?.note).toBe("1 of 2 batches");
   });
   it("a cancelled batch counts for nothing", () => {
@@ -77,7 +77,7 @@ describe("what stops a job", () => {
   it("a failed testing report is put right by a re-test, or a re-dye", () => {
     const got = flow([{ status: "Done", quality: "Failed", heldBy: "report" }], { reportRequired: true });
     expect(got.next?.action).toBe("report");
-    expect(got.also?.action).toBe("resolve");
+    expect(got.also.map(a => a.action)).toEqual(["resolve"]);
   });
   it("batches that lost different amounts still close once nothing is left of them", () => {
     expect(flow([{ id: "a", qty: 150, status: "Done", quality: "Passed", left: 0 }, { id: "b", qty: 150, status: "Done", left: 0 }]).stage).toBe("closed");
@@ -91,6 +91,13 @@ describe("what stops a job", () => {
     expect(flow([{}], { labDipPending: true }).next?.action).toBe("labdip");
     expect(flow([{ status: "Running" }], { labDipPending: true }).stops).toEqual([]);
   });
+  it("goods that are ready can go while a rework or another batch is still to be done", () => {
+    const got = flow([{ id: "a", status: "Done", qty: 150, quality: "Passed", left: 140 }, { id: "b", qty: 150, status: "Done", quality: "Passed", left: 0 }], { reworkWaiting: 40 });
+    expect(got.next?.action).toBe("rework");
+    expect(got.also).toMatchObject([{ action: "deliver", label: "Deliver the 140 kg that is ready" }]);
+    // Held goods are never offered.
+    expect(flow([{ status: "Done", quality: "Hold", heldBy: "report", left: 140 }], { reworkWaiting: 40 }).also.map(a => a.action)).not.toContain("deliver");
+  });
   it("goods that came back reopen a finished job", () => {
     const got = flow([{ status: "Done", quality: "Passed", left: 0 }], { reworkWaiting: 40 });
     expect(got.stage).toBe("plan");
@@ -100,8 +107,8 @@ describe("what stops a job", () => {
 
 describe("the testing report", () => {
   it("may be skipped only where the customer does not need one", () => {
-    expect(flow([{ status: "Done" }]).also?.action).toBe("deliver");
-    expect(flow([{ status: "Done", reportMissing: true }], { reportRequired: true }).also).toBeNull();
+    expect(flow([{ status: "Done" }]).also.map(a => a.action)).toEqual(["deliver"]);
+    expect(flow([{ status: "Done", reportMissing: true }], { reportRequired: true }).also).toEqual([]);
   });
   it("a visual pass is not enough where the report is required", () => {
     expect(flow([{ status: "Done", quality: "Passed", reportMissing: true }], { reportRequired: true }).stage).toBe("check");

@@ -188,6 +188,8 @@ export const userOrganisations = pgTable("user_organisations", {
   // When set, `role` above holds that custom role's base access type, so every
   // existing company_admin/company_user/rep/employee check keeps working.
   roleId: uuid("role_id").references((): any => orgRoles.id, { onDelete: "set null" }),
+  // 0186: the job they do in the dye house (lib/dyeing/work-roles.ts). Chooses what they see first, never what they may do.
+  workRole: varchar("work_role", { length: 16 }),
 });
 export type UserOrganisation = typeof userOrganisations.$inferSelect;
 

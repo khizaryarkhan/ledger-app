@@ -21,7 +21,7 @@ const CUSTOMER_ONLY = [
   "/supply-chain/customer-statement", "/supply-chain/margin", "/supply-chain/customer-materials",
   // Machine batches, formulas and batch reports exist only for processing work, so Supply Chain no longer lists them.
   "/supply-chain/loads", "/supply-chain/formulas", "/supply-chain/load-reports",
-  "/supply-chain/schedule", "/supply-chain/dyehouse", "/supply-chain/jobs", "/supply-chain/station",
+  "/supply-chain/schedule", "/supply-chain/dyehouse", "/supply-chain/jobs", "/supply-chain/my-work", "/supply-chain/station",
 ];
 const SHARED = ["/supply-chain/work-centres"];
 // Links that belong to other workspaces' URL space and are named in the existing shared-screen rule, not pages under their own folder here.

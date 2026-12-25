@@ -1,13 +1,16 @@
 /**
  * GET  → the batch's shade checks, top-ups and route steps (no money)
- * POST → { action: "shade" | "topup" | "drain" | "step", ... }
+ * POST → { action: "shade" | "topup" | "drain" | "step" | "correct", ... }
  */
 
 import { requireOrg, bad, canWorkFloor } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { isAdminRole, readJson, run } from "@/lib/formulas/route-helpers";
-import { addTopUp, drain, finishingState, recordShade, recordStep, topUpItems } from "@/lib/dyeing/finishing-server";
+import { addTopUp, correctFinished, drain, finishingState, recordShade, recordStep, topUpItems } from "@/lib/dyeing/finishing-server";
 import { consumeOnFinish } from "@/lib/accounting/load-ingredients";
+import { LedgerValidationError } from "@/lib/ledger";
+import { FLOOR_ROLE } from "@/lib/floor";
+import { logEvent } from "@/lib/audit";
 import { costOnFinish } from "@/lib/dyeing/service-cost-server";
 
 export const fetchCache = "force-no-store";
@@ -50,7 +53,12 @@ export async function POST(req: Request, { params }: Ctx) {
         chemicals = used ? { posted: used.posted, reason: (used as { reason?: string }).reason } : null;
         await costOnFinish(orgId!, params.id);
       }
-    } else throw new Error("Unknown action");
+    } else if (body?.action === "correct") {
+      // A finished batch is a record others read, so the shared floor login cannot rewrite it.
+      if (role === FLOOR_ROLE) throw new LedgerValidationError("Ask the office to correct a finished weight.");
+      const meta = await correctFinished(orgId!, params.id, body);
+      await logEvent({ orgId: orgId!, eventType: "batch_weight_corrected", actorId: actor, actorName: session?.user?.name ?? null, meta: { batchId: params.id, ...meta } });
+    } else throw new LedgerValidationError("Unknown action");
     // Only whether it worked: no cost figure is ever sent from here.
     return { ...(await finishingState(orgId!, params.id)), chemicals, finished };
   });

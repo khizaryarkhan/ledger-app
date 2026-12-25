@@ -10,12 +10,13 @@
 
 import { db } from "@/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { apItems, dyeLots, inventoryLots, parties, processBatches, processBatchLots, workCentres } from "@/db/schema";
+import { apItems, customerDeliveries, customerDeliveryLines, dyeLots, inventoryLots, parties, processBatches, processBatchLots, workCentres } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { assertNotInDyeLot } from "@/lib/dyeing/dye-lot-links";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { loadExtras } from "@/lib/dyeing/tracking-server";
+import { allWeighed } from "@/lib/dyeing/batch-list";
 import { cardsByBatch } from "@/lib/dyeing/job-cards-server";
 import { claimRolls, freeRollsOf, rollCountByBatch } from "@/lib/dyeing/rolls-server";
 import { ROLL_TOLERANCE, drawsFromRolls, packRolls } from "@/lib/dyeing/rolls";
@@ -236,6 +237,7 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
     workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, cycleHours: workCentres.cycleHours, loadUom: workCentres.loadUom,
     ownerPartyId: processBatches.ownerPartyId, ownerName: parties.name,
     formulaId: processBatches.formulaId, formulaSnapshot: processBatches.formulaSnapshot, dyeLotId: processBatches.dyeLotId, dyeLotNo: dyeLots.dyeLotNo, drainedAt: processBatches.drainedAt,
+    consumedAt: processBatches.consumedAt, actuals: processBatches.ingredientActuals,
   }).from(processBatches)
     .leftJoin(dyeLots, eq(dyeLots.id, processBatches.dyeLotId))
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
@@ -256,11 +258,27 @@ export async function listLoads(orgId: string, f: LoadFilter = {}) {
   const extras = await loadExtras(orgId, rows);
   const cards = await cardsByBatch(orgId, ids);
   const rollCounts = await rollCountByBatch(orgId, ids);
-  return rows.map(({ formulaSnapshot, ...r }) => {
+  // Finished goods still here: what came out, less what was delivered and what a re-dye took back to a machine.
+  const done = rows.filter(r => r.status === "Done").map(r => r.id);
+  const gone = new Map<string, number>();
+  if (done.length) {
+    const [sent, redyed] = await Promise.all([
+      db.select({ id: customerDeliveryLines.batchId, kg: sql<string>`sum(${customerDeliveryLines.qtyOut})` }).from(customerDeliveryLines)
+        .innerJoin(customerDeliveries, eq(customerDeliveries.id, customerDeliveryLines.deliveryId))
+        .where(and(eq(customerDeliveryLines.orgId, orgId), eq(customerDeliveries.status, "Posted"), inArray(customerDeliveryLines.batchId, done))).groupBy(customerDeliveryLines.batchId),
+      db.select({ id: processBatches.rerunOfId, kg: sql<string>`sum(${processBatches.plannedQty})` }).from(processBatches)
+        .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.rerunOfId, done), eq(processBatches.fromReturn, false), sql`${processBatches.status} <> 'Cancelled'`)).groupBy(processBatches.rerunOfId),
+    ]);
+    for (const x of [...sent, ...redyed]) if (x.id) gone.set(x.id, (gone.get(x.id) ?? 0) + num(x.kg));
+  }
+  return rows.map(({ formulaSnapshot, actuals, consumedAt, ...r }) => {
     const max = r.maxLoad == null ? null : num(r.maxLoad);
     const snap = formulaSnapshot as { code?: string; version?: number; name?: string } | null;
     return {
-      ...r, ...extras.get(r.id), ...(cards.get(r.id) ?? { shade: null, promisedDate: null }), rollCount: rollCounts.get(r.id) ?? 0, formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
+      ...r, ...extras.get(r.id), ...(cards.get(r.id) ?? { shade: null, promisedDate: null }), rollCount: rollCounts.get(r.id) ?? 0,
+      weighed: !!consumedAt || allWeighed(formulaSnapshot, actuals), consumed: !!consumedAt,
+      left: r.status === "Done" ? Math.max(0, roundQty(num(extras.get(r.id)?.outQty ?? r.plannedQty) - (gone.get(r.id) ?? 0))) : null,
+      formula: snap ? { code: snap.code ?? "", version: snap.version ?? 1, name: snap.name ?? "" } : null,
       plannedQty: num(r.plannedQty), maxLoad: max, cycleHours: r.cycleHours == null ? null : num(r.cycleHours),
       loadFactor: loadFactor(num(r.plannedQty), max),
       sources: (by.get(r.id) ?? []).map(s => ({ lotId: s.lotId, lotNo: s.lotNo, sourceLotNo: s.sourceLotNo, itemName: s.itemName, qty: num(s.qty) })),

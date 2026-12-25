@@ -190,8 +190,9 @@ export const Toast = ({ toast, onClose }: { toast: { message: ReactNode; type: s
   if (!toast) return null;
   const variants: Record<string, string> = { success: "bg-emerald-600", error: "bg-rose-600", info: "bg-stone-800 border border-stone-700" };
   return (
-    <div role={toast.type === "error" ? "alert" : "status"} className="fixed bottom-6 right-6 z-[70] max-w-md animate-toast">
-      <div className={`${variants[toast.type] || variants.info} text-white px-4 py-2.5 rounded-lg shadow-xl text-[13px] font-medium flex items-center gap-2`}>
+    <div role={toast.type === "error" ? "alert" : "status"} className="fixed top-14 left-1/2 -translate-x-1/2 z-[70] max-w-md">
+      {/* At the top: a drawer pins its Save button bottom right, and a message there covers it. */}
+      <div className={`animate-toast ${variants[toast.type] || variants.info} text-white px-4 py-2.5 rounded-lg shadow-xl text-[13px] font-medium flex items-center gap-2`}>
         {toast.type === "success" && <Check size={16} />}
         {toast.type === "error" && <AlertCircle size={16} />}
         {toast.message}

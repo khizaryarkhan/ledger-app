@@ -1,4 +1,5 @@
 /**
+ * GET   → what helps plan: the last formula used for this colour, and how full each machine's next days are (?today&tz)
  * POST  → plan machine batches from what the dye lot holds { batches: [{ workCentreId, plannedStart?, liquorRatio?, formulaId?, shares[] }] }
  * PATCH → change a planned batch's liquor ratio { batchId, liquorRatio }
  * Planning moves no stock. Start, finish and cancel are the machine batch routes.
@@ -7,7 +8,11 @@
 import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { readJson, run } from "@/lib/formulas/route-helpers";
+import { planningHints } from "@/lib/dyeing/planning-hints";
 import { dyeLotDetail, planDyeBatches, setBatchRatio } from "@/lib/dyeing/dye-lot-server";
+
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
 
 type Ctx = { params: { id: string } };
 
@@ -20,6 +25,13 @@ async function gate() {
   }
   if (!canPostInventoryTxn(role)) return { error: bad("You don't have permission to plan batches", 403), orgId: "", userId: null };
   return { error: null, orgId: orgId!, userId: ((session?.user as any)?.id ?? null) as string | null };
+}
+
+export async function GET(req: Request, { params }: Ctx) {
+  const { error, orgId } = await gate();
+  if (error) return error;
+  const q = new URL(req.url).searchParams;
+  return run("planning help", () => planningHints(orgId, params.id, q.get("today"), q.get("tz")));
 }
 
 export async function POST(req: Request, { params }: Ctx) {

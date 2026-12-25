@@ -62,13 +62,13 @@ async function expiringLots(orgId: string, today: string) {
   }).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate) || a.name.localeCompare(b.name));
 }
 
-export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: unknown) {
+export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: unknown, preloaded?: Awaited<ReturnType<typeof listLoads>>) {
   if (typeof today !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new LedgerValidationError("Choose a date.");
   const tz = tzOf(tzRaw);
   const week = Array.from({ length: 7 }, (_, i) => addDay(today, i));
 
   const [{ machines, batches, stops }, loads, loss, claims, deliveries, rft, short, promised, expiring] = await Promise.all([
-    scheduleFacts(orgId, tz), listLoads(orgId), lossReport(orgId),
+    scheduleFacts(orgId, tz), preloaded ?? listLoads(orgId), lossReport(orgId),
     db.select({ lotId: lossClaims.lotId }).from(lossClaims).where(and(eq(lossClaims.orgId, orgId), ne(lossClaims.status, "Withdrawn"))),
     listDeliveries(orgId), rftReport(orgId, addDay(today, -29), today), shortages(orgId, week[6]), openPromises(orgId), expiringLots(orgId, today),
   ]);
@@ -110,7 +110,7 @@ export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: un
   const toDeliver = (await Promise.all(customers.map(async id => {
     const name = loads.find(l => l.ownerPartyId === id)?.ownerName ?? "";
     return (await deliverableFor(orgId, id)).filter(s => s.available > QTY_EPSILON)
-      .map(s => ({ key: `${s.batchId}:${s.lotId}`, customer: name, batchNo: s.batchNo, lotNo: s.lotNo, theirLotNo: s.sourceLotNo, item: s.itemName, qty: s.available, uom: s.uom }));
+      .map(s => ({ key: `${s.batchId}:${s.lotId}`, batchId: s.batchId, blocked: s.blocked, customer: name, batchNo: s.batchNo, lotNo: s.lotNo, theirLotNo: s.sourceLotNo, item: s.itemName, qty: s.available, uom: s.uom }));
   }))).flat();
 
   return {
@@ -131,6 +131,6 @@ export async function dyehouseDashboard(orgId: string, today: unknown, tzRaw: un
     expiring,
     toDeliver,
     toInvoice: deliveries.filter(d => d.status === "Posted" && d.billableLines > 0 && !d.invoiced)
-      .map(d => ({ id: d.id, deliveryNo: d.deliveryNo, date: d.deliveryDate, customer: d.partyName, qty: d.outTotal })),
+      .map(d => ({ id: d.id, deliveryNo: d.deliveryNo, date: d.deliveryDate, partyId: d.partyId, customer: d.partyName, qty: d.outTotal })),
   };
 }

@@ -12,8 +12,9 @@ export function isDyehouseEdition(flag: boolean | null | undefined, modules: rea
   return !!flag && !!modules?.includes("customer_stock");
 }
 
-/** Where people land: the exceptions page needs Manufacturing, otherwise the goods-in screen. */
-export function editionHome(modules: readonly string[] | null | undefined): string {
+/** Where people land: someone with a job, on their own work; else the exceptions page, or goods-in without Manufacturing. */
+export function editionHome(modules: readonly string[] | null | undefined, workRole?: string | null): string {
+  if (workRole && modules?.includes("manufacturing")) return "/supply-chain/my-work";
   return modules?.includes("manufacturing") ? "/supply-chain/dyehouse" : "/supply-chain/customer-stock";
 }
 

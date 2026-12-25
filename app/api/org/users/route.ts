@@ -7,6 +7,7 @@
 import { db } from "@/db";
 import { users, userOrganisations, reps, orgRoles, resources } from "@/db/schema";
 import { wouldRemoveLastAdmin } from "@/lib/roles";
+import { isWorkRole } from "@/lib/dyeing/work-roles";
 import { activeAdminIds, ensurePersonRecord, loadOrgRole } from "@/lib/roles-server";
 import { isSuperAdmin, isOrgAdminRole, requireOrg, ok, bad } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
@@ -45,7 +46,7 @@ export async function GET(req: Request) {
       role: sql<string>`COALESCE(${userOrganisations.role}, ${users.role})`,
       status: users.status, createdAt: users.createdAt, repId: users.repId,
       repTier: reps.tier, repManagerId: reps.managerId,
-      roleId: userOrganisations.roleId, roleName: orgRoles.name,
+      roleId: userOrganisations.roleId, roleName: orgRoles.name, workRole: userOrganisations.workRole,
       personId: resources.id, department: resources.department,
     })
     .from(users)
@@ -182,6 +183,15 @@ export async function PATCH(req: Request) {
 
   try {
     const body = await req.json();
+
+    // ── Job in the dye house: which work list they open on. Not access, so an admin may set their own. ──
+    if (body.workRole !== undefined) {
+      if (typeof body.userId !== "string") return bad("userId required");
+      if (body.workRole !== null && !isWorkRole(body.workRole)) return bad("Unknown job");
+      const set = await db.update(userOrganisations).set({ workRole: body.workRole })
+        .where(and(eq(userOrganisations.userId, body.userId), eq(userOrganisations.orgId, orgId!))).returning({ id: userOrganisations.id });
+      return set.length ? ok({ success: true }) : bad("User not found", 404);
+    }
 
     // ── Role change ──────────────────────────────────────────────────────────
     if (body.role !== undefined || body.roleId) {

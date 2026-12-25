@@ -4245,6 +4245,7 @@ USER → ORGANISATION membership (many-to-many)
 - org_id: uuid NN
 - role: varchar(32) NN =company_user
 - role_id: uuid — The custom role this member holds (org_roles). NULL = their built-in role. When set, `role` above holds that custom role's base access type, so every existing company_admin/company_user/rep/employee check keeps working.
+- work_role: varchar(16) — 0186: the job they do in the dye house (lib/dyeing/work-roles.ts). Chooses what they see first, never what they may do.
 - fk user_id → users.id
 - fk org_id → organisations.id
 - fk role_id → org_roles.id

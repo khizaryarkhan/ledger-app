@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-654 routes.
+655 routes.
 
 ## accounting (29)
 
@@ -38,7 +38,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
-## customer_stock (39)
+## customer_stock (40)
 
 - `GET,POST /api/customer-stock` — query: includeEmpty, partyId
 - `DELETE /api/customer-stock/[id]`
@@ -53,10 +53,11 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/customer-stock/deliveries/invoice` — body: deliveryIds
 - `GET,POST /api/customer-stock/dye-lots` — query: suggest
 - `DELETE,GET,PATCH /api/customer-stock/dye-lots/[id]` — body: lineRoute
-- `PATCH,POST /api/customer-stock/dye-lots/[id]/batches` — body: id
+- `GET,PATCH,POST /api/customer-stock/dye-lots/[id]/batches` — query: today, tz — body: id
 - `DELETE /api/customer-stock/dye-lots/[id]/lines/[lotId]`
 - `GET,PUT /api/customer-stock/job-cards/[lotId]`
 - `GET /api/customer-stock/jobs` — query: closed
+- `GET /api/customer-stock/my-work` — query: today, tz
 - `GET /api/customer-stock/on-time`
 - `GET,POST /api/customer-stock/orders`
 - `GET,PATCH,PUT /api/customer-stock/orders/[id]` — body: colourId, labDip, today
@@ -555,7 +556,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/org/scope`
 - `GET,PATCH /api/org/settings` — body: classificationLevel, company, currency, dateFormat, disabledRules, displayName, fiscalYearStartMonth, logoUrl, multicurrencyEnabled, payLinksEnabled, reportingEnabled, showPaymentHistory, stages
 - `DELETE,GET,POST /api/org/smtp` — body: fromEmail, fromName, host, keepExistingPass, pass, port
-- `DELETE,GET,PATCH,POST /api/org/users` — query: userId — body: email, managerId, name, password, role, roleId
+- `DELETE,GET,PATCH,POST /api/org/users` — query: userId — body: email, managerId, name, password, role, roleId, workRole
 - `POST /api/org/users/reset-password` — body: mode, password, userId
 - `GET,POST /api/owner-portal/[token]` — body: body, invoiceId, outstanding
 - `GET /api/owner-portal/[token]/pdf/[invoiceId]`

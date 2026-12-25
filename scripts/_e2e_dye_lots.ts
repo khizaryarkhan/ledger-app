@@ -254,6 +254,22 @@ async function main() {
     const done = await Fin.recordStep(orgId, fb, { lotId: wt, step: "compact", settings: { temp: 130 }, outKg: 94, outRolls: 4 }, null);
     [row] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, fb));
     check("and finishes with the last line, in and out added up", !!done && row.status === "Done" && Number(row.actualInQty) === 120 && Number(row.actualOutQty) === 113, `${row.status} ${row.actualInQty} ${row.actualOutQty}`);
+    // ── a wrong weight is questioned, and can be put right while nothing rests on it ──
+    const gain = await refused(Fin.correctFinished(orgId, fb, { lotId: wt, outKg: 101, reason: "typed wrong" }));
+    check("more out than in is questioned", /more came out than went in/.test(gain), gain);
+    check("a correction says why", /Say why/.test(await refused(Fin.correctFinished(orgId, fb, { lotId: wt, outKg: 93 }))));
+    const fixed = await Fin.correctFinished(orgId, fb, { lotId: wt, outKg: 101, reason: "e2e", confirmed: true });
+    [row] = await db.select().from(S.processBatches).where(eq(S.processBatches.id, fb));
+    check("the line and the batch total change together", fixed.from === 94 && Number(row.actualOutQty) === 120, `${fixed.from} -> ${row.actualOutQty}`);
+    await Fin.correctFinished(orgId, fb, { lotId: wt, outKg: 94, outRolls: 4, reason: "back" });
+    const listed = (await B.listLoads(orgId)).find(l => l.id === fb);
+    check("the batch list knows what is still here", listed?.left === 113, String(listed?.left));
+    const W = await import("../lib/dyeing/my-work-server"), { workTasks } = await import("../lib/dyeing/my-work");
+    const tasksNow = async () => workTasks({ ...(await W.myWorkFacts(orgId, "2026-12-23", 0)).facts, waiting: [] }).filter(t => t.act.kind === "job" && t.act.job.id === fLot.id);
+    const qual = await tasksNow();
+    check("My Work gives the finished lot to quality", qual.some(t => t.role === "quality"), qual.map(t => t.key).join());
+    const hints = await (await import("../lib/dyeing/planning-hints")).planningHints(orgId, fLot.id, "2026-12-23", 0);
+    check("planning help lists machine days", hints.days.length > 0);
     const T = await import("../lib/dyeing/tracking-server");
     // ── testing report ──
     const Test = await import("../lib/dyeing/testing-server");
@@ -288,9 +304,11 @@ async function main() {
     const one = await send(7, 0);
     const two = await send((await ribShare()).available, 1);
     await at(fLot.id, "ready/deliver", "part delivered");
+    const late = await refused(Fin.correctFinished(orgId, fb, { lotId: wt, outKg: 93, reason: "too late" }));
+    check("once goods left, the weight stays", /Delivered on/.test(late), late);
     const part = (await J.jobBoard(orgId, true)).jobs.find(j => j.id === fLot.id);
     check("the list shows how much has gone, and that nothing is rework", !!part && part.deliveredKg > 0 && part.deliveredKg < part.kg && !part.reworking, `${part?.deliveredKg}/${part?.kg} ${part?.reworking}`);
-    check("the part already gone can be billed", (await J.jobFlowOf(orgId, fLot.id)).flow.also?.action === "invoice");
+    check("the part already gone can be billed", (await J.jobFlowOf(orgId, fLot.id)).flow.also.some(a => a.action === "invoice"));
     const notes = [await TDel.deliveryNote(orgId, one.id), await TDel.deliveryNote(orgId, two.id)];
     const greys = notes.map(n => n.lines[0].challan!.grey!);
     check("two part deliveries add back to the grey weight", Math.abs(greys[0] + greys[1] - 20) < 0.001, greys.join(" + "));

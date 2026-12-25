@@ -38,7 +38,7 @@ export function JobProgress({ flow, onAct }: { flow: JobFlow; onAct: (next: JobN
             : <p className="text-[15px] font-semibold text-stone-100">Delivered, with nothing left to bill.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {flow.also && <Button variant="ghost" onClick={() => onAct(flow.also!)}>{flow.also.label}</Button>}
+          {flow.also.map(a => <Button key={a.action} variant="ghost" title={a.detail} onClick={() => onAct(a)}>{a.label}</Button>)}
           {flow.next && <Button onClick={() => onAct(flow.next!)}>{flow.next.label}</Button>}
         </div>
       </div>

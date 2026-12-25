@@ -16,33 +16,17 @@ import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
 import { useOrderActions } from "@/components/customer-orders/actions";
 import { useJobActions } from "@/components/jobs/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
+import { groupWaiting } from "@/lib/dyeing/waiting-groups";
 import { dueState } from "@/lib/dyeing/job-card";
 import { JOB_STAGES, JOB_STAGE_LABELS, type JobStage } from "@/lib/dyeing/job-flow";
 import type { Job } from "@/lib/dyeing/job-flow-server";
 import type { AwaitedColour } from "@/lib/dyeing/orders-server";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
-type Board = { jobs: Job[]; waiting: ReceivedLine[]; ordered: AwaitedColour[]; closed: number; shades: ShadeOption[] };
-/** Received lines that can go into one dye lot: one customer and one shade. */
-type Group = { key: string; partyName: string; shade: string | null; kg: number; rolls: number; gatePasses: string[]; orders: string[]; expectedDate: string | null; lines: ReceivedLine[] };
+type Board = { jobs: Job[]; waiting: ReceivedLine[]; ordered: AwaitedColour[]; closed: number; shades: ShadeOption[]; loose?: { id: string; batchNo: string | null; promisedDate: string | null; plannedStart: string | null }[] };
 
 const DUE: Record<string, string> = { none: "text-stone-500", late: "text-rose-400 font-semibold", soon: "text-amber-400", ok: "text-stone-400" };
 const pill = (on: boolean) => `h-8 px-3 rounded-md text-[12px] ring-1 ${on ? "ring-stone-600 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
-
-function groupWaiting(lines: ReceivedLine[]): Group[] {
-  const by = new Map<string, ReceivedLine[]>();
-  for (const l of lines) {
-    const key = `${l.partyId}|${l.shadeId ?? l.shade ?? ""}`;
-    by.set(key, [...(by.get(key) ?? []), l]);
-  }
-  return [...by].map(([key, ls]) => ({
-    key, lines: ls, partyName: ls[0].partyName, shade: ls[0].shade,
-    kg: ls.reduce((s, l) => s + l.freeKg, 0), rolls: ls.reduce((s, l) => s + (l.freeRolls ?? 0), 0),
-    gatePasses: [...new Set(ls.map(l => l.gatePassNo).filter(Boolean))] as string[],
-    orders: [...new Set(ls.map(l => l.order?.customerRef ?? l.order?.no).filter(Boolean))] as string[],
-    expectedDate: ls.map(l => l.expectedDate).filter(Boolean).sort()[0] ?? null,
-  })).sort((a, b) => (a.expectedDate ?? "9999").localeCompare(b.expectedDate ?? "9999"));
-}
 
 export function JobBoard() {
   const router = useRouter();
@@ -83,6 +67,7 @@ export function JobBoard() {
   const ordered = (data?.ordered ?? []).filter(o => has(o.orderNo, o.customerRef, o.partyName, o.shade, o.colourRef, ...o.fabrics) && (only !== "late" || isLate(o.expectedDate)) && only !== "stopped");
   const late = (data?.ordered ?? []).filter(o => isLate(o.expectedDate)).length + (data?.jobs ?? []).filter(j => isLate(j.expectedDate, j.flow.stage)).length + groups.filter(g => isLate(g.expectedDate)).length;
   const stopped = (data?.jobs ?? []).filter(j => j.flow.stops.length > 0).length;
+  const loose = data?.loose ?? [], looseLate = loose.filter(b => isLate(b.promisedDate) || (b.plannedStart != null && b.plannedStart < today)).length;
   const stages = JOB_STAGES.filter(s => s !== "closed" || closed);
   const nothing = !!data && !data.jobs.length && !groups.length && !data.ordered.length && !data.closed;
 
@@ -97,6 +82,11 @@ export function JobBoard() {
         <Button icon={PackagePlus} onClick={() => router.push("/supply-chain/customer-stock?new=1")}>Receive goods</Button>
       </ListPageHeader>
       {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
+      {loose.length > 0 && (
+        <p className="px-6 pt-3 text-[12px] text-stone-400">
+          {loose.length} open batch{loose.length === 1 ? " is" : "es are"} not part of a dye lot, so {loose.length === 1 ? "it has" : "they have"} no card here{looseLate ? <span className="text-rose-400">, and {looseLate} {looseLate === 1 ? "is" : "are"} late</span> : null}. <Link href="/supply-chain/loads" className="text-sky-400 hover:underline">See Machine Batches</Link>
+        </p>
+      )}
       {!data ? (!err && <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>)
         : nothing ? <div className="p-6"><EmptyState icon={PackagePlus} title="No jobs yet" description="Enter a customer's order, or receive their goods. They appear here, and each step tells you the next one until the invoice." /></div>
         : (

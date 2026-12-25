@@ -45,8 +45,8 @@ export type JobStep = { key: string; label: string; state: StepState; note: stri
 export type JobFlow = {
   stage: JobStage;
   next: JobNext | null;
-  /** Another thing that may be done now, never needed first. */
-  also: JobNext | null;
+  /** Other things that may be done now, never needed first. */
+  also: JobNext[];
   /** What stops the job, in words. */
   stops: string[];
   steps: JobStep[];
@@ -86,11 +86,14 @@ export function jobFlow(f: JobFacts): JobFlow {
   if (dipStops) stops.push("The lab dip is not approved yet, so dyeing cannot start.");
 
   const next = nextStep();
-  const also: JobNext | null =
-    next?.action === "report" && stopped.length ? { action: "resolve", batchId: stopped[0].id, label: `Re-dye ${stopped[0].label}`, detail: "Opens the batch, where a re-dye is planned." } :
-    stage === "check" && next?.action === "report" && !f.reportRequired
-      ? { action: "deliver", label: "Deliver without a report", detail: "This customer does not need one." }
-      : billing && stage !== "invoice" ? invoiceStep() : null;
+  // Goods that are ready never wait for the rest of the job: a rework or another batch may take days.
+  const ready = kg2(parts.filter(b => partStage(b) === "ready").reduce((s, b) => s + b.left, 0));
+  const also: JobNext[] = [
+    ...(next?.action === "report" && stopped.length ? [{ action: "resolve" as const, batchId: stopped[0].id, label: `Re-dye ${stopped[0].label}`, detail: "Opens the batch, where a re-dye is planned." }] : []),
+    ...(next && next.action !== "deliver" && ready > KG_TOLERANCE ? [{ action: "deliver" as const, label: `Deliver the ${ready} kg that is ready`, detail: "The rest of the job can follow." }]
+      : stage === "check" && next?.action === "report" && !stopped.length && !f.reportRequired ? [{ action: "deliver" as const, label: "Deliver without a report", detail: "This customer does not need one." }] : []),
+    ...(billing && stage !== "invoice" ? [invoiceStep()] : []),
+  ];
 
   function invoiceStep(): JobNext {
     return { action: "invoice", label: "Create the invoice", detail: `Delivered and not billed: ${f.toInvoice.map(d => d.no ?? "a delivery").join(", ")}.` };

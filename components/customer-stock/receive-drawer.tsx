@@ -36,19 +36,23 @@ type Line = {
   reqGsm: string; reqWidth: string; reqWidthForm: WidthForm; greyGsm: string; greyWidth: string; greyWidthForm: WidthForm;
   rollsGate: string; weightGate: string; method: "total" | "rolls"; rollsReceived: string; weightReceived: string; rolls: string;
   diffReason: string; diffNote: string; descriptor: string; wash: string; altQty: string; altUom: string;
+  /** Everything about the line is shown. An order already says most of it, so its lines open with only what is counted. */
+  more: boolean;
 };
 const blankLine: Line = {
   orderLineId: "", itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
   reqGsm: "", reqWidth: "", reqWidthForm: "open", greyGsm: "", greyWidth: "", greyWidthForm: "open",
   rollsGate: "", weightGate: "", method: "total", rollsReceived: "", weightReceived: "", rolls: "",
-  diffReason: "", diffNote: "", descriptor: "", wash: "", altQty: "", altUom: "",
+  diffReason: "", diffNote: "", descriptor: "", wash: "", altQty: "", altUom: "", more: true,
 };
+/** An order line nothing was entered for did not come on this truck: it stays on the order and is left off the receipt. */
+const notHere = (l: Line) => !!l.orderLineId && ![l.rollsGate, l.weightGate, l.rollsReceived, l.weightReceived, l.rolls, l.sourceLotNo, l.dyeLotNo, l.descriptor, l.altQty].some(v => v.trim());
 /** A new line copies what describes the one above; what is counted and weighed is always entered. */
 const copyLine = (l: Line): Line => ({ ...l, rollsGate: "", weightGate: "", rollsReceived: "", weightReceived: "", rolls: "", diffReason: "", diffNote: "", altQty: "" });
 
 /** A receiving line that already says what the order says. What is counted and weighed is still entered. A date already past is left for a new one. */
 const fromOrder = (o: OpenOrderLine, receivedDate: string): Line => ({
-  ...blankLine, orderLineId: o.id, itemId: o.itemId, shadeId: o.shadeId, processes: o.processes ?? [], finishes: o.finishes ?? [], pdoNo: o.customerRef ?? "", styleNo: o.styleNo ?? "",
+  ...blankLine, more: false, orderLineId: o.id, itemId: o.itemId, shadeId: o.shadeId, processes: o.processes ?? [], finishes: o.finishes ?? [], pdoNo: o.customerRef ?? "", styleNo: o.styleNo ?? "",
   reqGsm: o.reqGsm == null ? "" : String(o.reqGsm), reqWidth: o.reqWidth == null ? "" : String(o.reqWidth), reqWidthForm: o.reqWidthForm === "tube" ? "tube" : "open",
   expectedDate: o.expectedDate && o.expectedDate >= receivedDate ? o.expectedDate : "",
 });
@@ -123,16 +127,19 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
   };
 
   async function save() {
+    const here = lines.map((l, i) => ({ l, no: i + 1 })).filter(x => !notHere(x.l));
+    if (!here.length) return setErr("Enter the rolls and kg of what arrived. Lines left empty stay on the order.");
     const payload = {
       ...head,
-      lines: lines.map(l => ({
+      lines: here.map(({ l: { more: _more, ...l } }) => ({
         ...l, expectedDate: l.expectedDate || head.expectedDate,
         reqGsm: num(l.reqGsm), reqWidth: num(l.reqWidth), greyGsm: num(l.greyGsm), greyWidth: num(l.greyWidth),
         rollsGate: num(l.rollsGate), weightGate: num(l.weightGate), rollsReceived: num(l.rollsReceived), weightReceived: num(l.weightReceived), altQty: num(l.altQty),
       })),
     };
     const why = receivingError(payload, opts.weightLimitPct);
-    if (why) return setErr(why);
+    // The message counts the lines sent; the person counts the lines on the screen.
+    if (why) return setErr(why.replace(/^Line (\d+)/, (m, n) => (here[Number(n) - 1] ? `Line ${here[Number(n) - 1].no}` : m)));
     setSaving(true); setErr(null);
     try {
       const res = await fetch("/api/customer-stock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -206,7 +213,20 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
               }, limit);
               return (
                 <div key={idx} className="rounded-lg border border-stone-800 p-3 space-y-3">
-                  <div className="grid grid-cols-4 gap-3">
+                  {!l.more && (
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[13px] font-medium text-stone-100">{itemById.get(l.itemId)?.name ?? "Material"} <span className="text-stone-300">· {opts.shades.find(s => s.id === l.shadeId)?.name ?? "shade"}</span></p>
+                        <p className="text-[12px] text-stone-400">{[...l.processes, ...l.finishes, l.reqGsm && `${l.reqGsm} gsm`, l.reqWidth && `${l.reqWidth}" ${l.reqWidthForm}`, l.styleNo && `style ${l.styleNo}`].filter(Boolean).join(" · ")}</p>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {notHere(l) && <span className="text-[12px] text-stone-500">Not on this truck: left on the order</span>}
+                        <button type="button" className={link} onClick={() => set(idx, { more: true })}>More details</button>
+                      </div>
+                    </div>
+                  )}
+                  {l.more && notHere(l) && <p className="text-[12px] text-stone-500">Not on this truck: left on the order. Enter what arrived to receive it.</p>}
+                  {l.more && <div className="grid grid-cols-4 gap-3">
                     <Field label={`Line ${idx + 1} material`} required hint={<button type="button" className={link} onClick={() => setNewMaterialFor(idx)}>New material</button>}>
                       <SelectField inset value={l.itemId} onChange={e => choose(idx, { itemId: e.target.value })}>
                         <option value="">Choose…</option>
@@ -226,7 +246,7 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
                     <Field label="Expected Completion Date">
                       <input type="date" className={controlInset} value={l.expectedDate || head.expectedDate} onChange={e => set(idx, { expectedDate: e.target.value })} />
                     </Field>
-                  </div>
+                  </div>}
                   {(() => {
                     const all = l.itemId && l.shadeId ? fits(l) : [];
                     if (!all.length) return null;
@@ -236,7 +256,7 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
                     const says = o ? receivingAgainst(o.ordered, o.received + others, f.weightReceived || 0) : null;
                     return (
                       <div className="flex flex-wrap items-center gap-3">
-                        <div className="w-80">
+                        <div className={l.more ? "w-80" : "hidden"}>
                           <SelectField inset aria-label={`Line ${idx + 1} customer order`} value={l.orderLineId} onChange={e => set(idx, { orderLineId: e.target.value })}>
                             <option value="">Not against an order</option>
                             {all.map(x => <option key={x.id} value={x.id}>Order {orderName(x)} · {fmt.weight(x.toCome)} kg to come</option>)}
@@ -246,6 +266,7 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
                       </div>
                     );
                   })()}
+                  {l.more && <>
                   <div className="flex flex-wrap items-center gap-4 text-[12px]">
                     <span className="text-stone-500">Process, if stated</span>
                     <ProcessPicker value={l.processes} onChange={v => set(idx, { processes: v })} />
@@ -263,7 +284,8 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
                       </label>
                     ))}
                   </div>
-                  {!trim && (
+                  </>}
+                  {!trim && l.more && (
                     <>
                       <div className="grid grid-cols-4 gap-3">
                         <Field label="Required GSM"><input inputMode="decimal" className={controlInset} value={l.reqGsm} onChange={e => set(idx, { reqGsm: e.target.value })} /></Field>
@@ -285,6 +307,16 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
                     const last = history.find(h => h.itemId === l.itemId && h.reqGsm === num(l.reqGsm) && (!h.form || h.form === l.reqWidthForm));
                     return last ? <p className="text-[12px] text-stone-400">Last passed test for this fabric and GSM: {fmt.qty(last.gsm)} gsm{last.width ? ` at ${fmt.qty(last.width)}"` : ""} ({last.reportNo}).</p> : null;
                   })()}
+                  {!l.more && (
+                    <div className="grid grid-cols-3 gap-3">
+                      <Field label="Customer's lot no."><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
+                      <Field label="Dye lot" hint="Pick or type a new one; can wait">
+                        <input className={controlInset} list={`dye-lots-${idx}`} value={l.dyeLotNo} onChange={e => set(idx, { dyeLotNo: e.target.value })} />
+                        <datalist id={`dye-lots-${idx}`}>{opts.dyeLots.filter(d => d.shadeId === l.shadeId).map(d => <option key={d.no} value={d.no} />)}</datalist>
+                      </Field>
+                      <Field label="Expected Completion Date"><input type="date" className={controlInset} value={l.expectedDate || head.expectedDate} onChange={e => set(idx, { expectedDate: e.target.value })} /></Field>
+                    </div>
+                  )}
                   <div className="grid grid-cols-5 gap-3">
                     <Field label="Rolls on gate pass" required><input inputMode="numeric" className={controlInset} value={l.rollsGate} onChange={e => set(idx, { rollsGate: e.target.value })} /></Field>
                     <Field label="Weight on gate pass (kg)" required><input inputMode="decimal" className={controlInset} value={l.weightGate} onChange={e => set(idx, { weightGate: e.target.value })} /></Field>
@@ -321,13 +353,13 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
                       <Field label="Note" required={l.diffReason === "other"} className="col-span-3"><input className={controlInset} value={l.diffNote} onChange={e => set(idx, { diffNote: e.target.value })} /></Field>
                     </div>
                   )}
-                  <div className="grid grid-cols-5 gap-3">
+                  {l.more && <div className="grid grid-cols-5 gap-3">
                     <Field label="Customer's lot no."><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
                     <Field label="Description"><input className={controlInset} value={l.descriptor} onChange={e => set(idx, { descriptor: e.target.value })} /></Field>
                     <Field label="Wash"><input className={controlInset} value={l.wash} onChange={e => set(idx, { wash: e.target.value })} /></Field>
                     <Field label="Second measure"><input inputMode="decimal" className={controlInset} value={l.altQty} onChange={e => set(idx, { altQty: e.target.value })} /></Field>
                     <Field label="Its unit" hint="e.g. m"><input className={controlInset} value={l.altUom} onChange={e => set(idx, { altUom: e.target.value })} /></Field>
-                  </div>
+                  </div>}
                   {lines.length > 1 && (
                     <button type="button" onClick={() => setLines(ls => ls.filter((_, i) => i !== idx))}
                       className="flex items-center gap-1 text-[12px] text-stone-500 hover:text-rose-400"><Trash2 size={13} /> Remove this line</button>

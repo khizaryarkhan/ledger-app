@@ -7,6 +7,8 @@ import { Eye } from "lucide-react";
 import { useData } from "@/components/data-provider";
 import { CountryIsoField } from "@/components/country-iso-field";
 import { Card, Button } from "@/components/ui";
+import { SelectField } from "@/components/form-kit";
+import { WORK_ROLES, WORK_ROLE_INFO, isWorkRole } from "@/lib/dyeing/work-roles";
 import {
   ChevronLeft, Users, Plus, Trash2, Shield, UserPlus,
   ChevronDown, Briefcase, X, MapPin, Globe, KeyRound,
@@ -28,6 +30,7 @@ type TeamUser = {
   roleName?: string | null;
   personId?: string | null;  // the staff record every member has (Resources → People)
   department?: string | null;
+  workRole?: string | null;  // the job they do in the dye house (Co-Manufacturer)
 };
 
 type CustomRole = { id: string; name: string; baseRole: string };
@@ -97,7 +100,8 @@ function PopoverMenu({ trigger, children }: { trigger: React.ReactNode; children
 // ── Main page ──────────────────────────────────────────────────────────────────
 export default function TeamSettingsPage() {
   const { data: session, update: updateSession } = useSession();
-  const { regions, addRegion, deleteRegion, countries, addCountry, deleteCountry, updateRepManager, refresh } = useData();
+  const { regions, addRegion, deleteRegion, countries, addCountry, deleteCountry, updateRepManager, refresh, orgSettings } = useData();
+  const dyehouse = ["customer_stock", "manufacturing"].every(k => orgSettings.enabledModules?.includes(k));
 
   const currentUserId = (session?.user as any)?.id;
   const sessionRole   = (session?.user as any)?.role;
@@ -213,6 +217,22 @@ export default function TeamSettingsPage() {
       const repRoles  = ["rep", "ed"];
       if (repRoles.includes(newVirtualRole) || repRoles.includes(prevVRole)) await refresh();
     } finally { setRoleSaving(null); }
+  };
+
+  /** Which work list and menu they open on in Co-Manufacturer. It changes nothing about what they may do. */
+  const changeWorkRole = async (m: TeamUser, workRole: string) => {
+    setRoleError(null);
+    const res = await fetch("/api/org/users", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: m.id, workRole: workRole || null }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setRoleError({ id: m.id, text: d?.error || "Could not change the job" });
+      return;
+    }
+    await loadMembers();
+    if (m.id === currentUserId) await refresh();   // their own menu follows at once
   };
 
   const deleteUser = async (userId: string) => {
@@ -419,6 +439,15 @@ export default function TeamSettingsPage() {
                         <Link href="/resources/people" className="ml-1.5 text-stone-400 hover:text-stone-200 underline-offset-2 hover:underline">Staff record</Link>
                       )}
                     </div>
+                    {dyehouse && isAdmin && !["employee", "floor", "rep", "ed"].includes(vRole) && (
+                      <label className="mt-1.5 flex items-center gap-2 text-[12px] text-stone-400">
+                        Job in the dye house
+                        <span className="w-44"><SelectField aria-label={`Job of ${m.name} in the dye house`} value={isWorkRole(m.workRole) ? m.workRole : ""} onChange={e => changeWorkRole(m, e.target.value)}>
+                          <option value="">Not set: whole menu</option>
+                          {WORK_ROLES.map(r => <option key={r} value={r}>{WORK_ROLE_INFO[r].label}</option>)}
+                        </SelectField></span>
+                      </label>
+                    )}
                     {roleError?.id === m.id && <div className="text-[11px] text-rose-400 mt-0.5">{roleError.text}</div>}
                   </div>
 

@@ -7,7 +7,7 @@ import { FlaskConical, Printer } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { fmt, formatDate, localToday } from "@/lib/format";
-import { METRICS, computedResult, lineVerdict, metricsFor, readFigures, type Result } from "@/lib/dyeing/testing";
+import { METRICS, computedResult, isJudged, lineVerdict, metricsFor, readFigures, type Result } from "@/lib/dyeing/testing";
 import type { draftFor } from "@/lib/dyeing/testing-server";
 
 type Draft = Awaited<ReturnType<typeof draftFor>>;
@@ -71,10 +71,11 @@ function ReportDrawer({ dyeLotId, draft, onClose, onDone }: { dyeLotId: string; 
     return "error" in read ? { failures: [read.error], missing: [] as string[] } : lineVerdict(l, read.figures, draft.limits);
   });
   const computed: Result = computedResult(verdicts);
-  const judged = Object.values(draft.limits).some(v => typeof v === "number");
+  const judged = isJudged(draft.lines, draft.limits);
   const set = (lotId: string, key: string, v: string) => setFigures(f => ({ ...f, [lotId]: { ...f[lotId], [key]: v } }));
 
   async function save() {
+    if (!judged && !asked) return setErr("Choose the result: Pass, Hold or Fail.");
     setSaving(true); setErr(null);
     const res = await fetch("/api/customer-stock/testing-reports", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -100,6 +101,7 @@ function ReportDrawer({ dyeLotId, draft, onClose, onDone }: { dyeLotId: string; 
             <th className="py-1 pr-2 font-semibold">Test</th>
             {draft.lines.map(l => <th key={l.lotId} className="py-1 px-1 font-semibold">{l.label}
               {!l.trim && <span className="block font-normal text-stone-500">{[l.reqGsm ? `${fmt.qty(l.reqGsm)} gsm` : null, l.reqWidth ? `${fmt.qty(l.reqWidth)}"` : null].filter(Boolean).join(" · ") || "no requirement"}</span>}
+              {l.batchGsms.length > 1 && <span className="block font-normal text-stone-500">measured {l.batchGsms.map(g => fmt.qty(g)).join(" and ")} gsm</span>}
             </th>)}
           </tr></thead>
           <tbody>
@@ -118,15 +120,16 @@ function ReportDrawer({ dyeLotId, draft, onClose, onDone }: { dyeLotId: string; 
           </tbody>
         </table>
         <div className="text-[12px] space-y-0.5">
-          {judged ? <p className="text-[13px]">Verdict from the figures: <span className={RESULT_TONE[computed]}>{computed}</span></p> : <p className="text-amber-400">No test limits are set for this customer, so these figures are recorded but not judged. Choose the result yourself.</p>}
+          {judged ? <p className="text-[13px]">Verdict from the figures: <span className={RESULT_TONE[computed]}>{computed}</span></p> : <p className="text-amber-400">No test limits apply to these goods, so the figures are recorded but not judged. Choose the result yourself.</p>}
           {verdicts.map((v, i) => v.failures.length || v.missing.length ? (
             <p key={draft.lines[i].lotId} className="text-stone-400">{draft.lines[i].label}: {[...v.failures, ...(v.missing.length ? [`not recorded: ${v.missing.join(", ")}`] : [])].join("; ")}</p>
           ) : null)}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Result to record">
+          <Field label="Result to record" required={!judged}>
             <SelectField inset value={asked} onChange={e => setAsked(e.target.value)}>
-              <option value="">As the figures say</option>
+              <option value="">{judged ? "As the figures say" : "Choose…"}</option>
+              {!judged && <option value="Pass">Pass</option>}
               <option value="Hold">Hold</option>
               {computed !== "Fail" && <option value="Fail">Fail</option>}
               {computed === "Fail" && <option value="Pass">Pass with concession (admin)</option>}

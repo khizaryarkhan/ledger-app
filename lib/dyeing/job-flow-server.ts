@@ -16,6 +16,7 @@ import { requiresLabDip } from "@/lib/dyeing/preflight";
 import { limitsFor, waitingForReport } from "@/lib/dyeing/testing-server";
 import { KG_TOLERANCE, kg2 } from "@/lib/dyeing/dye-lot";
 import { awaitedColours } from "@/lib/dyeing/orders-server";
+import { listLoads } from "@/lib/dyeing/batches-server";
 import { ordersOfLots } from "@/lib/dyeing/order-links";
 import { byUrgency, jobFlow, type JobFlow } from "@/lib/dyeing/job-flow";
 
@@ -28,6 +29,8 @@ export type Job = {
   deliveredKg: number;
   /** The customer orders its goods came against. */
   orders: { id: string; no: string; customerRef: string | null }[];
+  /** Dyeing cannot start until the customer approves the lab dip. */
+  labDipPending: boolean;
   /** Goods of this lot came back and are not finished with yet. */
   reworking: boolean;
 };
@@ -100,9 +103,10 @@ async function jobs(orgId: string, only: string[] | null): Promise<Job[]> {
       const others = qualityStatus(checks.filter(c => c.batchId === b.id && c.name !== REPORT_CHECK));
       return others === "Hold" || others === "Failed" ? "check" as const : "report" as const;
     };
+    const labDipPending = d.labDip === "pending" && !d.isSample && requiresLabDip(d.processes, settings.labDipProcesses);
     const live = mine.filter(b => b.status === "Planned" || b.status === "Running");
     return {
-      id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shade, colourCode: code, depth, processes: d.processes,
+      id: d.id, labDipPending, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shade, colourCode: code, depth, processes: d.processes,
       expectedDate: d.expectedDate, isSample: d.isSample, kg, rolls: own.reduce((s, l) => s + (l.rolls ?? 0), 0),
       machines: [...new Set(live.map(b => b.machine))], plannedStart: live.map(b => b.plannedStart).filter(Boolean).sort()[0] ?? null, toInvoice,
       deliveredKg: kg2(sent.filter(x => mine.some(b => b.id === x.batchId)).reduce((s, x) => s + x.qty, 0)),
@@ -110,7 +114,7 @@ async function jobs(orgId: string, only: string[] | null): Promise<Job[]> {
       reworking: waitingFor(d.id) > KG_TOLERANCE || mine.some(b => b.fromReturn && b.status !== "Cancelled" && leftOf(b) > KG_TOLERANCE),
       flow: jobFlow({
         kg, reworkWaiting: waitingFor(d.id), reportRequired: report.required, toInvoice,
-        labDipPending: d.labDip === "pending" && !d.isSample && requiresLabDip(d.processes, settings.labDipProcesses),
+        labDipPending,
         batches: mine.map(b => ({
           id: b.id, status: b.status, qty: num(b.plannedQty), rerunOfId: b.rerunOfId, fromReturn: b.fromReturn, quality: b.quality, drained: !!b.drainedAt,
           left: leftOf(b), heldBy: heldBy(b), label: labels.get(b.id)!, hasFormula: !!b.formulaId, plannedStart: b.plannedStart, reportMissing: report.missing.has(b.id),
@@ -121,10 +125,12 @@ async function jobs(orgId: string, only: string[] | null): Promise<Job[]> {
 }
 
 /** Everything the Job Board shows: fabric still to come, goods waiting for a dye lot, every open job, and how many are closed. */
-export async function jobBoard(orgId: string, withClosed: boolean) {
-  const [all, waiting, ordered] = await Promise.all([jobs(orgId, null), waitingLines(orgId), awaitedColours(orgId)]);
+export async function jobBoard(orgId: string, withClosed: boolean, preloaded?: Awaited<ReturnType<typeof listLoads>>) {
+  const [all, waiting, ordered, loads] = await Promise.all([jobs(orgId, null), waitingLines(orgId), awaitedColours(orgId), preloaded ?? listLoads(orgId)]);
+  // Batches planned straight from stock have no dye lot, so no card here: they are counted, never forgotten.
+  const loose = loads.filter(l => !l.dyeLotId && (l.status === "Planned" || l.status === "Running")).map(l => ({ id: l.id, batchNo: l.batchNo, promisedDate: l.promisedDate, plannedStart: l.plannedStart }));
   const open = all.filter(j => j.flow.stage !== "closed");
-  return { jobs: byUrgency(withClosed ? all : open), closed: all.length - open.length, waiting, ordered };
+  return { jobs: byUrgency(withClosed ? all : open), closed: all.length - open.length, waiting, ordered, loose };
 }
 
 /** The stage each of these dye lots is at, for the order they came from. */

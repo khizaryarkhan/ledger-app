@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_LIMITS, computedResult, finalResult, lineVerdict, mergeLimits, metricsFor, readFigures, readLimits } from "@/lib/dyeing/testing";
+import { NO_LIMITS, computedResult, finalResult, lineVerdict, mergeLimits, metricsFor, readFigures, readLimits , isJudged, worstOf } from "@/lib/dyeing/testing";
 
 const fabric = { trim: false, reqGsm: 180, reqWidth: 60 };
 const limits = { ...NO_LIMITS, gsmTolPct: 5, shrinkLPct: 5, minFastness: 4, phMin: 4.5, phMax: 7.5 };
@@ -46,5 +46,22 @@ describe("testing report", () => {
     expect([m.shrinkLPct, m.torquePct, m.gsmTolPct]).toEqual([3, 4, 6]);
     expect(readLimits({ phMin: 8, phMax: 6 })).toHaveProperty("error");
     expect(readLimits({ minFastness: 6 })).toHaveProperty("error");
+  });
+});
+
+describe("several batches, and goods nobody set a limit for", () => {
+  it("speaks with the batch furthest from what was asked, not the last one measured", () => {
+    expect(worstOf([238, 222], 220)).toBe(238);
+    expect(worstOf([222, 238], 220)).toBe(238);
+    expect(worstOf([238, 222], null)).toBe(222);
+    expect(worstOf([], 220)).toBeNull();
+  });
+  it("is judged only when a limit applies to these goods", () => {
+    const body = { trim: false, reqGsm: 220, reqWidth: null }, trim = { trim: true, reqGsm: null, reqWidth: null };
+    expect(isJudged([body], NO_LIMITS)).toBe(false);
+    expect(isJudged([body], { ...NO_LIMITS, gsmTolPct: 5 })).toBe(true);
+    // A GSM limit says nothing about a trim, or about a fabric nobody gave a GSM for.
+    expect(isJudged([trim], { ...NO_LIMITS, gsmTolPct: 5 })).toBe(false);
+    expect(isJudged([{ ...body, reqGsm: null }], { ...NO_LIMITS, gsmTolPct: 5 })).toBe(false);
   });
 });

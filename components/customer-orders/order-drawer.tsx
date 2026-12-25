@@ -89,10 +89,12 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
 
   async function save() {
     if (saving) return;
+    // A row nobody filled in is not a colour, so it never stands in the way of saving.
+    const used = colours.filter(c => c.id || c.shadeId || c.expectedDate || fabrics.some(f => (c.kg[f.key] ?? "").trim()));
     const payload = {
       ...head, updatedAt: order?.updatedAt,
       fabrics: fabrics.map(f => ({ id: f.id, itemId: f.itemId, styleNo: f.styleNo, reqGsm: f.reqGsm, reqWidth: f.reqWidth, reqWidthForm: f.reqWidthForm, processes: f.processes, finishes: f.finishes })),
-      colours: colours.map(c => ({ id: c.id, shadeId: c.shadeId, labDip: c.labDip || null, expectedDate: c.expectedDate || null, kg: fabrics.map(f => c.kg[f.key] ?? "") })),
+      colours: (used.length ? used : colours).map(c => ({ id: c.id, shadeId: c.shadeId, labDip: c.labDip || null, expectedDate: c.expectedDate || null, kg: fabrics.map(f => c.kg[f.key] ?? "") })),
     };
     const why = orderError(payload);
     if (why) return setErr(why);

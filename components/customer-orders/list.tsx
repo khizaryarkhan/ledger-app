@@ -44,7 +44,12 @@ export function CustomerOrders() {
     if (!res?.ok || !d?.orders) { setErr(d?.error || "Could not load the orders"); return; }
     setErr(""); setOrders(d.orders);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    if (new URLSearchParams(window.location.search).get("new") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setCreating(true);
+  }, []);
   const { act, drawer } = useOrderActions({ onChanged: (message, type = "success") => { if (message) setToast({ message, type }); load(); } });
 
   const today = localToday();

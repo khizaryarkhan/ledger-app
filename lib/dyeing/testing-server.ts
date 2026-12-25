@@ -10,8 +10,9 @@ import { batchSteps, loadChecks, parties, receivingSettings, testLimits, testRep
 import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { dyeLotDetail } from "@/lib/dyeing/dye-lot-server";
+import { KG_TOLERANCE } from "@/lib/dyeing/dye-lot";
 import {
-  REPORT_CHECK, computedResult, finalResult, lineVerdict, mergeLimits, readFigures, readLimits,
+  REPORT_CHECK, computedResult, finalResult, lineVerdict, mergeLimits, readFigures, readLimits, isJudged, worstOf,
   type LineFigures, type Limits, type Result,
 } from "@/lib/dyeing/testing";
 
@@ -88,21 +89,27 @@ export async function draftFor(orgId: string, dyeLotId: string) {
   const live = lot.batches.filter(b => b.status !== "Cancelled");
   const notReady = !live.length ? "No batch has been finished yet." : live.some(b => b.status !== "Done") ? "Finish every batch of this dye lot first." : null;
   const ids = live.map(b => b.id);
+  // A batch re-dyed in full has no goods left: what it measured then says nothing about the goods now. Part re-dyed, it still speaks.
+  const redyed = (b: (typeof live)[number]) => live.filter(x => x.rerunOfId === b.id).reduce((s, x) => s + x.qty, 0);
+  const speaking = live.filter(b => redyed(b) < (b.outKg ?? b.qty) - KG_TOLERANCE).map(b => b.id);
   const [steps, { limits, required }, reports] = await Promise.all([
-    ids.length ? db.select({ lotId: batchSteps.lotId, measures: batchSteps.measures }).from(batchSteps)
-      .where(and(eq(batchSteps.orgId, orgId), inArray(batchSteps.batchId, ids))).orderBy(asc(batchSteps.doneAt)) : Promise.resolve([]),
+    speaking.length ? db.select({ batchId: batchSteps.batchId, lotId: batchSteps.lotId, measures: batchSteps.measures }).from(batchSteps)
+      .where(and(eq(batchSteps.orgId, orgId), inArray(batchSteps.batchId, speaking))).orderBy(asc(batchSteps.doneAt)) : Promise.resolve([]),
     limitsFor(orgId, lot.partyId),
     reportsOf(orgId, dyeLotId),
   ]);
   const lines = lot.lines.map(l => {
+    // Per batch: the last figure taken of this line, since a later step changes it.
+    const perBatch = new Map<string, { gsm?: number; width?: number }>();
+    for (const s of steps) if (s.lotId === l.lotId) perBatch.set(s.batchId, { ...perBatch.get(s.batchId), ...((s.measures ?? {}) as { gsm?: number; width?: number }) });
+    const seen = [...perBatch.values()];
+    const gsms = seen.flatMap(m => (m.gsm != null ? [m.gsm] : [])), widths = seen.flatMap(m => (m.width != null ? [m.width] : []));
     const measured: LineFigures = {};
-    for (const s of steps) {
-      if (s.lotId !== l.lotId) continue;
-      const m = (s.measures ?? {}) as { gsm?: number; width?: number };
-      if (m.gsm != null) measured.finGsm = m.gsm;
-      if (m.width != null) measured.finWidth = m.width;
-    }
+    const gsm = worstOf(gsms, l.reqGsm), width = worstOf(widths, l.reqWidth);
+    if (gsm != null) measured.finGsm = gsm;
+    if (width != null) measured.finWidth = width;
     return {
+      batchGsms: gsms,
       lotId: l.lotId, itemId: l.itemId, label: l.label, trim: l.fabricType === "trim",
       reqGsm: l.reqGsm, reqWidth: l.reqWidth, reqWidthForm: l.reqWidthForm, measured,
     };
@@ -124,7 +131,7 @@ export async function createReport(orgId: string, input: ReportInput, isAdmin: b
   if (!isDay(input.testDate)) fail("Give the test date as a real day.");
   const draft = await draftFor(orgId, input.dyeLotId as string);
   if (draft.notReady) fail(draft.notReady);
-  const lines: ReportLine[] = draft.lines.map(({ measured, ...l }) => {
+  const lines: ReportLine[] = draft.lines.map(({ measured, batchGsms, ...l }) => {
     const typed = (Array.isArray(input.lines) ? input.lines : []).find(x => x?.lotId === l.lotId)?.figures;
     const read = readFigures(typed, l.trim, l.label);
     if ("error" in read) fail(read.error);
@@ -132,6 +139,7 @@ export async function createReport(orgId: string, input: ReportInput, isAdmin: b
     return { ...l, figures, ...lineVerdict(l, figures, draft.limits) };
   });
   if (lines.every(l => !Object.keys(l.figures).length)) fail("Enter at least one test figure.");
+  if (!isJudged(draft.lines, draft.limits) && !input.result) fail("No test limits apply to these goods, so choose the result: Pass, Hold or Fail.");
   const computed = computedResult(lines);
   const final = finalResult(computed, input.result ? String(input.result) : null, isAdmin, input.concessionReason as string, lines.some(l => l.missing.length > 0));
   if ("error" in final) fail(final.error);

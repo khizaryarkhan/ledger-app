@@ -21,6 +21,7 @@ import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
 import { roundQty } from "@/lib/inventory/round";
 import { DELIVERY_INVOICE_RELATION, invoicedLines } from "@/lib/dyeing/delivery-server";
 import { isBillable, isChargedRework } from "@/lib/dyeing/billable";
+import { ordersOfLots } from "@/lib/dyeing/order-links";
 import { activeRules } from "@/lib/dyeing/rates-server";
 import { planServiceLines, RATE_BASES, type Allocation, type DeliveryLineFacts } from "@/lib/dyeing/rates";
 
@@ -78,6 +79,8 @@ export type InvoicePlan = {
   /** Everything that stops this being posted, in words. Empty = ready. */
   problems: string[];
   terms: { termsDays: number | null };
+  /** The customer's own order number, when all the goods came against one: what their accounts department matches the invoice to. */
+  customerRef: string | null;
 };
 
 /** What invoicing these deliveries would post. Read-only: the same plan is used to preview and to post, so they cannot differ. */
@@ -99,7 +102,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const noOf = new Map(heads.map(h => [h.id, h.deliveryNo]));
 
   const rows = await db.select({
-    id: customerDeliveryLines.id, deliveryId: customerDeliveryLines.deliveryId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty,
+    id: customerDeliveryLines.id, lotId: customerDeliveryLines.lotId, deliveryId: customerDeliveryLines.deliveryId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty,
     goodsItemId: inventoryLots.itemId, goodsName: apItems.name, reworkLineId: processBatches.reworkLineId,
     fault: reworkLines.fault, charge: reworkLines.charge,
   }).from(customerDeliveryLines)
@@ -138,6 +141,9 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const ccy = await foreignCurrencyProblem(orgId, partyId, party.name);
   if (ccy) problems.push(ccy);
 
+  const orders = await ordersOfLots(orgId, [...new Set(open.map(r => r.lotId))]);
+  const refs = [...new Set(open.map(r => orders.get(r.lotId)?.customerRef ?? null))];
+
   const nosByLine = new Map(facts.map(f => [f.lineId, f.deliveryNo]));
   const lines: InvoicePlanLine[] = plan.lines.map(pl => {
     const s = svcBy.get(pl.serviceItemId);
@@ -156,6 +162,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
     unpriced: plan.unpriced.map(u => ({ goodsName: u.goodsName })),
     skipped: plan.skipped.map(s => { const f = facts.find(x => x.lineId === s.lineId)!; return { deliveryNo: f.deliveryNo, goodsName: f.goodsName, reason: "Returned goods, reworked without a charge" }; }),
     alreadyInvoiced: rows.length - open.length, problems, terms: { termsDays: cust?.terms ?? null },
+    customerRef: refs.length === 1 ? refs[0] : null,
   };
 }
 

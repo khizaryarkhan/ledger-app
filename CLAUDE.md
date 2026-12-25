@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0185` at `when` `1799300000000`;
+  this silently dropped a table in prod once). Latest is `0186` at `when` `1799400000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7379,6 +7379,15 @@ After a poor demo ("does not follow a structured process"): the parts worked but
   named button, everything else is in `RowMenu` with its name. Never a line of unlabelled icons. Tabs with counts (`StatusTabs`) and a search sit above.
   A refresh after an action must not blank the list. Every Co-Manufacturer list uses it; use it for any other list. Dye Lots reads the
   Job Board's own data, so the two can never name a different stage.
+
+## My Work, jobs and floor stations (2026-12-25, migration `0186`)
+
+Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their* work.
+- **`lib/dyeing/my-work.ts` (pure) gives every open thing to one job**, from the same job flow, `atStation` and dashboard rules as the screens behind it. New kinds of work go there, not into a component.
+- **`user_organisations.work_role` is display only** (which list and menu open first). Never read it in an access check (`tests/my-work.test.ts` pins that).
+- `JobFlow.also` is a LIST: goods that are ready can always be delivered while a rework or another batch waits.
+- Weight guards: `weightQuestion` (gain, or loss over tolerance) asks once; `correctFinished` changes a finished batch only while nothing rests on it. A testing report with no applicable limit needs a chosen result (`isJudged`): it used to save Pass by itself.
+- `/accounting/new/PurchaseOrder?party=&items=<id>:<base qty>,…` opens a filled order. `Toast` is at the top: a drawer's Save button is bottom right.
 
 ## Customer orders: the colour breakdown before the fabric (2026-12-25, migration `0185`)
 

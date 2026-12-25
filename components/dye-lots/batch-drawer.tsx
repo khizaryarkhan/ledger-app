@@ -2,15 +2,17 @@
 
 /** Plan the machine batches of a dye lot: suggest a split, adjust it, save. Planning moves no stock. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, AlertTriangle, Wand2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, CalcInput } from "@/components/form-kit";
 import { Button } from "@/components/ui";
-import { fmt } from "@/lib/format";
+import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { batchPlanError, kg2, kgForRolls, shadeWarnings, suggestBatches, unbatched, type PlanLine } from "@/lib/dyeing/dye-lot";
 
 type Machine = { id: string; name: string; status: string; maxLoad: number | null; minLoad: number | null; liquorRatio: number | null; steps: string[] | null };
 type Formula = { id: string; code: string; version: number; name: string; partyId: string | null; mediumRatio: number | null };
+/** What planning these batches needs to know besides the goods: the last formula used for this colour, and how full each machine's days are. */
+type Hints = { formulaId: string | null; formulaFrom: string | null; expectedDate: string | null; days: { machineId: string; day: string; booked: number; available: number | null; cycle: number }[] };
 type Cell = { rolls: string; kg: string };
 type Row = { workCentreId: string; plannedStart: string; ratio: string; formulaId: string; cells: Record<string, Cell> };
 
@@ -21,6 +23,8 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
   const [formulas, setFormulas] = useState<Formula[]>([]);
   const [machineId, setMachineId] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
+  const [hints, setHints] = useState<Hints | null>(null);
+  const known = useRef<Hints | null>(null);   // the machines and the hints load side by side, in either order
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const open = useMemo(() => lines.filter(l => l.kg > 0), [lines]);
@@ -31,11 +35,27 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
     cells: Object.fromEntries(shares.map(s => [s.key, { rolls: s.rolls == null ? "" : String(s.rolls), kg: String(s.kg) }])),
   });
 
+  /** The first day from today on which this machine still has room for one more batch, counting the ones already placed here. */
+  function firstFree(wc: string, taken: string[], h: Hints | null): string {
+    const cycle = h?.days.find(d => d.machineId === wc)?.cycle ?? 0;
+    const free = h?.days.find(d => d.machineId === wc && d.available != null && cycle > 0 && d.booked + cycle * (taken.filter(t => t === `${wc}|${d.day}`).length + 1) <= d.available + 1e-9);
+    return free?.day ?? "";
+  }
+  /** Fills what was left empty, never what someone chose. */
+  function withHints(rs: Row[], h: Hints | null): Row[] {
+    const taken = rs.filter(r => r.plannedStart).map(r => `${r.workCentreId}|${r.plannedStart}`);
+    return rs.map(r => {
+      const day = r.plannedStart || firstFree(r.workCentreId, taken, h);
+      if (day && !r.plannedStart) taken.push(`${r.workCentreId}|${day}`);
+      return { ...r, plannedStart: day, formulaId: r.formulaId || h?.formulaId || "" };
+    });
+  }
+
   function suggest(wc: string, all: Machine[] = machines ?? []) {
     const m = all.find(x => x.id === wc);
     const got = suggestBatches(open, { max: m?.maxLoad ?? null, min: m?.minLoad ?? null });
     setErr(null);
-    setRows(got.batches.map(b => rowFor(wc, b.shares)));
+    setRows(withHints(got.batches.map(b => rowFor(wc, b.shares)), known.current));
   }
 
   useEffect(() => {
@@ -46,6 +66,8 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
       if (!first) { setErr("Add a machine (work centre) first."); return; }
       setMachineId(first.id); suggest(first.id, active);
     }).catch(() => setErr("Could not load machines."));
+    fetch(`/api/customer-stock/dye-lots/${lotId}/batches?today=${localToday()}&tz=${new Date().getTimezoneOffset()}`).then(r => (r.ok ? r.json() : null))
+      .then((h: Hints | null) => { if (h) { known.current = h; setHints(h); setRows(rs => withHints(rs, h)); } }).catch(() => {});
     fetch("/api/production/formulas?status=Approved").then(r => r.json())
       .then(d => setFormulas((Array.isArray(d) ? d : []).filter((f: Formula) => !f.partyId || f.partyId === partyId))).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,6 +92,17 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
   const ratioOf = (r: Row) => Number(r.ratio) || byId.get(r.workCentreId)?.liquorRatio || formulas.find(f => f.id === r.formulaId)?.mediumRatio || null;
   const total = (i: number) => kg2(plan[i].shares.reduce((s, x) => s + x.kg, 0));
   const warnings = shadeWarnings(open, plan.map((p, i) => ({ ...p, machine: rows[i].workCentreId, ratio: ratioOf(rows[i]) })));
+
+  /** What is wrong with the day chosen for a batch, if anything. It warns; the planner decides. */
+  function dayNote(i: number): string | null {
+    const r = rows[i];
+    if (!r.plannedStart) return null;
+    if (hints?.expectedDate && r.plannedStart > hints.expectedDate) return `After the Expected Completion Date, ${formatDateShort(hints.expectedDate)}.`;
+    const d = hints?.days.find(x => x.machineId === r.workCentreId && x.day === r.plannedStart);
+    if (!d || d.available == null || !d.cycle) return null;
+    const hours = d.booked + d.cycle * rows.filter(x => x.workCentreId === r.workCentreId && x.plannedStart === r.plannedStart).length;
+    return hours > d.available + 1e-9 ? `Over-booked: ${fmt.qty(hours)} hours that day, and the machine has ${fmt.qty(d.available)}.` : null;
+  }
 
   async function save() {
     if (saving) return;
@@ -131,11 +164,11 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
                     {(machines ?? []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </SelectField>
                 </Field>
-                <Field label="Planned date"><input type="date" className={controlInset} value={r.plannedStart} onChange={e => set(i, { plannedStart: e.target.value })} /></Field>
+                <Field label="Planned date" hint={dayNote(i) ? <span className="text-amber-400">{dayNote(i)}</span> : undefined}><input type="date" className={controlInset} value={r.plannedStart} onChange={e => set(i, { plannedStart: e.target.value })} /></Field>
                 <Field label="Liquor ratio" hint={m?.liquorRatio ? `Machine: 1:${fmt.qty(m.liquorRatio)}` : "Empty uses the formula's"}>
                   <input inputMode="decimal" className={controlInset} value={r.ratio} placeholder={ratio ? String(ratio) : ""} onChange={e => set(i, { ratio: e.target.value })} />
                 </Field>
-                <Field label="Formula">
+                <Field label="Formula" hint={hints?.formulaFrom && r.formulaId === hints.formulaId ? `Last used for this colour, on ${hints.formulaFrom}` : undefined}>
                   <SelectField inset value={r.formulaId} onChange={e => set(i, { formulaId: e.target.value })}>
                     <option value="">None yet</option>
                     {formulas.map(f => <option key={f.id} value={f.id}>{f.code} v{f.version} · {f.name}</option>)}

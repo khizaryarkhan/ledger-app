@@ -1,0 +1,142 @@
+"use client";
+
+/**
+ * My Work: one list per job in the dye house, most urgent first, and one button on each line that does the thing. Everyone can look at
+ * every list; a person opens on their own (Settings, Team), or on the one last chosen on this device.
+ */
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { Button, Toast } from "@/components/ui";
+import { ListPage, ListPageHeader } from "@/components/list-view";
+import { useData } from "@/components/data-provider";
+import { useJobActions } from "@/components/jobs/actions";
+import { useOrderActions } from "@/components/customer-orders/actions";
+import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
+import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
+import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
+import { InvoiceDeliveriesDrawer } from "@/components/customer-stock/invoice-drawer";
+import { formatDateShort, localToday } from "@/lib/format";
+import { workTasks, type WorkFacts, type WorkTask } from "@/lib/dyeing/my-work";
+import { groupWaiting } from "@/lib/dyeing/waiting-groups";
+import { WORK_ROLES, WORK_ROLE_INFO, isWorkRole, type WorkRole } from "@/lib/dyeing/work-roles";
+import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
+
+type Data = { facts: Omit<WorkFacts, "waiting">; waiting: ReceivedLine[]; shades: ShadeOption[] };
+type Open = { kind: "lot"; lines: ReceivedLine[] } | { kind: "start" | "work"; batchId: string } | { kind: "invoice"; deliveryIds: string[] };
+
+const KEY = "my-work-role";
+const REFRESH_MS = 60_000;
+const DATE: Record<WorkTask["state"], string> = { stopped: "text-rose-400 font-semibold", late: "text-rose-400 font-semibold", soon: "text-amber-400", ok: "text-stone-400", none: "text-stone-500" };
+
+export function MyWork() {
+  const router = useRouter();
+  const { orgSettings, loaded } = useData();
+  const [chosen, setChosen] = useState<WorkRole | null>(null);
+  const [data, setData] = useState<Data | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
+  const today = localToday();
+
+  const [kept, setKept] = useState<WorkRole | null>(null);
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("role"), last = localStorage.getItem(KEY);
+    if (isWorkRole(asked)) setChosen(asked);
+    if (isWorkRole(last)) setKept(last);
+  }, []);
+  // Picked just now, else the person's own job, else the one last used on this device.
+  const own = isWorkRole(orgSettings?.workRole) ? orgSettings.workRole : null;
+  const role: WorkRole = chosen ?? own ?? kept ?? "manager";
+  const choose = (r: WorkRole) => { setChosen(r); localStorage.setItem(KEY, r); };
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/customer-stock/my-work?today=${localToday()}&tz=${new Date().getTimezoneOffset()}`);
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.facts) throw new Error(d?.error || "Could not load the work list");
+      setData(d); setErr("");
+    } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the work list"); }
+    finally { setBusy(false); }
+  }, []);
+  // Others are working too: what they finish leaves the list by itself.
+  useEffect(() => { load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
+
+  const changed = (message?: string, type = "success") => { setOpen(null); if (message) setToast({ message, type }); load(); };
+  const jobs = useJobActions({ onChanged: m => changed(m) });
+  const orders = useOrderActions({ onChanged: changed });
+
+  const groups = useMemo(() => groupWaiting(data?.waiting ?? []), [data]);
+  const tasks = useMemo(() => (data ? workTasks({ ...data.facts, waiting: groups }) : []), [data, groups]);
+  const mine = tasks.filter(t => t.role === role);
+  const count = (r: WorkRole) => tasks.filter(t => t.role === r).length;
+  const urgent = (r: WorkRole) => tasks.some(t => t.role === r && (t.state === "stopped" || t.state === "late"));
+  const info = WORK_ROLE_INFO[role];
+
+  function act(t: WorkTask) {
+    const a = t.act;
+    if (a.kind === "job") jobs.act(a.job, a.next);
+    else if (a.kind === "receive" || a.kind === "labdip") orders.act({ orderId: a.order.orderId, partyId: a.order.partyId, colourId: a.order.id, shade: a.order.shade }, a.kind);
+    else if (a.kind === "lot") { const g = groups.find(x => x.key === a.group); if (g) setOpen({ kind: "lot", lines: g.lines }); }
+    else if (a.kind === "go") router.push(a.href);
+    else if (a.kind === "invoice") setOpen({ kind: "invoice", deliveryIds: a.deliveryIds });
+    else if (a.kind === "start" || a.kind === "work") setOpen({ kind: a.kind, batchId: a.batchId });
+  }
+
+  return (
+    <ListPage>
+      <ListPageHeader title={role === own ? "My work" : `Work for: ${info.label}`} subtitle={info.does}>
+        {info.shortcuts.map(s => <Button key={s.href} variant="secondary" size="sm" onClick={() => router.push(s.href)}>{s.label}</Button>)}
+        <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-lg hover:bg-stone-800 text-stone-500"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
+      </ListPageHeader>
+      <nav aria-label="Whose work" className="flex flex-wrap gap-1.5 border-b border-stone-800 px-6 py-3">
+        {WORK_ROLES.map(r => (
+          <button key={r} type="button" aria-pressed={role === r} onClick={() => choose(r)}
+            className={`h-9 px-3 rounded-md text-[13px] ring-1 ${role === r ? "ring-stone-600 bg-stone-700 text-stone-100 font-semibold" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`}>
+            {WORK_ROLE_INFO[r].label}{data && count(r) > 0 && <span className={`ml-1.5 tabular-nums ${urgent(r) ? "text-rose-400" : "text-stone-400"}`}>{count(r)}</span>}
+          </button>
+        ))}
+      </nav>
+      {err && <p role="alert" className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {!data || !loaded ? (!err && <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-stone-500"><Loader2 size={15} className="animate-spin" /> Loading…</div>)
+          : mine.length === 0 ? (
+            <div className="py-10 text-center">
+              <CheckCircle2 size={22} className="mx-auto text-emerald-400" />
+              <p className="mt-2 text-[15px] font-semibold text-stone-100">Nothing is waiting</p>
+              <p className="text-[13px] text-stone-400">{info.does} New work appears here by itself.</p>
+            </div>
+          ) : (
+            <ul className="mx-auto max-w-[1100px] divide-y divide-stone-800 rounded-lg border border-stone-800 bg-card">
+              {mine.map(t => (
+                <li key={t.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <div className="min-w-0 flex-1 basis-[320px]">
+                    <p className="text-[15px] font-semibold text-stone-100">{t.title}</p>
+                    <p className="text-[13px] text-stone-400">{t.detail}</p>
+                  </div>
+                  <p className={`w-32 text-[13px] ${DATE[t.state]}`}>
+                    {t.state === "stopped" ? "Stopped" : t.state === "late" ? "Late" : ""}{t.date ? <span className="block font-normal">{formatDateShort(t.date)}</span> : null}
+                  </p>
+                  <Button className="min-w-[150px] justify-center" onClick={() => act(t)}>{t.button}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        {data && !own && !chosen && !kept && (
+          <p className="mx-auto mt-3 max-w-[1100px] text-[12px] text-stone-500">Choose your job above; this device remembers it. An admin can set it for each person in <Link href="/settings/team" className="text-sky-400 hover:underline">Settings, Team</Link>.</p>
+        )}
+      </div>
+      {open?.kind === "lot" && data && <LotDrawer lines={open.lines} free={data.waiting} shades={data.shades} onClose={() => setOpen(null)} onDone={id => { setOpen(null); router.push(`/supply-chain/dye-lots/${id}`); }} />}
+      {open?.kind === "start" && <PreflightDrawer batchId={open.batchId} onClose={() => setOpen(null)} onStarted={m => changed(m)} />}
+      {open?.kind === "work" && <FinishingDrawer batchId={open.batchId} onClose={() => changed()} />}
+      {open?.kind === "invoice" && <InvoiceDeliveriesDrawer deliveryIds={open.deliveryIds} onClose={() => setOpen(null)} onDone={m => changed(m)} />}
+      {jobs.drawer}
+      {orders.drawer}
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </ListPage>
+  );
+}

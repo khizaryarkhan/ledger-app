@@ -120,7 +120,7 @@ export function ReceivingConsole() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Receiving" subtitle="Record goods received into stock — against a PO or ad-hoc. Then tick received receipts and create a Bill to clear the GR/IR accrual to Accounts Payable.">
+      <ListPageHeader title="Receiving" subtitle="Record goods received into stock — against a PO or ad-hoc. Then tick the receipts and create the bill when the supplier's invoice comes.">
         {selectedIds.length > 0 && (
           <button disabled={!canBill} onClick={() => setBilling(true)} className="flex items-center gap-1.5 text-[13px] font-semibold bg-stone-100 text-stone-900 rounded-lg px-3.5 py-2 hover:bg-white disabled:opacity-40" title={canBill ? "" : "Select unbilled receipts from one supplier"}>
             <FileText size={14} /> Bill {selectedIds.length} receipt{selectedIds.length > 1 ? "s" : ""}
@@ -1253,7 +1253,7 @@ function AdhocReceive({ suppliers: baseSuppliers, items: baseItems, locationId, 
           </Section>
         )}
 
-        <div className="rounded-lg bg-cyan-500/8 border border-cyan-800/40 px-4 py-2.5 text-[12px] text-stone-300">Receipt value → <span className="font-semibold text-cyan-300">{money(total)}</span> {currency || ""} · posts Dr Inventory / Cr GR/IR</div>
+        <div className="rounded-lg bg-cyan-500/8 border border-cyan-800/40 px-4 py-2.5 text-[12px] text-stone-300">Receipt value → <span className="font-semibold text-cyan-300">{money(total)}</span> {currency || ""} · goes into stock, and waits as "received, not billed" until the supplier's bill</div>
       </div>
       <div className="sticky bottom-0 z-10 bg-stone-900 border-t border-stone-800 px-5 py-3.5">
         <PillFooter saving={saving} onClose={onBack} onSave={save} saveLabel="Post receipt" err={err} pendingMsg={pendingMsg} />
@@ -1426,12 +1426,12 @@ function BillDrawer({ receipts, taxes, onClose, onDone }: { receipts: any[]; tax
 
   return (
     <Drawer title="Create bill from receipts" onClose={onClose} footer={<PillFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Create bill" err={err} />}>
-      <p className="text-[12px] text-stone-400 mb-4">Billing {receipts.length} receipt{receipts.length > 1 ? "s" : ""} for <span className="text-stone-200">{receipts[0]?.supplierLabel || "supplier"}</span>. Posts Dr GR/IR clearing / Cr Accounts Payable.</p>
+      <p className="text-[12px] text-stone-400 mb-4">Billing {receipts.length} receipt{receipts.length > 1 ? "s" : ""} for <span className="text-stone-200">{receipts[0]?.supplierLabel || "supplier"}</span>. The goods are already in stock; this records what you owe for them.</p>
       <div className="space-y-5">
         <Section title="Bill details">
           <div className="grid grid-cols-2 gap-x-4 gap-y-4">
             <Field label="Bill date"><input type="date" className={controlInset} value={date} onChange={e => setDate(e.target.value)} /></Field>
-            <Field label="Due date"><input type="date" className={controlInset} value={dueDate} onChange={e => setDueDate(e.target.value)} /></Field>
+            <Field label="Due date" hint="Empty = the supplier's payment terms"><input type="date" className={controlInset} value={dueDate} onChange={e => setDueDate(e.target.value)} /></Field>
             <Field label="Supplier bill reference" className="col-span-2"><input className={controlInset} value={reference} onChange={e => setReference(e.target.value)} placeholder="Supplier invoice no." /></Field>
             <Field label="Tax" className="col-span-2">
               <SelectField inset value={taxRateId} onChange={e => setTaxRateId(e.target.value)}>
@@ -1459,7 +1459,7 @@ function BillDrawer({ receipts, taxes, onClose, onDone }: { receipts: any[]; tax
           </div>
         </Section>
         <div className="rounded-lg bg-stone-800/50 border border-stone-700 px-4 py-3 text-[12px] text-stone-300">
-          Clears GR/IR → <span className="font-semibold text-stone-100">{money(total)}</span>
+          Received, not billed: <span className="font-semibold text-stone-100">{money(total)}</span>
           {Math.abs(diff) >= 0.005 && <> · price difference <span className={diff > 0 ? "text-amber-300" : "text-emerald-300"}>{diff > 0 ? "+" : ""}{money(diff)}</span> · bill total <span className="font-semibold text-stone-100">{money(total + diff)}</span></>}
         </div>
       </div>

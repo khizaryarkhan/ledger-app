@@ -48,8 +48,8 @@ function AppShell({ children }: { children: React.ReactNode }) {
   // Dyehouse edition: the receivables dashboard is where sign-in lands, so send it on to the dyehouse instead.
   const sendHome = loaded && !!orgSettings.dyehouseEdition && pathname === "/dashboard";
   useEffect(() => {
-    if (sendHome) router.replace(editionHome(orgSettings.enabledModules));
-  }, [sendHome, router, orgSettings.enabledModules]);
+    if (sendHome) router.replace(editionHome(orgSettings.enabledModules, orgSettings.workRole));
+  }, [sendHome, router, orgSettings.enabledModules, orgSettings.workRole]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed(v => {

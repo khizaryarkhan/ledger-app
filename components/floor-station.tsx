@@ -2,7 +2,7 @@
 
 /**
  * Floor station: the batch list as the person doing the work needs it, one station at a time, with large touch targets.
- * Dye kitchen weighs, the machine starts and finishes, inspection records a check. Every action is the same one the
+ * Dye kitchen weighs, the machine starts, the dye master checks the shade and drains, finishing records each step, inspection checks. Every action is the same one the
  * Machine Batches screen uses, so nothing here has rules of its own. A barcode scanner types into the search box.
  */
 
@@ -14,6 +14,7 @@ import { askConfirm } from "@/lib/dialogs";
 import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
+import { STATIONS as STATION_IDS, atStation, type Station } from "@/lib/dyeing/batch-list";
 import { SUGGESTED_CHECKS } from "@/lib/dyeing/loss";
 import { dueState } from "@/lib/dyeing/job-card";
 import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
@@ -24,13 +25,14 @@ type Batch = {
   id: string; batchNo: string | null; status: string; plannedQty: number; plannedStart: string | null; workCentreId: string; machine: string;
   loadUom: string | null; ownerName: string | null; ownerPartyId: string | null; formula: { code: string; version: number; name: string } | null;
   shade?: string | null; promisedDate?: string | null; rollCount?: number; quality?: string; endedAt?: string | null; startedAt?: string | null;
+  dyeLotId?: string | null; dyeLotNo?: string | null; drainedAt?: string | null; weighed?: boolean; consumed?: boolean; left?: number | null;
   sources: { lotNo: string | null; sourceLotNo: string | null; itemName: string }[];
 };
-type Station = "kitchen" | "machine" | "inspection";
-
 const STATIONS: { id: Station; label: string; hint: string }[] = [
   { id: "kitchen", label: "Dye kitchen", hint: "Weigh the dyes and chemicals for the next batches." },
-  { id: "machine", label: "Machine", hint: "Start a batch, and finish it with what went in and came out." },
+  { id: "machine", label: "Machine", hint: "Start the next batch once its checks pass." },
+  { id: "shade", label: "Dye master", hint: "Check the shade in the bath, top up, then drain." },
+  { id: "finishing", label: "Finishing", hint: "Record each finishing step and the finished weight." },
   { id: "inspection", label: "Inspection", hint: "Record a check on finished batches." },
 ];
 const KEY = "floor-station";
@@ -53,8 +55,10 @@ export function FloorStation() {
   // A tablet stays on its station: remember which one, per device.
   useEffect(() => {
     const [s, m] = (localStorage.getItem(KEY) ?? "").split("|");
-    if (STATIONS.some(x => x.id === s)) setStation(s as Station);
-    if (m) setMachine(m);
+    // A link may name the station and the batch (My Work); it does not change what this tablet remembers.
+    const q = new URLSearchParams(window.location.search), asked = q.get("station") ?? s;
+    if ((STATION_IDS as readonly string[]).includes(asked)) setStation(asked as Station);
+    if (q.get("find")) setScan(q.get("find")!); else if (m) setMachine(m);
   }, []);
   const choose = (s: Station, m: string) => { setStation(s); setMachine(m); localStorage.setItem(KEY, `${s}|${m}`); };
 
@@ -86,15 +90,15 @@ export function FloorStation() {
   const all = rows ?? [];
   const machines = [...new Map(all.map(b => [b.workCentreId, b.machine])).entries()].map(([id, name]) => ({ id, name }));
   const code = scan.trim().toLowerCase();
-  const inStation = all.filter(b => station === "inspection"
-    ? b.status === "Done" && (!b.quality || b.quality === "None" || b.quality === "Hold")
-    : b.status === "Planned" || b.status === "Running");
+  const inStation = all.filter(b => atStation(b, station));
+  /** Still to be done here: a batch already weighed, or one in the bath, is shown but not counted as waiting. */
+  const waits = (b: Batch, s: Station) => atStation(b, s) && !(s === "kitchen" && (b.weighed || !b.formula)) && !(s === "machine" && b.status === "Running" && b.dyeLotId);
   const shown = inStation
     .filter(b => !machine || b.workCentreId === machine)
-    .filter(b => !code || [b.batchNo, ...b.sources.flatMap(s => [s.lotNo, s.sourceLotNo])].some(v => v?.toLowerCase().includes(code)))
+    .filter(b => !code || [b.batchNo, b.dyeLotNo, ...b.sources.flatMap(s => [s.lotNo, s.sourceLotNo])].some(v => v?.toLowerCase().includes(code)))
     .sort((a, b) => station === "inspection"
       ? String(b.endedAt ?? "").localeCompare(String(a.endedAt ?? ""))
-      : (a.status === "Running" ? 0 : 1) - (b.status === "Running" ? 0 : 1) || (a.plannedStart ?? "9999").localeCompare(b.plannedStart ?? "9999") || String(a.batchNo).localeCompare(String(b.batchNo)))
+      : (waits(a, station) ? 0 : 1) - (waits(b, station) ? 0 : 1) || (a.status === "Running" ? 0 : 1) - (b.status === "Running" ? 0 : 1) || (a.plannedStart ?? "9999").localeCompare(b.plannedStart ?? "9999") || String(a.batchNo).localeCompare(String(b.batchNo)))
     .slice(0, 40);
 
   const toggle = (on: boolean) => `h-11 px-4 rounded-lg ring-1 text-[15px] ${on ? "ring-stone-600 bg-stone-700 text-stone-100 font-semibold" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
@@ -113,13 +117,13 @@ export function FloorStation() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          {STATIONS.map(s => <button key={s.id} onClick={() => choose(s.id, machine)} className={toggle(station === s.id)}>{s.label}</button>)}
+          {STATIONS.map(s => <button key={s.id} onClick={() => choose(s.id, machine)} className={toggle(station === s.id)}>{s.label}{all.some(b => waits(b, s.id)) && <span className="ml-1.5 text-[13px] text-stone-400 tabular-nums">{all.filter(b => waits(b, s.id)).length}</span>}</button>)}
           <span className="w-px h-7 bg-stone-800 mx-1" />
           <button onClick={() => choose(station, "")} className={toggle(!machine)}>All machines</button>
           {machines.map(m => <button key={m.id} onClick={() => choose(station, m.id)} className={toggle(machine === m.id)}>{m.name}</button>)}
           <label className="relative ml-auto">
             <ScanLine size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500" />
-            <input aria-label="Scan or type a batch or lot number" placeholder="Scan batch or lot" value={scan} onChange={e => setScan(e.target.value)} onFocus={e => e.target.select()}
+            <input aria-label="Scan or type a batch or lot number" placeholder="Scan batch, dye lot or lot" value={scan} onChange={e => setScan(e.target.value)} onFocus={e => e.target.select()}
               className={`${controlInset} h-11 w-64 pl-9 text-[15px]`} />
           </label>
         </div>
@@ -135,8 +139,8 @@ export function FloorStation() {
               return (
                 <div key={b.id} className="rounded-lg border border-stone-800 bg-card p-4 space-y-3">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-mono text-[20px] font-semibold text-stone-100">{b.batchNo}</span>
-                    <span className={`text-[13px] font-semibold ${b.status === "Running" ? "text-sky-400" : b.quality === "Hold" ? "text-amber-400" : "text-stone-500"}`}>{b.quality === "Hold" ? "On hold" : b.status}</span>
+                    <span><span className="font-mono text-[20px] font-semibold text-stone-100">{b.batchNo}</span>{b.dyeLotNo && <span className="ml-2 text-[15px] text-stone-300">Dye lot {b.dyeLotNo}</span>}</span>
+                    <span className={`text-[13px] font-semibold ${b.status === "Running" ? "text-sky-400" : b.quality === "Hold" ? "text-amber-400" : "text-stone-500"}`}>{b.quality === "Hold" ? "On hold" : b.status === "Running" ? (b.drainedAt ? "Drained" : "In the bath") : b.status}</span>
                   </div>
                   <div className="text-[20px] font-semibold text-stone-100 leading-tight">{b.shade ?? <span className="text-stone-500">No shade recorded</span>}</div>
                   <div className="text-[13px] text-stone-400">
@@ -149,17 +153,29 @@ export function FloorStation() {
                     {b.promisedDate && <span className={b.status !== "Done" && due === "late" ? "text-rose-400 font-semibold" : due === "soon" ? "text-amber-400" : "text-stone-400"}>Due {formatDateShort(b.promisedDate)}</span>}
                   </div>
 
+                  {(station === "kitchen" || station === "machine") && b.status === "Planned" && b.formula && (
+                    <p className={`text-[15px] font-semibold ${b.weighed ? "text-emerald-400" : "text-amber-400"}`}>{b.weighed ? "Dyes and chemicals weighed" : "Not weighed yet"}</p>
+                  )}
+
                   {station === "kitchen" && (b.formula ? (
                     <div className="flex gap-2 items-center flex-wrap">
-                      <button onClick={() => setWeighing(b)} className={`${big} bg-emerald-600 text-white hover:bg-emerald-500`}>Weigh ingredients</button>
+                      <button onClick={() => setWeighing(b)} className={`${big} ${b.weighed ? "bg-stone-800 text-stone-200 ring-1 ring-stone-700 hover:bg-stone-700" : "bg-emerald-600 text-white hover:bg-emerald-500"}`}>{b.weighed ? "Change the weights" : "Weigh ingredients"}</button>
                       <a href={`/print/weigh-out/${b.id}`} target="_blank" rel="noopener noreferrer" className="text-[13px] text-sky-400 hover:underline">{b.formula.code} v{b.formula.version} · print sheet</a>
                     </div>
                   ) : <p className="text-[13px] text-amber-400">No formula chosen yet. Choose it on Machine Batches.</p>)}
 
                   {station === "machine" && (
-                    <button disabled={busy === b.id} onClick={() => (b.status === "Running" ? ((b as { dyeLotId?: string | null }).dyeLotId ? setWorking(b.id) : setFinishing(b)) : start(b))}
-                      className={`${big} w-full text-white ${b.status === "Running" ? "bg-sky-600 hover:bg-sky-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>
-                      {b.status === "Running" ? "Finish batch" : "Start batch"}
+                    b.status === "Running" && b.dyeLotId
+                      ? <p className="text-[13px] text-stone-400">The dye master checks the shade next. The machine is free once the bath is drained.</p>
+                      : <button disabled={busy === b.id} onClick={() => (b.status === "Running" ? setFinishing(b) : start(b))}
+                          className={`${big} w-full text-white ${b.status === "Running" ? "bg-sky-600 hover:bg-sky-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>
+                          {b.status === "Running" ? "Finish batch" : "Start batch"}
+                        </button>
+                  )}
+
+                  {(station === "shade" || station === "finishing") && (
+                    <button onClick={() => (b.dyeLotId ? setWorking(b.id) : setFinishing(b))} className={`${big} w-full text-white bg-emerald-600 hover:bg-emerald-500`}>
+                      {station === "shade" ? "Check the shade" : "Record finishing steps"}
                     </button>
                   )}
 
@@ -174,7 +190,7 @@ export function FloorStation() {
       {starting && <PreflightDrawer batchId={starting} onClose={() => setStarting(null)} onStarted={msg => { setStarting(null); say(msg, "success"); setTick(x => x + 1); }} />}
 
       {finishing && <FinishLoadDrawer load={finishing} onClose={() => setFinishing(null)} onDone={(msg, warn) => { setFinishing(null); say(msg, warn ? "error" : "success"); setTick(x => x + 1); }} />}
-      {weighing && <WeighDrawer batch={weighing} onClose={() => setWeighing(null)} />}
+      {weighing && <WeighDrawer batch={weighing} onClose={() => { setWeighing(null); setTick(x => x + 1); }} />}
       {stopOpen && <StoppageDrawer machines={machines} onClose={() => setStopOpen(false)} onDone={() => { setStopOpen(false); say("Stoppage recorded."); }} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>

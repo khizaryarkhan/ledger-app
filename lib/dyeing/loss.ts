@@ -90,6 +90,18 @@ export function apportion(inQty: number, outQty: number, sources: { lotId: strin
   });
 }
 
+/** Loss this large is questioned even where no tolerance was set: it is far more often a mistyped weight than a real loss. */
+export const UNUSUAL_LOSS_PCT = 20;
+
+/** What a person should be asked before this finished weight is kept, or null when nothing about it is odd. */
+export function weightQuestion(inQty: number, outQty: number, tolerancePct: number | null): string | null {
+  if (!(inQty > 0) || !(outQty > 0)) return null;
+  const pct = Math.round(((inQty - outQty) / inQty) * 1000) / 10, kg = Math.round(Math.abs(inQty - outQty) * 100) / 100;
+  if (outQty > inQty + 0.01) return `${kg} kg more came out than went in (${-pct}%). Goods lose weight in dyeing, so check the scale and the lot first.`;
+  const limit = tolerancePct ?? UNUSUAL_LOSS_PCT;
+  return pct > limit + 1e-9 ? `${kg} kg lost (${pct}%), which is over ${tolerancePct == null ? "what is usual" : `the ${limit}% allowed`}. Check the scale and that every roll was weighed.` : null;
+}
+
 export type FinishedShare = { batchId: string; rerun: boolean; lotId: string; inQty: number; outQty: number };
 export type LotLoss = { lotId: string; loadedQty: number; lossQty: number; finalQty: number; lossPct: number | null; loads: number };
 

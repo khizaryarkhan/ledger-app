@@ -38,11 +38,11 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
 
   const total = (itemId: string) => Object.values(take[itemId] ?? {}).reduce((s, v) => s + (Number(v) > 0 ? Number(v) : 0), 0);
   const set = (itemId: string, lotId: string, v: string) => { setNote(null); setTake(t => ({ ...t, [itemId]: { ...(t[itemId] ?? {}), [lotId]: v } })); };
-  const suggest = (l: IngredientLine) => {
-    setNote(null);
-    const s = suggestPicks(l.qty, l.lots.map(x => ({ lotId: x.lotId, available: x.available, expiryDate: x.expiryDate, receivedDate: x.receivedDate })));
-    setTake(t => ({ ...t, [l.itemId]: Object.fromEntries(s.picks.map(p => [p.lotId, String(p.qty)])) }));
-  };
+  const planOf = (l: IngredientLine) => Object.fromEntries(
+    suggestPicks(l.qty, l.lots.map(x => ({ lotId: x.lotId, available: x.available, expiryDate: x.expiryDate, receivedDate: x.receivedDate }))).picks.map(p => [p.lotId, String(p.qty)]));
+  const suggest = (l: IngredientLine) => { setNote(null); setTake(t => ({ ...t, [l.itemId]: planOf(l) })); };
+  /** Every ingredient nothing was typed for yet; what was weighed already stays. */
+  const suggestAll = () => { setNote(null); setTake(t => Object.fromEntries(lines.map(l => [l.itemId, total(l.itemId) > 0 ? t[l.itemId] ?? {} : planOf(l)]))); };
   const clear = (itemId: string) => { setNote(null); setTake(t => ({ ...t, [itemId]: {} })); };
 
   async function save() {
@@ -57,6 +57,12 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
 
   return (
     <div className="space-y-3">
+      {lines.length > 1 && lines.some(l => !total(l.itemId) && l.lots.length > 0) && (
+        <div className="flex items-center gap-3">
+          <Button variant="secondary" onClick={suggestAll}>Fill all from the plan</Button>
+          <span className="text-[12px] text-stone-400">Then change only what weighed differently.</span>
+        </div>
+      )}
       {lines.map(l => {
         const sum = total(l.itemId);
         const v = sum > 0 ? varianceOf(l.qty, sum) : null;

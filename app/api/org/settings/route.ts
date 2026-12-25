@@ -1,11 +1,12 @@
 import { db } from "@/db";
-import { organisations, invoices } from "@/db/schema";
+import { organisations, invoices, userOrganisations } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { eq, and } from "drizzle-orm";
 import { DEFAULT_STAGES, ensureLockedStages, Stage } from "@/lib/stages";
 import { CURRENCY_CODES } from "@/lib/accounting/currencies";
 import { visibleModules } from "@/lib/roles";
 import { isDyehouseEdition } from "@/lib/dyehouse-edition";
+import { isWorkRole } from "@/lib/dyeing/work-roles";
 import { memberRole } from "@/lib/roles-server";
 import { countryCodeError, normaliseCountryCode, countryCodeFromName } from "@/lib/countries";
 import { glnError } from "@/lib/gs1";
@@ -49,6 +50,10 @@ export async function GET() {
   // A custom role narrows the modules this viewer sees (sidebar, page gate, Create menu).
   const userId = (session?.user as any)?.id as string | undefined;
   const customRole = userId ? await memberRole(orgId!, userId).catch(() => null) : null;
+
+  // The job they do in the dye house: which work list and menu they open on. Display only.
+  const [member] = userId ? await db.select({ workRole: userOrganisations.workRole }).from(userOrganisations)
+    .where(and(eq(userOrganisations.userId, userId), eq(userOrganisations.orgId, orgId!))).limit(1).catch(() => []) : [];
 
   // Try full select including cron-state columns (added in migration 0003).
   // If those columns don't exist yet in the DB, fall back to a select without them
@@ -133,6 +138,7 @@ export async function GET() {
     fiscalYearStartMonth: org?.fiscalYearStartMonth ?? 1,
     enabledModules: visibleModules((org?.enabledModules as string[]) ?? ["receivables", "payables", "studio", "accounting"], customRole),
     dyehouseEdition: isDyehouseEdition((org as any)?.dyehouseEdition, visibleModules((org?.enabledModules as string[]) ?? [], customRole)),
+    workRole: isWorkRole(member?.workRole) ? member.workRole : null,
     role: customRole ? { id: customRole.id, name: customRole.name, modules: customRole.modules } : null,
   });
 }

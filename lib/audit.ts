@@ -88,6 +88,8 @@ export type EventType =
   | "bom_deleted"
   // A stock lot's expiry date was set, corrected or cleared. Keyed on the lot id.
   | "lot_expiry_set"
+  // The finished weight of a dyed batch was corrected after it was finished. meta: batch, lot, from, to, reason.
+  | "batch_weight_corrected"
   // EDI (0145): a file generated for a document, marked sent, or voided. Keyed on docType "trade" / the PO id.
   | "edi_generated"
   | "edi_sent"
