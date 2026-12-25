@@ -288,6 +288,8 @@ async function main() {
     const one = await send(7, 0);
     const two = await send((await ribShare()).available, 1);
     await at(fLot.id, "ready/deliver", "part delivered");
+    const part = (await J.jobBoard(orgId, true)).jobs.find(j => j.id === fLot.id);
+    check("the list shows how much has gone, and that nothing is rework", !!part && part.deliveredKg > 0 && part.deliveredKg < part.kg && !part.reworking, `${part?.deliveredKg}/${part?.kg} ${part?.reworking}`);
     check("the part already gone can be billed", (await J.jobFlowOf(orgId, fLot.id)).flow.also?.action === "invoice");
     const notes = [await TDel.deliveryNote(orgId, one.id), await TDel.deliveryNote(orgId, two.id)];
     const greys = notes.map(n => n.lines[0].challan!.grey!);

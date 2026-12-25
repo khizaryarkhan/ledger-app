@@ -8,11 +8,14 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Factory, Plus, RefreshCw } from "lucide-react";
+import { Factory, PencilLine, Plus, Power, RefreshCw } from "lucide-react";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, type ListColumn,
 } from "@/components/list-view";
+import { ListFilterBar, RowMenu, openRow } from "@/components/row-actions";
+import { useIsAdmin } from "@/components/use-is-admin";
+import { matches } from "@/lib/dyeing/batch-list";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, t } from "@/components/form-kit";
 import { STEPS, STEP_LABELS } from "@/lib/dyeing/routes";
@@ -43,17 +46,31 @@ export function WorkCentreRegister() {
   }
   useEffect(() => { load(); }, []);
 
+  const isAdmin = useIsAdmin();
+  const [tab, setTab] = useState<"Active" | "Inactive" | "all">("all");
+  const [q, setQ] = useState("");
+  const noun = inCoManufacturer ? "machine" : "work centre";
+  async function setStatus(r: WC, status: string) {
+    if (status === "Inactive" && !await askConfirm(`Make ${r.name} inactive? New work cannot be planned on it. You can make it active again at any time.`)) return;
+    const res = await fetch(`/api/production/work-centres/${r.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setToast({ message: d?.error || "Could not change it.", type: "error" }); return; }
+    setToast({ message: `${r.name} is ${status.toLowerCase()}`, type: "success" }); load();
+  }
   const listRows = rows ?? [];
+  const found = useMemo(() => (rows ?? []).filter(r => matches(q, [r.name, r.code, r.kind, ...(r.steps ?? []).map(s => (STEP_LABELS as Record<string, string>)[s])])), [rows, q]);
+  const shown = useMemo(() => found.filter(r => tab === "all" || r.status === tab), [found, tab]);
+  const tabs = (["all", "Active", "Inactive"] as const).map(key => ({ key, label: key === "all" ? "All" : key, count: found.filter(r => key === "all" || r.status === key).length }));
   const WC_COLS = useMemo<ListColumn<WC>[]>(() => [
-    { key: "name", label: "Work centre", sort: r => r.name, filter: { kind: "text", value: r => r.name } },
+    { key: "name", label: inCoManufacturer ? "Machine" : "Work centre", sort: r => r.name, filter: { kind: "text", value: r => r.name } },
     { key: "code", label: "Code", sort: r => r.code, filter: { kind: "text", value: r => r.code } },
     { key: "capacity", label: "Batch capacity", align: "right", sort: r => r.maxLoad ?? 0 },
     { key: "labourRate", label: "Labour / hour", align: "right", sort: r => r.labourRate },
     { key: "overheadRate", label: "Overhead / hour", align: "right", sort: r => r.overheadRate },
     { key: "totalRate", label: "Total / hour", align: "right", sort: r => r.labourRate + r.overheadRate, descFirst: true },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
-  ], []);
-  const lv = useListView(listRows, WC_COLS, { storageKey: "work-centres", defaultSort: "name" });
+  ], [inCoManufacturer]);
+  const lv = useListView(shown, WC_COLS, { storageKey: "work-centres", defaultSort: "name" });
 
   return (
     <ListPage>
@@ -66,17 +83,18 @@ export function WorkCentreRegister() {
         <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="work centre" plural="work centres" />
+          <ListFilterBar label="Which to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder={`Search ${noun}, step…`} />
+          <ListToolbar lv={lv} noun={noun} filtered={!!q.trim()} />
           <ListChips lv={lv} />
           <ListScroll lv={lv} empty={listRows.length === 0
             ? "No work centres yet. Add one — a sewing line, a cutting table, a dye house — with its hourly rates."
-            : "No work centres match the current filters."}>
+            : "Nothing here. Try another tab, or clear the search and filters."}>
             <table className={listTable}>
-              <ListHead lv={lv} />
+              <ListHead lv={lv} trailing={1} />
               <tbody>
                 {lv.rows.map(r => (
-                  <tr key={r.id} onClick={() => setEdit(r)} className={`${listRow()} cursor-pointer`}>
-                    <td className="px-2 py-2 text-stone-100 font-medium">{r.name}</td>
+                  <tr key={r.id} onClick={e => openRow(e, () => setEdit(r))} className={`${listRow()} cursor-pointer`}>
+                    <td className="px-2 py-2"><button type="button" onClick={() => setEdit(r)} className="text-stone-100 font-medium text-left hover:text-sky-400 hover:underline">{r.name}</button></td>
                     <td className="px-2 py-2 font-mono text-[12px] text-stone-400">{r.code || "—"}</td>
                     <td className={`${listNumCell} text-stone-300`}>
                       {r.maxLoad ? <>{fmt.qty(r.maxLoad)} {r.loadUom ?? ""}{r.parallelUnits > 1 ? <span className="text-stone-500"> × {r.parallelUnits}</span> : null}</> : <span className="text-stone-600">no limit</span>}
@@ -85,10 +103,16 @@ export function WorkCentreRegister() {
                     <td className={`${listNumCell} text-stone-300`}>{fmt.money(r.overheadRate, ccy)}</td>
                     <td className={`${listNumCell} text-stone-100`}>{fmt.money(r.labourRate + r.overheadRate, ccy)}</td>
                     <td className="px-2 py-2 text-stone-400">{r.status}</td>
+                    <td className="px-2 py-2 text-right">
+                      <RowMenu label={r.name} items={[
+                        { label: isAdmin ? "Edit" : "Open", icon: PencilLine, onClick: () => setEdit(r) },
+                        isAdmin && (r.status === "Inactive" ? { label: "Make active", icon: Power, onClick: () => setStatus(r, "Active") } : { label: "Make inactive", icon: Power, danger: true, onClick: () => setStatus(r, "Inactive") }),
+                      ]} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="work centre" plural="work centres" />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun={noun} trailing={1} />}
             </table>
           </ListScroll>
         </>

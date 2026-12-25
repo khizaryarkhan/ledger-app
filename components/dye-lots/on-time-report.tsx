@@ -4,6 +4,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { openRow } from "@/components/row-actions";
 import { controlCompact, t, th } from "@/components/form-kit";
 import { fmt, formatDate, localToday } from "@/lib/format";
 import { ON_TIME_LABELS, type OnTimeScore, type OnTimeStatus } from "@/lib/dyeing/on-time";
@@ -18,6 +20,8 @@ export function OnTimeReport() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [data, setData] = useState<Data | null>(null);
+  const [customer, setCustomer] = useState<string | null>(null);   // showing one customer's lots
+  const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,6 +36,9 @@ export function OnTimeReport() {
   const head = (label: string, right?: boolean) => <th className={`${th}${right ? " text-right" : ""}`}>{label}</th>;
   const cell = "px-2.5 py-2";
   const o = data?.overall;
+  // A customer outside the new dates is not a filter any more.
+  const only = data?.customers.some(c => c.customer === customer) ? customer : null;
+  const lots = (data?.lots ?? []).filter(l => !only || l.customer === only);
 
   return (
     <div className="flex flex-col h-[calc(100vh-44px)]">
@@ -60,8 +67,8 @@ export function OnTimeReport() {
                 <thead><tr className="border-b border-stone-800">{head("Customer")}{head("On time", true)}{head("Late", true)}{head("Overdue", true)}{head("Held", true)}{head("Score", true)}</tr></thead>
                 <tbody>
                   {data.customers.map(c => (
-                    <tr key={c.customerId} className="border-b border-stone-800/60">
-                      <td className={`${cell} text-stone-200`}>{c.customer}</td>
+                    <tr key={c.customerId} className={`border-b border-stone-800/60 cursor-pointer hover:bg-stone-800/50 ${only === c.customer ? "bg-emerald-500/10" : ""}`} onClick={e => openRow(e, () => setCustomer(only === c.customer ? null : c.customer))}>
+                      <td className={`${cell} text-stone-200`}><button type="button" aria-pressed={only === c.customer} onClick={() => setCustomer(only === c.customer ? null : c.customer)} className="text-left hover:text-sky-400 hover:underline">{c.customer}</button></td>
                       {[c.on_time, c.late, c.overdue, c.held].map((v, i) => <td key={i} className={`${cell} text-right tabular-nums text-stone-300`}>{v}</td>)}
                       <td className={`${cell} text-right tabular-nums text-stone-200`}>{pct(c.pct)}</td>
                     </tr>
@@ -69,12 +76,13 @@ export function OnTimeReport() {
                 </tbody>
               </table>
             )}
-            {data.lots.length === 0 ? <p className={t.secondary}>No dye lots in this period.</p> : (
+            {only && <p className="text-[12px] text-stone-300">Showing the dye lots of {only}. <button type="button" onClick={() => setCustomer(null)} className="text-sky-400 hover:underline">Show all customers</button></p>}
+            {lots.length === 0 ? <p className={t.secondary}>No dye lots in this period.</p> : (
               <table className="w-full text-[13px]">
                 <thead><tr className="border-b border-stone-800">{head("Dye lot")}{head("Customer")}{head("Colour")}{head("Due")}{head("Delivered")}{head("Status")}{head("Days late", true)}</tr></thead>
                 <tbody>
-                  {data.lots.map(l => (
-                    <tr key={l.id} className="border-b border-stone-800/60">
+                  {lots.map(l => (
+                    <tr key={l.id} className="border-b border-stone-800/60 cursor-pointer hover:bg-stone-800/50" onClick={e => openRow(e, () => router.push(`/supply-chain/dye-lots/${l.id}`))}>
                       <td className={cell}><Link href={`/supply-chain/dye-lots/${l.id}`} className="font-mono text-stone-200 hover:underline">{l.dyeLotNo}</Link></td>
                       <td className={`${cell} text-stone-300`}>{l.customer}</td>
                       <td className={`${cell} text-stone-300`}>{l.shade}</td>

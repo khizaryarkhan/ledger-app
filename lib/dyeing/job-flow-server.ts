@@ -13,7 +13,7 @@ import { qualityStatus } from "@/lib/dyeing/loss";
 import { REPORT_CHECK } from "@/lib/dyeing/testing";
 import { requiresLabDip } from "@/lib/dyeing/preflight";
 import { limitsFor, waitingForReport } from "@/lib/dyeing/testing-server";
-import { kg2 } from "@/lib/dyeing/dye-lot";
+import { KG_TOLERANCE, kg2 } from "@/lib/dyeing/dye-lot";
 import { byUrgency, jobFlow, type JobFlow } from "@/lib/dyeing/job-flow";
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -22,6 +22,9 @@ export type Job = {
   id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; colourCode: string | null; depth: string | null;
   processes: string[] | null; expectedDate: string | null; isSample: boolean; kg: number; rolls: number;
   machines: string[]; plannedStart: string | null; flow: JobFlow; toInvoice: { id: string; no: string | null }[];
+  deliveredKg: number;
+  /** Goods of this lot came back and are not finished with yet. */
+  reworking: boolean;
 };
 
 /** Kg handed back from each batch, and whether each delivered line is on an invoice. */
@@ -99,6 +102,8 @@ async function jobs(orgId: string, id: string | null): Promise<Job[]> {
       id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shade, colourCode: code, depth, processes: d.processes,
       expectedDate: d.expectedDate, isSample: d.isSample, kg, rolls: own.reduce((s, l) => s + (l.rolls ?? 0), 0),
       machines: [...new Set(live.map(b => b.machine))], plannedStart: live.map(b => b.plannedStart).filter(Boolean).sort()[0] ?? null, toInvoice,
+      deliveredKg: kg2(sent.filter(x => mine.some(b => b.id === x.batchId)).reduce((s, x) => s + x.qty, 0)),
+      reworking: waitingFor(d.id) > KG_TOLERANCE || mine.some(b => b.fromReturn && b.status !== "Cancelled" && leftOf(b) > KG_TOLERANCE),
       flow: jobFlow({
         kg, reworkWaiting: waitingFor(d.id), reportRequired: report.required, toInvoice,
         unchargedKg: sent.filter(x => redyes.has(x.batchId) && !x.billed).reduce((s, x) => s + x.qty, 0),

@@ -1,23 +1,29 @@
 "use client";
 
-/** Goods sent back to be worked again: what came back, whose fault, what is still waiting for a batch. */
+/** Goods sent back to be worked again: what came back, whose fault, what is still waiting for a batch. One row per returned line. */
 
-import { useEffect, useState } from "react";
-import { Undo2 } from "lucide-react";
-import { Drawer, DrawerFooter, Field, SelectField, control, controlInset, th, t } from "@/components/form-kit";
+import { useEffect, useMemo, useState } from "react";
+import { ExternalLink, Image as ImageIcon, Layers, Loader2, Undo2 } from "lucide-react";
+import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
+import {
+  useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
+  listTable, listRow, listNumCell, type ListColumn,
+} from "@/components/list-view";
+import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
 import { ReworkDrawer } from "@/components/customer-stock/rework-drawer";
+import { ReworkReturnDrawer, faultLabel, workLabel, type ReworkLine, type ReworkReturn } from "@/components/customer-stock/rework-return-drawer";
 import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo";
-import { Button, Toast } from "@/components/ui";
+import { Button, EmptyState, Toast } from "@/components/ui";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
-import { REWORK_FAULTS, REWORK_WORK } from "@/lib/dyeing/rework";
+import { matches } from "@/lib/dyeing/batch-list";
+import { reworkTab, type ReworkTab } from "@/lib/dyeing/list-steps";
 
-type Line = {
-  id: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; shade: string | null; noOriginal: boolean;
-  weight: number; rolls: number | null; reason: string; fault: string; work: string; charge: boolean; over: number; overReason: string | null;
-  pending: number; batches: { no: string | null; status: string }[];
+type Row = ReworkLine & { ret: ReworkReturn; at: Exclude<ReworkTab, "all"> };
+const STATE: Record<Row["at"], { label: string; tone: string }> = {
+  plan: { label: "To plan", tone: "text-amber-400" }, work: { label: "Being reworked", tone: "text-sky-400" },
+  done: { label: "Reworked", tone: "text-emerald-400" }, void: { label: "Void", tone: "text-stone-500 line-through" },
 };
-type Return = { id: string; receiptNo: string | null; receivedDate: string; gatePassNo: string | null; expectedDate: string | null; status: string; partyName: string; photoName: string | null; lines: Line[] };
 
 const send = async (url: string, method: string, body?: unknown) => {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -27,91 +33,106 @@ const send = async (url: string, method: string, body?: unknown) => {
 };
 
 export function ReworkReturnsPage() {
-  const [rows, setRows] = useState<Return[] | null>(null);
+  const [returns, setReturns] = useState<ReworkReturn[] | null>(null);
   const [adding, setAdding] = useState(false);
-  const [planning, setPlanning] = useState<Line | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);   // return shown in full
+  const [planning, setPlanning] = useState<ReworkLine | null>(null);
+  const [tab, setTab] = useState<ReworkTab>("all");
+  const [q, setQ] = useState("");
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
 
   async function load() {
-    try { setRows((await send("/api/customer-stock/rework", "GET")).returns); }
-    catch (e: any) { setRows([]); say(e.message, "error"); }
+    try { setReturns((await send("/api/customer-stock/rework", "GET")).returns); }
+    catch (e: any) { setReturns(r => r ?? []); say(e.message, "error"); }
   }
   useEffect(() => { load(); }, []);
 
   async function act(fn: () => Promise<unknown>, done: string) {
     try { await fn(); say(done); await load(); } catch (e: any) { say(e.message, "error"); }
   }
-  async function voidIt(r: Return) {
+  async function voidIt(r: ReworkReturn) {
     if (!await askConfirm(`Void return ${r.receiptNo ?? ""} from ${r.partyName}? This only works while the goods are untouched.`)) return;
     act(() => send(`/api/customer-stock/rework/${r.id}`, "DELETE"), "Return voided");
   }
+  const plan = (l: ReworkLine) => { setOpened(null); setPlanning(l); };
+
+  const rows = useMemo<Row[]>(() => (returns ?? []).flatMap(ret => ret.lines.map(l => ({ ...l, ret, at: reworkTab({ returnStatus: ret.status, pending: l.pending, batches: l.batches }) }))), [returns]);
+  const found = useMemo(() => rows.filter(r => matches(q, [r.ret.receiptNo, r.ret.partyName, r.ret.gatePassNo, r.lotNo, r.sourceLotNo, r.itemName, r.shade, r.reason, ...r.batches.map(b => b.no)])), [rows, q]);
+  const shown = useMemo(() => found.filter(r => tab === "all" || r.at === tab), [found, tab]);
+  const tabs = ([["all", "All"], ["plan", "To plan"], ["work", "Being reworked"], ["done", "Reworked"], ["void", "Void"]] as [ReworkTab, string][])
+    .map(([key, label]): { key: ReworkTab; label: string; count: number } => ({ key, label, count: found.filter(r => key === "all" || r.at === key).length }));
+  const COLS = useMemo<ListColumn<Row>[]>(() => [
+    { key: "no", label: "Return", sort: r => r.ret.receiptNo, filter: { kind: "text", value: r => `${r.ret.receiptNo ?? ""} ${r.ret.gatePassNo ?? ""}` } },
+    { key: "customer", label: "Customer", sort: r => r.ret.partyName, filter: { kind: "multi", value: r => r.ret.partyName } },
+    { key: "received", label: "Received", sort: r => r.ret.receivedDate, descFirst: true },
+    { key: "lot", label: "Lot", sort: r => r.lotNo, filter: { kind: "text", value: r => `${r.lotNo ?? ""} ${r.sourceLotNo ?? ""}` } },
+    { key: "item", label: "Material and shade", sort: r => r.itemName, filter: { kind: "text", value: r => `${r.itemName} ${r.shade ?? ""}` } },
+    { key: "kg", label: "Returned kg", align: "right", sort: r => r.weight, descFirst: true, sum: r => (r.at === "void" ? 0 : r.weight), sumFormat: n => fmt.weight(n) },
+    { key: "reason", label: "Reason", sort: r => r.reason, filter: { kind: "multi", value: r => r.reason } },
+    { key: "fault", label: "Fault", sort: r => faultLabel(r.fault), filter: { kind: "multi", value: r => faultLabel(r.fault) } },
+    { key: "state", label: "Status", sort: r => STATE[r.at].label },
+  ], []);
+  const lv = useListView(shown, COLS, { storageKey: "rework-returns", defaultSort: "received", defaultDir: "desc" });
+  const current = returns?.find(r => r.id === opened);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-44px)]">
-      <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0 flex items-start gap-4">
-        <div>
-          <h1 className="text-[20px] font-semibold text-white tracking-tight">Rework returns</h1>
-          <p className="text-[13px] text-stone-400 mt-0.5">Goods customers sent back after delivery. They go back on their original lot and are reworked in their own batches.</p>
-        </div>
-        <div className="ml-auto"><Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button></div>
-      </div>
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-        {!rows ? <p className="text-[13px] text-stone-500">Loading…</p> : rows.length === 0 ? <p className={t.secondary}>Nothing has come back.</p> : rows.map(r => (
-          <div key={r.id} className="rounded-lg border border-stone-800">
-            <div className="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-stone-800 text-[13px]">
-              <span className="font-mono text-stone-200">{r.receiptNo}</span>
-              <span className="text-stone-200">{r.partyName}</span>
-              <span className="text-stone-500">Gate pass {r.gatePassNo} · received {formatDateShort(r.receivedDate)}{r.expectedDate ? ` · Expected Completion Date ${formatDateShort(r.expectedDate)}` : ""}</span>
-              <span className="ml-auto" />
-              {r.photoName ? <a href={`/api/customer-stock/${r.id}/photo`} target="_blank" rel="noopener noreferrer" className="text-[12px] text-sky-400 hover:underline">Photo</a> : r.status !== "Void" && (
-                <label className="text-[12px] text-stone-500 hover:text-stone-200 cursor-pointer">Add photo
-                  <input type="file" accept="image/*,application/pdf" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) act(() => uploadGatePassPhoto(r.id, f), "Photo saved"); }} />
-                </label>
-              )}
-              {r.status === "Void" ? <span className="text-stone-500">Void</span> : <button className="text-[12px] text-stone-500 hover:text-rose-400" onClick={() => voidIt(r)}>Void</button>}
-            </div>
-            <table className="w-full text-[12px]">
-              <thead><tr className="border-b border-stone-800">
-                <th className={th}>Lot</th><th className={th}>Material and shade</th><th className={`${th} text-right`}>Returned kg</th><th className={th}>Reason and work</th><th className={th}>Fault</th><th className={th}>Rework batches</th>
-              </tr></thead>
-              <tbody>
-                {r.lines.map(l => (
-                  <tr key={l.id} className="border-b border-stone-800/60 last:border-0">
-                    <td className="px-2.5 py-1.5 font-mono text-stone-300">{l.lotNo ?? "—"}<div className="font-sans text-[11px] text-stone-500">{l.sourceLotNo}{l.noOriginal ? " · no original" : ""}</div></td>
-                    <td className="px-2.5 py-1.5 text-stone-200">{l.itemName}<div className="text-[11px] text-stone-500">{l.shade}</div></td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-100">{fmt.qty(l.weight)}{l.over ? <div className="text-[11px] text-amber-400" title={l.overReason ?? ""}>{fmt.qty(l.over)} over delivered</div> : null}</td>
-                    <td className="px-2.5 py-1.5 text-stone-300">{l.reason}<div className="text-[11px] text-stone-500">{REWORK_WORK.find(w => w.value === l.work)?.label}</div></td>
-                    <td className="px-2.5 py-1.5">
-                      <select aria-label="Whose fault" className={`${control} h-8 text-[12px]`} value={l.fault} disabled={r.status === "Void"}
-                        onChange={e => act(() => send(`/api/customer-stock/rework/lines/${l.id}`, "PATCH", { fault: e.target.value, charge: e.target.value === "exporter" && l.charge }), "Saved")}>
-                        {REWORK_FAULTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                      </select>
-                      {l.fault === "exporter" && (
-                        <label className="flex items-center gap-1.5 mt-1 text-[11px] text-stone-400">
-                          <input type="checkbox" checked={l.charge} disabled={r.status === "Void"} onChange={e => act(() => send(`/api/customer-stock/rework/lines/${l.id}`, "PATCH", { fault: l.fault, charge: e.target.checked }), "Saved")} /> To be charged
-                        </label>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-1.5 text-stone-300">
-                      {l.batches.map(b => <div key={b.no}>{b.no} · {b.status}</div>)}
-                      {l.pending > 0 && <button className="text-sky-400 hover:underline" onClick={() => setPlanning(l)}>Plan rework batch ({fmt.qty(l.pending)} kg)</button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
-      </div>
+    <ListPage>
+      <ListPageHeader title="Rework returns" subtitle="Goods customers sent back after delivery. They go back on their original lot and are reworked in their own batches.">
+        <Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button>
+      </ListPageHeader>
+      {!returns ? <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
+        : rows.length === 0 ? <div className="p-6"><EmptyState icon={Undo2} title="Nothing has come back" description="When a customer sends finished goods back, record them here. They keep their original lot, and you plan a rework batch for them." action={<Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button>} /></div>
+        : (
+          <>
+            <ListFilterBar label="Returns to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search return, customer, lot…" />
+            <ListToolbar lv={lv} noun="returned line" filtered={!!q.trim()} />
+            <ListChips lv={lv} />
+            <ListScroll lv={lv} empty="No returns here. Try another tab, or clear the search and filters.">
+              <table className={listTable}>
+                <ListHead lv={lv} trailing={1} />
+                <tbody>
+                  {lv.rows.map(r => (
+                    <tr key={r.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, () => setOpened(r.ret.id))}>
+                      <td className="px-2 py-2"><RowOpen onOpen={() => setOpened(r.ret.id)}>{r.ret.receiptNo ?? "Return"}</RowOpen>{r.ret.gatePassNo ? <div className="text-[11px] text-stone-500">Gate pass {r.ret.gatePassNo}</div> : null}</td>
+                      <td className="px-2 py-2 text-stone-200">{r.ret.partyName}</td>
+                      <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(r.ret.receivedDate)}</td>
+                      <td className="px-2 py-2 font-mono text-[12px] text-stone-300">{r.lotNo ?? "—"}{r.sourceLotNo ? <div className="font-sans text-[11px] text-stone-500">{r.sourceLotNo}</div> : null}</td>
+                      <td className="px-2 py-2 text-stone-300">{r.itemName}{r.shade ? <div className="text-[11px] text-stone-500">{r.shade}</div> : null}</td>
+                      <td className={`${listNumCell} text-stone-200`}>{fmt.weight(r.weight)}{r.over > 0 ? <div className="text-[11px] text-amber-400">{fmt.weight(r.over)} over delivered</div> : null}</td>
+                      <td className="px-2 py-2 text-stone-300">{r.reason}<div className="text-[11px] text-stone-500">{workLabel(r.work)}</div></td>
+                      <td className="px-2 py-2 text-stone-300">{faultLabel(r.fault)}{r.fault === "exporter" && r.charge ? <div className="text-[11px] text-stone-500">To be charged</div> : null}</td>
+                      <td className="px-2 py-2"><span className={STATE[r.at].tone}>{STATE[r.at].label}</span>{r.batches.map((b, i) => <div key={b.no ?? i} className="text-[11px] text-stone-500">{b.no} {b.status.toLowerCase()}</div>)}</td>
+                      <td className="px-2 py-2">
+                        <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
+                          {r.at === "plan" && <Button size="sm" variant="secondary" onClick={() => plan(r)}>Plan batch</Button>}
+                          <RowMenu label={r.ret.receiptNo ?? "this return"} items={[
+                            { label: "Open return", icon: ExternalLink, onClick: () => setOpened(r.ret.id) },
+                            r.batches.length > 0 && { label: "Open Machine Batches", icon: Layers, href: "/supply-chain/loads" },
+                            !!r.ret.photoName && { label: "View gate pass photo", icon: ImageIcon, onClick: () => { window.open(`/api/customer-stock/${r.ret.id}/photo`, "_blank", "noopener"); } },
+                            r.at !== "void" && { label: "Void the whole return", icon: Undo2, danger: true, onClick: () => voidIt(r.ret) },
+                          ]} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                {lv.rows.length > 0 && <ListFoot lv={lv} noun="returned line" trailing={1} />}
+              </table>
+            </ListScroll>
+          </>
+        )}
+      {current && <ReworkReturnDrawer ret={current} onClose={() => setOpened(null)} onPlan={plan} onVoid={() => voidIt(current)}
+        onPhoto={f => act(() => uploadGatePassPhoto(current.id, f), "Photo saved")}
+        onFault={(l, fault, charge) => act(() => send(`/api/customer-stock/rework/lines/${l.id}`, "PATCH", { fault, charge }), "Saved")} />}
       {adding && <ReworkDrawer onClose={() => setAdding(false)} onDone={m => { setAdding(false); say(m); load(); }} />}
       {planning && <PlanDrawer line={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); say(m); load(); }} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
-    </div>
+    </ListPage>
   );
 }
 
-function PlanDrawer({ line, onClose, onDone }: { line: Line; onClose: () => void; onDone: (m: string) => void }) {
+function PlanDrawer({ line, onClose, onDone }: { line: ReworkLine; onClose: () => void; onDone: (m: string) => void }) {
   const [machines, setMachines] = useState<{ id: string; name: string; status?: string }[]>([]);
   const [form, setForm] = useState({ workCentreId: "", qty: String(line.pending), plannedStart: localToday() });
   const [saving, setSaving] = useState(false);

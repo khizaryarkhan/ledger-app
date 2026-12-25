@@ -7,11 +7,16 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Ban, ExternalLink, HandCoins, Plus, ReceiptText, RefreshCw, RotateCcw } from "lucide-react";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, type ListColumn,
 } from "@/components/list-view";
+import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
+import { useIsAdmin } from "@/components/use-is-admin";
+import { matches } from "@/lib/dyeing/batch-list";
+import { claimStep, claimTab, type ClaimTab } from "@/lib/dyeing/list-steps";
+import { askConfirm } from "@/lib/dialogs";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, th, t } from "@/components/form-kit";
 import { ClaimDrawer, type Claim } from "@/components/customer-stock/claim-drawer";
@@ -32,18 +37,33 @@ export function ClaimsRegister() {
   }
   useEffect(() => { load(); }, []);
 
+  const isAdmin = useIsAdmin();
+  const [tab, setTab] = useState<ClaimTab>("all");
+  const [q, setQ] = useState("");
+  async function setStatus(r: Claim, status: string, ask: string, done: string) {
+    if (ask && !await askConfirm(ask)) return;
+    const res = await fetch(`/api/customer-stock/claims/${r.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setToast({ message: d?.error || "That did not work.", type: "error" }); return; }
+    setToast({ message: `${r.claimNo} ${done}`, type: "success" }); load();
+  }
+
   const list = rows ?? [];
+  const found = useMemo(() => (rows ?? []).filter(r => matches(q, [r.claimNo, r.partyName, r.lotNo, r.sourceLotNo, r.itemName, r.note])), [rows, q]);
+  const shown = useMemo(() => found.filter(r => tab === "all" || claimTab(r.status) === tab), [found, tab]);
+  const tabs = ([["all", "All"], ["Open", "To agree"], ["Agreed", "To credit"], ["settled", "Settled"]] as [ClaimTab, string][])
+    .map(([key, label]): { key: ClaimTab; label: string; count: number } => ({ key, label, count: found.filter(r => key === "all" || claimTab(r.status) === key).length }));
   const COLS = useMemo<ListColumn<Claim>[]>(() => [
     { key: "no", label: "Claim", sort: r => r.claimNo, filter: { kind: "text", value: r => r.claimNo ?? "" } },
     { key: "customer", label: "Customer", sort: r => r.partyName ?? "", filter: { kind: "multi", value: r => r.partyName ?? "" } },
     { key: "lot", label: "Lot", sort: r => r.lotNo, filter: { kind: "text", value: r => `${r.lotNo ?? ""} ${r.sourceLotNo ?? ""}` } },
     { key: "item", label: "Item", sort: r => r.itemName ?? "", filter: { kind: "multi", value: r => r.itemName ?? "" } },
     { key: "over", label: "Above tolerance", align: "right", sort: r => r.abnormalQty, descFirst: true },
-    { key: "amount", label: "Agreed amount", align: "right", sort: r => r.amount ?? -1, sum: r => (r.status === "Withdrawn" ? 0 : r.amount ?? 0) },
+    { key: "amount", label: "Agreed amount", align: "right", sort: r => r.amount ?? -1, sum: r => (r.status === "Withdrawn" ? 0 : r.amount ?? 0), sumFormat: n => fmt.num2(n) },
     { key: "raised", label: "Raised", sort: r => String(r.createdAt), descFirst: true },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
-  const lv = useListView(list, COLS, { storageKey: "loss-claims", defaultSort: "raised" });
+  const lv = useListView(shown, COLS, { storageKey: "loss-claims", defaultSort: "raised" });
   const current = list.find(r => r.id === open) ?? null;
 
   return (
@@ -54,15 +74,16 @@ export function ClaimsRegister() {
       </ListPageHeader>
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
         <>
-          <ListToolbar lv={lv} noun="claim" />
+          <ListFilterBar label="Claims to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search claim, customer, lot…" />
+          <ListToolbar lv={lv} noun="claim" filtered={!!q.trim()} />
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty={list.length === 0 ? "No claims yet. When a customer's lot loses more than its tolerance, raise a claim for it here." : "No claims match the current filters."}>
+          <ListScroll lv={lv} empty={list.length === 0 ? "No claims yet. When a customer's lot loses more than its tolerance, raise a claim for it here." : "No claims here. Try another tab, or clear the search and filters."}>
             <table className={listTable}>
-              <ListHead lv={lv} />
+              <ListHead lv={lv} trailing={1} />
               <tbody>
                 {lv.rows.map(r => (
-                  <tr key={r.id} onClick={() => setOpen(r.id)} className={`${listRow()} cursor-pointer`}>
-                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.claimNo}</td>
+                  <tr key={r.id} onClick={e => openRow(e, () => setOpen(r.id))} className={`${listRow()} cursor-pointer`}>
+                    <td className="px-2 py-2"><RowOpen onOpen={() => setOpen(r.id)}>{r.claimNo ?? "Claim"}</RowOpen></td>
                     <td className="px-2 py-2 text-stone-300">{r.partyName}</td>
                     <td className="px-2 py-2"><span className="text-stone-200">{r.sourceLotNo ?? "—"}</span> <span className="text-[12px] text-stone-500">{r.lotNo}</span></td>
                     <td className="px-2 py-2 text-stone-400">{r.itemName}</td>
@@ -70,10 +91,22 @@ export function ClaimsRegister() {
                     <td className={`${listNumCell} text-stone-200`}>{r.amount == null ? "—" : fmt.num2(r.amount)}</td>
                     <td className="px-2 py-2 text-stone-400">{formatDate(String(r.createdAt).slice(0, 10))}</td>
                     <td className={`px-2 py-2 ${TONE[r.status] ?? ""}`}>{r.status}</td>
+                    <td className="px-2 py-2">
+                      <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
+                        {isAdmin && claimStep(r.status) && <Button size="sm" variant="secondary" onClick={() => setOpen(r.id)}>{claimStep(r.status)}</Button>}
+                        <RowMenu label={r.claimNo ?? "this claim"} items={[
+                          { label: "Open claim", icon: ExternalLink, onClick: () => setOpen(r.id) },
+                          !!r.creditEntryId && { label: "Open credit note", icon: ReceiptText, href: `/accounting/transactions/${r.creditEntryId}` },
+                          isAdmin && claimStep(r.status) && { label: "Customer accepts the loss", icon: HandCoins, onClick: () => setStatus(r, "Waived", `Waive ${r.claimNo}? This records that the customer accepts the loss.`, "waived") },
+                          isAdmin && (r.status === "Agreed" || r.status === "Waived") && { label: "Reopen", icon: RotateCcw, onClick: () => setStatus(r, "Open", "", "reopened") },
+                          isAdmin && (claimStep(r.status) || r.status === "Waived") && { label: "Withdraw claim", icon: Ban, danger: true, onClick: () => setStatus(r, "Withdrawn", `Withdraw ${r.claimNo}? The lot can be claimed again later.`, "withdrawn") },
+                        ]} />
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="claim" />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="claim" trailing={1} />}
             </table>
           </ListScroll>
         </>

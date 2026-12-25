@@ -7378,4 +7378,5 @@ After a poor demo ("does not follow a structured process"): the parts worked but
 - **`Toast` takes `toast={...}`.** Seven dyehouse screens passed `message=` and drew nothing, so every refusal was silent. It is typed now; do not loosen it to `any`.
 - **A list row is something to work from** (`components/row-actions.tsx`): the whole row opens the record (`openRow`/`RowOpen`), the likely next step is ONE
   named button, everything else is in `RowMenu` with its name. Never a line of unlabelled icons. Tabs with counts (`StatusTabs`) and a search sit above.
-  A refresh after an action must not blank the list. Used by Machine Batches, Receive Goods and Customer Deliveries; use it for any other list.
+  A refresh after an action must not blank the list. Every Co-Manufacturer list uses it; use it for any other list. Dye Lots reads the
+  Job Board's own data, so the two can never name a different stage.

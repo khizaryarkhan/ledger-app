@@ -8,7 +8,7 @@
  * a seasoning blend and a plating bath are all formulas.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, DrawerFooter, Field, Section, SelectField, cell, controlInset, th, t } from "@/components/form-kit";
@@ -32,7 +32,9 @@ const blank = (): Line => ({ key: key(), itemId: "", basis: "pct_weight", amount
 const STATUS_TONE: Record<string, string> = { Draft: "text-stone-300", Trial: "text-sky-400", Approved: "text-emerald-400", Retired: "text-stone-500" };
 const DECISION_TONE: Record<string, string> = { Pending: "text-stone-400", Approved: "text-emerald-400", Adjust: "text-amber-400", Rejected: "text-rose-400" };
 
-export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
+export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged }: {
+  /** Open scrolled to the trials. */
+  atTrials?: boolean;
   id: string | null; items: Item[]; parties: Party[]; onClose: () => void; onChanged: (message: string, openId?: string) => void;
 }) {
   const [full, setFull] = useState<Full | null>(null);
@@ -55,6 +57,9 @@ export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
     setLines(d.lines.length ? d.lines.map((l: any) => ({ key: key(), itemId: l.itemId, basis: l.basis, amount: String(l.amount), unit: l.unit ?? "", step: l.step ?? "" })) : [blank()]);
   }
   useEffect(() => { load(); }, [id]);
+  const trialsAt = useRef<HTMLDivElement>(null);
+  const loadedId = full?.id;
+  useEffect(() => { if (atTrials && loadedId) trialsAt.current?.scrollIntoView({ block: "start" }); }, [atTrials, loadedId]);
 
   const editable = !full || canEditFormula(full.status);
   const set = (k: keyof typeof f, v: string) => setF(p => ({ ...p, [k]: v }));
@@ -177,7 +182,7 @@ export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
           <Section title="Process notes"><textarea className={`${controlInset} min-h-[72px]`} value={f.processNotes} disabled={!editable} onChange={e => set("processNotes", e.target.value)} placeholder="Temperatures, times, order of steps… as the team follows them." /></Section>
 
           {full && (
-            <Section title="Trials" desc="A small sample sent to the customer. If there are trials, the latest must be approved before the formula can be.">
+            <div ref={trialsAt}><Section title="Trials" desc="A small sample sent to the customer. If there are trials, the latest must be approved before the formula can be.">
               <div className="space-y-2">
                 {full.trials.length === 0 && <p className={t.secondary}>No trial recorded.</p>}
                 {full.trials.map(tr => (
@@ -203,7 +208,7 @@ export function FormulaDrawer({ id, items, parties, onClose, onChanged }: {
                   </div>
                 )}
               </div>
-            </Section>
+            </Section></div>
           )}
 
           {full && (

@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
+import { ListSearch } from "@/components/list-chrome";
 
 /** Opens a row from a click anywhere on it, except on a control inside it or while text is being selected. */
 export function openRow(e: MouseEvent, open: () => void) {
@@ -100,6 +101,19 @@ export function StatusTabs<K extends string>({ tabs, value, onChange, label }: {
           {t.label} <span className="tabular-nums text-stone-400">{t.count}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The bar above a list: which records, and a search. */
+export function ListFilterBar<K extends string>({ tabs, value, onChange, label, q, onSearch, placeholder }: {
+  tabs: { key: K; label: string; count: number }[]; value: NoInfer<K>; onChange: (k: NoInfer<K>) => void; label: string;
+  q: string; onSearch: (q: string) => void; placeholder: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+      <StatusTabs label={label} tabs={tabs} value={value} onChange={onChange} />
+      <ListSearch value={q} onChange={onSearch} placeholder={placeholder} />
     </div>
   );
 }
