@@ -8,7 +8,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Play, Check, X, Layers, FlaskConical, ClipboardList, ClipboardCheck, Percent, Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2, Play, X, Layers, FlaskConical, ClipboardList, ClipboardCheck, Percent, Zap, Palette } from "lucide-react";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import { ChooseFormulaDrawer } from "@/components/loads/formula-drawer";
 import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
@@ -21,6 +22,9 @@ import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, type ListColumn,
 } from "@/components/list-view";
+import { ListSearch } from "@/components/list-chrome";
+import { RowMenu, RowOpen, StatusTabs, openRow } from "@/components/row-actions";
+import { batchStep, inTab, matches, type BatchStep, type BatchTab } from "@/lib/dyeing/batch-list";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDateShort } from "@/lib/format";
 
@@ -49,6 +53,9 @@ export function MachineLoads() {
   const [startFor, setStartFor] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);   // a dye lot batch being worked
   const [detailFor, setDetailFor] = useState<string | null>(null);
+  const [chosenTab, setTab] = useState<BatchTab | null>(null);
+  const [q, setQ] = useState("");
+  const router = useRouter();
   const [view, setView] = useState<"loads" | "loss">("loads");
   const [toleranceOpen, setToleranceOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
@@ -56,7 +63,7 @@ export function MachineLoads() {
   const say = (message: string, type = "success") => setToast({ message, type });
 
   async function load() {
-    setLoading(true);
+    // Only the first load blanks the page: refreshing after an action keeps the list and where you were in it.
     try {
       const res = await fetch("/api/production/batches");
       const d = await res.json();
@@ -79,7 +86,7 @@ export function MachineLoads() {
     { key: "machine", label: "Machine", sort: r => r.machine, filter: { kind: "multi", value: r => r.machine } },
     { key: "day", label: "Planned day", sort: r => r.plannedStart ?? "9999" },
     { key: "lot", label: "Dye lot", sort: r => r.dyeLotNo ?? "", filter: { kind: "text", value: r => r.dyeLotNo ?? "" } },
-    { key: "qty", label: "Weight", align: "right", sort: r => r.plannedQty, descFirst: true, sum: r => r.plannedQty },
+    { key: "qty", label: "Weight", align: "right", sort: r => r.plannedQty, descFirst: true, sum: r => r.plannedQty, sumFormat: n => fmt.weight(n) },
     { key: "factor", label: "Full", align: "right", sort: r => r.loadFactor ?? 0 },
     { key: "owner", label: "Customer", sort: r => r.ownerName ?? "", filter: { kind: "multi", value: r => r.ownerName ?? "Our own stock" } },
     { key: "lots", label: "From lots" },
@@ -88,7 +95,25 @@ export function MachineLoads() {
     { key: "quality", label: "Quality", sort: r => r.quality ?? "None", filter: { kind: "multi", value: r => (r.quality && r.quality !== "None" ? r.quality : "No checks") } },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
-  const lv = useListView(rows, COLS, { storageKey: "machine-loads", defaultSort: "day" });
+  // Work still to do first; everything when there is none.
+  const tab: BatchTab = chosenTab ?? (rows.some(r => inTab(r, "open")) ? "open" : "all");
+  const found = useMemo(() => rows.filter(r => matches(q, [r.batchNo, r.machine, r.dyeLotNo, r.ownerName, r.shade, r.formula?.code, r.formula?.name,
+    ...r.sources.flatMap(s => [s.lotNo, s.sourceLotNo, s.itemName])])), [rows, q]);
+  const shown = useMemo(() => found.filter(r => inTab(r, tab)), [found, tab]);
+  const tabs = ([["open", "To do"], ["Planned", "Planned"], ["Running", "Running"], ["Done", "Done"], ["Cancelled", "Cancelled"], ["all", "All"]] as [BatchTab, string][])
+    .map(([key, label]): { key: BatchTab; label: string; count: number } => ({ key, label, count: found.filter(r => inTab(r, key)).length }));
+  function doStep(r: Load, step: BatchStep) {
+    setDetailFor(null);
+    if (step.action === "formula") setFormulaFor(r);
+    else if (step.action === "start") setStartFor(r.id);
+    else if (step.action === "work") setWorking(r.id);
+    else if (step.action === "finish") setFinishFor(r);
+    else setDetailFor(r.id);
+  }
+  const rerunNos = useMemo(() => new Set(rows.filter(r => r.rerunOfNo && r.status !== "Cancelled").map(r => r.rerunOfNo!)), [rows]);
+  const detailRow = rows.find(r => r.id === detailFor);
+  const detailStep = detailRow ? batchStep(detailRow, rerunNos) : null;
+  const lv = useListView(shown, COLS, { storageKey: "machine-loads", defaultSort: "day" });
 
   return (
     <ListPage>
@@ -109,15 +134,21 @@ export function MachineLoads() {
         </div>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="batch" plural="batches" />
+          <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+            <StatusTabs label="Batches to show" tabs={tabs} value={tab} onChange={setTab} />
+            <ListSearch value={q} onChange={setQ} placeholder="Search batch, lot, customer…" />
+          </div>
+          <ListToolbar lv={lv} noun="batch" plural="batches" filtered={!!q.trim()} />
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty="No batches match the current filters.">
+          <ListScroll lv={lv} empty="No batches here. Try another tab, or clear the search and filters.">
             <table className={listTable}>
               <ListHead lv={lv} trailing={1} />
               <tbody>
-                {lv.rows.map(r => (
-                  <tr key={r.id} className={listRow()}>
-                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.batchNo}{r.rework ? <div className="font-sans text-[11px] text-sky-400">rework of returned goods</div> : null}{r.rerunOfNo ? <div className="font-sans text-[11px] text-amber-400">re-run of {r.rerunOfNo}</div> : null}</td>
+                {lv.rows.map(r => {
+                  const step = batchStep(r, rerunNos);
+                  return (
+                  <tr key={r.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, () => setDetailFor(r.id))}>
+                    <td className="px-2 py-2 text-[12px]"><RowOpen onOpen={() => setDetailFor(r.id)}>{r.batchNo ?? "Batch"}</RowOpen>{r.rework ? <div className="font-sans text-[11px] text-sky-400">rework of returned goods</div> : null}{r.rerunOfNo ? <div className="font-sans text-[11px] text-amber-400">re-run of {r.rerunOfNo}</div> : null}</td>
                     <td className="px-2 py-2 text-stone-300">{r.machine}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{r.plannedStart ? formatDateShort(r.plannedStart) : "—"}</td>
                     <td className="px-2 py-2 font-mono text-[12px]">{r.dyeLotId ? <Link href={`/supply-chain/dye-lots/${r.dyeLotId}`} className="text-sky-400 hover:underline">{r.dyeLotNo}</Link> : <span className="text-stone-600">—</span>}</td>
@@ -136,7 +167,7 @@ export function MachineLoads() {
                     <td className="px-2 py-2 text-[12px]">
                       {r.formula
                         ? <span className="text-stone-200"><span className="font-mono">{r.formula.code}</span> v{r.formula.version}</span>
-                        : r.status === "Planned" ? <button onClick={() => setFormulaFor(r)} className="text-sky-400 hover:underline">Choose formula</button> : <span className="text-stone-600">—</span>}
+                        : <span className="text-stone-500">{r.status === "Planned" ? "Not chosen" : "—"}</span>}
                     </td>
                     <td className={`${listNumCell} text-stone-300`}>
                       {r.outQty == null ? <span className="text-stone-600">—</span> : <>{fmt.weight(r.outQty)} {r.loadUom ?? ""}{r.lossPct != null ? <div className="text-[11px] text-stone-500">{r.lossPct < 0 ? `gain ${fmt.weight(-r.lossPct)} %` : `loss ${fmt.weight(r.lossPct)} %`}</div> : null}</>}
@@ -146,17 +177,21 @@ export function MachineLoads() {
                     </td>
                     <td className={`px-2 py-2 ${STATUS_STYLE[r.status] ?? "text-stone-300"}`}>{r.status}{r.downtimeMinutes ? <div className="text-[11px] text-amber-400">stopped {fmt.weight(r.downtimeMinutes)} min</div> : null}</td>
                     <td className="px-2 py-2">
-                      <div className="flex justify-end gap-1">
-                        <button title="Details, checks and re-run" aria-label="Batch details" onClick={() => setDetailFor(r.id)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardCheck size={14} /></button>
-                        {r.formula && <a href={`/print/weigh-out/${r.id}`} target="_blank" rel="noopener noreferrer" title="Weigh-out sheet" aria-label="Weigh-out sheet" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></a>}
-                        {r.formula && r.status === "Planned" && <button title="Change formula" onClick={() => setFormulaFor(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><FlaskConical size={14} /></button>}
-                        {r.status === "Planned" && <button title="Start" onClick={() => setStartFor(r.id)} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Play size={14} /></button>}
-                        {r.status === "Running" && <button title="Finish" onClick={() => (r.dyeLotId ? setWorking(r.id) : setFinishFor(r))} className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Check size={14} /></button>}
-                        {(r.status === "Planned" || (r.status === "Running" && !r.drainedAt)) && <button title="Cancel" onClick={() => move(r, "Cancelled")} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><X size={14} /></button>}
+                      <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
+                        {step && <Button size="sm" variant="secondary" onClick={() => doStep(r, step)}>{step.label}</Button>}
+                        <RowMenu label={r.batchNo ?? "this batch"} items={[
+                          { label: "Details, checks and re-run", icon: ClipboardCheck, onClick: () => setDetailFor(r.id) },
+                          !!r.dyeLotId && { label: `Open dye lot ${r.dyeLotNo ?? ""}`, icon: Palette, onClick: () => router.push(`/supply-chain/dye-lots/${r.dyeLotId}`) },
+                          r.status === "Planned" && !r.formula && { label: "Start without a formula", icon: Play, onClick: () => setStartFor(r.id) },
+                          r.status === "Planned" && !!r.formula && { label: "Change formula", icon: FlaskConical, onClick: () => setFormulaFor(r) },
+                          !!r.formula && { label: "Print weigh-out sheet", icon: ClipboardList, href: `/print/weigh-out/${r.id}` },
+                          (r.status === "Planned" || (r.status === "Running" && !r.drainedAt)) && { label: "Cancel batch", icon: X, danger: true, onClick: () => move(r, "Cancelled") },
+                        ]} />
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
               {lv.rows.length > 0 && <ListFoot lv={lv} noun="batch" plural="batches" trailing={1} />}
             </table>
@@ -166,7 +201,13 @@ export function MachineLoads() {
       {working && <FinishingDrawer batchId={working} onClose={() => { setWorking(null); load(); }} />}
       {startFor && <PreflightDrawer batchId={startFor} onClose={() => setStartFor(null)} onStarted={m => { setStartFor(null); say(m); load(); }} />}
       {finishFor && <FinishLoadDrawer load={finishFor} onClose={() => setFinishFor(null)} onDone={(msg, warn) => { setFinishFor(null); say(msg, warn ? "error" : "success"); setLossKey(k => k + 1); load(); }} />}
-      {detailFor && <LoadDetailDrawer id={detailFor} onClose={() => { setDetailFor(null); load(); }} onChanged={msg => { setDetailFor(null); say(msg); setLossKey(k => k + 1); load(); }} />}
+      {detailFor && <LoadDetailDrawer id={detailFor}
+        actions={detailRow && (
+          <>
+            {detailRow.dyeLotId && <Link href={`/supply-chain/dye-lots/${detailRow.dyeLotId}`} className="text-[13px] text-sky-400 hover:underline">Open dye lot {detailRow.dyeLotNo}</Link>}
+            {detailStep && detailStep.action !== "resolve" && <Button onClick={() => doStep(detailRow, detailStep)}>{detailStep.label}</Button>}
+          </>
+        )} onClose={() => { setDetailFor(null); load(); }} onChanged={msg => { setDetailFor(null); say(msg); setLossKey(k => k + 1); load(); }} />}
       {toleranceOpen && <ToleranceDrawer onClose={() => setToleranceOpen(false)} onChanged={() => setLossKey(k => k + 1)} />}
       {ratesOpen && <UtilityRatesDrawer onClose={() => setRatesOpen(false)} onChanged={() => {}} />}
       {formulaFor && <ChooseFormulaDrawer load={formulaFor} onClose={() => setFormulaFor(null)} onDone={msg => { setFormulaFor(null); say(msg); load(); }} />}

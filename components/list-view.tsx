@@ -84,6 +84,8 @@ export type ListColumn<T> = {
   money?: (r: T) => { amount: number; currency?: string | null };
   /** A plain number column that should be summed in the footer (counts, qty). */
   sum?: (r: T) => number;
+  /** How the footer shows that sum; quantities by default. */
+  sumFormat?: (n: number) => string;
   /** Hide the column (e.g. a card/list screen that drops one in some mode). */
   hidden?: boolean;
 };
@@ -511,7 +513,7 @@ export function ListFoot<T>({ lv, noun, plural, selectable = false, trailing = 0
             {c.money
               ? <MoneyStack totals={sumByCurrency(lv.rows, c.money)} className="text-white text-[13px] font-semibold" />
               : c.sum
-                ? <span className="text-white text-[13px] font-semibold">{fmt.qty(lv.rows.reduce((s, r) => s + (Number(c.sum!(r)) || 0), 0))}</span>
+                ? <span className="text-white text-[13px] font-semibold">{(c.sumFormat ?? fmt.qty)(lv.rows.reduce((s, r) => s + (Number(c.sum!(r)) || 0), 0))}</span>
                 : null}
           </td>
         ))}

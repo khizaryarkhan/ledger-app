@@ -83,6 +83,8 @@ async function main() {
     const d2 = await D.dyeLotDetail(orgId, second.id);
     check("the two gate pass shares add back exactly", d2.lines[0].gateShareKg === 210.5 && d.lines.find(l => l.lotId === t)!.gateShareKg! + d2.lines[0].gateShareKg! === 421);
     check("nothing is left waiting", (await mine()).length === 0);
+    const split = (await (await import("@/lib/dyeing/lot-receiving-server")).receivingByLot(orgId, [t])).get(t);
+    check("a lot split over two dye lots links to both", split?.dyeLots.map(x => x.id).sort().join() === [first.id, second.id].sort().join() && !!split?.receiptId, JSON.stringify(split));
 
     const old = await refused(B.createLoads(orgId, { lotIds: [t], loads: [{ workCentreId: machine, qty: 10 }] }, null));
     check("a line in a dye lot cannot be planned from stock", /dye lot/.test(old), old);

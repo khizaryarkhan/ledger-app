@@ -40,11 +40,13 @@ const VERDICT: Record<string, { label: string; tone: string }> = {
 };
 const at = (iso: string | null) => (iso ? `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)} UTC` : "—");
 
-export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: (message: string) => void }) {
+/** `actions` are the caller's own next steps, shown beside Close. */
+export function LoadDetailDrawer({ id, onClose, onChanged, actions }: { id: string; onClose: () => void; onChanged: (message: string) => void; actions?: React.ReactNode }) {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [chk, setChk] = useState({ name: "", result: "Pass", value: "", note: "" });
   const [re, setRe] = useState({ reason: "off_target", qty: "", plannedStart: "", note: "" });
+  const [unsaved, setUnsaved] = useState(false);   // weights typed but not saved
   const [ing, setIng] = useState<Ingredients | null>(null);
 
   async function load() {
@@ -83,7 +85,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
   return (
     <Drawer title={d ? `${d.batchNo ?? "Batch"} · ${d.machine}` : "Batch"} size="2xl" onClose={onClose}
       subtitle={d ? `${d.status}${d.ownerName ? ` · ${d.ownerName}` : ""}${d.rerunOfNo ? ` · re-run of ${d.rerunOfNo}${d.rerunReason ? ` (${d.rerunReason.toLowerCase()})` : ""}` : ""}` : undefined}
-      footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
+      footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><span className="flex items-center gap-3 shrink-0"><Button variant="ghost" onClick={onClose}>Close</Button>{unsaved ? <span className="text-[12px] text-amber-400">Save the weights first</span> : actions}</span></div>}>
       {!d ? <p className="text-[13px] text-stone-500">{err ?? "Loading…"}</p> : (
         <div className="space-y-6">
           <Section title="Result">
@@ -120,7 +122,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged }: { id: string; onClo
                   </table>
                 </div>
               ) : (
-                ing.hasFormula ? <WeighIngredients id={id} lines={ing.lines} call={call} onSaved={load} />
+                ing.hasFormula ? <div onInput={() => setUnsaved(true)}><WeighIngredients id={id} lines={ing.lines} call={call} onSaved={() => { setUnsaved(false); load(); }} /></div>
                   : <p className="text-[12px] text-stone-300">{ing.lines.map(l => `${fmt.qty(l.qty)} ${l.baseUom ?? ""} ${l.itemName}`).join(", ")} added at the bath.</p>
               )}
               {ing.consumed

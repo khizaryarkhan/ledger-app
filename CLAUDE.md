@@ -7376,3 +7376,6 @@ After a poor demo ("does not follow a structured process"): the parts worked but
 - **`components/jobs/actions.tsx` opens the drawer for a step** wherever it is shown. A new step = an action in job-flow plus one line there.
 - `fmt.weight` (2 decimals) is for READING weights; inputs and stored figures keep `fmt.qty`.
 - **`Toast` takes `toast={...}`.** Seven dyehouse screens passed `message=` and drew nothing, so every refusal was silent. It is typed now; do not loosen it to `any`.
+- **A list row is something to work from** (`components/row-actions.tsx`): the whole row opens the record (`openRow`/`RowOpen`), the likely next step is ONE
+  named button, everything else is in `RowMenu` with its name. Never a line of unlabelled icons. Tabs with counts (`StatusTabs`) and a search sit above.
+  A refresh after an action must not blank the list. Used by Machine Batches, Receive Goods and Customer Deliveries; use it for any other list.

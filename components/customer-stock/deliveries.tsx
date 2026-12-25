@@ -12,7 +12,9 @@ import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
   listTable, listRow, listNumCell, listCheckCell, listCheckbox, type ListColumn,
 } from "@/components/list-view";
-import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
+import { RowMenu, StatusTabs } from "@/components/row-actions";
+import { matches } from "@/lib/dyeing/batch-list";
+import { ListSearch, useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { InvoiceDeliveriesDrawer } from "@/components/customer-stock/invoice-drawer";
 import { RatesDrawer } from "@/components/customer-stock/rates-drawer";
 import { Button, Toast } from "@/components/ui";
@@ -23,7 +25,7 @@ import { greyPart, waste } from "@/lib/dyeing/challan";
 
 type Row = {
   id: string; deliveryNo: string | null; deliveryDate: string; ref: string | null; status: string; partyId: string; partyName: string | null;
-  lineCount: number; outTotal: number; invoiced: boolean; invoicedLines: number; invoiceNo: string | null;
+  lineCount: number; outTotal: number; invoiced: boolean; invoicedLines: number; billableLines: number; invoiceNo: string | null;
 };
 type Share = {
   batchId: string; batchNo: string | null; lotId: string; lotNo: string | null; sourceLotNo: string | null; itemName: string; uom: string | null;
@@ -53,7 +55,16 @@ export function DeliveryRegister() {
     load();
   }
 
-  const list = rows ?? [];
+  const list = useMemo(() => rows ?? [], [rows]);
+  const canVoid = (r: Row) => r.status === "Posted" && !r.invoiced;
+  const toBill = (r: Row) => canVoid(r) && r.billableLines > 0;   // re-dyed goods alone carry nothing to bill
+  const [view, setView] = useState<"all" | "bill" | "billed" | "void">("all");
+  const [q, setQ] = useState("");
+  const found = useMemo(() => list.filter(r => matches(q, [r.deliveryNo, r.partyName, r.ref, r.invoiceNo])), [list, q]);
+  const inView = (r: Row, v: typeof view) => (v === "all" ? true : v === "bill" ? toBill(r) : v === "billed" ? r.invoiced : r.status === "Void");
+  const shown = useMemo(() => found.filter(r => inView(r, view)), [found, view]);
+  const tabs = ([["all", "All"], ["bill", "To invoice"], ["billed", "Invoiced"], ["void", "Void"]] as [typeof view, string][])
+    .map(([key, label]): { key: typeof view; label: string; count: number } => ({ key, label, count: found.filter(r => inView(r, key)).length }));
   const COLS = useMemo<ListColumn<Row>[]>(() => [
     { key: "no", label: "Delivery", sort: r => r.deliveryNo, filter: { kind: "text", value: r => r.deliveryNo ?? "" } },
     { key: "date", label: "Date", sort: r => r.deliveryDate, descFirst: true },
@@ -64,11 +75,11 @@ export function DeliveryRegister() {
     { key: "inv", label: "Invoiced", sort: r => (r.invoiced ? 1 : 0), filter: { kind: "multi", value: r => (r.invoiced ? "Invoiced" : "Not invoiced") } },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
-  const lv = useListView(list, COLS, { storageKey: "customer-deliveries", defaultSort: "date", defaultDir: "desc" });
+  const lv = useListView(shown, COLS, { storageKey: "customer-deliveries", defaultSort: "date", defaultDir: "desc" });
   const sel = useRowSelection(lv.rows);
   // Only posted, not-yet-invoiced deliveries of ONE customer can go on an invoice.
   const picked = lv.rows.filter(r => sel.isSelected(r.id));
-  const billable = picked.filter(r => r.status === "Posted" && !r.invoiced);
+  const billable = picked.filter(toBill);
   const oneCustomer = new Set(billable.map(r => r.partyId)).size <= 1;
 
   return (
@@ -80,16 +91,20 @@ export function DeliveryRegister() {
       </ListPageHeader>
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
         <>
-          <ListToolbar lv={lv} noun="delivery" plural="deliveries" />
+          <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+            <StatusTabs label="Deliveries to show" tabs={tabs} value={view} onChange={setView} />
+            <ListSearch value={q} onChange={setQ} placeholder="Search delivery, customer…" />
+          </div>
+          <ListToolbar lv={lv} noun="delivery" plural="deliveries" filtered={!!q.trim()} />
           <ListChips lv={lv} />
           {sel.count > 0 && (
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} deliver{sel.count === 1 ? "y" : "ies"} selected</>}>
               {billable.length > 0 && oneCustomer
                 ? <Button icon={ReceiptText} onClick={() => setInvoicing(billable.map(r => r.id))}>Invoice the work done ({billable.length})</Button>
-                : <span className="text-[12px] text-stone-400">{!oneCustomer ? "Choose deliveries of one customer to invoice them." : "Only posted deliveries that are not invoiced yet can be invoiced."}</span>}
+                : <span className="text-[12px] text-stone-400">{!oneCustomer ? "Choose deliveries of one customer to invoice them." : "Only posted deliveries with work not yet invoiced can be invoiced."}</span>}
             </ListSelectionBar>
           )}
-          <ListScroll lv={lv} empty={list.length === 0 ? "No deliveries yet. Finish a batch for a customer's goods, then hand them back here." : "No deliveries match the current filters."}>
+          <ListScroll lv={lv} empty={list.length === 0 ? "No deliveries yet. Finish a batch for a customer's goods, then hand them back here." : "No deliveries here. Try another tab, or clear the search and filters."}>
             <table className={listTable}>
               <ListHead lv={lv} selection={sel.selection} trailing={1} />
               <tbody>
@@ -98,7 +113,7 @@ export function DeliveryRegister() {
                     <td className={listCheckCell}>
                       <input type="checkbox" checked={sel.isSelected(r.id)} onChange={() => sel.toggleOne(r.id)} className={listCheckbox} aria-label={`Select ${r.deliveryNo ?? "delivery"}`} />
                     </td>
-                    <td className="px-2 py-2 font-mono text-[12px] text-stone-200">{r.deliveryNo}</td>
+                    <td className="px-2 py-2"><a href={`/print/customer-delivery/${r.id}`} target="_blank" rel="noopener noreferrer" title="Open the delivery note" className="font-mono text-[12px] text-sky-400 hover:underline">{r.deliveryNo}</a></td>
                     <td className="px-2 py-2 text-stone-300">{formatDate(r.deliveryDate)}</td>
                     <td className="px-2 py-2 text-stone-300">{r.partyName}</td>
                     <td className="px-2 py-2 text-stone-400">{r.ref ?? "—"}</td>
@@ -107,9 +122,12 @@ export function DeliveryRegister() {
                     <td className={`px-2 py-2 text-[12px] ${r.invoiced ? "text-emerald-400" : "text-stone-500"}`}>{r.invoiced ? (r.invoiceNo ?? "Invoiced") : "—"}</td>
                     <td className={`px-2 py-2 ${r.status === "Void" ? "text-stone-600 line-through" : "text-stone-300"}`}>{r.status}</td>
                     <td className="px-2 py-2">
-                      <div className="flex justify-end gap-1">
-                        <a href={`/print/customer-delivery/${r.id}`} target="_blank" rel="noopener noreferrer" title="Delivery note" aria-label="Delivery note" className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Printer size={14} /></a>
-                        {r.status === "Posted" && !r.invoiced && <button title="Void" aria-label="Void delivery" onClick={() => voidIt(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Undo2 size={14} /></button>}
+                      <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
+                        {toBill(r) && <Button size="sm" variant="secondary" onClick={() => setInvoicing([r.id])}>Invoice</Button>}
+                        <RowMenu label={r.deliveryNo ?? "this delivery"} items={[
+                          { label: "Open delivery note", icon: Printer, href: `/print/customer-delivery/${r.id}` },
+                          canVoid(r) && { label: "Void delivery", icon: Undo2, danger: true, onClick: () => voidIt(r) },
+                        ]} />
                       </div>
                     </td>
                   </tr>

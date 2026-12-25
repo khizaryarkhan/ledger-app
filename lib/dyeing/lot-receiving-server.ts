@@ -8,12 +8,14 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { lotReceiving, shades } from "@/db/schema";
 import { carryReceivingFields } from "@/lib/dyeing/receiving";
 
-export type LotReceivingView = { shade: string | null; shadeId: string | null; dyeLot: string | null; process: string | null; pdoNo: string | null; styleNo: string | null };
+export type LotReceivingView = { shade: string | null; shadeId: string | null; dyeLot: string | null; dyeLots: { id: string; no: string }[]; receiptId: string | null; process: string | null; pdoNo: string | null; styleNo: string | null };
 
 export async function receivingByLot(orgId: string, lotIds: string[]): Promise<Map<string, LotReceivingView>> {
   if (!lotIds.length) return new Map();
   const rows = await db.select({
     lotId: lotReceiving.lotId, shadeId: lotReceiving.shadeId, shade: shades.name, dyeLot: sql<string | null>`(select string_agg(d.dye_lot_no, ', ') from dye_lot_lines l join dye_lots d on d.id = l.dye_lot_id where l.lot_id = lot_receiving.lot_id)`,
+    dyeLots: sql<{ id: string; no: string }[]>`(select coalesce(json_agg(json_build_object('id', d.id, 'no', d.dye_lot_no) order by d.dye_lot_no), '[]'::json) from dye_lot_lines l join dye_lots d on d.id = l.dye_lot_id where l.lot_id = lot_receiving.lot_id)`,
+    receiptId: lotReceiving.receiptId,
     process: sql<string | null>`array_to_string(${lotReceiving.processes}, ' + ')`, pdoNo: lotReceiving.pdoNo, styleNo: lotReceiving.styleNo,
   }).from(lotReceiving)
     .leftJoin(shades, eq(shades.id, lotReceiving.shadeId))

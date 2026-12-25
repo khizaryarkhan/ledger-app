@@ -7,8 +7,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, PackagePlus, Split, Undo2, Boxes, Cog, Merge, Tag, ClipboardList, Scale } from "lucide-react";
-import { useRowSelection, ListSelectionBar } from "@/components/list-chrome";
+import { useRouter } from "next/navigation";
+import { Loader2, PackagePlus, Split, Boxes, Cog, Merge, Tag, ClipboardList, Scale, Palette, Printer, X } from "lucide-react";
+import { RowMenu, RowOpen, StatusTabs, openRow, type RowAction } from "@/components/row-actions";
+import { matches } from "@/lib/dyeing/batch-list";
+import { GoodsDrawer } from "@/components/customer-stock/goods-drawer";
+import { ReceiptsTable } from "@/components/customer-stock/receipts-table";
+import { receiptOf, type GoodsLot as Lot, type GatePassReceipt as Receipt } from "@/components/customer-stock/goods-lot";
+import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
+import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
+import { ListSearch, useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
@@ -21,22 +29,13 @@ import { ReceiveDrawer } from "@/components/customer-stock/receive-drawer";
 import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
 import { MergeDrawer, type MergeCandidate } from "@/components/customer-stock/merge-drawer";
 import { JobCardDrawer, type JobCardLot } from "@/components/customer-stock/job-card-drawer";
-import { dueState, type JobCard } from "@/lib/dyeing/job-card";
+import { dueState } from "@/lib/dyeing/job-card";
 import { RollsDrawer, type RollsLot } from "@/components/customer-stock/rolls-drawer";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { ReceivingSettingsDrawer } from "@/components/customer-stock/receiving-settings-drawer";
 import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo";
 
-type Lot = {
-  expiryDate?: string | null; unitCost?: number;
-  id: string; lotNo: string | null; sourceLotNo: string | null; status: string; itemId: string; itemName: string; baseUom: string | null;
-  ownerPartyId: string; ownerName: string; received: number; remaining: number; receivedDate: string | null;
-  packageCount: number | null; grossQty: number | null; altQty: number | null; altUom: string | null; descriptor: string | null;
-  card: JobCard | null;
-  rolls: { total: number; free: number } | null;
-  receiving: { shadeId: string | null; dyeLot: string | null } | null;
-};
-type Receipt = { id: string; receiptNo: string | null; receivedDate: string; clientRef: string | null; status: string; partyName: string; photoName: string | null };
+type View = "waiting" | "lotted" | "all" | "receipts";
 
 export function CustomerStockRegister() {
   const [lots, setLots] = useState<Lot[]>([]);
@@ -48,6 +47,13 @@ export function CustomerStockRegister() {
   const [merging, setMerging] = useState<MergeCandidate[] | null>(null);   // lots being merged into one
   const [carding, setCarding] = useState<JobCardLot | null>(null);   // lot whose job card is being edited
   const [rolling, setRolling] = useState<RollsLot | null>(null);   // lot whose roll list is open
+  const [opened, setOpened] = useState<string | null>(null);   // lot shown in full
+  const [making, setMaking] = useState<ReceivedLine[] | null>(null);   // lines being made into a dye lot
+  const [dye, setDye] = useState<{ waiting: ReceivedLine[]; shades: ShadeOption[] }>({ waiting: [], shades: [] });
+  const [view, setView] = useState<View>("all");
+  const [onReceipt, setOnReceipt] = useState<Receipt | null>(null);   // showing the lots of one receipt
+  const [q, setQ] = useState("");
+  const router = useRouter();
   const [shadesOpen, setShadesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<any>(null);
@@ -60,12 +66,15 @@ export function CustomerStockRegister() {
   const say = (message: string, type = "success") => setToast({ message, type });
 
   async function load() {
-    setLoading(true);
+    // Only the first load blanks the page: refreshing after an action keeps the list and where you were in it.
     try {
-      const res = await fetch("/api/customer-stock");
+      const [res, dyeRes] = await Promise.all([fetch("/api/customer-stock"), fetch("/api/customer-stock/dye-lots").catch(() => null)]);
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Could not load customer stock");
       setLots(data.lots ?? []); setReceipts(data.receipts ?? []);
+      const d = dyeRes?.ok ? await dyeRes.json().catch(() => null) : null;
+      if (d) setDye({ waiting: d.waiting ?? [], shades: d.shades ?? [] });
+      else say("Could not check which goods still need a dye lot. Refresh to try again.", "error");
     } catch (e: any) { say(e.message, "error"); } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
@@ -78,8 +87,7 @@ export function CustomerStockRegister() {
     say("Receipt voided"); load();
   }
 
-  async function addPhoto(r: Receipt, file: File | undefined) {
-    if (!file) return;
+  async function addPhoto(r: Receipt, file: File) {
     try { await uploadGatePassPhoto(r.id, file); say("Photo saved"); load(); }
     catch (e: any) { say(e.message, "error"); }
   }
@@ -91,14 +99,29 @@ export function CustomerStockRegister() {
     { key: "src", label: "Customer's lot", sort: r => r.sourceLotNo, filter: { kind: "text", value: r => r.sourceLotNo ?? "" } },
     { key: "rec", label: "Received", sort: r => r.receivedDate, descFirst: true },
     { key: "recv", label: "Received qty", align: "right", sort: r => r.received, descFirst: true },
-    { key: "rem", label: "On hand", align: "right", sort: r => r.remaining, descFirst: true, sum: r => r.remaining },
+    { key: "rem", label: "On hand", align: "right", sort: r => r.remaining, descFirst: true, sum: r => r.remaining, sumFormat: n => fmt.weight(n) },
     { key: "pk", label: "Packages", align: "right", sort: r => r.packageCount ?? 0 },
     { key: "shade", label: "Shade", sort: r => r.card?.shade ?? "", filter: { kind: "text", value: r => [r.card?.shade, r.card?.wash].filter(Boolean).join(" ") } },
     { key: "dye", label: "Dye lot", sort: r => r.receiving?.dyeLot ?? "", filter: { kind: "text", value: r => r.receiving?.dyeLot ?? "" } },
     { key: "due", label: "Expected Completion Date", sort: r => r.card?.promisedDate ?? "9999" },
   ], []);
   const today = localToday();
-  const lv = useListView(lots, COLS, { storageKey: "customer-stock", defaultSort: "owner" });
+  const waitingBy = useMemo(() => new Map(dye.waiting.map(l => [l.lotId, l])), [dye.waiting]);
+  const inDyeLot = (r: Lot) => (r.receiving?.dyeLots.length ?? 0) > 0;
+  const receiptBy = useMemo(() => new Map(receipts.map(r => [r.id, r])), [receipts]);
+  const found = useMemo(() => lots.filter(r => (!onReceipt || receiptOf(r) === onReceipt.id)
+    && matches(q, [r.ownerName, r.itemName, r.descriptor, r.lotNo, r.sourceLotNo, r.card?.shade, r.card?.wash, r.receiving?.dyeLot,
+      receiptBy.get(receiptOf(r) ?? "")?.receiptNo, receiptBy.get(receiptOf(r) ?? "")?.clientRef])), [lots, q, onReceipt, receiptBy]);
+  const shown = useMemo(() => found.filter(r => (view === "waiting" ? waitingBy.has(r.id) : view === "lotted" ? inDyeLot(r) : true)), [found, view, waitingBy]);
+  const receiptsFound = useMemo(() => receipts.filter(r => matches(q, [r.receiptNo, r.partyName, r.clientRef])), [receipts, q]);
+  const tabs: { key: View; label: string; count: number }[] = [
+    { key: "all", label: "All goods", count: found.length },
+    { key: "waiting", label: "Needs a dye lot", count: found.filter(r => waitingBy.has(r.id)).length },
+    { key: "lotted", label: "In a dye lot", count: found.filter(inDyeLot).length },
+    { key: "receipts", label: "Receipts", count: receiptsFound.length },
+  ];
+  const showReceipt = (r: Receipt) => { setQ(""); lv.clearAll(); setOnReceipt(r); setView("all"); };
+  const lv = useListView(shown, COLS, { storageKey: "customer-stock", defaultSort: "owner" });
   const sel = useRowSelection(lv.rows);
   const picked = lv.rows.filter(r => sel.isSelected(r.id) && r.status === "Open");
   // A load never mixes owners or items, so the action is offered only for a selection of one customer and one item.
@@ -108,7 +131,32 @@ export function CustomerStockRegister() {
     id: r.id, lotNo: r.lotNo, itemId: r.itemId, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining,
     unitCost: r.unitCost ?? 0, expiryDate: r.expiryDate ?? null, receivedDate: r.receivedDate, ownerName: r.ownerName, ownerKey: r.ownerPartyId,
   }));
+  const pickedLines = picked.map(p => waitingBy.get(p.id)).filter(Boolean) as ReceivedLine[];
+  const lotOk = picked.length > 0 && pickedLines.length === picked.length && new Set(pickedLines.map(l => l.partyId)).size === 1
+    && new Set(pickedLines.map(l => l.shadeId).filter(Boolean)).size <= 1;
+  const pickedFree = !picked.some(inDyeLot);   // goods in a dye lot are planned, merged and converted from there
   const toPlan = (rs: Lot[]): PlanLot[] => rs.map(r => ({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName }));
+
+  /** The next step of a lot: into a dye lot, or on to the one it is in. */
+  function primaryOf(r: Lot, size?: "sm") {
+    const line = waitingBy.get(r.id);
+    if (line) return <Button size={size} variant={size ? "secondary" : "primary"} onClick={() => { setOpened(null); setMaking([line]); }}>Make dye lot</Button>;
+    const first = r.receiving?.dyeLots[0];
+    return first ? <Button size={size} variant={size ? "secondary" : "primary"} onClick={() => router.push(`/supply-chain/dye-lots/${first.id}`)}>Open dye lot</Button> : null;
+  }
+  function actionsOf(r: Lot): RowAction[] {
+    const on = (fn: () => void) => () => { setOpened(null); fn(); };
+    const free = r.status === "Open" && !inDyeLot(r);
+    return [
+      { label: "Edit job card", icon: ClipboardList, onClick: on(() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })) },
+      { label: "Roll weights", icon: Scale, onClick: on(() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })) },
+      free && { label: "Plan without a dye lot", icon: Cog, onClick: on(() => setPlanning(toPlan([r]))) },
+      free && { label: "Convert into internal lots", icon: Split, onClick: on(() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })) },
+      { label: "Print job card", icon: Printer, href: `/print/job-card/${r.id}` },
+      { label: "Print lot label", icon: Tag, href: `/print/lot-labels?lotIds=${r.id}` },
+    ].filter(Boolean) as RowAction[];
+  }
+  const openedLot = lots.find(l => l.id === opened);
 
   return (
     <ListPage>
@@ -128,100 +176,83 @@ export function CustomerStockRegister() {
         </div>
       ) : (
         <>
-          <ListToolbar lv={lv} noun="lot" />
+          <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
+            <StatusTabs label="Goods to show" tabs={tabs} value={view} onChange={setView} />
+            <ListSearch value={q} onChange={setQ} placeholder={view === "receipts" ? "Search receipt, customer…" : "Search lot, customer, shade…"} />
+          </div>
+          {view === "receipts" ? (
+            <ReceiptsTable receipts={receiptsFound} lotsOn={id => lots.filter(l => receiptOf(l) === id).length} onOpen={showReceipt} onPhoto={addPhoto} onVoid={voidReceipt} />
+          ) : (<>
+          {onReceipt && (
+            <div className="flex items-center gap-2 px-4 py-1.5 border-b border-stone-800 bg-stone-950 text-[12px] text-stone-300 shrink-0">
+              Lots received on {onReceipt.receiptNo}{onReceipt.clientRef ? ` · ${onReceipt.clientRef}` : ""}
+              <button type="button" onClick={() => setOnReceipt(null)} className="inline-flex items-center gap-1 text-stone-400 hover:text-stone-100"><X size={12} /> Show all goods</button>
+            </div>
+          )}
+          <ListToolbar lv={lv} noun="lot" filtered={!!q.trim() || !!onReceipt} />
           <ListChips lv={lv} />
           {sel.count > 0 && (
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
-              <Button icon={Cog} disabled={!pickedOk} onClick={() => setPlanning(toPlan(picked))}
-                title={pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan machine batches</Button>
-              <Button icon={Tag} onClick={() => window.open(`/print/lot-labels?lotIds=${picked.map(p => p.id).join(",")}`, "_blank", "noopener")}
+              <Button icon={Palette} disabled={!lotOk} onClick={() => setMaking(pickedLines)}
+                title={lotOk ? undefined : "Choose goods of one customer and one shade that still need a dye lot"}>Make dye lot</Button>
+              <Button variant="secondary" icon={Cog} disabled={!pickedOk || !pickedFree} onClick={() => setPlanning(toPlan(picked))}
+                title={!pickedFree ? "Goods in a dye lot are planned from the dye lot" : pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan without a dye lot</Button>
+              <Button variant="secondary" icon={Tag} onClick={() => window.open(`/print/lot-labels?lotIds=${picked.map(p => p.id).join(",")}`, "_blank", "noopener")}
                 title="Print a barcode label for each selected lot">Print lot labels</Button>
-              <Button icon={Merge} disabled={!mergeOk} onClick={() => setMerging(toMerge(picked))}
-                title={mergeOk ? undefined : "Choose two or more open lots of one item for one customer"}>Merge into one lot</Button>
+              <Button variant="secondary" icon={Merge} disabled={!mergeOk || !pickedFree} onClick={() => setMerging(toMerge(picked))}
+                title={!pickedFree ? "Goods in a dye lot cannot be merged" : mergeOk ? undefined : "Choose two or more open lots of one item for one customer"}>Merge into one lot</Button>
             </ListSelectionBar>
           )}
-          <ListScroll lv={lv} empty="No lots match the current filters.">
+          <ListScroll lv={lv} empty="No goods here. Try another tab, or clear the search and filters.">
             <table className={listTable}>
               <ListHead lv={lv} selection={sel.selection} trailing={1} />
               <tbody>
                 {lv.rows.map(r => (
-                  <tr key={r.id} className={listRow(sel.isSelected(r.id))}>
-                    <td className={listCheckCell}>
+                  <tr key={r.id} className={`${listRow(sel.isSelected(r.id))} cursor-pointer`} onClick={e => openRow(e, () => setOpened(r.id))}>
+                    <td className={listCheckCell} onClick={e => e.stopPropagation()}>
                       <input type="checkbox" checked={sel.isSelected(r.id)} onChange={() => sel.toggleOne(r.id)} className={listCheckbox} aria-label={`Select lot ${r.lotNo ?? ""}`} />
                     </td>
                     <td className="px-2 py-2 text-stone-200">{r.ownerName}</td>
                     <td className="px-2 py-2 text-stone-300">
                       {r.itemName}{r.descriptor ? <span className="text-stone-500"> · {r.descriptor}</span> : null}
                     </td>
-                    <td className="px-2 py-2 font-mono text-[12px] text-stone-300">{r.lotNo}</td>
+                    <td className="px-2 py-2"><RowOpen onOpen={() => setOpened(r.id)}>{r.lotNo ?? "Lot"}</RowOpen></td>
                     <td className="px-2 py-2 font-mono text-[12px] text-stone-400">{r.sourceLotNo ?? "—"}</td>
                     <td className="px-2 py-2 text-stone-500 whitespace-nowrap">{r.receivedDate ? formatDateShort(r.receivedDate) : "—"}</td>
-                    <td className={`${listNumCell} text-stone-400`}>{fmt.qty(r.received)} {r.baseUom}</td>
-                    <td className={`${listNumCell} text-stone-200`}>{fmt.qty(r.remaining)} {r.baseUom}</td>
+                    <td className={`${listNumCell} text-stone-400`}>{fmt.weight(r.received)} {r.baseUom}</td>
+                    <td className={`${listNumCell} text-stone-200`}>{fmt.weight(r.remaining)} {r.baseUom}</td>
                     <td className={`${listNumCell} text-stone-500`}>
                       {r.packageCount ?? "—"}
                       {r.rolls ? <div className="text-[11px] text-stone-400">{r.rolls.free} of {r.rolls.total} rolls free</div> : null}
                     </td>
                     <td className="px-2 py-2 text-stone-300">{r.card?.shade ?? "—"}{r.card?.wash ? <div className="text-[11px] text-stone-500">{r.card.wash}</div> : null}</td>
                     <td className="px-2 py-2">
-                      {r.receiving?.dyeLot
-                        ? <Link href="/supply-chain/dye-lots" className="text-[12px] font-mono text-stone-300 hover:text-white">{r.receiving.dyeLot}</Link>
+                      {r.receiving?.dyeLots.length
+                        ? r.receiving.dyeLots.map(d => <Link key={d.id} href={`/supply-chain/dye-lots/${d.id}`} className="block text-[12px] font-mono text-sky-400 hover:underline">{d.no}</Link>)
                         : <span className="text-stone-500">—</span>}
                     </td>
                     <td className={`px-2 py-2 ${r.status !== "Open" ? "text-stone-500" : { none: "text-stone-500", late: "text-rose-400", soon: "text-amber-400", ok: "text-stone-300" }[dueState(r.card?.promisedDate, today)]}`}>
                       {r.card?.promisedDate ? formatDateShort(r.card.promisedDate) : "—"}
                     </td>
                     <td className="px-2 py-2">
-                      <div className="flex justify-end">
-                        <button title="Roll weights" onClick={() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })}
-                          className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Scale size={14} /></button>
-                        <button title="Job card" onClick={() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })}
-                          className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><ClipboardList size={14} /></button>
-                        {r.status === "Open" && (
-                          <button title="Plan machine batches" onClick={() => setPlanning(toPlan([r]))}
-                            className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Cog size={14} /></button>
-                        )}
-                        {r.status === "Open" && (
-                          <button title="Convert into internal lots" onClick={() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })}
-                            className="p-1.5 rounded-lg text-stone-500 hover:text-stone-200 hover:bg-stone-800"><Split size={14} /></button>
-                        )}
+                      <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
+                        {primaryOf(r, "sm")}
+                        <RowMenu label={r.lotNo ?? "this lot"} items={actionsOf(r)} />
                       </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-              {lv.rows.length > 0 && <ListFoot lv={lv} noun="lot" trailing={1} />}
+              {lv.rows.length > 0 && <ListFoot lv={lv} noun="lot" selectable trailing={1} />}
             </table>
           </ListScroll>
-
-          {receipts.length > 0 && (
-            <div className="px-6 py-4 border-t border-stone-800">
-              <h3 className="text-[13px] font-semibold text-stone-300 mb-2">Recent receipts</h3>
-              <ul className="divide-y divide-stone-800 text-[13px]">
-                {receipts.slice(0, 8).map(r => (
-                  <li key={r.id} className="flex items-center gap-3 py-1.5">
-                    <span className="font-mono text-[12px] text-stone-300 w-24">{r.receiptNo}</span>
-                    <span className="text-stone-200 flex-1">{r.partyName}{r.clientRef ? <span className="text-stone-500"> · {r.clientRef}</span> : null}</span>
-                    <span className="text-stone-500 whitespace-nowrap">{formatDateShort(r.receivedDate)}</span>
-                    {r.photoName ? (
-                      <a href={`/api/customer-stock/${r.id}/photo`} target="_blank" rel="noopener noreferrer" className="text-[12px] text-sky-400 hover:underline">Photo</a>
-                    ) : r.status !== "Void" && (
-                      <label className="text-[12px] text-stone-500 hover:text-stone-200 cursor-pointer">Add photo
-                        <input type="file" accept="image/*,application/pdf" className="hidden" onChange={e => addPhoto(r, e.target.files?.[0])} />
-                      </label>
-                    )}
-                    {r.status === "Void" ? <span className="text-stone-500 w-16 text-right">Void</span> : (
-                      <button title="Void this receipt" onClick={() => voidReceipt(r)} className="p-1.5 rounded-lg text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Undo2 size={14} /></button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          </>)}
         </>
       )}
 
       {receiving && <ReceiveDrawer onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
+      {openedLot && <GoodsDrawer lot={openedLot} primary={primaryOf(openedLot)} actions={actionsOf(openedLot)} onClose={() => setOpened(null)} />}
+      {making && <LotDrawer lines={making} free={dye.waiting} shades={dye.shades} onClose={() => setMaking(null)} onDone={id => router.push(`/supply-chain/dye-lots/${id}`)} />}
       {rolling && <RollsDrawer lot={rolling} onClose={() => setRolling(null)} onDone={m => { setRolling(null); say(m); load(); }} />}
       {carding && <JobCardDrawer lot={carding} onClose={() => setCarding(null)} onDone={m => { setCarding(null); say(m); load(); }} />}
       {planning && <LoadsDrawer lots={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); sel.clear(); say(m); load(); }} />}
