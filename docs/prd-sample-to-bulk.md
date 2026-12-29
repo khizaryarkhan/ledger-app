@@ -1,6 +1,6 @@
 # Sample to bulk: two receiving routes, colour approvals, QR code and history
 
-**Status:** design for review, 29 Dec 2026. Nothing here is built.
+**Status:** design for review, 29 Dec 2026. Slices 1 and 2 are built. One change from section 5.3: a dip holds its own amounts, and the formula is created only when the customer approves.
 **Source:** one conversation with a person who knows the dyeing floor (not management), plus our discussion of it. Section 13 lists what still needs a second opinion.
 **Rule carried over from `prd-receiving.md`:** customers' goods are custody only. Nothing here posts to the ledger or changes our own stock.
 

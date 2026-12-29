@@ -18,7 +18,7 @@ import { cleanProcesses } from "@/lib/dyeing/receiving";
 import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { LAB_DIPS, kg2 } from "@/lib/dyeing/dye-lot";
 import { freeKgByLot } from "@/lib/dyeing/dye-lot-server";
-import { receivedAgainst, syncDyeLotDips } from "@/lib/dyeing/order-links";
+import { receivedAgainst, standingApprovals, syncDyeLotDips } from "@/lib/dyeing/order-links";
 import {
   cellKg, colourState, colourSteps, orderError, orderRefKey, orderTab, stillToCome, sumLines,
   type ColourState, type LineProgress, type OrderInput, type OrderNext, type OrderStatus, type OrderTab,
@@ -145,12 +145,12 @@ export async function orderDetail(orgId: string, id: string): Promise<CustomerOr
 
 /** Colours of open orders whose fabric has not all arrived: the first column of the Job Board. */
 export type AwaitedColour = {
-  id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shade: string; colourRef: string | null;
+  id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId: string; shade: string; colourRef: string | null;
   expectedDate: string | null; toCome: number; ordered: number; received: number; fabrics: string[]; labDip: string | null;
 };
 export async function awaitedColours(orgId: string): Promise<AwaitedColour[]> {
   return (await read(orgId, { openOnly: true })).flatMap(o => o.colours.filter(c => c.toCome > 0).map(c => ({
-    id: c.id, orderId: o.id, orderNo: o.orderNo, customerRef: o.customerRef, partyId: o.partyId, partyName: o.partyName, shade: c.shade, colourRef: c.colourRef,
+    id: c.id, orderId: o.id, orderNo: o.orderNo, customerRef: o.customerRef, partyId: o.partyId, partyName: o.partyName, shadeId: c.shadeId, shade: c.shade, colourRef: c.colourRef,
     expectedDate: c.expectedDate, toCome: c.toCome, ordered: c.total.ordered, received: c.total.received, labDip: c.labDip,
     fabrics: c.lines.filter(l => l.toCome > 0).map(l => o.fabrics.find(f => f.id === l.fabricId)?.itemName ?? ""),
   }))).sort((a, b) => (a.expectedDate ?? "9999").localeCompare(b.expectedDate ?? "9999"));
@@ -214,12 +214,16 @@ const fabricOf = (f: NonNullable<OrderInput["fabrics"]>[number], sortOrder: numb
   reqWidthForm: measure(f.reqWidth) ? f.reqWidthForm || "open" : null, processes: cleanProcesses(f.processes), finishes: f.finishes?.length ? [...new Set(f.finishes)] : null, sortOrder,
 });
 
+/** The fabrics a colour of the form is really ordered on. */
+const itemsIn = (input: OrderInput, c: NonNullable<OrderInput["colours"]>[number]) => input.fabrics!.filter((_, i) => cellKg(c.kg?.[i]) > 0).map(f => String(f.itemId));
+
 export async function createOrder(orgId: string, input: OrderInput, actorId: string | null) {
   const { partyId } = await checkOrder(orgId, input);
   const orderNo = await nextDocNumber(orgId, "CustomerOrder");
   const orderId = randomUUID();
   const fabrics = input.fabrics!.map((f, i) => ({ id: randomUUID(), orgId, orderId, ...fabricOf(f, i) }));
-  const colours = input.colours!.map((c, i) => ({ id: randomUUID(), orgId, orderId, shadeId: String(c.shadeId), labDip: text(c.labDip), expectedDate: text(c.expectedDate), sortOrder: i }));
+  const dipOf = await standingApprovals(orgId, input.colours!.map(c => String(c.shadeId)));
+  const colours = input.colours!.map((c, i) => ({ id: randomUUID(), orgId, orderId, shadeId: String(c.shadeId), ...dipOf(text(c.labDip), String(c.shadeId), itemsIn(input, c)), expectedDate: text(c.expectedDate), sortOrder: i }));
   const lines = input.colours!.flatMap((c, ci) => fabrics.flatMap((f, fi) => {
     const kg = cellKg(c.kg?.[fi]);
     return kg > 0 ? [{ orgId, orderId, colourId: colours[ci].id, fabricId: f.id, kg: kg.toFixed(6) }] : [];
@@ -275,6 +279,7 @@ export async function updateOrder(orgId: string, id: string, input: OrderInput) 
   const old = was.colours.flatMap(c => c.lines.map(l => ({ id: l.id, colourId: c.id, fabricId: l.fabricId })));
   const goneLines = old.filter(l => !cells.some(x => x.colourId === l.colourId && x.fabricId === l.fabricId && x.kg > 0)).map(l => l.id);
 
+  const dipOf = await standingApprovals(orgId, input.colours!.map(c => String(c.shadeId)));
   // In one transaction. A line someone has just received against cannot be deleted (foreign key), and then nothing is saved.
   const steps: any[] = [db.update(dyeOrders).set(headOf(input, partyId)).where(mine)];
   if (goneLines.length) steps.push(db.delete(dyeOrderLines).where(and(eq(dyeOrderLines.orgId, orgId), inArray(dyeOrderLines.id, goneLines))));
@@ -288,7 +293,7 @@ export async function updateOrder(orgId: string, id: string, input: OrderInput) 
     const v = { shadeId: String(c.shadeId), expectedDate: text(c.expectedDate), sortOrder: i };
     steps.push(colourIds[i]
       ? db.update(dyeOrderColours).set(v).where(and(eq(dyeOrderColours.orgId, orgId), eq(dyeOrderColours.id, colourFor[i])))
-      : db.insert(dyeOrderColours).values({ id: colourFor[i], orgId, orderId: id, ...v, labDip: reshaded[i] ? "pending" : text(c.labDip) }));
+      : db.insert(dyeOrderColours).values({ id: colourFor[i], orgId, orderId: id, ...v, ...dipOf(reshaded[i] ? "pending" : text(c.labDip), v.shadeId, itemsIn(input, c)) }));
   });
   for (const x of cells) if (x.kg > 0) steps.push(db.insert(dyeOrderLines).values({ orgId, orderId: id, colourId: x.colourId, fabricId: x.fabricId, kg: x.kg.toFixed(6) })
     .onConflictDoUpdate({ target: [dyeOrderLines.colourId, dyeOrderLines.fabricId], set: { kg: x.kg.toFixed(6) } }));

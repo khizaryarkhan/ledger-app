@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-254 screens, grouped by the module that owns them.
+256 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -26,8 +26,9 @@
 - `/accounting/reports/trial-balance`
 - `/accounting/tax-codes`
 
-## customer_stock (16)
+## customer_stock (17)
 
+- `/supply-chain/colour-approvals`
 - `/supply-chain/customer-deliveries`
 - `/supply-chain/customer-materials`
 - `/supply-chain/customer-orders`
@@ -140,7 +141,7 @@
 - `/resources/timesheets`
 - `/resources/utilization`
 
-## shared / unowned (134)
+## shared / unowned (135)
 
 - `/`
 - `/accounting/[list]`
@@ -233,6 +234,7 @@
 - `/print/dye-lot/[id]`
 - `/print/invoice/[id]`
 - `/print/job-card/[lotId]`
+- `/print/lab-dip/[id]`
 - `/print/lot-labels`
 - `/print/lot-trace/[id]`
 - `/print/shipment-labels/[id]`

@@ -46,6 +46,8 @@ export function FormulaRegister() {
   }
   useEffect(() => {
     load();
+    const asked = new URLSearchParams(window.location.search).get("open");   // linked from a colour approval
+    if (asked) { window.history.replaceState(null, "", window.location.pathname); setOpen(asked); }
     fetch("/api/inventory/items").then(r => r.json()).then(d => setItems(Array.isArray(d) ? d.filter((i: any) => kindOf(i.productType).tracked && i.status !== "Inactive").map((i: any) => ({ id: i.id, name: i.name, baseUom: i.baseUom ?? null })) : [])).catch(() => {});
     fetch("/api/customers").then(r => r.json()).then(d => setParties(Array.isArray(d) ? d.map((p: any) => ({ id: p.id, name: p.name })).sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)) : [])).catch(() => {});
   }, []);

@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0187` at `when` `1799500000000`;
+  this silently dropped a table in prod once). Latest is `0188` at `when` `1799600000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7404,4 +7404,13 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - **A sample (`dye_samples`, `SMP-`) is never stock**: no lot, dye lot, delivery or bill. Its fabric may be "not known yet"; its stage is derived (`sampleStage`).
 - **A fabric test (`fabric_tests`) is never edited**: a new test is a new revision, of one sample or one received lot. `stated_fabric` and `received_item_id` keep what the store took it for.
 - `testLot` is the ONLY path that changes a received lot's `item_id`: lot, movement and order link move in one `db.batch`, only while the lot is exactly as received. The test's `item_after` is read back from the guarded UPDATE, so a refused guard makes it null and aborts the whole transaction. Reuse that trick for a guarded multi-table write.
-- Check: `scripts/_e2e_samples.ts`. Not built: lab dips and rounds, colour approvals, QR card, history (slices 2 to 4); a cutting taken from bulk.
+- Check: `scripts/_e2e_samples.ts`. Not built: a cutting taken from bulk; see the next section for the rest.
+
+## Lab dips and colour approvals (2026-12-29, migration `0188`; slice 2 of `docs/prd-sample-to-bulk.md`)
+
+- **A lab dip's amounts live on the dip (`lab_dips.recipe`), not in a draft formula.** The formula is created, already Approved, only by the customer's yes (`formulaFor`): an identical one on file is reused, else a new version of the one this shade uses, else a new code. This is the one path by which a non-admin makes a formula.
+- **`approve` writes everything in ONE `db.batch`** (dip, formula, approval, order colours, dye lots, sample). `must()` wraps a guarded UPDATE so that finding no row divides by zero and rolls the batch back. Never add a write after the batch.
+- `colour_approval_fabrics` holds only LIVE cover (unique per org, shade, fabric); withdrawing deletes those rows and keeps `withdrawn_fabrics`. Ask that table "is this approved?", never `colour_approvals` alone.
+- Lab weights are never rounded (`labAmount`): do not use `roundQty` or `scaleFormula` for a 10 g piece.
+- An order or dye lot approved by hand with "None of these" has no colour approval behind it. Withdrawing never changes orders or dye lots.
+- Check: `scripts/_e2e_lab_dips.ts`. Not built: QR card, scan to receive, formula carried to planning, Off/Warn/Hold (slice 3); history and renewal (slice 4).

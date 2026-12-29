@@ -11,6 +11,7 @@ import { ListPage, ListPageHeader, listTable, listRow, listNumCell } from "@/com
 import { SelectField, controlCompact } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
+import { useDipYes } from "@/components/samples/dip-yes";
 import { LAB_DIPS, LAB_DIP_LABELS, type LabDip } from "@/lib/dyeing/dye-lot";
 import { reachCheck, type ProcessLimit } from "@/lib/dyeing/reach";
 import { BatchDrawer } from "@/components/dye-lots/batch-drawer";
@@ -48,6 +49,7 @@ export function DyeLotDetail({ id }: { id: string }) {
   const [savingProcess, setSavingProcess] = useState(false);
   const [formulaFor, setFormulaFor] = useState<string | null>(null);
   const [reportKey, setReportKey] = useState(0);
+  const { ask, dipDrawer } = useDipYes((m, type) => { say(m, type); load(); });
   const labDipRef = useRef<HTMLDivElement>(null);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const say = (message: string, type = "success") => setToast({ message, type });
@@ -146,7 +148,7 @@ export function DyeLotDetail({ id }: { id: string }) {
           </label>
           <label className="text-stone-400">Lab dip
             <div className="mt-1 w-40" ref={labDipRef}>
-              <SelectField inset value={lot.labDip ?? ""} onChange={e => patch({ labDip: e.target.value || null, today: localToday() }, "Lab dip saved")}>
+              <SelectField inset value={lot.labDip ?? ""} onChange={e => { const v = e.target.value || null, state = () => { patch({ labDip: v, today: localToday() }, "Lab dip saved"); }; if (v === "approved") ask({ partyId: lot.partyId, shadeId: lot.shadeId, shade: lot.shade }, state); else state(); }}>
                 <option value="">Not stated</option>
                 {LAB_DIPS.map(d => <option key={d} value={d}>{LAB_DIP_LABELS[d as LabDip]}</option>)}
               </SelectField>
@@ -267,6 +269,7 @@ export function DyeLotDetail({ id }: { id: string }) {
         return <LineRouteDrawer dyeLotId={id} lotId={l.lotId} name={l.label} current={l.route} finishes={l.finishes} ruleSteps={l.ruleSteps} edited={l.routeEdited} onClose={() => setRouting(null)} onDone={m => { setRouting(null); say(m); load(); }} />;
       })()}
       {drawer}
+      {dipDrawer}
       {formulaFor && (() => {
         const b = lot.batches.find(x => x.id === formulaFor);
         return b ? <ChooseFormulaDrawer load={{ id: b.id, batchNo: b.batchNo, plannedQty: b.qty, loadUom: "kg", machine: b.machine, ownerPartyId: lot.partyId, ownerName: lot.partyName, formula: b.formula }}

@@ -55,7 +55,7 @@ function ratioOf(v: unknown): number | null {
 }
 
 /** Items must exist in this organisation and be stocked (an ingredient is weighed out of stock). */
-async function checkItems(orgId: string, ids: string[]): Promise<Map<string, { name: string; baseUom: string | null }>> {
+export async function checkItems(orgId: string, ids: string[]): Promise<Map<string, { name: string; baseUom: string | null }>> {
   const unique = [...new Set(ids)];
   if (unique.some(x => !isUuid(x))) fail("One of the ingredients is not valid.");
   const rows = unique.length ? await db.select({ id: apItems.id, name: apItems.name, baseUom: apItems.baseUom, productType: apItems.productType })

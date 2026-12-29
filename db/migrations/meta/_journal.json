@@ -1310,6 +1310,13 @@
       "when": 1799500000000,
       "tag": "0187_samples_and_fabric_tests",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1799600000000,
+      "tag": "0188_lab_dips_and_approvals",
+      "breakpoints": true
     }
   ]
 }

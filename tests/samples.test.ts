@@ -29,8 +29,8 @@ describe("a sample as it is received", () => {
     expect(errorOf(sample({ neededBy: "2026-12-01" }))).toMatch(/before the day/);
     expect(errorOf(sample({ statedFabric: "x".repeat(256) }))).toMatch(/under 255/);
   });
-  it("stands at: to test, then ready for a formula", () => {
-    const at = (tests: number, hasFabric = true, status = "Open") => sampleStage({ status, hasFabric, tests });
+  it("stands at: to test, then ready to dye a lab dip", () => {
+    const at = (tests: number, hasFabric = true, status = "Open") => sampleStage({ status, hasFabric, tests, dips: [] });
     expect([at(0), at(1), at(0, false), at(1, true, "Closed"), at(0, true, "Cancelled")]).toEqual(["test", "formula", "formula", "closed", "cancelled"]);
   });
 });

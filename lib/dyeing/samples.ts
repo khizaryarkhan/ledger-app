@@ -5,16 +5,17 @@
  */
 
 import { isCalendarDay } from "@/lib/dyeing/job-card";
+import { dipStage, type DipStage } from "@/lib/dyeing/lab-dips";
 import { cleanText, parseFibres, type Fibre } from "@/lib/dyeing/material-spec";
 
-export type SampleStage = "test" | "formula" | "closed" | "cancelled";
-export const SAMPLE_STAGE: Record<SampleStage, string> = { test: "To test", formula: "Ready for a formula", closed: "Closed", cancelled: "Cancelled" };
+export type SampleStage = "test" | DipStage | "closed" | "cancelled";
+export const SAMPLE_STAGE: Record<SampleStage, string> = { test: "To test", formula: "Ready to dye a lab dip", send: "Lab dip to send", answer: "Waiting for the customer", closed: "Closed", cancelled: "Cancelled" };
 
 /** Where a sample stands. A colour reference with no fabric has nothing to test. */
-export function sampleStage(s: { status: string; hasFabric: boolean; tests: number }): SampleStage {
+export function sampleStage(s: { status: string; hasFabric: boolean; tests: number; dips: { decision: string; sentDate: string | null }[] }): SampleStage {
   if (s.status === "Cancelled") return "cancelled";
   if (s.status === "Closed") return "closed";
-  return s.hasFabric && s.tests === 0 ? "test" : "formula";
+  return s.hasFabric && s.tests === 0 ? "test" : dipStage(s.dips);
 }
 
 const text = (v: unknown) => cleanText(v, 1000) || null;

@@ -1,0 +1,45 @@
+"use client";
+
+/** Every lab dip of a sample, newest round first, with what it was dyed with and what the customer said. */
+
+import { Image as ImageIcon, Printer, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui";
+import { formatDateShort } from "@/lib/format";
+import { DECISION_LABEL, DIP_REASONS, dipName, labFigure } from "@/lib/dyeing/lab-dips";
+import type { DipRow } from "@/lib/dyeing/lab-dips-server";
+
+const link = "inline-flex items-center gap-1 text-[12px] text-sky-400 hover:underline";
+
+export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto }: { dips: DipRow[]; live: boolean; onAnswer: (d: DipRow) => void; onRemove: (d: DipRow) => void; onPhoto: (d: DipRow, file: File) => void }) {
+  return (
+    <ul className="divide-y divide-stone-800 rounded-lg border border-stone-800 text-[13px]">
+      {dips.map(d => {
+        const waiting = d.decision === "Pending";
+        return (
+          <li key={d.id} className="px-3 py-2.5 space-y-1">
+            <div className="flex items-start gap-3">
+              <p className="flex-1 text-stone-100 font-semibold">{dipName(d)}
+                <span className={`ml-2 font-normal ${d.decision === "Approved" ? "text-emerald-400" : waiting ? "text-stone-300" : "text-stone-400"}`}>
+                  {waiting && !d.sentDate ? "Not sent yet" : DECISION_LABEL[d.decision]}{d.reason ? `: ${DIP_REASONS[d.reason]?.toLowerCase() ?? d.reason}` : ""}{d.approvalNo && d.decision === "Approved" ? ` as ${d.approvalNo}` : ""}
+                </span>
+              </p>
+              {live && d.decision !== "Approved" && <Button size="sm" variant="secondary" onClick={() => onAnswer(d)}>{waiting ? "Record the answer" : "Change the answer"}</Button>}
+            </div>
+            <p className="text-stone-300">{d.recipe.lines.map(l => `${l.itemName} ${labFigure(l.amount)}${l.basis === "pct_weight" ? "%" : ` ${l.unit ?? l.uom ?? ""} per litre`}`).join(" · ")}</p>
+            <p className="text-[12px] text-stone-400">
+              {[`on ${labFigure(d.recipe.grams)} g${d.recipe.ratio ? `, 1 to ${labFigure(d.recipe.ratio)}` : ""}`, d.sentDate && `sent ${formatDateShort(d.sentDate)}`, d.decidedOn && `answered ${formatDateShort(d.decidedOn)}${d.saidBy ? ` by ${d.saidBy}` : ""}`,
+                d.recipe.startName && `from ${d.recipe.startName}`, d.formula && `formula ${d.formula}`, d.swatchPlace && `swatch in ${d.swatchPlace}`].filter(Boolean).join(" · ")}
+            </p>
+            {[d.note, d.answerNote].filter(Boolean).map((n, i) => <p key={i} className="text-[12px] text-stone-400">{n}</p>)}
+            <div className="flex items-center gap-4">
+              <a className={link} href={`/print/lab-dip/${d.id}`} target="_blank" rel="noopener noreferrer"><Printer size={12} /> Weighing sheet</a>
+              {d.photoName ? <a className={link} href={`/api/customer-stock/lab-dips/${d.id}/photo`} target="_blank" rel="noopener noreferrer"><ImageIcon size={12} /> Photo</a>
+                : <label className={`${link} cursor-pointer`}><ImageIcon size={12} /> Add a photo<input type="file" accept="image/*,application/pdf" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(d, file); }} /></label>}
+              {live && waiting && !d.sentDate && <button type="button" className="inline-flex items-center gap-1 text-[12px] text-stone-400 hover:text-rose-400" onClick={() => onRemove(d)}><Trash2 size={12} /> Remove</button>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

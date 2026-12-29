@@ -80,7 +80,7 @@ export function MyWork() {
   function act(t: WorkTask) {
     const a = t.act;
     if (a.kind === "job") jobs.act(a.job, a.next);
-    else if (a.kind === "receive" || a.kind === "labdip") orders.act({ orderId: a.order.orderId, partyId: a.order.partyId, colourId: a.order.id, shade: a.order.shade }, a.kind);
+    else if (a.kind === "receive" || a.kind === "labdip") orders.act({ orderId: a.order.orderId, partyId: a.order.partyId, colourId: a.order.id, shadeId: a.order.shadeId, shade: a.order.shade }, a.kind);
     else if (a.kind === "lot") { const g = groups.find(x => x.key === a.group); if (g) setOpen({ kind: "lot", lines: g.lines }); }
     else if (a.kind === "go") router.push(a.href);
     else if (a.kind === "invoice") setOpen({ kind: "invoice", deliveryIds: a.deliveryIds });

@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, integer, real, numeric, timestamp, boolean, jsonb, uuid, uniqueIndex, index, serial, date, primaryKey, smallint, bigint } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, numeric, timestamp, boolean, jsonb, uuid, uniqueIndex, index, serial, date, primaryKey, smallint, bigint, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 
 // =========================================================================
@@ -2575,6 +2575,68 @@ export const dyeSamples = pgTable("dye_samples", {
   partyIdx: index("dye_samples_party_idx").on(t.orgId, t.partyId),
 }));
 
+// 0188: a customer's yes to one shade on one main fabric. Never deleted: it is withdrawn, and gives up its rows in colour_approval_fabrics.
+export const colourApprovals = pgTable("colour_approvals", {
+  id:               uuid("id").defaultRandom().primaryKey(),
+  orgId:            uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  approvalNo:       varchar("approval_no", { length: 32 }).notNull(),
+  partyId:          uuid("party_id").notNull(),
+  shadeId:          uuid("shade_id").notNull().references(() => shades.id),
+  itemId:           uuid("item_id").notNull(),                       // the main fabric
+  formulaId:        uuid("formula_id").notNull().references((): AnyPgColumn => formulas.id),
+  dipId:            uuid("dip_id").notNull(),                        // the lab dip last approved
+  approvedOn:       date("approved_on").notNull(),
+  withdrawnOn:      date("withdrawn_on"),
+  withdrawnReason:  varchar("withdrawn_reason", { length: 255 }),
+  withdrawnFabrics: uuid("withdrawn_fabrics").array(),               // what it covered
+  createdBy:        uuid("created_by"),
+  createdAt:        timestamp("created_at").notNull().defaultNow(),
+  updatedAt:        timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  noUq:     uniqueIndex("colour_approvals_no_unique").on(t.orgId, t.approvalNo),
+  partyIdx: index("colour_approvals_party_idx").on(t.orgId, t.partyId, t.shadeId),
+}));
+
+// Every fabric a live approval covers, its main one included. A shade is approved once per fabric.
+export const colourApprovalFabrics = pgTable("colour_approval_fabrics", {
+  id:         uuid("id").defaultRandom().primaryKey(),
+  orgId:      uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  approvalId: uuid("approval_id").notNull().references(() => colourApprovals.id, { onDelete: "cascade" }),
+  shadeId:    uuid("shade_id").notNull().references(() => shades.id),
+  itemId:     uuid("item_id").notNull(),
+}, (t) => ({
+  shadeUq:     uniqueIndex("colour_approval_fabrics_unique").on(t.orgId, t.shadeId, t.itemId),
+  approvalIdx: index("colour_approval_fabrics_approval_idx").on(t.approvalId),
+}));
+
+// One small dyed piece sent for a sample, with the amounts it was dyed with frozen in `recipe` (LabRecipe, lib/dyeing/lab-dips.ts).
+export const labDips = pgTable("lab_dips", {
+  id:          uuid("id").defaultRandom().primaryKey(),
+  orgId:       uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  sampleId:    uuid("sample_id").notNull().references(() => dyeSamples.id, { onDelete: "cascade" }),
+  round:       integer("round").notNull(),
+  option:      varchar("option", { length: 1 }).notNull(),
+  recipe:      jsonb("recipe").notNull(),
+  swatchPlace: varchar("swatch_place", { length: 120 }),
+  note:        varchar("note", { length: 500 }),
+  sentDate:    date("sent_date"),
+  decision:    varchar("decision", { length: 12 }).notNull().default("Pending"),   // Pending | Approved | Adjust | Rejected | NotChosen
+  decidedOn:   date("decided_on"),
+  saidBy:      varchar("said_by", { length: 80 }),
+  reason:      varchar("reason", { length: 20 }),
+  answerNote:  varchar("answer_note", { length: 500 }),
+  formulaId:   uuid("formula_id").references((): AnyPgColumn => formulas.id),       // the formula it became when approved
+  approvalId:  uuid("approval_id").references(() => colourApprovals.id, { onDelete: "set null" }),
+  photoUrl:    text("photo_url"),
+  photoName:   varchar("photo_name", { length: 255 }),
+  photoType:   varchar("photo_type", { length: 128 }),
+  createdBy:   uuid("created_by"),
+  createdAt:   timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  placeUq: uniqueIndex("lab_dips_place_unique").on(t.sampleId, t.round, t.option),
+  orgIdx:  index("lab_dips_org_idx").on(t.orgId, t.decision),
+}));
+
 // 0187: what the lab found, of one sample or one received lot (never both). Never edited: a new test is a new revision.
 export const fabricTests = pgTable("fabric_tests", {
   id:         uuid("id").defaultRandom().primaryKey(),
@@ -3119,6 +3181,7 @@ export const formulas = pgTable("formulas", {
   mediumRatio:  numeric("medium_ratio", { precision: 12, scale: 6 }),           // litres of medium per one load unit
   processNotes: text("process_notes"),
   parentId:     uuid("parent_id"),                             // the version this one was copied from
+  shadeId:      uuid("shade_id").references(() => shades.id),  // 0188: the shade a lab dip was approved for
   approvedBy:   uuid("approved_by"),
   approvedAt:   timestamp("approved_at"),
   createdBy:    uuid("created_by"),

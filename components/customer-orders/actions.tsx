@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ReceiveDrawer } from "@/components/customer-stock/receive-drawer";
+import { useDipYes } from "@/components/samples/dip-yes";
 import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
 import { askConfirm } from "@/lib/dialogs";
 import { localToday } from "@/lib/format";
@@ -12,7 +13,7 @@ import type { OrderAction } from "@/lib/dyeing/orders";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 /** A colour of an order, or the whole order when no colour is named. */
-export type OrderRef = { orderId: string; partyId: string; colourId?: string; shade?: string };
+export type OrderRef = { orderId: string; partyId: string; colourId?: string; shadeId?: string; shade?: string };
 
 export function useOrderActions({ onChanged }: { onChanged: (message?: string, type?: string) => void }): {
   act: (c: OrderRef, action: OrderAction) => void;
@@ -20,10 +21,15 @@ export function useOrderActions({ onChanged }: { onChanged: (message?: string, t
   drawer: ReactNode;
 } {
   const router = useRouter();
+  const { ask, dipDrawer } = useDipYes(onChanged);
   const [receiving, setReceiving] = useState<OrderRef | null>(null);
   const [making, setMaking] = useState<{ lines: ReceivedLine[]; free: ReceivedLine[]; shades: ShadeOption[] } | null>(null);
 
+  /** A yes is asked against the lab dips waiting for one, so it is recorded once; anything else is simply stated. */
   async function answerLabDip(c: OrderRef, labDip: string | null) {
+    if (labDip === "approved") await ask(c, () => stateLabDip(c, labDip)); else await stateLabDip(c, labDip);
+  }
+  async function stateLabDip(c: OrderRef, labDip: string | null) {
     const res = await fetch(`/api/customer-stock/orders/${c.orderId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ colourId: c.colourId, labDip, today: localToday() }),
     }).catch(() => null);
@@ -44,7 +50,7 @@ export function useOrderActions({ onChanged }: { onChanged: (message?: string, t
   async function act(c: OrderRef, action: OrderAction) {
     if (action === "receive") setReceiving(c);
     if (action === "lot") await makeLot(c);
-    if (action === "labdip" && await askConfirm(`Has the customer approved the lab dip for ${c.shade ?? "this colour"}? Dyeing can start once it is approved.`)) await answerLabDip(c, "approved");
+    if (action === "labdip") await ask(c, async () => { if (await askConfirm(`Has the customer approved the lab dip for ${c.shade ?? "this colour"}? Dyeing can start once it is approved.`)) await stateLabDip(c, "approved"); });
   }
 
   const drawer = receiving
@@ -52,6 +58,6 @@ export function useOrderActions({ onChanged }: { onChanged: (message?: string, t
     : making
       ? <LotDrawer lines={making.lines} free={making.free} shades={making.shades} onClose={() => setMaking(null)}
           onDone={id => { setMaking(null); router.push(`/supply-chain/dye-lots/${id}`); }} />
-      : null;
+      : dipDrawer;
   return { act, answerLabDip, drawer };
 }

@@ -652,6 +652,40 @@ Goods a client sent to be processed (0159). A document of its own: it moves quan
 - created_at: timestamp NN
 - fk org_id → organisations.id
 
+### colour_approval_fabrics
+Every fabric a live approval covers, its main one included. A shade is approved once per fabric.
+- id: uuid pk NN
+- org_id: uuid NN
+- approval_id: uuid NN
+- shade_id: uuid NN
+- item_id: uuid NN
+- fk org_id → organisations.id
+- fk approval_id → colour_approvals.id
+- fk shade_id → shades.id
+- unique indexes: colour_approval_fabrics_unique
+
+### colour_approvals
+0188: a customer's yes to one shade on one main fabric. Never deleted: it is withdrawn, and gives up its rows in colour_approval_fabrics.
+- id: uuid pk NN
+- org_id: uuid NN
+- approval_no: varchar(32) NN
+- party_id: uuid NN
+- shade_id: uuid NN
+- item_id: uuid NN — the main fabric
+- formula_id: uuid NN
+- dip_id: uuid NN — the lab dip last approved
+- approved_on: date NN
+- withdrawn_on: date
+- withdrawn_reason: varchar(255)
+- withdrawn_fabrics: uuid[] — what it covered
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+- fk shade_id → shades.id
+- fk formula_id → formulas.id
+- unique indexes: colour_approvals_no_unique
+
 ### communications
 COMMUNICATIONS (emails + notes)
 - id: uuid pk NN
@@ -1456,12 +1490,14 @@ Formulas (0161): an ingredient list for treating one load, as a % of its weight 
 - medium_ratio: numeric(12, 6) — litres of medium per one load unit
 - process_notes: text
 - parent_id: uuid — the version this one was copied from
+- shade_id: uuid — 0188: the shade a lab dip was approved for
 - approved_by: uuid
 - approved_at: timestamp
 - created_by: uuid
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id
+- fk shade_id → shades.id
 
 ### gmail_tokens
 GMAIL / GOOGLE SHEETS / MICROSOFT TOKENS — DEPRECATED, PENDING REMOVAL. Replaced by `oauthConnections` below (2026-10, audited for schema hygiene before onboarding new orgs: these three were byte-for-byte identical in shape, differing only by which provider they stored a token for). No application …
@@ -2014,6 +2050,35 @@ JOURNAL ENTRY AR LINES One row per Journal Entry LINE that posts to the Accounts
 - fk account_id → accounts.id
 - fk customer_id → customers.id
 - fk project_id → projects.id
+
+### lab_dips
+One small dyed piece sent for a sample, with the amounts it was dyed with frozen in `recipe` (LabRecipe, lib/dyeing/lab-dips.ts).
+- id: uuid pk NN
+- org_id: uuid NN
+- sample_id: uuid NN
+- round: integer NN
+- option: varchar(1) NN
+- recipe: jsonb NN
+- swatch_place: varchar(120)
+- note: varchar(500)
+- sent_date: date
+- decision: varchar(12) NN =Pending — Pending | Approved | Adjust | Rejected | NotChosen
+- decided_on: date
+- said_by: varchar(80)
+- reason: varchar(20)
+- answer_note: varchar(500)
+- formula_id: uuid — the formula it became when approved
+- approval_id: uuid
+- photo_url: text
+- photo_name: varchar(255)
+- photo_type: varchar(128)
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk sample_id → dye_samples.id
+- fk formula_id → formulas.id
+- fk approval_id → colour_approvals.id
+- unique indexes: lab_dips_place_unique
 
 ### landing_page_requests
 LANDING PAGE REQUESTS / LEADS

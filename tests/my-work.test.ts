@@ -22,10 +22,13 @@ describe("each thing goes to the person whose job it is", () => {
     expect(roles({ ordered: [{ ...order, labDip: "approved" }] })).toEqual(["store"]);
   });
   it("a sample goes to the lab: first the test, then the formula, and off the list once finished", () => {
-    const s = { id: "s", sampleNo: "SMP-1", partyName: "Test Textiles", colour: "Olive", stage: "test" as const, statedFabric: "jersey", fabric: null, neededBy: "2026-12-24" };
+    const s = { id: "s", sampleNo: "SMP-1", partyId: "p", shadeId: "sh", answered: 0, sentOn: null, partyName: "Test Textiles", colour: "Olive", stage: "test" as const, statedFabric: "jersey", fabric: null, neededBy: "2026-12-24" };
     const [task] = workTasks(facts({ samples: [s] }));
     expect(task).toMatchObject({ role: "lab", state: "late", button: "Test the fabric", act: { kind: "go", href: "/supply-chain/samples?open=s&test=1" } });
-    expect(workTasks(facts({ samples: [{ ...s, stage: "formula" }] }))[0].button).toBe("Open the sample");
+    expect(workTasks(facts({ samples: [{ ...s, stage: "formula" }] }))[0].button).toBe("Record a lab dip");
+    expect(workTasks(facts({ samples: [{ ...s, stage: "send" }] }))[0].button).toBe("Send it");
+    const wait = (sentOn: string) => workTasks(facts({ samples: [{ ...s, neededBy: null, stage: "answer", sentOn }] })).map(x => x.role);
+    expect([wait("2000-01-01"), wait(facts({}).today)]).toEqual([["manager", "lab"], ["lab"]]);
     expect(workTasks(facts({ samples: [{ ...s, stage: "closed" }, { ...s, stage: "cancelled" }] }))).toEqual([]);
   });
   it("a job's next step", () => {

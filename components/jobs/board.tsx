@@ -104,7 +104,7 @@ export function JobBoard() {
                     </header>
                     <ul className="space-y-2 pt-1">
                       {stage === "ordered" ? ordered.map(o => {
-                        const ref = { orderId: o.orderId, partyId: o.partyId, colourId: o.id, shade: o.shade };
+                        const ref = { orderId: o.orderId, partyId: o.partyId, colourId: o.id, shadeId: o.shadeId, shade: o.shade };
                         return (
                           <li key={o.id} className="rounded-lg border border-stone-800 bg-card p-3 text-[12px]">
                             <Link href={`/supply-chain/customer-orders/${o.orderId}`} className="block rounded-md group">

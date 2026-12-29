@@ -2,7 +2,7 @@
 
 import { db } from "@/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { clientReceipts, dyeLotLines, dyeLots, dyeOrderColours, dyeOrderFabrics, dyeOrderLines, dyeOrders, lotReceiving } from "@/db/schema";
+import { clientReceipts, colourApprovalFabrics, colourApprovals, dyeLotLines, dyeLots, dyeOrderColours, dyeOrderFabrics, dyeOrderLines, dyeOrders, lotReceiving } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { dyeLotDip } from "@/lib/dyeing/orders";
@@ -79,6 +79,17 @@ export async function stateOrderLabDip(orgId: string, dyeLotId: string, labDip: 
   await db.update(dyeOrderColours).set({ labDip, labDipApprovedOn: labDip === "approved" ? on : null })
     .where(and(eq(dyeOrderColours.orgId, orgId), inArray(dyeOrderColours.id, colours)));
   await syncDyeLotDips(orgId, colours, on);
+}
+
+/** What a new order colour's lab dip starts as: already approved when a live colour approval covers every fabric ordered in that shade. */
+export async function standingApprovals(orgId: string, shadeIds: string[]) {
+  const rows = shadeIds.length ? await db.select({ shadeId: colourApprovalFabrics.shadeId, itemId: colourApprovalFabrics.itemId, on: colourApprovals.approvedOn }).from(colourApprovalFabrics)
+    .innerJoin(colourApprovals, eq(colourApprovals.id, colourApprovalFabrics.approvalId)).where(and(eq(colourApprovalFabrics.orgId, orgId), inArray(colourApprovalFabrics.shadeId, shadeIds))) : [];
+  return (labDip: string | null, shadeId: string, items: string[]) => {
+    const own = rows.filter(r => r.shadeId === shadeId && items.includes(r.itemId));
+    const covered = labDip === "pending" && items.length > 0 && items.every(i => own.some(r => r.itemId === i));
+    return covered ? { labDip: "approved", labDipApprovedOn: own.map(r => r.on).sort().pop()! } : { labDip, labDipApprovedOn: null };
+  };
 }
 
 /** Lots merged into one can only be followed on an order when all of them came against the same line of it. */

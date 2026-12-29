@@ -14,10 +14,10 @@ export type WorkBatch = StationBatch & {
   id: string; batchNo: string | null; dyeLotNo?: string | null; machine: string; plannedQty: number; plannedStart: string | null; ownerName: string | null;
   shade?: string | null; promisedDate?: string | null; formula: unknown | null; weighed?: boolean;
 };
-export type WorkOrder = { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
+export type WorkOrder = { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId?: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
 /** Received goods with no dye lot yet, one group per customer and shade. `lineIds` finds them again on the screen that makes the lot. */
 export type WorkGroup = { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null };
-export type WorkSample = { id: string; sampleNo: string; partyName: string; colour: string; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null };
+export type WorkSample = { id: string; sampleNo: string; partyId: string; partyName: string; shadeId: string | null; colour: string; answered: number; sentOn: string | null; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null };
 export type WorkFacts = {
   today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[]; samples: WorkSample[];
   shortages: { itemId: string; name: string; uom: string | null; short: number; batches: string[]; supplierId: string | null; supplier: string | null }[];
@@ -41,6 +41,9 @@ export type WorkTask = {
   date: string | null; state: "stopped" | "late" | "soon" | "ok" | "none"; button: string; act: WorkAct;
 };
 
+/** A customer silent this long is somebody's to call. */
+const LONG_WAIT_DAYS = 7;
+const daysBetween = (from: string, to: string) => Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / 86400000);
 const kg = (n: number) => `${Math.round(n * 100) / 100} kg`;
 const RANK: Record<WorkTask["state"], number> = { stopped: 0, late: 1, soon: 2, ok: 3, none: 4 };
 const station = (s: string, b: WorkBatch) => `/supply-chain/station?station=${s}&find=${encodeURIComponent(b.batchNo ?? "")}`;
@@ -53,12 +56,20 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   for (const s of f.samples) {
     const title = `${s.sampleNo} · ${s.colour} for ${s.partyName}`, href = `/supply-chain/samples?open=${s.id}`;
     if (s.stage === "test") add("lab", `sample:${s.id}`, s.neededBy, title, s.fabric ? `Received as ${s.fabric}. Not tested yet.` : s.statedFabric ? `The customer calls it "${s.statedFabric}". Not tested yet.` : "The fabric is not known yet.", "Test the fabric", { kind: "go", href: `${href}&test=1` });
-    if (s.stage === "formula") add("lab", `sample:${s.id}`, s.neededBy, title, `${s.fabric ? `${s.fabric}. ` : ""}Make a formula and send the customer a dyed sample.`, "Open the sample", { kind: "go", href });
+    if (s.stage === "formula") add("lab", `sample:${s.id}`, s.neededBy, title, `${s.fabric ? `${s.fabric}. ` : ""}${s.answered ? "The customer said no to the last lab dip. Dye the next one." : "Dye a lab dip for the customer."}`, "Record a lab dip", { kind: "go", href });
+    if (s.stage === "send") add("lab", `sample:${s.id}`, s.neededBy, title, "The lab dip is dyed. Send it to the customer.", "Send it", { kind: "go", href });
+    if (s.stage === "answer") {
+      const days = daysBetween(s.sentOn ?? f.today, f.today), since = `Sent ${days < 1 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}. The customer has not answered.`;
+      add("lab", `sample:${s.id}`, s.neededBy, title, since, "Record the answer", { kind: "go", href });
+      if (days > LONG_WAIT_DAYS) add("manager", `answer:${s.id}`, s.neededBy, title, since, "Open", { kind: "go", href }, "soon");
+    }
   }
   for (const o of f.ordered) {
     const ref = o.customerRef ?? o.orderNo;
     add("store", `order:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: ${kg(o.toCome)} still to come.`, "Receive", { kind: "receive", order: o });
-    if (o.labDip === "pending") add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Record approval", { kind: "labdip", order: o });
+    // While a sample of the same shade is with the lab, that sample is the one line for it.
+    const withLab = f.samples.some(s => s.partyId === o.partyId && !!s.shadeId && s.shadeId === o.shadeId && ["test", "formula", "send", "answer"].includes(s.stage));
+    if (o.labDip === "pending" && !withLab) add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Record approval", { kind: "labdip", order: o });
   }
   for (const g of f.waiting) {
     add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.`, "Make the dye lot", { kind: "lot", group: g.key });

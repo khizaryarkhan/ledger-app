@@ -12,7 +12,7 @@ import {
   Layers, FlaskConical, TestTube, History, Clock, GitBranch, ListTree, Check, Database, ChevronRight, Contact,
   Scale, ClipboardList, PackageCheck, Truck, Landmark, Factory, ShieldCheck, Gauge, ScrollText,
   CalendarClock, Wrench, MapPin, Percent, Repeat, Sparkles,
-  ScanLine, Undo2, Palette,
+  ScanLine, Undo2, Palette, BadgeCheck,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { resourceNavFor, SELF_ONLY_CAPS, type ResourceCaps } from "@/lib/resources/nav";
@@ -407,6 +407,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       label: "1. Order and receive",
       items: [
         { href: "/supply-chain/samples", label: "Samples", icon: TestTube },
+        { href: "/supply-chain/colour-approvals", label: "Colour Approvals", icon: BadgeCheck },
         { href: "/supply-chain/customer-orders", label: "Customer Orders", icon: ClipboardList },
         { href: "/supply-chain/customer-stock", label: "Receive Goods", icon: Package },
         { href: "/supply-chain/rework-returns", label: "Rework Returns", icon: Undo2 },

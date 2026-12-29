@@ -92,6 +92,8 @@ export type EventType =
   | "batch_weight_corrected"
   // The lab found that received goods are another fabric than the store recorded. meta: lot, from, to.
   | "lot_fabric_corrected"
+  // A customer approved a colour, more fabrics were put under it, or it was withdrawn. meta: approvalNo, plus what changed.
+  | "colour_approved" | "colour_approval_covered" | "colour_approval_withdrawn"
   // EDI (0145): a file generated for a document, marked sent, or voided. Keyed on docType "trade" / the PO id.
   | "edi_generated"
   | "edi_sent"

@@ -70,7 +70,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
       : <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>;
   }
   const today = localToday(), live = order.status !== "Cancelled", many = order.fabrics.length > 1;
-  const ref = (c: Data["colours"][number]) => ({ orderId: order.id, partyId: order.partyId, colourId: c.id, shade: c.shade });
+  const ref = (c: Data["colours"][number]) => ({ orderId: order.id, partyId: order.partyId, colourId: c.id, shadeId: c.shadeId, shade: c.shade });
 
   return (
     <ListPage>

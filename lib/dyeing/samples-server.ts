@@ -9,7 +9,7 @@
 import { db } from "@/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { apItems, dyeSamples, fabricTests, inventoryLots, inventoryMovements, lotReceiving, lotRelots, parties, reworkLines, shades } from "@/db/schema";
+import { apItems, dyeSamples, fabricTests, inventoryLots, inventoryMovements, labDips, lotReceiving, lotRelots, parties, reworkLines, shades } from "@/db/schema";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
@@ -18,6 +18,7 @@ import { listsFor } from "@/lib/dyeing/material-spec-server";
 import { readPhoto, removeOldPhoto } from "@/lib/dyeing/receipt-photo-server";
 import { openOrderLines } from "@/lib/dyeing/orders-server";
 import { orderLinesById } from "@/lib/dyeing/order-links";
+import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { readFabricTest, readSample, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
@@ -36,17 +37,22 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     .innerJoin(parties, and(eq(parties.id, dyeSamples.partyId), eq(parties.orgId, orgId)))
     .leftJoin(shades, eq(shades.id, dyeSamples.shadeId)).leftJoin(apItems, eq(apItems.id, dyeSamples.itemId)).leftJoin(received, eq(received.id, dyeSamples.receivedItemId))
     .where(and(eq(dyeSamples.orgId, orgId), by.id ? eq(dyeSamples.id, by.id) : undefined, by.open ? eq(dyeSamples.status, "Open") : undefined)).orderBy(desc(dyeSamples.createdAt)).limit(SAMPLE_LIMIT);
+  const dips = rows.length ? await db.select({ sampleId: labDips.sampleId, decision: labDips.decision, sentDate: labDips.sentDate }).from(labDips)
+    .where(and(eq(labDips.orgId, orgId), inArray(labDips.sampleId, rows.map(r => r.s.id)))) : [];
   const counted = rows.length ? await db.select({ id: fabricTests.sampleId, n: sql<number>`count(*)::int` }).from(fabricTests)
     .where(and(eq(fabricTests.orgId, orgId), inArray(fabricTests.sampleId, rows.map(r => r.s.id)))).groupBy(fabricTests.sampleId) : [];
   const tests = new Map(counted.map(c => [c.id, Number(c.n)]));
-  return rows.map(({ s, partyName, shade, itemName, receivedName }) => ({
+  return rows.map(({ s, partyName, shade, itemName, receivedName }) => {
+    const mine = dips.filter(d => d.sampleId === s.id), out = mine.filter(d => d.decision === "Pending" && d.sentDate).map(d => d.sentDate!).sort();
+    return {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
     shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? "", colourRef: shade ? colourRef(shade) : null, statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
     grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace,
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
-    tests: tests.get(s.id) ?? 0, stage: sampleStage({ status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0 }),
-  }));
+    tests: tests.get(s.id) ?? 0, stage: sampleStage({ status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
+    dips: mine.length, answered: mine.filter(d => d.decision === "Adjust" || d.decision === "Rejected").length, sentOn: out[0] ?? null,   // the longest wait
+  }; });
 }
 export type SampleRow = Awaited<ReturnType<typeof read>>[number];
 
@@ -68,7 +74,8 @@ export type TestRow = Awaited<ReturnType<typeof testsOf>>[number];
 export async function sampleDetail(orgId: string, id: string) {
   const [row] = isUuid(id) ? await read(orgId, { id }) : [];
   if (!row) return fail("Sample not found.");
-  return { ...row, history: await testsOf(orgId, eq(fabricTests.sampleId, id)) };
+  const [history, labDipRows] = await Promise.all([testsOf(orgId, eq(fabricTests.sampleId, id)), dipsOf(orgId, eq(labDips.sampleId, id))]);
+  return { ...row, history, labDips: labDipRows };
 }
 
 // ── samples ──
@@ -130,7 +137,9 @@ export async function setSampleStatus(orgId: string, id: string, status: unknown
   if (was.status === status) return { id, status };
   if (status === "Cancelled" && !reason) fail("Say why it is cancelled.");
   if (was.status !== "Open" && status !== "Open") fail(`${was.sampleNo} is ${was.status.toLowerCase()}. Reopen it first.`);
-  await db.update(dyeSamples).set({ status, statusReason: status === "Open" ? null : reason || null, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id)));
+  const done = await db.update(dyeSamples).set({ status, statusReason: status === "Open" ? null : reason || null, updatedAt: new Date() })
+    .where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, was.status))).returning({ id: dyeSamples.id });
+  if (!done.length) fail("Someone else just changed this sample. Reload it.");
   return { id, status };
 }
 

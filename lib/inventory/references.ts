@@ -13,7 +13,7 @@ import {
   inventoryLots, inventoryMovements, bomLines, boms, tradeDocumentLines,
   goodsReceiptLines, shipmentLines, productionRuns,
   journalLines, tradeDocuments, invoices, goodsReceipts, salesShipments, expectedDeliveryLines,
-  formulas, formulaLines, serviceRates, jobWorkOrders, dyeOrders, dyeOrderFabrics, dyeSamples, fabricTests,
+  formulas, formulaLines, serviceRates, jobWorkOrders, dyeOrders, dyeOrderFabrics, dyeSamples, fabricTests, colourApprovals, labDips,
 } from "@/db/schema";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 
@@ -30,7 +30,7 @@ const pack = (entries: [string, number][]): Blocker[] =>
 
 /** Dependents that block deleting an inventory item. */
 export async function itemReferences(orgId: string, itemId: string): Promise<Blocker[]> {
-  const [stock, orderLines, receipts, shipments, bomUse, bomOut, runs, expected, formulaUse, ingredientUse, rates, jobs, dyeing, samples, tests] = await Promise.all([
+  const [stock, orderLines, receipts, shipments, bomUse, bomOut, runs, expected, formulaUse, ingredientUse, rates, jobs, dyeing, samples, tests, approvals, dips] = await Promise.all([
     count(inventoryLots, and(eq(inventoryLots.orgId, orgId), eq(inventoryLots.itemId, itemId))!),
     count(tradeDocumentLines, and(eq(tradeDocumentLines.orgId, orgId), eq(tradeDocumentLines.itemId, itemId))!),
     count(goodsReceiptLines, and(eq(goodsReceiptLines.orgId, orgId), eq(goodsReceiptLines.itemId, itemId))!),
@@ -46,6 +46,8 @@ export async function itemReferences(orgId: string, itemId: string): Promise<Blo
     count(dyeOrderFabrics, and(eq(dyeOrderFabrics.orgId, orgId), eq(dyeOrderFabrics.itemId, itemId))!),
     count(dyeSamples, and(eq(dyeSamples.orgId, orgId), or(eq(dyeSamples.itemId, itemId), eq(dyeSamples.receivedItemId, itemId)))!),
     count(fabricTests, and(eq(fabricTests.orgId, orgId), or(eq(fabricTests.itemAfter, itemId), eq(fabricTests.itemBefore, itemId)))!),
+    count(colourApprovals, and(eq(colourApprovals.orgId, orgId), sql`(${colourApprovals.itemId} = ${itemId} or ${itemId}::uuid = any(${colourApprovals.withdrawnFabrics}) or exists (select 1 from colour_approval_fabrics f where f.approval_id = colour_approvals.id and f.item_id = ${itemId}))`)!),
+    count(labDips, and(eq(labDips.orgId, orgId), sql`${labDips.recipe} -> 'lines' @> ${JSON.stringify([{ itemId }])}::jsonb`)!),
   ]);
   return pack([
     ["cost lots / stock movements", stock],
@@ -61,6 +63,8 @@ export async function itemReferences(orgId: string, itemId: string): Promise<Blo
     ["customer orders", dyeing],
     ["samples", samples],
     ["fabric tests", tests],
+    ["colour approvals", approvals],
+    ["lab dips", dips],
   ]);
 }
 
