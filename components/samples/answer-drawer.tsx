@@ -11,9 +11,14 @@ import type { AnswerState } from "@/lib/dyeing/lab-dips-server";
 
 type Named = { id: string; name: string };
 const CHOICES: { key: DipDecision; label: string; detail: string }[] = [
-  { key: "Approved", label: "Approved", detail: "Dye the bulk to this" }, { key: "Adjust", label: "Adjust", detail: "Close, change it" }, { key: "Rejected", label: "Rejected", detail: "Start again" },
+  { key: "Approved", label: "Approved", detail: "Dye the bulk to this" }, { key: "Adjust", label: "Adjust", detail: "Nearly right, change it" }, { key: "Rejected", label: "Rejected", detail: "Start again" },
 ];
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** " 2 order colours and 1 dye lot can go ahead.", or nothing when none waited. */
+export const freedText = (d: { orders: number; dyeLots: number }) => {
+  const what = [d.orders ? plural(d.orders, "order colour") : "", d.dyeLots ? plural(d.dyeLots, "dye lot") : ""].filter(Boolean).join(" and ");
+  return what ? ` ${what} can go ahead.` : "";
+};
 
 export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDone }: { dipId: string; choice?: DipDecision | ""; /** The shade the yes was said about, for a sample with none yet. */ shadeId?: string; onClose: () => void; onDone: (message: string) => void }) {
   const [state, setState] = useState<AnswerState | null>(null);
@@ -69,8 +74,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
       const d = await res.json().catch(() => null);
       if (!res.ok || !d?.id) throw new Error(d?.error || "Could not save the answer");
       if (!d.approvalNo) return onDone(`${dipName(state!.dip)}: ${f.decision === "Adjust" ? "to adjust" : "rejected"}. Dye the next one.`);
-      const freed = [d.orders ? plural(d.orders, "order colour") : "", d.dyeLots ? plural(d.dyeLots, "dye lot") : ""].filter(Boolean).join(" and ");
-      onDone(`Approved as ${d.approvalNo}, formula ${d.formula}.${freed ? ` ${freed} can go ahead.` : ""}${left.length ? ` Still to approve: ${left.map(o => o.name).join(", ")}.` : ""}`);
+      onDone(`Approved as ${d.approvalNo}, formula ${d.formula}.${freedText(d)}${left.length ? ` Still to approve: ${left.map(o => o.name).join(", ")}.` : ""}`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
 

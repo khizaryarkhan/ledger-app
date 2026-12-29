@@ -19,6 +19,8 @@ type Formula = { id: string; code: string; version: number; name: string; status
 type Line = { key: string; itemId: string; basis: string; amount: string; unit: string; step: string; stockPct: string };
 const key = () => Math.random().toString(36).slice(2);
 const blank = (): Line => ({ key: key(), itemId: "", basis: "pct_weight", amount: "", unit: "", step: "", stockPct: String(LAB_STOCK_PCT) });
+/** Dyes are pipetted from a weak solution; salt and soda, given per litre, are weighed. */
+const strengthFor = (basis: string) => (basis === "pct_weight" ? String(LAB_STOCK_PCT) : "");
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
 export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: string; sampleNo: string; partyId: string }; dips: DipRow[]; onClose: () => void; onDone: (message: string) => void }) {
@@ -50,7 +52,7 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
     const res = await fetch(`/api/production/formulas/${v}`).catch(() => null), d = await res?.json().catch(() => null);
     if (!res?.ok || !d?.lines) return setErr(d?.error || "Could not open that formula.");
     setStartId(v);
-    setLines(d.lines.map((l: any) => ({ key: key(), itemId: l.itemId, basis: l.basis, amount: String(l.amount), unit: l.unit ?? "", step: l.step ?? "", stockPct: String(LAB_STOCK_PCT) })));
+    setLines(d.lines.map((l: any) => ({ key: key(), itemId: l.itemId, basis: l.basis, amount: String(l.amount), unit: l.unit ?? "", step: l.step ?? "", stockPct: strengthFor(l.basis) })));
     if (d.mediumRatio != null) set({ ratio: String(d.mediumRatio) });
   }
 
@@ -108,7 +110,7 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
                 {lines.map(l => (
                   <tr key={l.key} className="border-b border-stone-800 last:border-0">
                     <td className="px-1.5 py-1.5 min-w-[180px]"><CellSelect aria-label="Item" value={l.itemId} onChange={e => setLine(l.key, { itemId: e.target.value })}><option value="">Choose…</option>{items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</CellSelect></td>
-                    <td className="px-1.5 py-1.5 w-40"><CellSelect aria-label="Given as" value={l.basis} onChange={e => setLine(l.key, { basis: e.target.value })}><option value="pct_weight">% of fabric weight</option><option value="per_litre">{BASIS_LABEL.per_litre.replace("medium", "water")}</option></CellSelect></td>
+                    <td className="px-1.5 py-1.5 w-40"><CellSelect aria-label="Given as" value={l.basis} onChange={e => setLine(l.key, { basis: e.target.value, stockPct: strengthFor(e.target.value) })}><option value="pct_weight">% of fabric weight</option><option value="per_litre">{BASIS_LABEL.per_litre.replace("medium", "water")}</option></CellSelect></td>
                     <td className="px-1.5 py-1.5 w-24"><input inputMode="decimal" aria-label="Amount" className={`${cell} text-right tabular-nums`} value={l.amount} onChange={e => setLine(l.key, { amount: e.target.value })} /></td>
                     <td className="px-1.5 py-1.5 w-16">{l.basis === "per_litre" ? <input aria-label="Unit" className={cell} value={l.unit} onChange={e => setLine(l.key, { unit: e.target.value })} placeholder={items.find(i => i.id === l.itemId)?.baseUom ?? "g"} /> : <span className="px-1 text-stone-400">%</span>}</td>
                     <td className="px-1.5 py-1.5 w-20"><input inputMode="decimal" aria-label="Solution strength" className={`${cell} text-right tabular-nums`} value={l.stockPct} onChange={e => setLine(l.key, { stockPct: e.target.value })} /></td>

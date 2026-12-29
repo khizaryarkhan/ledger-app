@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
 import { Drawer, Field, Section, SelectField, controlInset, t } from "@/components/form-kit";
+import { freedText } from "@/components/samples/answer-drawer";
 import { formatDateShort, localToday } from "@/lib/format";
 import type { ApprovalRow } from "@/lib/dyeing/lab-dips-server";
 
@@ -51,7 +52,7 @@ export function ApprovalDrawer({ approval: a, canWithdraw, onClose, onDone }: { 
             <div className="flex items-end gap-2 mt-3">
               <Field label="Add a fabric" className="flex-1"><SelectField inset value={add} onChange={e => setAdd(e.target.value)}><option value="">Choose…</option>
                 {fabrics.filter(i => i.id !== a.itemId && !a.covers.some(c => c.id === i.id)).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</SelectField></Field>
-              <Button disabled={!add || busy} onClick={() => patch({ covers: [add] }, d => `${a.approvalNo} now covers ${d.fabrics.join(", ")}.${d.orders + d.dyeLots ? ` ${d.orders} order colours and ${d.dyeLots} dye lots can go ahead.` : ""}`)}>Add</Button>
+              <Button disabled={!add || busy} onClick={() => patch({ covers: [add] }, d => `${a.approvalNo} now covers ${d.fabrics.join(", ")}.${freedText(d)}`)}>Add</Button>
             </div>
           )}
         </Section>
