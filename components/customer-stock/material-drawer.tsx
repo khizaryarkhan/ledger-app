@@ -7,31 +7,32 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
+import { FibreRows, type FibreRow } from "@/components/customer-stock/fibre-rows";
 import { askConfirm, tell } from "@/lib/dialogs";
 import {
-  BUILT_IN, COUNT_LIST, COUNT_SYSTEMS, FIBRE_ALIASES, POSITIONS, QUICK_BLENDS, SPINNING, STYLES,
+  BUILT_IN, COUNT_LIST, COUNT_SYSTEMS, POSITIONS, SPINNING, STYLES,
   hasPositions, hasSize, isRib, parseSpec, specName, usesPly, cleanText,
   type CountSystem, type ListKey, type Lists, type MaterialSpec, type MaterialType,
 } from "@/lib/dyeing/material-spec";
 
-type FibreRow = { fibre: string; pct: string };
 type YarnRow = { count: string; system: string; ply: string; position: string; spinning: string; style: string };
 const blankYarn = (): YarnRow => ({ count: "", system: "ne", ply: "1", position: "", spinning: "", style: "" });
 const ADD = "__add__";
 
 export type MaterialRow = { id: string; name: string; code?: string | null; status?: string; materialSpec?: MaterialSpec | null; aliases?: string[] };
 
-export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
-  item?: MaterialRow; others?: MaterialRow[]; onClose: () => void; onSaved: (id?: string) => void;
+export function MaterialDrawer({ item, others = [], tested = [], onClose, onSaved }: {
+  /** Fibres the lab found: a new material starts with them. */
+  item?: MaterialRow; others?: MaterialRow[]; tested?: FibreRow[]; onClose: () => void; onSaved: (id?: string) => void;
 }) {
   const was = item?.materialSpec ?? null;
   const [lists, setLists] = useState<Lists>(BUILT_IN);
   const [type, setType] = useState<MaterialType>(was?.type ?? "fabric");
   const [structure, setStructure] = useState(was?.structure ?? "");
   const [ribRatio, setRibRatio] = useState(was?.ribRatio ?? "");
-  const [lycra, setLycra] = useState<boolean | null>(was?.lycra ?? null);
+  const [lycra, setLycra] = useState<boolean | null>(was?.lycra ?? (tested.some(f => f.fibre === "Elastane") ? true : null));
   const [sizeMm, setSizeMm] = useState(was?.sizeMm != null ? String(was.sizeMm) : "");
-  const [fibres, setFibres] = useState<FibreRow[]>(was?.fibres.map(f => ({ fibre: f.fibre, pct: f.pct != null ? String(f.pct) : "" })) ?? []);
+  const [fibres, setFibres] = useState<FibreRow[]>(was?.fibres.map(f => ({ fibre: f.fibre, pct: f.pct != null ? String(f.pct) : "" })) ?? tested);
   const [yarns, setYarns] = useState<YarnRow[]>(was?.yarns.map(y => ({
     count: String(y.count), system: y.system, ply: String(y.ply ?? 1), position: y.position ?? "", spinning: y.spinning ?? "", style: y.style ?? "",
   })) ?? []);
@@ -112,7 +113,6 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
     finally { setSaving(false); }
   }
 
-  const setFibre = (i: number, patch: Partial<FibreRow>) => setFibres(f => f.map((r, x) => x === i ? { ...r, ...patch } : r));
   const setYarn = (i: number, patch: Partial<YarnRow>) => setYarns(y => y.map((r, x) => x === i ? { ...r, ...patch } : r));
   const chip = (on: boolean) => `h-8 rounded-md px-4 text-[12px] font-medium ring-1 ${on ? "ring-stone-600 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
   const textBtn = "inline-flex items-center gap-1 text-[12px] font-medium text-emerald-400 hover:text-emerald-300";
@@ -187,27 +187,9 @@ export function MaterialDrawer({ item, others = [], onClose, onSaved }: {
         </Section>
 
         <Section title="Fibre" desc="Optional. Give percentages for every fibre or for none.">
-          <div className="space-y-2">
-            {fibres.map((r, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <div className="flex-1">
-                  <SelectField inset aria-label="Fibre" value={r.fibre} onChange={e => setFibre(i, { fibre: e.target.value })}>
-                    <option value="">Select…</option>
-                    {lists.fibre.map(v => <option key={v} value={v}>{v}{FIBRE_ALIASES[v] ? ` (${FIBRE_ALIASES[v].join(", ")})` : ""}</option>)}
-                  </SelectField>
-                </div>
-                <input type="number" step="0.1" aria-label="Percent" placeholder="%" className={`${controlInset} !w-24`} value={r.pct} onChange={e => setFibre(i, { pct: e.target.value })} />
-                {remove("Remove fibre", () => setFibres(f => f.filter((_, x) => x !== i)))}
-              </div>
-            ))}
-            <div className="flex items-center gap-4">
-              <button type="button" className={textBtn} onClick={() => setFibres(f => [...f, { fibre: "", pct: "" }])}><Plus size={13} /> Add fibre</button>
-              {QUICK_BLENDS.map(b => (
-                <button key={b.label} type="button" className={textBtn} onClick={() => setFibres(b.fibres.map(f => ({ fibre: f.fibre, pct: String(f.pct) })))}>{b.label}</button>
-              ))}
-              <button type="button" className={textBtn} onClick={() => setAdding({ list: "fibre", value: "" })}>New fibre…</button>
-            </div>
-          </div>
+          <FibreRows rows={fibres} list={lists.fibre} onChange={setFibres}>
+            <button type="button" className={textBtn} onClick={() => setAdding({ list: "fibre", value: "" })}>New fibre…</button>
+          </FibreRows>
         </Section>
 
         <Section title="Yarn count" desc="Optional. One line per yarn.">

@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-655 routes.
+661 routes.
 
 ## accounting (29)
 
@@ -38,7 +38,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
-## customer_stock (40)
+## customer_stock (46)
 
 - `GET,POST /api/customer-stock` — query: includeEmpty, partyId
 - `DELETE /api/customer-stock/[id]`
@@ -55,6 +55,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `DELETE,GET,PATCH /api/customer-stock/dye-lots/[id]` — body: lineRoute
 - `GET,PATCH,POST /api/customer-stock/dye-lots/[id]/batches` — query: today, tz — body: id
 - `DELETE /api/customer-stock/dye-lots/[id]/lines/[lotId]`
+- `GET,POST /api/customer-stock/fabric-tests/[lotId]`
 - `GET,PUT /api/customer-stock/job-cards/[lotId]`
 - `GET /api/customer-stock/jobs` — query: closed
 - `GET /api/customer-stock/my-work` — query: today, tz
@@ -73,6 +74,11 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/customer-stock/rework/search` — query: partyId, q
 - `GET,PUT /api/customer-stock/rolls/[lotId]` — body: reason, rolls
 - `GET,PUT /api/customer-stock/routes`
+- `GET,POST /api/customer-stock/samples`
+- `GET,PATCH,PUT /api/customer-stock/samples/[id]`
+- `GET,POST /api/customer-stock/samples/[id]/photo`
+- `POST /api/customer-stock/samples/[id]/photo/token`
+- `POST /api/customer-stock/samples/[id]/tests`
 - `GET,POST /api/customer-stock/shades` — query: partyId
 - `POST /api/customer-stock/shades/import`
 - `GET /api/customer-stock/statement` — query: from, partyId, to

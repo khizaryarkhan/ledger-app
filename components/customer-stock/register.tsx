@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, PackagePlus, Split, Boxes, Cog, Merge, Tag, ClipboardList, Scale, Palette, Printer, X } from "lucide-react";
+import { Loader2, PackagePlus, Split, Boxes, Cog, Merge, Tag, ClipboardList, Scale, Palette, Printer, TestTube, X } from "lucide-react";
 import { RowMenu, RowOpen, StatusTabs, openRow, type RowAction } from "@/components/row-actions";
 import { matches } from "@/lib/dyeing/batch-list";
 import { GoodsDrawer } from "@/components/customer-stock/goods-drawer";
@@ -25,7 +25,8 @@ import {
 } from "@/components/list-view";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
-import { ReceiveDrawer } from "@/components/customer-stock/receive-drawer";
+import { ReceiveStart } from "@/components/samples/receive-start";
+import { TestDrawer } from "@/components/samples/test-drawer";
 import { RelotDrawer, type RelotSource } from "@/components/customer-stock/relot-drawer";
 import { MergeDrawer, type MergeCandidate } from "@/components/customer-stock/merge-drawer";
 import { JobCardDrawer, type JobCardLot } from "@/components/customer-stock/job-card-drawer";
@@ -47,6 +48,7 @@ export function CustomerStockRegister() {
   const [merging, setMerging] = useState<MergeCandidate[] | null>(null);   // lots being merged into one
   const [carding, setCarding] = useState<JobCardLot | null>(null);   // lot whose job card is being edited
   const [rolling, setRolling] = useState<RollsLot | null>(null);   // lot whose roll list is open
+  const [testing, setTesting] = useState<string | null>(null);   // lot whose fabric is being tested
   const [opened, setOpened] = useState<string | null>(null);   // lot shown in full
   const [making, setMaking] = useState<ReceivedLine[] | null>(null);   // lines being made into a dye lot
   const [dye, setDye] = useState<{ waiting: ReceivedLine[]; shades: ShadeOption[] }>({ waiting: [], shades: [] });
@@ -149,6 +151,7 @@ export function CustomerStockRegister() {
     const free = r.status === "Open" && !inDyeLot(r);
     return [
       { label: "Edit job card", icon: ClipboardList, onClick: on(() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })) },
+      r.sourceType === "customer" && { label: "Test the fabric", icon: TestTube, onClick: on(() => setTesting(r.id)) },
       { label: "Roll weights", icon: Scale, onClick: on(() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })) },
       free && { label: "Plan without a dye lot", icon: Cog, onClick: on(() => setPlanning(toPlan([r]))) },
       free && { label: "Convert into internal lots", icon: Split, onClick: on(() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })) },
@@ -250,9 +253,10 @@ export function CustomerStockRegister() {
         </>
       )}
 
-      {receiving && <ReceiveDrawer onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
+      {receiving && <ReceiveStart onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
       {openedLot && <GoodsDrawer lot={openedLot} primary={primaryOf(openedLot)} actions={actionsOf(openedLot)} onClose={() => setOpened(null)} />}
       {making && <LotDrawer lines={making} free={dye.waiting} shades={dye.shades} onClose={() => setMaking(null)} onDone={id => router.push(`/supply-chain/dye-lots/${id}`)} />}
+      {testing && <TestDrawer subject={{ kind: "lot", id: testing }} onClose={() => setTesting(null)} onDone={m => { setTesting(null); say(m); load(); }} />}
       {rolling && <RollsDrawer lot={rolling} onClose={() => setRolling(null)} onDone={m => { setRolling(null); say(m); load(); }} />}
       {carding && <JobCardDrawer lot={carding} onClose={() => setCarding(null)} onDone={m => { setCarding(null); say(m); load(); }} />}
       {planning && <LoadsDrawer lots={planning} onClose={() => setPlanning(null)} onDone={m => { setPlanning(null); sel.clear(); say(m); load(); }} />}

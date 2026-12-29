@@ -23,7 +23,7 @@ export type DocType =
   | "Estimate" | "Bill" | "Expense" | "BillPayment" | "VendorCredit" | "Deposit" | "Transfer"
   | "PurchaseOrder" | "Production" | "GoodsReceipt" | "SalesOrder" | "Shipment"
   | "Opening" | "Adjustment" | "Reconciliation" | "MO" | "JobWork" | "StockTransfer"
-  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim" | "ReworkReturn" | "TestingReport" | "CustomerOrder"
+  | "LotFPWIP" | "LotSIRM" | "Payroll" | "ClientReceipt" | "Relot" | "ProcessBatch" | "Formula" | "CustomerDelivery" | "LossClaim" | "ReworkReturn" | "TestingReport" | "CustomerOrder" | "DyeSample"
   | "FabricMaterial" | "TrimMaterial";
 
 // Reserved, NON-editable system series: the global per-org backend Transaction
@@ -82,6 +82,8 @@ export const DOC_TYPES: { type: DocType; label: string; prefix: string; padding:
   { type: "LossClaim", label: "Loss Claims", prefix: "LCL-", padding: 4 },
   // What a customer wants dyed, by colour, before the fabric arrives.
   { type: "CustomerOrder", label: "Customer Orders", prefix: "CO-", padding: 4 },
+  // A piece a customer sends to be tested and matched (never stock).
+  { type: "DyeSample", label: "Samples", prefix: "SMP-", padding: 4 },
   { type: "TestingReport", label: "Testing Reports", prefix: "TR-", padding: 4 },
   // Customer material codes (their fabrics and trims).
   { type: "FabricMaterial", label: "Customer Fabrics", prefix: "FAB-", padding: 4 },

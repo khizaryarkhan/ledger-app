@@ -16,7 +16,7 @@
  * feature components; compose from here so every form stays consistent.
  */
 
-import { ReactNode, SelectHTMLAttributes, InputHTMLAttributes, useEffect, useState } from "react";
+import { ReactNode, SelectHTMLAttributes, InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { ChevronDown, X, Check, Loader } from "lucide-react";
 import { evalArithmetic } from "@/lib/calc";
 
@@ -406,6 +406,9 @@ export function Panel({ className = "", children }: { className?: string; childr
  * worse than a centred box, and the drawer's whole justification — room for a
  * long form, a pinned action, context behind — buys it nothing.
  */
+/** Every open drawer, the one opened last at the end. */
+const openDrawers: object[] = [];
+
 export function Drawer({
   title, subtitle, onClose, children, footer, wide, size, pad = true, elevated,
 }: {
@@ -427,8 +430,15 @@ export function Drawer({
    *  not a thing to leave to DOM order. */
   elevated?: boolean;
 }) {
+  // Escape closes only the drawer on top: a form opened from another must not take the one beneath with it.
+  const me = useRef({});
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const id = me.current;
+    openDrawers.push(id);
+    return () => { openDrawers.splice(openDrawers.indexOf(id), 1); };
+  }, []);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key === "Escape" && openDrawers[openDrawers.length - 1] === me.current) onClose(); };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [onClose]);

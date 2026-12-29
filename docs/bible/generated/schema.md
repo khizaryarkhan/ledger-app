@@ -1107,6 +1107,38 @@ What a customer wants dyed, before the fabric arrives (0185): fabrics across, co
 - updated_at: timestamp NN
 - fk org_id → organisations.id
 
+### dye_samples
+0187: a small piece a customer sends to get an answer. NEVER stock. Rules: lib/dyeing/samples.ts.
+- id: uuid pk NN
+- org_id: uuid NN
+- sample_no: varchar(32) NN
+- party_id: uuid NN
+- received_date: date NN
+- has_fabric: boolean NN =true — false = only a colour reference came
+- shade_id: uuid
+- colour: varchar(120) — what was asked, when it is not a shade record yet
+- stated_fabric: varchar(255) — as the customer described it
+- received_item_id: uuid — what the store took it for; never changed by a test
+- item_id: uuid — what it is; null = not known yet
+- grams: numeric(12, 3)
+- size: varchar(60)
+- has_standard: boolean NN =false
+- standard_place: varchar(120)
+- customer_ref: varchar(64)
+- needed_by: date
+- note: text
+- photo_url: text
+- photo_name: varchar(255)
+- photo_type: varchar(128)
+- status: varchar(12) NN =Open — Open | Closed | Cancelled
+- status_reason: varchar(255)
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+- fk shade_id → shades.id
+- unique indexes: dye_samples_no_unique
+
 ### edi_gateways
 EDI gateway credentials (0153): ONE secret per organisation per gateway. The gateway (SFTP / AS2 server) calls /api/public/edi-gateway/* with it; the org comes from the credential, never from a request. Only a hash is kept.
 - id: uuid pk NN
@@ -1310,6 +1342,27 @@ EXPECTED DELIVERIES (0144): what a supplier says is coming, from an ASN (856 / D
 - party_id: uuid NN
 - wastage_basis: varchar(8) NN =received
 - fk org_id → organisations.id
+
+### fabric_tests
+0187: what the lab found, of one sample or one received lot (never both). Never edited: a new test is a new revision.
+- id: uuid pk NN
+- org_id: uuid NN
+- sample_id: uuid
+- lot_id: uuid
+- revision: integer NN
+- test_date: date NN
+- tested_by: varchar(80)
+- method: varchar(120)
+- note: varchar(500)
+- figures: jsonb NN
+- item_before: uuid
+- item_after: uuid NN
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk sample_id → dye_samples.id
+- fk lot_id → inventory_lots.id
+- unique indexes: fabric_tests_sample_unique, fabric_tests_lot_unique
 
 ### fixed_asset_depreciation
 - id: uuid pk NN

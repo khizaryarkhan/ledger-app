@@ -6,7 +6,7 @@
 import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
 import { readJson, run } from "@/lib/formulas/route-helpers";
-import { receiptOf, savePhoto } from "@/lib/dyeing/receipt-photo-server";
+import { photoResponse, receiptOf, savePhoto } from "@/lib/dyeing/receipt-photo-server";
 
 export const fetchCache = "force-no-store";
 export const revalidate = 0;
@@ -18,16 +18,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (modErr) return modErr;
   const receipt = await receiptOf(orgId!, params.id);
   if (!receipt?.photoUrl) return bad("No photo on this receipt", 404);
-  const upstream = await fetch(receipt.photoUrl);
-  if (!upstream.ok || !upstream.body) return bad("Could not retrieve the photo", 502);
-  return new Response(upstream.body, {
-    headers: {
-      "Content-Type": receipt.photoType || "application/octet-stream",
-      "Content-Disposition": `inline; filename="${(receipt.photoName ?? "gate-pass").replace(/[^\w. -]/g, "_")}"`,
-      "Cache-Control": "private, max-age=0, no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  return (await photoResponse(receipt, "gate-pass")) ?? bad("Could not retrieve the photo", 502);
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {

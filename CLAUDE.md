@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0186` at `when` `1799400000000`;
+  this silently dropped a table in prod once). Latest is `0187` at `when` `1799500000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7398,3 +7398,10 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - An order is written with **`db.batch`, which neon-http runs as ONE transaction** (unlike `db.transaction`, which throws): use it for a multi-table write that needs no reads in between.
 - The Job Board's first column is `ordered` (order colours still waiting for fabric); a dye lot is never at that stage. Check: `scripts/_e2e_customer_orders.ts`.
 - Not built: price per colour on the order, a printed order confirmation, linking goods already received to an order, import of a whole order from Excel (only a kg block can be pasted).
+
+## Samples and fabric tests (2026-12-29, migration `0187`; slice 1 of `docs/prd-sample-to-bulk.md`)
+
+- **A sample (`dye_samples`, `SMP-`) is never stock**: no lot, dye lot, delivery or bill. Its fabric may be "not known yet"; its stage is derived (`sampleStage`).
+- **A fabric test (`fabric_tests`) is never edited**: a new test is a new revision, of one sample or one received lot. `stated_fabric` and `received_item_id` keep what the store took it for.
+- `testLot` is the ONLY path that changes a received lot's `item_id`: lot, movement and order link move in one `db.batch`, only while the lot is exactly as received. The test's `item_after` is read back from the guarded UPDATE, so a refused guard makes it null and aborts the whole transaction. Reuse that trick for a guarded multi-table write.
+- Check: `scripts/_e2e_samples.ts`. Not built: lab dips and rounds, colour approvals, QR card, history (slices 2 to 4); a cutting taken from bulk.

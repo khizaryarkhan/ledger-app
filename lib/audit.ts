@@ -90,6 +90,8 @@ export type EventType =
   | "lot_expiry_set"
   // The finished weight of a dyed batch was corrected after it was finished. meta: batch, lot, from, to, reason.
   | "batch_weight_corrected"
+  // The lab found that received goods are another fabric than the store recorded. meta: lot, from, to.
+  | "lot_fabric_corrected"
   // EDI (0145): a file generated for a document, marked sent, or voided. Keyed on docType "trade" / the PO id.
   | "edi_generated"
   | "edi_sent"

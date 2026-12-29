@@ -5,7 +5,7 @@
  * money: the goods are the exporter's, held at no cost, tracked by lot. Gate pass and received figures are both kept.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
@@ -62,7 +62,9 @@ const nowTime = () => { const d = new Date(); return `${String(d.getHours()).pad
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 const link = "text-[12px] text-sky-400 hover:underline";
 
-export function ReceiveDrawer({ against, onClose, onDone }: {
+export function ReceiveDrawer({ against, top, onClose, onDone }: {
+  /** Shown above the form (the choice between a sample and bulk). */
+  top?: ReactNode;
   /** Opened from an order: its fabric still to come fills the lines (one colour of it when named). */
   against?: { orderId: string; partyId: string; colourId?: string };
   onClose: () => void; onDone: (summary: string) => void }) {
@@ -173,6 +175,7 @@ export function ReceiveDrawer({ against, onClose, onDone }: {
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Record receipt" err={err} />}
       >
         <div className="space-y-5">
+          {top}
           <div className="grid grid-cols-3 gap-3">
             <Field label="Customer" required>
               <SelectField inset value={head.partyId} onChange={e => chooseExporter(e.target.value)}>

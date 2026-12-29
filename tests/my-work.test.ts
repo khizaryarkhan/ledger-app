@@ -7,7 +7,7 @@ import { editionHome } from "@/lib/dyehouse-edition";
 import type { JobAction, JobStage } from "@/lib/dyeing/job-flow";
 
 const today = "2026-12-25";
-const facts = (p: Partial<WorkFacts> = {}): WorkFacts => ({ today, jobs: [], ordered: [], waiting: [], batches: [], shortages: [], expiring: [], overDays: [], runningLong: [], toInvoice: [], readyLoose: [], ...p });
+const facts = (p: Partial<WorkFacts> = {}): WorkFacts => ({ today, jobs: [], samples: [], ordered: [], waiting: [], batches: [], shortages: [], expiring: [], overDays: [], runningLong: [], toInvoice: [], readyLoose: [], ...p });
 const job = (stage: JobStage, action: JobAction | null, p: Partial<WorkJob> = {}, also: JobAction[] = [], stops: string[] = []): WorkJob => ({
   id: stage, dyeLotNo: "DL-1", partyId: "p", partyName: "Test Textiles", shade: "Navy", kg: 300, expectedDate: "2026-12-30", labDipPending: false, toInvoice: [],
   flow: { stage, stops, steps: [], next: action && { action, label: action, detail: "" }, also: also.map(a => ({ action: a, label: a, detail: "" })) }, ...p,
@@ -20,6 +20,13 @@ describe("each thing goes to the person whose job it is", () => {
   it("before the fabric arrives: the store receives it and the lab settles the colour", () => {
     expect(roles({ ordered: [order] })).toEqual(["lab", "store"]);
     expect(roles({ ordered: [{ ...order, labDip: "approved" }] })).toEqual(["store"]);
+  });
+  it("a sample goes to the lab: first the test, then the formula, and off the list once finished", () => {
+    const s = { id: "s", sampleNo: "SMP-1", partyName: "Test Textiles", colour: "Olive", stage: "test" as const, statedFabric: "jersey", fabric: null, neededBy: "2026-12-24" };
+    const [task] = workTasks(facts({ samples: [s] }));
+    expect(task).toMatchObject({ role: "lab", state: "late", button: "Test the fabric", act: { kind: "go", href: "/supply-chain/samples?open=s&test=1" } });
+    expect(workTasks(facts({ samples: [{ ...s, stage: "formula" }] }))[0].button).toBe("Open the sample");
+    expect(workTasks(facts({ samples: [{ ...s, stage: "closed" }, { ...s, stage: "cancelled" }] }))).toEqual([]);
   });
   it("a job's next step", () => {
     expect(roles({ waiting: [{ key: "k", partyName: "T", shade: "Navy", kg: 10, expectedDate: null }] })).toEqual(["planner"]);

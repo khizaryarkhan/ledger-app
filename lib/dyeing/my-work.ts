@@ -6,6 +6,7 @@
 import { atStation, type StationBatch } from "@/lib/dyeing/batch-list";
 import { dueState } from "@/lib/dyeing/job-card";
 import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
+import type { SampleStage } from "@/lib/dyeing/samples";
 import type { WorkRole } from "@/lib/dyeing/work-roles";
 
 export type WorkJob = { id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; kg: number; expectedDate: string | null; labDipPending: boolean; flow: JobFlow; toInvoice: { id: string }[] };
@@ -16,8 +17,9 @@ export type WorkBatch = StationBatch & {
 export type WorkOrder = { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
 /** Received goods with no dye lot yet, one group per customer and shade. `lineIds` finds them again on the screen that makes the lot. */
 export type WorkGroup = { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null };
+export type WorkSample = { id: string; sampleNo: string; partyName: string; colour: string; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null };
 export type WorkFacts = {
-  today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[];
+  today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[]; samples: WorkSample[];
   shortages: { itemId: string; name: string; uom: string | null; short: number; batches: string[]; supplierId: string | null; supplier: string | null }[];
   expiring: { lotId: string; name: string; lotNo: string | null; risk: string; expiryDate: string }[];
   overDays: { machine: string; day: string }[];
@@ -48,6 +50,11 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   const add = (role: WorkRole, key: string, date: string | null, title: string, detail: string, button: string, act: WorkAct, state?: WorkTask["state"]) =>
     out.push({ role, key: `${role}:${key}`, date, title, detail, button, act, state: state ?? dueState(date, f.today) });
 
+  for (const s of f.samples) {
+    const title = `${s.sampleNo} · ${s.colour} for ${s.partyName}`, href = `/supply-chain/samples?open=${s.id}`;
+    if (s.stage === "test") add("lab", `sample:${s.id}`, s.neededBy, title, s.fabric ? `Received as ${s.fabric}. Not tested yet.` : s.statedFabric ? `The customer calls it "${s.statedFabric}". Not tested yet.` : "The fabric is not known yet.", "Test the fabric", { kind: "go", href: `${href}&test=1` });
+    if (s.stage === "formula") add("lab", `sample:${s.id}`, s.neededBy, title, `${s.fabric ? `${s.fabric}. ` : ""}Make a formula and send the customer a dyed sample.`, "Open the sample", { kind: "go", href });
+  }
   for (const o of f.ordered) {
     const ref = o.customerRef ?? o.orderNo;
     add("store", `order:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: ${kg(o.toCome)} still to come.`, "Receive", { kind: "receive", order: o });

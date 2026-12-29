@@ -9,7 +9,7 @@ import {
   CheckSquare, BarChart3, Zap, LogOut, Shield, TrendingUp, X,
   MessageSquare, ShoppingCart, Receipt, Building2, CreditCard, FileCode2,
   ChevronDown, ArrowLeftRight, Bell, Workflow, Package, BookOpen,
-  Layers, FlaskConical, History, Clock, GitBranch, ListTree, Check, Database, ChevronRight, Contact,
+  Layers, FlaskConical, TestTube, History, Clock, GitBranch, ListTree, Check, Database, ChevronRight, Contact,
   Scale, ClipboardList, PackageCheck, Truck, Landmark, Factory, ShieldCheck, Gauge, ScrollText,
   CalendarClock, Wrench, MapPin, Percent, Repeat, Sparkles,
   ScanLine, Undo2, Palette,
@@ -406,6 +406,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
     {
       label: "1. Order and receive",
       items: [
+        { href: "/supply-chain/samples", label: "Samples", icon: TestTube },
         { href: "/supply-chain/customer-orders", label: "Customer Orders", icon: ClipboardList },
         { href: "/supply-chain/customer-stock", label: "Receive Goods", icon: Package },
         { href: "/supply-chain/rework-returns", label: "Rework Returns", icon: Undo2 },

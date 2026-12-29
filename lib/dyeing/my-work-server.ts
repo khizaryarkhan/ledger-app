@@ -6,6 +6,7 @@ import { itemSupplierSkus, parties, shades } from "@/db/schema";
 import { listLoads } from "@/lib/dyeing/batches-server";
 import { dyehouseDashboard } from "@/lib/dyeing/dyehouse-server";
 import { jobBoard } from "@/lib/dyeing/job-flow-server";
+import { openSamples } from "@/lib/dyeing/samples-server";
 import type { WorkFacts } from "@/lib/dyeing/my-work";
 
 /** Who each item is bought from: the preferred supplier, else the first one linked. */
@@ -21,14 +22,15 @@ async function suppliersOf(orgId: string, itemIds: string[]) {
 
 export async function myWorkFacts(orgId: string, today: unknown, tz: unknown) {
   const loads = await listLoads(orgId);
-  const [board, dash, shadeList] = await Promise.all([
-    jobBoard(orgId, false, loads), dyehouseDashboard(orgId, today, tz, loads),
+  const [board, dash, samples, shadeList] = await Promise.all([
+    jobBoard(orgId, false, loads), dyehouseDashboard(orgId, today, tz, loads), openSamples(orgId),
     db.select({ id: shades.id, partyId: shades.partyId, name: shades.name }).from(shades).where(eq(shades.orgId, orgId)).orderBy(asc(shades.name)),
   ]);
   const supplier = await suppliersOf(orgId, dash.shortages.map(s => s.itemId));
   const lotOf = new Map(loads.map(l => [l.id, l.dyeLotId]));
   const facts: Omit<WorkFacts, "waiting"> = {
     today: dash.today, jobs: board.jobs, ordered: board.ordered,
+    samples: samples.map(s => ({ id: s.id, sampleNo: s.sampleNo, partyName: s.partyName, colour: s.colour, stage: s.stage, statedFabric: s.statedFabric, fabric: s.itemName, neededBy: s.neededBy })),
     batches: loads.filter(l => l.status === "Planned" || l.status === "Running" || (l.status === "Done" && (l.left ?? 0) > 0)).map(l => ({
       id: l.id, batchNo: l.batchNo, status: l.status, dyeLotId: l.dyeLotId, dyeLotNo: l.dyeLotNo, drainedAt: l.drainedAt, consumed: l.consumed, weighed: l.weighed, quality: l.quality, left: l.left,
       machine: l.machine, plannedQty: l.plannedQty, plannedStart: l.plannedStart, ownerName: l.ownerName, shade: l.shade, promisedDate: l.promisedDate, formula: l.formula ? l.formula.code : null,

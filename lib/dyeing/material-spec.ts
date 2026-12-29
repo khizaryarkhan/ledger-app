@@ -111,25 +111,12 @@ const sortYarns = (y: Yarn[]) => [...y].sort((a, b) =>
   (POS_ORDER[a.position ?? ""] ?? 3) - (POS_ORDER[b.position ?? ""] ?? 3) || a.count - b.count || a.system.localeCompare(b.system) || (a.ply ?? 0) - (b.ply ?? 0)
   || String(a.spinning ?? "").localeCompare(String(b.spinning ?? "")) || String(a.style ?? "").localeCompare(String(b.style ?? "")));
 
-export type Parsed = { spec: MaterialSpec } | { error: string };
-
-/** Checks an untrusted body against the lists and writes it the one canonical way. */
-export function parseSpec(raw: any, lists: Lists): Parsed {
-  const type: MaterialType | null = raw?.type === "fabric" || raw?.type === "trim" ? raw.type : null;
-  if (!type) return { error: "Pick the type: fabric or trim." };
-  const structure = pick(type === "fabric" ? lists.structure : lists.trim, raw?.structure);
-  if (!structure) return { error: type === "fabric" ? "Pick the fabric structure." : "Pick the kind of trim." };
-  const spec: MaterialSpec = { type, structure, ribRatio: null, lycra: null, sizeMm: null, fibres: [], yarns: [], lycraDenier: null };
-
-  if (isRib(spec)) {
-    spec.ribRatio = pick(lists.ribRatio, normaliseRatio(raw?.ribRatio));
-    if (!spec.ribRatio) return { error: "Pick the rib ratio." };
-  }
-
+/** Fibre rows checked against the list: each once, and a share for every fibre (adding up to 100) or for none. */
+export function parseFibres(raw: any, list: string[]): { fibres: Fibre[] } | { error: string } {
   const fibres: Fibre[] = [];
-  for (const f of Array.isArray(raw?.fibres) ? raw.fibres : []) {
+  for (const f of Array.isArray(raw) ? raw : []) {
     if (blank(f?.fibre) && blank(f?.pct)) continue;
-    const name = pick(lists.fibre, f?.fibre);
+    const name = pick(list, f?.fibre);
     if (!name) return { error: "Pick each fibre from the list." };
     if (fibres.some(x => x.fibre === name)) return { error: `${name} is listed twice.` };
     let pct: number | null = null;
@@ -146,7 +133,28 @@ export function parseSpec(raw: any, lists: Lists): Parsed {
     const total = round1(shares.reduce((a, f) => a + (f.pct as number), 0));
     if (total !== 100) return { error: `The fibre percentages add up to ${total}. They must add up to 100.` };
   }
-  spec.fibres = sortFibres(fibres);
+  return { fibres: sortFibres(fibres) };
+}
+
+export type Parsed = { spec: MaterialSpec } | { error: string };
+
+/** Checks an untrusted body against the lists and writes it the one canonical way. */
+export function parseSpec(raw: any, lists: Lists): Parsed {
+  const type: MaterialType | null = raw?.type === "fabric" || raw?.type === "trim" ? raw.type : null;
+  if (!type) return { error: "Pick the type: fabric or trim." };
+  const structure = pick(type === "fabric" ? lists.structure : lists.trim, raw?.structure);
+  if (!structure) return { error: type === "fabric" ? "Pick the fabric structure." : "Pick the kind of trim." };
+  const spec: MaterialSpec = { type, structure, ribRatio: null, lycra: null, sizeMm: null, fibres: [], yarns: [], lycraDenier: null };
+
+  if (isRib(spec)) {
+    spec.ribRatio = pick(lists.ribRatio, normaliseRatio(raw?.ribRatio));
+    if (!spec.ribRatio) return { error: "Pick the rib ratio." };
+  }
+
+  const parsedFibres = parseFibres(raw?.fibres, lists.fibre);
+  if ("error" in parsedFibres) return parsedFibres;
+  const fibres = parsedFibres.fibres, shares = fibres.filter(f => f.pct != null);
+  spec.fibres = fibres;
 
   if (type === "fabric") {
     const hasElastane = fibres.some(f => f.fibre === "Elastane");

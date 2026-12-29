@@ -2542,6 +2542,61 @@ export const dyeOrderLines = pgTable("dye_order_lines", {
   dye_order_lines_order_idx: index("dye_order_lines_order_idx").on(t.orderId),
 }));
 
+// 0187: a small piece a customer sends to get an answer. NEVER stock. Rules: lib/dyeing/samples.ts.
+export const dyeSamples = pgTable("dye_samples", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  sampleNo:       varchar("sample_no", { length: 32 }).notNull(),
+  partyId:        uuid("party_id").notNull(),
+  receivedDate:   date("received_date").notNull(),
+  hasFabric:      boolean("has_fabric").notNull().default(true),   // false = only a colour reference came
+  shadeId:        uuid("shade_id").references(() => shades.id),
+  colour:         varchar("colour", { length: 120 }),              // what was asked, when it is not a shade record yet
+  statedFabric:   varchar("stated_fabric", { length: 255 }),       // as the customer described it
+  receivedItemId: uuid("received_item_id"),                        // what the store took it for; never changed by a test
+  itemId:         uuid("item_id"),                                 // what it is; null = not known yet
+  grams:          numeric("grams", { precision: 12, scale: 3 }),
+  size:           varchar("size", { length: 60 }),
+  hasStandard:    boolean("has_standard").notNull().default(false),
+  standardPlace:  varchar("standard_place", { length: 120 }),
+  customerRef:    varchar("customer_ref", { length: 64 }),
+  neededBy:       date("needed_by"),
+  note:           text("note"),
+  photoUrl:       text("photo_url"),
+  photoName:      varchar("photo_name", { length: 255 }),
+  photoType:      varchar("photo_type", { length: 128 }),
+  status:         varchar("status", { length: 12 }).notNull().default("Open"),   // Open | Closed | Cancelled
+  statusReason:   varchar("status_reason", { length: 255 }),
+  createdBy:      uuid("created_by"),
+  createdAt:      timestamp("created_at").notNull().defaultNow(),
+  updatedAt:      timestamp("updated_at").notNull().defaultNow(),
+}, (t) => ({
+  noUq:     uniqueIndex("dye_samples_no_unique").on(t.orgId, t.sampleNo),
+  partyIdx: index("dye_samples_party_idx").on(t.orgId, t.partyId),
+}));
+
+// 0187: what the lab found, of one sample or one received lot (never both). Never edited: a new test is a new revision.
+export const fabricTests = pgTable("fabric_tests", {
+  id:         uuid("id").defaultRandom().primaryKey(),
+  orgId:      uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  sampleId:   uuid("sample_id").references(() => dyeSamples.id, { onDelete: "cascade" }),
+  lotId:      uuid("lot_id").references(() => inventoryLots.id, { onDelete: "cascade" }),
+  revision:   integer("revision").notNull(),
+  testDate:   date("test_date").notNull(),
+  testedBy:   varchar("tested_by", { length: 80 }),
+  method:     varchar("method", { length: 120 }),
+  note:       varchar("note", { length: 500 }),
+  figures:    jsonb("figures").notNull(),
+  itemBefore: uuid("item_before"),
+  itemAfter:  uuid("item_after").notNull(),
+  createdBy:  uuid("created_by"),
+  createdAt:  timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  sampleUq: uniqueIndex("fabric_tests_sample_unique").on(t.sampleId, t.revision).where(sql`${t.sampleId} IS NOT NULL`),
+  lotUq:    uniqueIndex("fabric_tests_lot_unique").on(t.lotId, t.revision).where(sql`${t.lotId} IS NOT NULL`),
+  itemIdx:  index("fabric_tests_item_idx").on(t.orgId, t.itemAfter),
+}));
+
 export const lotReceiving = pgTable("lot_receiving", {
   lotId:          uuid("lot_id").primaryKey().references(() => inventoryLots.id, { onDelete: "cascade" }),
   orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),

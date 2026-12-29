@@ -1,14 +1,15 @@
 import { upload } from "@vercel/blob/client";
 
-/** Upload a gate pass photo straight to storage, then record it on the receipt. Throws with words on failure. */
-export async function uploadGatePassPhoto(receiptId: string, file: File) {
-  const blob = await upload(`receipt-photos/${receiptId}/${file.name}`, file, {
-    access: "public", handleUploadUrl: `/api/customer-stock/${receiptId}/photo/token`,
-  });
-  const res = await fetch(`/api/customer-stock/${receiptId}/photo`, {
+/** Upload a photo straight to storage, then record it. `api` is the record's photo route; its /token route signs the upload. Throws with words. */
+async function uploadPhoto(folder: string, api: string, file: File) {
+  const blob = await upload(`${folder}/${file.name}`, file, { access: "public", handleUploadUrl: `${api}/token` });
+  const res = await fetch(api, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ blobUrl: blob.url, filename: file.name, contentType: file.type }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || "Could not save the photo");
 }
+
+export const uploadGatePassPhoto = (receiptId: string, file: File) => uploadPhoto(`receipt-photos/${receiptId}`, `/api/customer-stock/${receiptId}/photo`, file);
+export const uploadSamplePhoto = (sampleId: string, file: File) => uploadPhoto(`sample-photos/${sampleId}`, `/api/customer-stock/samples/${sampleId}/photo`, file);
