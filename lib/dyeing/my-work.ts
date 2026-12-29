@@ -51,7 +51,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   for (const o of f.ordered) {
     const ref = o.customerRef ?? o.orderNo;
     add("store", `order:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: ${kg(o.toCome)} still to come.`, "Receive", { kind: "receive", order: o });
-    if (o.labDip === "pending") add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Approved", { kind: "labdip", order: o });
+    if (o.labDip === "pending") add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Record approval", { kind: "labdip", order: o });
   }
   for (const g of f.waiting) {
     add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.`, "Make the dye lot", { kind: "lot", group: g.key });

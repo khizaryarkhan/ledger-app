@@ -121,7 +121,7 @@ export function MyWork() {
                   <p className={`w-32 text-[13px] ${DATE[t.state]}`}>
                     {t.state === "stopped" ? "Stopped" : t.state === "late" ? "Late" : ""}{t.date ? <span className="block font-normal">{formatDateShort(t.date)}</span> : null}
                   </p>
-                  <Button className="min-w-[150px] justify-center" onClick={() => act(t)}>{t.button}</Button>
+                  <Button className="w-full sm:w-[240px] justify-center" onClick={() => act(t)}>{t.button}</Button>
                 </li>
               ))}
             </ul>
