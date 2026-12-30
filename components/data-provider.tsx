@@ -32,7 +32,7 @@ type DataContextType = {
     fiscalYearStartMonth: number;
     enabledModules: string[];
     dyehouseEdition?: boolean;
-    /** The job this person does in the dye house (Settings, Team), or null. */
+    /** The job this person does in the dye house (Dyeing, Users), or null. */
     workRole?: string | null;
     company?: Record<string, string | null>;
   };

@@ -140,6 +140,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/supply-chain/on-time", owner: "customer_stock" },              // dye lots delivered against their Expected Completion Date
   { path: "/supply-chain/guide", owner: "customer_stock" },                // how to do each job in the dye house
   { path: "/supply-chain/approval-card", owner: "customer_stock" },        // where an approval card's QR code leads
+  { path: "/supply-chain/users", owner: "customer_stock" },                // who works in the dye house, their job and their access (admins)
   { path: "/supply-chain/my-work", owner: "customer_stock" },              // one work list per job in the dye house
   { path: "/supply-chain/jobs", owner: "customer_stock" },                 // every job by stage, with its next step
   { path: "/supply-chain/customer-orders", owner: "customer_stock" },      // what customers want dyed, by colour, before the fabric arrives

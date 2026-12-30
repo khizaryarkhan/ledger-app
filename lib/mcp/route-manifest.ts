@@ -429,7 +429,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/org/scope", methods: ["GET"] },
   { path: "/api/org/settings", methods: ["GET","PATCH"], body: ["classificationLevel","company","currency","dateFormat","disabledRules","displayName","fiscalYearStartMonth","logoUrl","multicurrencyEnabled","payLinksEnabled","reportingEnabled","showPaymentHistory","stages"] },
   { path: "/api/org/smtp", methods: ["DELETE","GET","POST"], body: ["fromEmail","fromName","host","keepExistingPass","pass","port"] },
-  { path: "/api/org/users", methods: ["DELETE","GET","PATCH","POST"], params: ["userId"], body: ["email","managerId","name","password","role","roleId","workRole"] },
+  { path: "/api/org/users", methods: ["DELETE","GET","PATCH","POST"], params: ["userId"], body: ["access","department","email","invite","managerId","name","password","role","roleId","workRole"] },
   { path: "/api/org/users/reset-password", methods: ["POST"], body: ["mode","password","userId"] },
   { path: "/api/owner-portal/[token]", methods: ["GET","POST"], body: ["body","invoiceId","outstanding"] },
   { path: "/api/owner-portal/[token]/pdf/[invoiceId]", methods: ["GET"] },

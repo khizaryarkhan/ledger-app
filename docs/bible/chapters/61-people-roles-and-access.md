@@ -44,6 +44,10 @@ Managed by `/api/org/roles` (admins only, `ROLE_ADMINS`). Parsing rules (`lib/ro
 - People scope one of `self | team | department | all`.
 Editing a role re-syncs every holder's membership role and, for the home organisation, `users.role`. A role cannot switch to or from the Collector (`rep`) base while anyone holds it (create a new role). A role held by anyone cannot be deleted. Saving and deleting are audited (`org_role_saved`, `org_role_deleted`). The module list shown to each user (sidebar, Create menu) is narrowed by their role; this is display only, `requireOrg` is the control.
 
+### 3a. Setting up a dye house's people (Dyeing -> Setup -> Users, `/supply-chain/users`, admin only)
+
+Press New user, give the name, the sign-in email and the **job** (Store keeper, Planner, Lab and so on). The job decides their work list and menu. Then choose what they **can open**: Their job only (the areas that job needs, everything else closed), Floor station only (one touch screen, no menu, no costs), Everything, or Admin. They get an email with a link to set their password (24 hours), or the admin sets one. The page lists jobs that nobody does yet. **Switch to** opens the app exactly as that user sees it, read-only for up to 60 minutes; Return to my account comes back. An admin cannot switch to another admin. Access works by area (module): lists shared by the whole app, such as customers and products, can still be read by every user. "Their job only" is an ordinary role made the first time it is used; an admin can change it in Settings -> Roles. (lib/dyeing/user-access.ts, app/api/org/users/route.ts)
+
 ### 4. Changing someone's role or status (Settings -> Team, `/api/org/users`, admin only)
 - Nobody can change their OWN role.
 - The organisation must always keep one active admin: demoting, deactivating or deleting the last active admin is refused (`wouldRemoveLastAdmin`, `lib/roles.ts`).
@@ -116,7 +120,7 @@ Rules in `lib/notifications/rules.ts`; reading in `lib/notifications/server.ts`.
 `users`, `user_organisations` (role, `role_id`), `org_roles`, `resources` (person record, manager, designation, department, login link), `resource_designations`, `person_details`, `notifications`, `announcements`, `announcement_reads`, `audit_events`, `timesheet_returns`. See docs/bible/generated/schema.md.
 
 ## Screens and routes
-Screens: Settings -> Team, Settings -> Roles, `/resources/people`, `/resources/designations`, `/resources/my-details`, `/resources/notifications`, employee portal `/my-time/*`. Routes: `/api/org/users`, `/api/org/roles` and `/api/org/roles/[id]`, `/api/org/impersonate`, `/api/resources` and `/api/resources/[id]`, `/api/resources/[id]/login`, `/api/resources/[id]/personal-details`, `/api/resources/designations`, `/api/resources/announcements`, `/api/resources/me`, `/api/resources/me/notifications`, `/api/resources/me/personal-details`.
+Screens: Settings -> Team, Settings -> Roles, `/supply-chain/users`, `/resources/people`, `/resources/designations`, `/resources/my-details`, `/resources/notifications`, employee portal `/my-time/*`. Routes: `/api/org/users`, `/api/org/roles` and `/api/org/roles/[id]`, `/api/org/impersonate`, `/api/resources` and `/api/resources/[id]`, `/api/resources/[id]/login`, `/api/resources/[id]/personal-details`, `/api/resources/designations`, `/api/resources/announcements`, `/api/resources/me`, `/api/resources/me/notifications`, `/api/resources/me/personal-details`.
 
 ## Ask the user when...
 - A request implies seeing someone else's time or hours and the user's scope is unknown: do not assume `team`; try the call and report a refusal in plain words.

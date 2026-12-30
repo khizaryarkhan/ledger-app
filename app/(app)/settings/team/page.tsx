@@ -7,8 +7,6 @@ import { Eye } from "lucide-react";
 import { useData } from "@/components/data-provider";
 import { CountryIsoField } from "@/components/country-iso-field";
 import { Card, Button } from "@/components/ui";
-import { SelectField } from "@/components/form-kit";
-import { WORK_ROLES, WORK_ROLE_INFO, isWorkRole } from "@/lib/dyeing/work-roles";
 import {
   ChevronLeft, Users, Plus, Trash2, Shield, UserPlus,
   ChevronDown, Briefcase, X, MapPin, Globe, KeyRound,
@@ -30,7 +28,6 @@ type TeamUser = {
   roleName?: string | null;
   personId?: string | null;  // the staff record every member has (Resources → People)
   department?: string | null;
-  workRole?: string | null;  // the job they do in the dye house (Dyeing)
 };
 
 type CustomRole = { id: string; name: string; baseRole: string };
@@ -219,22 +216,6 @@ export default function TeamSettingsPage() {
     } finally { setRoleSaving(null); }
   };
 
-  /** Which work list and menu they open on in Dyeing. It changes nothing about what they may do. */
-  const changeWorkRole = async (m: TeamUser, workRole: string) => {
-    setRoleError(null);
-    const res = await fetch("/api/org/users", {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: m.id, workRole: workRole || null }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      setRoleError({ id: m.id, text: d?.error || "Could not change the job" });
-      return;
-    }
-    await loadMembers();
-    if (m.id === currentUserId) await refresh();   // their own menu follows at once
-  };
-
   const deleteUser = async (userId: string) => {
     const res = await fetch(`/api/org/users?userId=${userId}`, { method: "DELETE" });
     if (!res.ok) {
@@ -330,6 +311,7 @@ export default function TeamSettingsPage() {
         <h1 className="text-2xl font-semibold text-white tracking-tight">Team</h1>
         <p className="text-sm text-stone-400 mt-1">
           Everyone here is one person: their login, their staff record and their timesheets.
+          {dyehouse && isAdmin && <> Set up the people of the dye house, with their job, in <Link href="/supply-chain/users" className="text-stone-200 underline underline-offset-2">Users</Link>.</>}
           {isAdmin && <> Decide what each role can open in <Link href="/settings/roles" className="text-stone-200 underline underline-offset-2">Roles</Link>.</>}
         </p>
       </div>
@@ -439,15 +421,6 @@ export default function TeamSettingsPage() {
                         <Link href="/resources/people" className="ml-1.5 text-stone-400 hover:text-stone-200 underline-offset-2 hover:underline">Staff record</Link>
                       )}
                     </div>
-                    {dyehouse && isAdmin && !["employee", "floor", "rep", "ed"].includes(vRole) && (
-                      <label className="mt-1.5 flex items-center gap-2 text-[12px] text-stone-400">
-                        Job in the dye house
-                        <span className="w-44"><SelectField aria-label={`Job of ${m.name} in the dye house`} value={isWorkRole(m.workRole) ? m.workRole : ""} onChange={e => changeWorkRole(m, e.target.value)}>
-                          <option value="">Not set: whole menu</option>
-                          {WORK_ROLES.map(r => <option key={r} value={r}>{WORK_ROLE_INFO[r].label}</option>)}
-                        </SelectField></span>
-                      </label>
-                    )}
                     {roleError?.id === m.id && <div className="text-[11px] text-rose-400 mt-0.5">{roleError.text}</div>}
                   </div>
 

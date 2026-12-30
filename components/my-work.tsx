@@ -2,7 +2,7 @@
 
 /**
  * My Work: one list per job in the dye house, most urgent first, and one button on each line that does the thing. Everyone can look at
- * every list; a person opens on their own (Settings, Team), or on the one last chosen on this device.
+ * every list; a person opens on their own (Setup, Users), or on the one last chosen on this device.
  */
 
 import Link from "next/link";
@@ -128,7 +128,7 @@ export function MyWork() {
             </ul>
           )}
         {data && !own && !chosen && !kept && (
-          <p className="mx-auto mt-3 max-w-[1100px] text-[12px] text-stone-500">Choose your job above; this device remembers it. An admin can set it for each person in <Link href="/settings/team" className="text-sky-400 hover:underline">Settings, Team</Link>.</p>
+          <p className="mx-auto mt-3 max-w-[1100px] text-[12px] text-stone-500">Choose your job above; this device remembers it. An admin can set it for each person in <Link href="/supply-chain/users" className="text-sky-400 hover:underline">Users</Link>.</p>
         )}
       </div>
       {open?.kind === "lot" && data && <LotDrawer lines={open.lines} free={data.waiting} shades={data.shades} onClose={() => setOpen(null)} onDone={id => { setOpen(null); router.push(`/supply-chain/dye-lots/${id}`); }} />}

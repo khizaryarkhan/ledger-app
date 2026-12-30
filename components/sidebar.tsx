@@ -489,6 +489,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
         { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
         ...mfg(
           { href: "/supply-chain/work-centres", label: "Machines", icon: Factory },
+          ...(isAdmin ? [{ href: "/supply-chain/users", label: "Users", icon: Users }] : []),
         ),
       ],
     },

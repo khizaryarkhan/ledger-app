@@ -9,6 +9,7 @@
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 import { Eye, Loader } from "lucide-react";
+import { switchedFrom } from "@/lib/switch-to";
 
 export function ImpersonationBanner() {
   const { data, update } = useSession();
@@ -20,7 +21,7 @@ export function ImpersonationBanner() {
   async function stop() {
     setBusy(true);
     await update({ stopImpersonation: true });
-    window.location.href = "/settings/team";
+    window.location.href = switchedFrom("/settings/team");
   }
 
   return (
@@ -30,7 +31,7 @@ export function ImpersonationBanner() {
         Viewing as <strong>{data?.user?.name ?? "this user"}</strong> · read-only · ends {until}
       </span>
       <button onClick={stop} disabled={busy}
-        className="h-7 inline-flex items-center gap-1.5 rounded-md bg-stone-950 text-amber-300 px-3 text-[12px] font-semibold hover:bg-stone-800 disabled:opacity-60">
+        className="h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-md bg-stone-950 text-amber-300 px-3 text-[12px] font-semibold hover:bg-stone-800 disabled:opacity-60">
         {busy && <Loader size={12} className="animate-spin" />} Return to my account
       </button>
     </div>

@@ -2647,9 +2647,11 @@ Custom roles an org admin defines (lib/roles.ts is the rule set). Built-in roles
 - base_role: varchar(32) NN
 - modules: jsonb NN
 - people_scope: varchar(16) NN =self
+- preset: varchar(24) — 0192: "dyehouse:<job>" on the role made for a dye house job (lib/dyeing/user-access.ts). NULL = made by hand.
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id
+- unique indexes: org_roles_org_preset_unique
 
 ### org_smtp_settings
 ORG SMTP SETTINGS

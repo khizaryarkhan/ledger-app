@@ -1,19 +1,23 @@
 /**
  * /api/org/users — Org-level user management (company_admin only).
  *
- * Handles the Settings → Team page. Platform-level cross-org user management
+ * Handles the Settings → Team page and the dye house's Users page (`access` + `workRole`, lib/dyeing/user-access.ts). Platform-level cross-org user management
  * stays at /api/admin/users (super_admin / platform_admin only).
  */
 import { db } from "@/db";
-import { users, userOrganisations, reps, orgRoles, resources } from "@/db/schema";
+import { users, userOrganisations, reps, orgRoles, resources, organisations } from "@/db/schema";
 import { wouldRemoveLastAdmin } from "@/lib/roles";
-import { isWorkRole } from "@/lib/dyeing/work-roles";
-import { activeAdminIds, ensurePersonRecord, loadOrgRole } from "@/lib/roles-server";
+import { WORK_ROLES, isWorkRole } from "@/lib/dyeing/work-roles";
+import { USER_ACCESS, isUserAccess } from "@/lib/dyeing/user-access";
+import { resolveAccess } from "@/lib/dyeing/job-access-server";
+import { getAppUrl, renderWelcomeEmail, sendSystemEmail } from "@/lib/system-mailer";
+import { ROLE_ADMINS, activeAdminIds, ensurePersonRecord, loadOrgRole } from "@/lib/roles-server";
 import { isSuperAdmin, isOrgAdminRole, requireOrg, ok, bad } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 import { z } from "zod";
 import { eq, and, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 
 const userCols = {
   id: users.id, orgId: users.orgId, name: users.name,
@@ -21,9 +25,9 @@ const userCols = {
   createdAt: users.createdAt, repId: users.repId,
 };
 
-function requireAdmin(session: any, orgId: string | undefined) {
-  const role = (session?.user as any)?.role;
-  if (role !== "company_admin" && role !== "super_admin" && role !== "platform_admin") {
+/** `role` is requireOrg()'s: the person's role in THIS organisation. The one in their session may belong to another. */
+function requireAdmin(role: string | null) {
+  if (!ROLE_ADMINS.has(role ?? "")) {
     return bad("Only Company Admins can manage team members", 403);
   }
   return null;
@@ -31,10 +35,10 @@ function requireAdmin(session: any, orgId: string | undefined) {
 
 // ── GET — list all users in this org ─────────────────────────────────────────
 export async function GET(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
-  const adminError = requireAdmin(session, orgId);
+  const adminError = requireAdmin(role);
   if (adminError) return adminError;
 
   // Covers users.orgId (primary-org accounts) AND user_organisations rows
@@ -46,7 +50,7 @@ export async function GET(req: Request) {
       role: sql<string>`COALESCE(${userOrganisations.role}, ${users.role})`,
       status: users.status, createdAt: users.createdAt, repId: users.repId,
       repTier: reps.tier, repManagerId: reps.managerId,
-      roleId: userOrganisations.roleId, roleName: orgRoles.name, workRole: userOrganisations.workRole,
+      roleId: userOrganisations.roleId, roleName: orgRoles.name, rolePreset: orgRoles.preset, home: sql<boolean>`coalesce(${users.orgId} = ${orgId!}, false)`, workRole: userOrganisations.workRole,
       personId: resources.id, department: resources.department,
     })
     .from(users)
@@ -71,21 +75,54 @@ export async function GET(req: Request) {
 const CreateSchema = z.object({
   name:      z.string().min(1),
   email:     z.string().email(),
-  password:  z.string().min(8),
+  password:  z.string().min(8).optional(),
+  invite:    z.boolean().optional(), // email them a link to set their own password, instead of `password`
+  access:    z.enum(USER_ACCESS).optional(), // the dye house's Users page: decides the role, with the job
+  workRole:  z.enum(WORK_ROLES).nullable().optional(),
   role:      z.enum(["company_admin", "company_user", "rep", "ed", "employee", "floor"]).default("company_user"),
   roleId:    z.string().uuid().optional(), // a custom role (Settings → Roles); its base type wins over `role`
   managerId: z.string().uuid().optional(),
 });
 
+const INVITE_HOURS = 24;
+
+/** Email a new person a link to set their password. False = it could not be sent, and the admin must be told. */
+async function sendInvite(orgId: string, user: { id: string; name: string; email: string }): Promise<boolean> {
+  try {
+    const token = crypto.randomBytes(32).toString("hex");
+    await db.update(users).set({ resetToken: token, resetTokenExpiry: new Date(Date.now() + INVITE_HOURS * 3600_000) }).where(eq(users.id, user.id));
+    const [org] = await db.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, orgId)).limit(1);
+    const orgName = org?.name ?? "your organisation";
+    await sendSystemEmail({
+      to: user.email, subject: `Your login for ${orgName}`,
+      html: renderWelcomeEmail({ name: user.name, orgName, email: user.email, resetUrl: `${getAppUrl()}/reset-password?token=${token}`, loginUrl: `${getAppUrl()}/login` }),
+    });
+    return true;
+  } catch (e) {
+    console.error("[org/users] invite email failed", e);
+    return false;
+  }
+}
+
 export async function POST(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
-  const adminError = requireAdmin(session, orgId);
+  const adminError = requireAdmin(role);
   if (adminError) return adminError;
 
   try {
     const data = CreateSchema.parse(await req.json());
+    if (!data.invite && !data.password) return bad("Set a password, or send them an invitation");
+    const workRole = data.workRole ?? null;
+    if (data.access) {
+      const given = await resolveAccess(orgId!, data.access, workRole);
+      if ("error" in given) return bad(given.error);
+      data.role = given.role as typeof data.role;
+      data.roleId = given.roleId ?? undefined;
+    }
+    // With an invitation nobody knows this value: it is not a password hash, so it can never match one.
+    const passwordHash = data.invite ? crypto.randomBytes(32).toString("hex") : await bcrypt.hash(data.password!, 12);
     let customRoleId: string | null = null;
     if (data.roleId) {
       const custom = await loadOrgRole(orgId!, data.roleId);
@@ -118,26 +155,29 @@ export async function POST(req: Request) {
       }
       if (!belongsHere && existing.status === "Active") {
         // Active user of another org — attach to this org with the given role.
-        await db.insert(userOrganisations).values({ userId: existing.id, orgId: orgId!, role: dbRoleX, roleId: customRoleId }).onConflictDoNothing();
+        await db.insert(userOrganisations).values({ userId: existing.id, orgId: orgId!, role: dbRoleX, roleId: customRoleId, workRole }).onConflictDoNothing();
         await ensurePersonRecord(orgId!, existing.id, existing.name);
         const [row] = await db.select(userCols).from(users).where(eq(users.id, existing.id)).limit(1);
         return ok({ ...row, role: dbRoleX, attached: true });
       }
 
+      // The account is another organisation's: activating it here would overwrite its password and undo their decision.
+      if (existing.orgId && existing.orgId !== orgId && !isSuperAdmin(session)) {
+        return bad("This email belongs to a deactivated account of another organisation. Use another email, or ask them to activate it.", 409);
+      }
+
       // Inactive shell → activate with the supplied password + role.
-      const passwordHash = await bcrypt.hash(data.password, 12);
       await db.update(users)
         .set({ name: data.name, passwordHash, status: "Active", role: dbRoleX })
         .where(eq(users.id, existing.id));
-      await db.insert(userOrganisations).values({ userId: existing.id, orgId: orgId!, role: dbRoleX, roleId: customRoleId }).onConflictDoNothing();
+      await db.insert(userOrganisations).values({ userId: existing.id, orgId: orgId!, role: dbRoleX, roleId: customRoleId, workRole }).onConflictDoNothing();
       await ensurePersonRecord(orgId!, existing.id, data.name);
-      await db.update(userOrganisations).set({ role: dbRoleX, roleId: customRoleId })
+      await db.update(userOrganisations).set({ role: dbRoleX, roleId: customRoleId, workRole })
         .where(and(eq(userOrganisations.userId, existing.id), eq(userOrganisations.orgId, orgId!)));
       const [row] = await db.select(userCols).from(users).where(eq(users.id, existing.id)).limit(1);
-      return ok({ ...row, role: dbRoleX, activated: true });
+      return ok({ ...row, role: dbRoleX, activated: true, invited: data.invite ? await sendInvite(orgId!, row) : undefined });
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 12);
     const [created] = await db.insert(users).values({
       orgId: orgId!, name: data.name,
       email: data.email.toLowerCase(), passwordHash, role: dbRole,
@@ -159,12 +199,12 @@ export async function POST(req: Request) {
 
     // Junction row — required by requireOrg() on every API call
     await db.insert(userOrganisations).values({
-      userId: created.id, orgId: orgId!, role: dbRole, roleId: customRoleId,
+      userId: created.id, orgId: orgId!, role: dbRole, roleId: customRoleId, workRole,
     });
     // Every member is a person: one record for login, timesheets and hierarchy.
     await ensurePersonRecord(orgId!, created.id, data.name);
 
-    return ok({ ...created, repTier: repTierOut, repManagerId: repManagerIdOut });
+    return ok({ ...created, repTier: repTierOut, repManagerId: repManagerIdOut, invited: data.invite ? await sendInvite(orgId!, created) : undefined });
   } catch (e: any) {
     if (e?.issues) return bad(e.issues[0].message);
     return bad("Failed to create user", 500);
@@ -173,10 +213,10 @@ export async function POST(req: Request) {
 
 // ── PATCH — role change or status toggle ─────────────────────────────────────
 export async function PATCH(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
-  const adminError = requireAdmin(session, orgId);
+  const adminError = requireAdmin(role);
   if (adminError) return adminError;
 
   const isSuper = isSuperAdmin(session);
@@ -184,8 +224,43 @@ export async function PATCH(req: Request) {
   try {
     const body = await req.json();
 
+    // ── Name and department ──────────────────────────────────────────────────
+    if (body.name !== undefined || body.department !== undefined) {
+      if (typeof body.userId !== "string") return bad("userId required");
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const department = typeof body.department === "string" ? body.department.trim() : "";
+      if (!name || name.length > 120) return bad("Give a name of up to 120 characters");
+      if (department.length > 80) return bad("Department is 80 characters at most");
+      const [who] = await db.select({ name: users.name, homeOrg: users.orgId, globalRole: users.role }).from(users)
+        .innerJoin(userOrganisations, and(eq(userOrganisations.userId, users.id), eq(userOrganisations.orgId, orgId!)))
+        .where(eq(users.id, body.userId)).limit(1);
+      if (!who) return bad("User not found", 404);
+      if (name !== who.name) {
+        // The name is on the account, which other organisations show too.
+        if (who.homeOrg !== orgId || who.globalRole === "super_admin") return bad("This account belongs to another organisation. Only they can change the name.", 403);
+        await db.update(users).set({ name }).where(eq(users.id, body.userId));
+      }
+      await ensurePersonRecord(orgId!, body.userId, name);
+      await db.update(resources).set({ name, department: department || null, updatedAt: new Date() })
+        .where(and(eq(resources.orgId, orgId!), eq(resources.userId, body.userId)));
+      return ok({ success: true });
+    }
+
+    // ── Job and access together (the dye house's Users page) ─────────────────
+    // Resolved into a role here, then changed below like any other role, with the same checks.
+    let workRole: string | null | undefined;
+    if (body.access !== undefined) {
+      if (!isUserAccess(body.access)) return bad("Unknown access");
+      if (body.workRole != null && !isWorkRole(body.workRole)) return bad("Unknown job");
+      const given = await resolveAccess(orgId!, body.access, body.workRole ?? null);
+      if ("error" in given) return bad(given.error);
+      workRole = body.workRole ?? null;
+      body.role = given.role;
+      body.roleId = given.roleId;
+    }
+
     // ── Job in the dye house: which work list they open on. Not access, so an admin may set their own. ──
-    if (body.workRole !== undefined) {
+    if (body.workRole !== undefined && body.access === undefined) {
       if (typeof body.userId !== "string") return bad("userId required");
       if (body.workRole !== null && !isWorkRole(body.workRole)) return bad("Unknown job");
       const set = await db.update(userOrganisations).set({ workRole: body.workRole })
@@ -235,10 +310,10 @@ export async function PATCH(req: Request) {
       // Role → store on the per-org membership row (org-specific). Only touch the
       // global users.role for the user's HOME org, so other orgs are untouched.
       if (membership) {
-        await db.update(userOrganisations).set({ role: dbRole, roleId: customRoleId })
+        await db.update(userOrganisations).set({ role: dbRole, roleId: customRoleId, ...(workRole !== undefined ? { workRole } : {}) })
           .where(and(eq(userOrganisations.userId, userId), eq(userOrganisations.orgId, orgId!)));
       } else {
-        await db.insert(userOrganisations).values({ userId, orgId: orgId!, role: dbRole, roleId: customRoleId }).onConflictDoNothing();
+        await db.insert(userOrganisations).values({ userId, orgId: orgId!, role: dbRole, roleId: customRoleId, workRole: workRole ?? null }).onConflictDoNothing();
       }
       await ensurePersonRecord(orgId!, userId, target.name);
       if (isHome) await db.update(users).set({ role: dbRole }).where(eq(users.id, userId));
@@ -271,7 +346,7 @@ export async function PATCH(req: Request) {
       await logEvent({
         orgId: orgId!, eventType: "user_role_changed",
         actorId: (session!.user as any).id, actorName: (session!.user as any).name ?? null,
-        meta: { targetUserId: userId, targetEmail: target.email, newRole: dbRole, roleId: customRoleId, tier: targetTier },
+        meta: { targetUserId: userId, targetEmail: target.email, newRole: dbRole, roleId: customRoleId, tier: targetTier, ...(workRole !== undefined ? { job: workRole, access: body.access } : {}) },
       });
       return ok({ success: true });
     }

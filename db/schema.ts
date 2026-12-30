@@ -203,9 +203,12 @@ export const orgRoles = pgTable("org_roles", {
   baseRole:    varchar("base_role", { length: 32 }).notNull(),
   modules:     jsonb("modules").$type<Record<string, string>>().notNull().default({}),
   peopleScope: varchar("people_scope", { length: 16 }).notNull().default("self"),
+  // 0192: "dyehouse:<job>" on the role made for a dye house job (lib/dyeing/user-access.ts). NULL = made by hand.
+  preset:      varchar("preset", { length: 24 }),
   createdAt:   timestamp("created_at").notNull().defaultNow(),
   updatedAt:   timestamp("updated_at").notNull().defaultNow(),
 }, (t) => ({
+  presetUq: uniqueIndex("org_roles_org_preset_unique").on(t.orgId, t.preset).where(sql`${t.preset} is not null`),
   // The real guard is org_roles_org_name_unique on (org_id, lower(name)) in
   // migration 0130 — this drizzle version can't declare an expression index.
   orgIdx: index("org_roles_org_idx").on(t.orgId),

@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0191` at `when` `1799900000000`;
+  this silently dropped a table in prod once). Latest is `0192` at `when` `1800000000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7444,3 +7444,10 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - `lib/org-product.ts` is the one rule: a product is `standard` or `dyeing`, DERIVED from `organisations.dyehouse_edition` plus the Dyeing module, never stored as its own value. Choosing Dyeing Suite sets all five suite modules and the switch together and drops Data Studio; Standard clears the switch and removes nothing.
 - `PATCH /api/admin/organisations/[id]/modules` takes `product` OR `enabledModules`; the switch can no longer be set alone. It refuses to drop a suite module. It judges only the change, so an organisation set up by hand before this can still be edited ("Complete the suite" on its page).
 - Set at creation too (`POST /api/admin/organisations`, `ensure-org`); `ensure-org` never changes an organisation that already exists. Self-serve sign-up always creates Standard. The product only suggests the plan name; nothing in Stripe switches modules on.
+
+## Dye house users: job and access set together (2026-12-30, migration `0192`)
+
+- `/supply-chain/users` (Dyeing > Setup > Users, admins). Shaped like Resources > People. `lib/dyeing/user-access.ts` is the rule: a JOB still only tidies the menu; ACCESS is the control and is always one of the existing roles. "Their job only" = a custom role per job (`JOB_MODULES`), made on first use and found again by `org_roles.preset`; admins may tune it in Settings > Roles.
+- A job's modules must cover its menu and shortcuts (`tests/dyehouse-users.test.ts`). Access is by MODULE: shared reads (customers, products, documents) stay open to every role, as everywhere in the app.
+- `POST/PATCH /api/org/users` take `access` + `workRole` and resolve them into a role first, so the own-role and last-admin checks still apply. `invite: true` emails a 24-hour link instead of taking a password. Never read `work_role` or `preset` in an access check.
+- "Switch to" is the read-only "Sign in as" (`lib/switch-to.ts`), and returns to the page it was started from.

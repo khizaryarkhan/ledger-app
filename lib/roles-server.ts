@@ -24,14 +24,14 @@ export async function loadOrgRole(orgId: string, roleId: string | null | undefin
   return r ? toRole(r) : null;
 }
 
-export async function listOrgRoles(orgId: string): Promise<(OrgRole & { members: number })[]> {
+export async function listOrgRoles(orgId: string): Promise<(OrgRole & { preset: string | null; members: number })[]> {
   const rows = await db.select().from(orgRoles).where(eq(orgRoles.orgId, orgId)).orderBy(asc(orgRoles.name));
   const counts = await db.select({ roleId: userOrganisations.roleId, n: sql<number>`count(*)::int` })
     .from(userOrganisations)
     .where(and(eq(userOrganisations.orgId, orgId), sql`${userOrganisations.roleId} is not null`))
     .groupBy(userOrganisations.roleId);
   const byRole = new Map(counts.map((c) => [c.roleId, c.n]));
-  return rows.map((r) => ({ ...toRole(r), members: byRole.get(r.id) ?? 0 }));
+  return rows.map((r) => ({ ...toRole(r), preset: r.preset, members: byRole.get(r.id) ?? 0 }));
 }
 
 /** The custom role a member holds in this org, if any. */

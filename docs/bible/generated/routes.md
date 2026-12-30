@@ -572,7 +572,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/org/scope`
 - `GET,PATCH /api/org/settings` — body: classificationLevel, company, currency, dateFormat, disabledRules, displayName, fiscalYearStartMonth, logoUrl, multicurrencyEnabled, payLinksEnabled, reportingEnabled, showPaymentHistory, stages
 - `DELETE,GET,POST /api/org/smtp` — body: fromEmail, fromName, host, keepExistingPass, pass, port
-- `DELETE,GET,PATCH,POST /api/org/users` — query: userId — body: email, managerId, name, password, role, roleId, workRole
+- `DELETE,GET,PATCH,POST /api/org/users` — query: userId — body: access, department, email, invite, managerId, name, password, role, roleId, workRole
 - `POST /api/org/users/reset-password` — body: mode, password, userId
 - `GET,POST /api/owner-portal/[token]` — body: body, invoiceId, outstanding
 - `GET /api/owner-portal/[token]/pdf/[invoiceId]`

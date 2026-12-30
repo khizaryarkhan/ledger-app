@@ -11,6 +11,7 @@ import { db } from "@/db";
 import { users, userOrganisations } from "@/db/schema";
 import { requireOrg, ok, bad, isSuperAdmin } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
+import { ROLE_ADMINS } from "@/lib/roles-server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
@@ -24,11 +25,11 @@ const Schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const { error, session, orgId } = await requireOrg();
+  const { error, session, orgId, role } = await requireOrg();
   if (error) return error;
 
-  const role = (session?.user as any)?.role;
-  if (role !== "company_admin" && role !== "super_admin" && role !== "platform_admin") {
+  // The role in THIS organisation, not the one in the session.
+  if (!ROLE_ADMINS.has(role ?? "")) {
     return bad("Only Company Admins can reset passwords", 403);
   }
 
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     if (data.mode === "set" && !data.password) return bad("A new password is required");
 
     const [target] = await db
-      .select({ id: users.id, orgId: users.orgId, name: users.name, email: users.email, status: users.status })
+      .select({ id: users.id, orgId: users.orgId, name: users.name, email: users.email, status: users.status, globalRole: users.role })
       .from(users).where(eq(users.id, data.userId)).limit(1);
     if (!target) return bad("User not found", 404);
 
@@ -48,6 +49,13 @@ export async function POST(req: Request) {
         .where(and(eq(userOrganisations.userId, data.userId), eq(userOrganisations.orgId, orgId!)))
         .limit(1);
       if (!membership) return bad("Forbidden", 403);
+    }
+
+    // Setting a password hands over the account. Only the organisation the account belongs to may do that, and never for a platform login.
+    // Anyone else can send the link, which only the owner of the mailbox can use.
+    const platformLogin = target.globalRole === "super_admin" || target.globalRole === "platform_admin";
+    if (data.mode === "set" && !isSuperAdmin(session) && (target.orgId !== orgId || platformLogin)) {
+      return bad("This account belongs to another organisation. Send them a link to set their own password instead.", 403);
     }
 
     const actorId   = (session!.user as any).id;

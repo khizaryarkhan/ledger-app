@@ -60,6 +60,13 @@ export default function SettingsPage() {
           description: "Profile, logo, address and the company details printed on invoices and purchase orders.",
           badge: null,
         },
+        ...(["customer_stock", "manufacturing"].every(k => orgSettings?.enabledModules?.includes(k)) ? [{
+          href: "/supply-chain/users",
+          icon: Users,
+          title: "Dye house users",
+          description: "Who works in the dye house, the job they do and what they can open.",
+          badge: null,
+        }] : []),
         {
           href: "/settings/team",
           icon: Users,
