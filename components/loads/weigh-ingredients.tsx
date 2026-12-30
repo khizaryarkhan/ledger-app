@@ -7,7 +7,7 @@
  * is flagged, never blocked: the goods are already in the bath.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { controlInset, th } from "@/components/form-kit";
 import { fmt, formatDate } from "@/lib/format";
@@ -15,7 +15,7 @@ import { ScaleBar } from "@/components/loads/scale-bar";
 import { useScale } from "@/components/loads/use-scale";
 import { weightFor } from "@/lib/dyeing/scale";
 import { suggestPicks, varianceOf } from "@/lib/dyeing/consumption";
-import { dropWaiting, fingerprint, keepWaiting, readWaiting } from "@/lib/dyeing/waiting-weights";
+import { dropWaiting, fingerprint, keepWaiting, readWaiting, WAITING_CHANGED } from "@/lib/dyeing/waiting-weights";
 
 export type IngredientLine = {
   itemId: string; itemName: string; qty: number; baseUom: string | null; onHand: number; short: number;
@@ -42,6 +42,19 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
   const [take, setTake] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const saved = useRef(onSaved); saved.current = onSaved;
+  const held = useRef(false);
+  // Weights kept here during an internet drop have gone: say so, and read again what the server holds.
+  useEffect(() => {
+    held.current = readWaiting().some(w => w.batchId === id);
+    const look = () => {
+      const now = readWaiting().some(w => w.batchId === id);
+      if (held.current && !now) { setNote("Weights saved."); saved.current(); }
+      held.current = now;
+    };
+    window.addEventListener(WAITING_CHANGED, look);
+    return () => window.removeEventListener(WAITING_CHANGED, look);
+  }, [id]);
   const scale = useScale();
   const fromScale = (l: IngredientLine, lotId: string) => {
     const got = weightFor(scale.steady, l.baseUom);
