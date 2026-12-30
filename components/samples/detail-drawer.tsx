@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FlaskConical, Image as ImageIcon, PencilLine, RotateCcw, Send, TestTube, Trash2 } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { Drawer, Field, Section, controlInset, t } from "@/components/form-kit";
 import { SampleDrawer } from "@/components/samples/sample-drawer";
@@ -26,6 +27,7 @@ const WHAT_NEXT: Partial<Record<SampleRow["stage"], string>> = {
 };
 
 export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /** Open straight on the fabric test. */ test?: boolean; onClose: () => void; onChanged: (message: string) => void }) {
+  const { may } = useJob();
   const [s, setS] = useState<Detail | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<"edit" | "test" | "dip" | "cancel" | null>(test ? "test" : null);
@@ -73,13 +75,13 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
           <div className="flex items-center justify-end gap-3">
             {err && <p role="alert" className="mr-auto text-[12px] text-rose-400">{err}</p>}
             <Button variant="ghost" onClick={onClose}>Close window</Button>
-            {live && s!.stage === "test" && <Button icon={TestTube} onClick={() => setOpen("test")}>Test the fabric</Button>}
-            {live && s!.stage === "formula" && <Button icon={FlaskConical} onClick={() => setOpen("dip")}>Record a lab dip</Button>}
+            {live && s!.stage === "test" && may("lab") && <Button icon={TestTube} onClick={() => setOpen("test")}>Test the fabric</Button>}
+            {live && s!.stage === "formula" && may("lab") && <Button icon={FlaskConical} onClick={() => setOpen("dip")}>Record a lab dip</Button>}
             {live && s!.stage === "send" && <>
               <label className="flex items-center gap-2 text-[12px] text-stone-400">Sent on <input type="date" max={localToday()} className={`${controlInset} !w-36`} value={sentOn} onChange={e => setSentOn(e.target.value)} /></label>
               <Button icon={Send} disabled={busy} onClick={() => dipCall(`/api/customer-stock/samples/${id}/dips`, "PATCH", { sentDate: sentOn }, `${s!.sampleNo}: lab dip marked as sent.`)}>Mark as sent</Button>
             </>}
-            {live && s!.stage === "answer" && waiting.length === 1 && <Button onClick={() => setAnswering(waiting[0].id)}>Record the answer</Button>}
+            {live && s!.stage === "answer" && waiting.length === 1 && may("lab") && <Button onClick={() => setAnswering(waiting[0].id)}>Record the answer</Button>}
             {s && !live && <Button variant="secondary" icon={RotateCcw} disabled={busy} onClick={() => status("Open")}>Reopen</Button>}
           </div>}>
         {!s ? <p className={t.secondary}>{err || "Loading…"}</p> : (
@@ -105,8 +107,8 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
               : <p className={t.secondary}>None dyed yet.</p>}</Section>}
             <Section title="What you can do">
               <div className="flex flex-wrap gap-2">
-                {live && s.hasFabric && s.stage !== "test" && <Button size="sm" variant="secondary" icon={TestTube} onClick={() => setOpen("test")}>Test again</Button>}
-                {live && (s.stage === "send" || s.stage === "answer") && <Button size="sm" variant="secondary" icon={FlaskConical} onClick={() => setOpen("dip")}>Record another lab dip</Button>}
+                {live && s.hasFabric && s.stage !== "test" && may("lab") && <Button size="sm" variant="secondary" icon={TestTube} onClick={() => setOpen("test")}>Test again</Button>}
+                {live && (s.stage === "send" || s.stage === "answer") && may("lab") && <Button size="sm" variant="secondary" icon={FlaskConical} onClick={() => setOpen("dip")}>Record another lab dip</Button>}
                 {live && s.stage !== "test" && <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { if (await askConfirm("Close this sample without an approval? It leaves the lab's list.")) status("Closed"); }}>Close without an approval</Button>}
                 {live && <Button size="sm" variant="secondary" icon={PencilLine} onClick={() => setOpen("edit")}>Edit</Button>}
                 {s.photoName && <a href={`/api/customer-stock/samples/${s.id}/photo`} target="_blank" rel="noopener noreferrer" className={linkButton}><ImageIcon size={13} /> Photo</a>}

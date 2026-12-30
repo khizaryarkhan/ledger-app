@@ -4,6 +4,7 @@
 
 import { useRef } from "react";
 import { Camera, Image as ImageIcon, Undo2, Boxes } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { listTable, listRow, listNumCell } from "@/components/list-view";
 import { RowMenu, RowOpen, openRow } from "@/components/row-actions";
 import { formatDateShort } from "@/lib/format";
@@ -15,6 +16,7 @@ export function ReceiptsTable({ receipts, lotsOn, onOpen, onPhoto, onVoid }: {
   receipts: GatePassReceipt[]; lotsOn: (receiptId: string) => number;
   onOpen: (r: GatePassReceipt) => void; onPhoto: (r: GatePassReceipt, file: File) => void; onVoid: (r: GatePassReceipt) => void;
 }) {
+  const { may } = useJob();
   const file = useRef<HTMLInputElement>(null);
   const target = useRef<GatePassReceipt | null>(null);
   return (
@@ -43,8 +45,8 @@ export function ReceiptsTable({ receipts, lotsOn, onOpen, onPhoto, onVoid }: {
                   <RowMenu label={r.receiptNo ?? "this receipt"} items={[
                     opens && { label: "Show its lots", icon: Boxes, onClick: () => onOpen(r) },
                     !!r.photoName && { label: "View gate pass photo", icon: ImageIcon, onClick: () => { window.open(`/api/customer-stock/${r.id}/photo`, "_blank", "noopener"); } },
-                    live && !r.photoName && { label: "Add gate pass photo", icon: Camera, onClick: () => { target.current = r; file.current?.click(); } },
-                    live && { label: "Void receipt", icon: Undo2, danger: true, onClick: () => onVoid(r) },
+                    live && may("receive") && !r.photoName && { label: "Add gate pass photo", icon: Camera, onClick: () => { target.current = r; file.current?.click(); } },
+                    live && may("receive") && { label: "Void receipt", icon: Undo2, danger: true, onClick: () => onVoid(r) },
                   ]} />
                 </td>
               </tr>

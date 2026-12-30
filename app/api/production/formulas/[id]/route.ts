@@ -18,20 +18,20 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!isAdminRole(role)) return bad("Formulas are managed by admins.", 403);
+  if (!isAdminRole(role) && job !== "lab") return bad("Formulas are managed by the lab and admins.", 403);
   const body = await readJson(req);
   return run("update", () => updateFormula(orgId!, params.id, body));
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!isAdminRole(role)) return bad("Formulas are managed by admins.", 403);
+  if (!isAdminRole(role) && job !== "lab") return bad("Formulas are managed by the lab and admins.", 403);
   return run("delete", () => deleteFormula(orgId!, params.id));
 }

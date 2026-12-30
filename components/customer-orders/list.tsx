@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardList, ExternalLink, Loader2, Plus } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
   ListChips, ListFoot, ListHead, ListPage, ListPageHeader, ListScroll, ListToolbar, listNumCell, listRow, listTable, useListView, type ListColumn,
@@ -30,6 +31,7 @@ const pendingDips = (o: CustomerOrder) => o.colours.filter(c => c.steps.some(s =
 const dueOf = (o: CustomerOrder) => o.colours.filter(c => c.state !== "done" && c.state !== "none").map(c => c.expectedDate).filter(Boolean).sort()[0] ?? o.expectedDate;
 
 export function CustomerOrders() {
+  const { may } = useJob();
   const router = useRouter();
   const [orders, setOrders] = useState<CustomerOrder[] | null>(null);
   const [chosen, setTab] = useState<Tab | null>(null);
@@ -74,13 +76,13 @@ export function CustomerOrders() {
   return (
     <ListPage>
       <ListPageHeader title="Customer orders" subtitle="What each customer wants dyed, colour by colour. Receive the fabric against it when it arrives.">
-        <Button icon={Plus} onClick={() => setCreating(true)}>New order</Button>
+        {may("order") && <Button icon={Plus} onClick={() => setCreating(true)}>New order</Button>}
       </ListPageHeader>
       {!orders ? (err ? <p className="px-6 py-4 text-[13px] text-rose-400">{err}</p>
         : <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
       ) : !orders.length ? (
         <div className="p-6"><EmptyState icon={ClipboardList} title="No customer orders yet" description="Enter the order and its colours as soon as the customer sends it. Lab dips can start before the fabric is here."
-          action={<Button onClick={() => setCreating(true)}>New order</Button>} /></div>
+          action={may("order") ? <Button onClick={() => setCreating(true)}>New order</Button> : undefined} /></div>
       ) : (
         <>
           {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
@@ -106,7 +108,7 @@ export function CustomerOrders() {
                       <td className="px-2 py-2 text-stone-300">{standing(o)}{dips > 0 && <div className="text-[11px] text-amber-400">{dips} lab dip{dips === 1 ? "" : "s"} not approved</div>}</td>
                       <td className="px-2 py-2">
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                          {o.toCome > 0 && <Button size="sm" variant="secondary" title={`${fmt.weight(o.toCome)} kg still to come`} onClick={() => act({ orderId: o.id, partyId: o.partyId }, "receive")}>Receive the fabric</Button>}
+                          {o.toCome > 0 && may("receive") && <Button size="sm" variant="secondary" title={`${fmt.weight(o.toCome)} kg still to come`} onClick={() => act({ orderId: o.id, partyId: o.partyId }, "receive")}>Receive the fabric</Button>}
                           <RowMenu label={o.orderNo} items={[{ label: "Open order", icon: ExternalLink, onClick: open }]} />
                         </div>
                       </td>

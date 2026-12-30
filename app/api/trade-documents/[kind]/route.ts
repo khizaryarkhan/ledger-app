@@ -3,6 +3,7 @@
  * POST /api/trade-documents/[kind]  → create a non-posting trade document
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { createTradeDoc, listTradeDocs, type TradeKind } from "@/lib/accounting/trade-documents";
 import { LedgerValidationError } from "@/lib/ledger";
@@ -25,9 +26,9 @@ export async function GET(req: Request, { params }: { params: { kind: string } }
 }
 
 export async function POST(req: Request, { params }: { params: { kind: string } }) {
-  const { error, orgId, role, session } = await requireOrg();
+  const { error, orgId, role, session, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "buy")) return bad("Admins only", 403);
   const kind = kindOf(params.kind);
   if (!kind) return bad("Unknown document kind", 404);
 

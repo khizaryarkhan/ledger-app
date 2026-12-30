@@ -3,17 +3,17 @@
  * DELETE /api/parties/suppliers/[id]/contacts/[contactId]
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { updateContact, deleteContact, contactErrorOf } from "@/lib/party-contacts-server";
 
 type P = { params: { type: string; id: string; contactId: string } };
-const isAdmin = (role?: string | null) => ["company_admin", "super_admin"].includes(role ?? "");
 
 async function guard(params: P["params"]) {
   const r = await requireOrg();
   if (r.error) return { res: r.error };
   if (params.type !== "suppliers") return { res: bad("Contacts here are kept for suppliers only", 404) };
-  if (!isAdmin(r.role)) return { res: bad("Admins only", 403) };
+  if (!adminOr(r.role, r.job, "buy", "bill")) return { res: bad("Admins only", 403) };
   return { orgId: r.orgId! };
 }
 

@@ -14,10 +14,12 @@ import {
 } from "@/components/list-view";
 import { ListSelectionBar, useRowSelection } from "@/components/list-chrome";
 import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
+import { useJob } from "@/components/use-job";
 import { useJobActions } from "@/components/jobs/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { dueState } from "@/lib/dyeing/job-card";
 import { matches } from "@/lib/dyeing/batch-list";
+import { dutyOfNext, whoHolds } from "@/lib/dyeing/job-duties";
 import { JOB_STAGES, JOB_STAGE_LABELS } from "@/lib/dyeing/job-flow";
 import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
 import { RoutesDrawer } from "@/components/dye-lots/routes-drawer";
@@ -56,6 +58,7 @@ export function DyeLotList() {
   }
   useEffect(() => { load(); }, []);
   const { act, drawer } = useJobActions({ onChanged: message => { if (message) setToast({ message, type: "success" }); load(); } });
+  const { may, mayOpen } = useJob();
 
   const today = localToday();
   const waiting = useMemo<Line[]>(() => (data?.waiting ?? []).map(l => ({ ...l, id: l.lotId })), [data]);
@@ -101,21 +104,21 @@ export function DyeLotList() {
   return (
     <ListPage>
       <ListPageHeader title="Dye lots" subtitle="One customer, one shade. Take received goods into a lot, then plan its batches.">
-        <button type="button" onClick={() => setLimits(true)} className={plainButton}>Test limits</button>
-        <button type="button" onClick={() => setRoutes(true)} className={plainButton}>Process routes</button>
+        {may("check") && <button type="button" onClick={() => setLimits(true)} className={plainButton}>Test limits</button>}
+        {may("plan") && <button type="button" onClick={() => setRoutes(true)} className={plainButton}>Process routes</button>}
       </ListPageHeader>
       {!data ? (err ? <p className="px-6 py-4 text-[13px] text-rose-400">{err}</p>
         : <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
       ) : !data.jobs.length && !waiting.length ? (
         <div className="p-6"><EmptyState icon={Layers} title="No dye lots yet" description="Receive a customer's goods first. They wait here until you make a dye lot of them."
-          action={<Button onClick={() => router.push("/supply-chain/customer-stock?new=1")}>Receive goods</Button>} /></div>
+          action={may("receive") ? <Button onClick={() => router.push("/supply-chain/customer-stock?new=1")}>Receive goods</Button> : undefined} /></div>
       ) : (
         <>
           {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
           <ListFilterBar label="Dye lots to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder={tab === "waiting" ? "Search gate pass, customer…" : "Search lot, customer, shade…"} />
           {tab === "waiting" ? (
             <>
-              {sel.count > 0 && (
+              {sel.count > 0 && may("plan") && (
                 <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} line{sel.count === 1 ? "" : "s"} selected · {fmt.weight(chosen.reduce((s, l) => s + l.freeKg, 0))} kg</>}>
                   <Button icon={Layers} disabled={!oneJob} onClick={() => setCreating(chosen)} title={oneJob ? undefined : "Tick lines of one customer and one shade"}>Make one dye lot</Button>
                 </ListSelectionBar>
@@ -137,7 +140,7 @@ export function DyeLotList() {
                         <td className={`${listNumCell} text-stone-300`}>{l.freeRolls ?? "—"}</td>
                         <td className={`${listNumCell} text-stone-200`}>{fmt.weight(l.freeKg)}{l.freeKg < l.receivedKg ? <span className="text-stone-500"> of {fmt.weight(l.receivedKg)}</span> : null}</td>
                         <td className={`px-2 py-2 ${DUE[dueState(l.expectedDate, today)]}`}>{l.expectedDate ? formatDateShort(l.expectedDate) : "—"}</td>
-                        <td className="px-2 py-2 text-right"><Button size="sm" variant="secondary" onClick={() => setCreating([l])}>Make dye lot</Button></td>
+                        <td className="px-2 py-2 text-right">{may("plan") && <Button size="sm" variant="secondary" onClick={() => setCreating([l])}>Make dye lot</Button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -169,11 +172,12 @@ export function DyeLotList() {
                           <td className="px-2 py-2 text-stone-300">{JOB_STAGE_LABELS[j.flow.stage]}{progressOf(j) && <div className="text-[11px] text-stone-500">{progressOf(j)}</div>}{j.flow.stops.map(s => <div key={s} className="text-[11px] text-rose-400">{s}</div>)}</td>
                           <td className="px-2 py-2">
                             <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                              {next && <Button size="sm" variant="secondary" title={next.detail} onClick={() => act(j, next)}>{next.label}</Button>}
+                              {next && (may(...dutyOfNext(next, j.flow.stage)) ? <Button size="sm" variant="secondary" title={next.detail} onClick={() => act(j, next)}>{next.label}</Button>
+                                : <span className="text-[12px] text-stone-500" title={next.detail}>{next.label}: {whoHolds(...dutyOfNext(next, j.flow.stage))}</span>)}
                               <RowMenu label={j.dyeLotNo} items={[
                                 { label: "Open dye lot", icon: ExternalLink, onClick: open },
                                 { label: "Print job card", icon: Printer, href: `/print/dye-lot/${j.id}` },
-                                j.flow.stage === "planned" && { label: "See the batch schedule", icon: CalendarClock, onClick: () => router.push("/supply-chain/schedule") },
+                                j.flow.stage === "planned" && mayOpen("/supply-chain/schedule") && { label: "See the batch schedule", icon: CalendarClock, onClick: () => router.push("/supply-chain/schedule") },
                               ]} />
                             </div>
                           </td>

@@ -139,6 +139,8 @@ export async function GET() {
     enabledModules: visibleModules((org?.enabledModules as string[]) ?? ["receivables", "payables", "studio", "accounting"], customRole),
     dyehouseEdition: isDyehouseEdition((org as any)?.dyehouseEdition, visibleModules((org?.enabledModules as string[]) ?? [], customRole)),
     workRole: isWorkRole(member?.workRole) ? member.workRole : null,
+    // Set when their access is "Their job only": the screens then offer that job's work and nothing else.
+    lockedJob: customRole?.job ?? null,
     role: customRole ? { id: customRole.id, name: customRole.name, modules: customRole.modules } : null,
   });
 }

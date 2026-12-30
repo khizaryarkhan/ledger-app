@@ -18,6 +18,7 @@ import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 import { ListSearch, useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { LoadsDrawer, type PlanLot } from "@/components/customer-stock/loads-drawer";
+import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
   useListView, ListPage, ListPageHeader, ListToolbar, ListChips, ListScroll, ListHead, ListFoot,
@@ -39,6 +40,7 @@ import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo
 type View = "waiting" | "lotted" | "all" | "receipts";
 
 export function CustomerStockRegister() {
+  const { may } = useJob();
   const [lots, setLots] = useState<Lot[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -145,7 +147,7 @@ export function CustomerStockRegister() {
   /** The next step of a lot: into a dye lot, or on to the one it is in. */
   function primaryOf(r: Lot, size?: "sm") {
     const line = waitingBy.get(r.id);
-    if (line) return <Button size={size} variant={size ? "secondary" : "primary"} onClick={() => { setOpened(null); setMaking([line]); }}>Make dye lot</Button>;
+    if (line) return !may("plan") ? null : <Button size={size} variant={size ? "secondary" : "primary"} onClick={() => { setOpened(null); setMaking([line]); }}>Make dye lot</Button>;
     const first = r.receiving?.dyeLots[0];
     return first ? <Button size={size} variant={size ? "secondary" : "primary"} onClick={() => router.push(`/supply-chain/dye-lots/${first.id}`)}>Open dye lot</Button> : null;
   }
@@ -153,11 +155,11 @@ export function CustomerStockRegister() {
     const on = (fn: () => void) => () => { setOpened(null); fn(); };
     const free = r.status === "Open" && !inDyeLot(r);
     return [
-      { label: "Edit job card", icon: ClipboardList, onClick: on(() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })) },
-      r.sourceType === "customer" && { label: "Test the fabric", icon: TestTube, onClick: on(() => setTesting(r.id)) },
-      { label: "Roll weights", icon: Scale, onClick: on(() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })) },
-      free && { label: "Plan without a dye lot", icon: Cog, onClick: on(() => setPlanning(toPlan([r]))) },
-      free && { label: "Convert into internal lots", icon: Split, onClick: on(() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })) },
+      may("job_card") && { label: "Edit job card", icon: ClipboardList, onClick: on(() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })) },
+      r.sourceType === "customer" && may("lab") && { label: "Test the fabric", icon: TestTube, onClick: on(() => setTesting(r.id)) },
+      may("receive") && { label: "Roll weights", icon: Scale, onClick: on(() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })) },
+      free && may("plan") && { label: "Plan without a dye lot", icon: Cog, onClick: on(() => setPlanning(toPlan([r]))) },
+      free && may("job_card") && { label: "Convert into internal lots", icon: Split, onClick: on(() => setRelotting({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, baseUom: r.baseUom, remaining: r.remaining, ownerName: r.ownerName })) },
       { label: "Print job card", icon: Printer, href: `/print/job-card/${r.id}` },
       { label: "Print lot label", icon: Tag, href: `/print/lot-labels?lotIds=${r.id}` },
     ].filter(Boolean) as RowAction[];
@@ -167,9 +169,9 @@ export function CustomerStockRegister() {
   return (
     <ListPage>
       <ListPageHeader title="Receive goods" subtitle="Goods your customers sent you, by lot. They stay the customer's and never appear on your books.">
-        <button type="button" onClick={() => setShadesOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Shades</button>
-        <button type="button" onClick={() => setSettingsOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Receiving settings</button>
-        <Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>
+        {may("shade") && <button type="button" onClick={() => setShadesOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Shades</button>}
+        {may("setup") && <button type="button" onClick={() => setSettingsOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Receiving settings</button>}
+        {may("receive") && <Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>}
       </ListPageHeader>
 
       {loading ? (
@@ -199,14 +201,14 @@ export function CustomerStockRegister() {
           <ListChips lv={lv} />
           {sel.count > 0 && (
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
-              <Button icon={Palette} disabled={!lotOk} onClick={() => setMaking(pickedLines)}
-                title={lotOk ? undefined : "Choose goods of one customer and one shade that still need a dye lot"}>Make dye lot</Button>
-              <Button variant="secondary" icon={Cog} disabled={!pickedOk || !pickedFree} onClick={() => setPlanning(toPlan(picked))}
-                title={!pickedFree ? "Goods in a dye lot are planned from the dye lot" : pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan without a dye lot</Button>
+              {may("plan") && <Button icon={Palette} disabled={!lotOk} onClick={() => setMaking(pickedLines)}
+                title={lotOk ? undefined : "Choose goods of one customer and one shade that still need a dye lot"}>Make dye lot</Button>}
+              {may("plan") && <Button variant="secondary" icon={Cog} disabled={!pickedOk || !pickedFree} onClick={() => setPlanning(toPlan(picked))}
+                title={!pickedFree ? "Goods in a dye lot are planned from the dye lot" : pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan without a dye lot</Button>}
               <Button variant="secondary" icon={Tag} onClick={() => window.open(`/print/lot-labels?lotIds=${picked.map(p => p.id).join(",")}`, "_blank", "noopener")}
                 title="Print a barcode label for each selected lot">Print lot labels</Button>
-              <Button variant="secondary" icon={Merge} disabled={!mergeOk || !pickedFree} onClick={() => setMerging(toMerge(picked))}
-                title={!pickedFree ? "Goods in a dye lot cannot be merged" : mergeOk ? undefined : "Choose two or more open lots of one item for one customer"}>Merge into one lot</Button>
+              {may("job_card") && <Button variant="secondary" icon={Merge} disabled={!mergeOk || !pickedFree} onClick={() => setMerging(toMerge(picked))}
+                title={!pickedFree ? "Goods in a dye lot cannot be merged" : mergeOk ? undefined : "Choose two or more open lots of one item for one customer"}>Merge into one lot</Button>}
             </ListSelectionBar>
           )}
           <ListScroll lv={lv} empty="No goods here. Try another tab, or clear the search and filters.">

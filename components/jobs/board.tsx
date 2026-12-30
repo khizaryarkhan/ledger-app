@@ -13,12 +13,14 @@ import { Button, EmptyState, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader } from "@/components/list-view";
 import { ListSearch } from "@/components/list-chrome";
 import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
+import { useJob } from "@/components/use-job";
 import { useOrderActions } from "@/components/customer-orders/actions";
 import { useJobActions } from "@/components/jobs/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { groupWaiting } from "@/lib/dyeing/waiting-groups";
 import { LAB_NEED_TEXT } from "@/lib/dyeing/approval-gate";
 import { dueState } from "@/lib/dyeing/job-card";
+import { dutyOfNext, whoHolds } from "@/lib/dyeing/job-duties";
 import { JOB_STAGES, JOB_STAGE_LABELS, type JobStage } from "@/lib/dyeing/job-flow";
 import type { Job } from "@/lib/dyeing/job-flow-server";
 import type { AwaitedColour } from "@/lib/dyeing/orders-server";
@@ -30,6 +32,7 @@ const DUE: Record<string, string> = { none: "text-stone-500", late: "text-rose-4
 const pill = (on: boolean) => `h-8 px-3 rounded-md text-[12px] ring-1 ${on ? "ring-stone-600 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
 
 export function JobBoard() {
+  const { may } = useJob();
   const router = useRouter();
   const [data, setData] = useState<Board | null>(null);
   const [err, setErr] = useState("");
@@ -80,7 +83,7 @@ export function JobBoard() {
         <button type="button" aria-pressed={only === "stopped"} className={pill(only === "stopped")} onClick={() => setOnly(o => (o === "stopped" ? null : "stopped"))}>Stopped ({stopped})</button>
         <button type="button" aria-pressed={closed} className={pill(closed)} onClick={() => setClosed(c => !c)}>Closed ({data?.closed ?? 0})</button>
         <button type="button" onClick={() => load()} title="Refresh" aria-label="Refresh" className="p-2 rounded-lg hover:bg-stone-800 text-stone-500"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
-        <Button icon={PackagePlus} onClick={() => router.push("/supply-chain/customer-stock?new=1")}>Receive goods</Button>
+        {may("receive") && <Button icon={PackagePlus} onClick={() => router.push("/supply-chain/customer-stock?new=1")}>Receive goods</Button>}
       </ListPageHeader>
       {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
       {loose.length > 0 && (
@@ -115,8 +118,8 @@ export function JobBoard() {
                               <p className="text-stone-500 tabular-nums">{fmt.weight(o.toCome)} kg to come{o.received > 0 ? ` of ${fmt.weight(o.ordered)}` : ""}</p>
                             </Link>
                             <Due date={o.expectedDate} today={today} />
-                            {o.labDip === "pending" && <Next label="Approve the lab dip" detail="It can be settled before the fabric arrives." onClick={() => orderActions.act(ref, "labdip")} />}
-                            <Next label="Receive the fabric" onClick={() => orderActions.act(ref, "receive")} />
+                            {o.labDip === "pending" && <Next who={may("lab") ? null : whoHolds("lab")} label="Approve the lab dip" detail="It can be settled before the fabric arrives." onClick={() => orderActions.act(ref, "labdip")} />}
+                            <Next who={may("receive") ? null : whoHolds("receive")} label="Receive the fabric" onClick={() => orderActions.act(ref, "receive")} />
                           </li>
                         );
                       }) : stage === "waiting" ? waiting.map(g => (
@@ -128,7 +131,7 @@ export function JobBoard() {
                           <p className="text-stone-500">{g.gatePasses.length ? `Gate pass ${g.gatePasses.join(", ")}` : `${g.lines.length} line${g.lines.length === 1 ? "" : "s"}`}</p>
                           {g.lab && <p className="text-amber-400">{LAB_NEED_TEXT[g.lab.need]}</p>}
                           <Due date={g.expectedDate} today={today} />
-                          <Next label="Make the dye lot" onClick={() => setCreating(g.lines)} />
+                          <Next who={may("plan") ? null : whoHolds("plan")} label="Make the dye lot" onClick={() => setCreating(g.lines)} />
                         </li>
                       )) : cards.map(j => (
                         <li key={j.id} className={`rounded-lg border bg-card p-3 text-[12px] ${j.flow.stops.length ? "border-rose-700/60" : "border-stone-800"}`}>
@@ -141,7 +144,7 @@ export function JobBoard() {
                           </Link>
                           <Due date={j.expectedDate} today={today} done={stage === "invoice" || stage === "closed"} />
                           {j.flow.stops.map(s => <p key={s} className="mt-1 text-rose-400">{s}</p>)}
-                          {j.flow.next && <Next label={j.flow.next.label} detail={j.flow.next.detail} onClick={() => act(j, j.flow.next!)} />}
+                          {j.flow.next && <Next who={may(...dutyOfNext(j.flow.next, j.flow.stage)) ? null : whoHolds(...dutyOfNext(j.flow.next, j.flow.stage))} label={j.flow.next.label} detail={j.flow.next.detail} onClick={() => act(j, j.flow.next!)} />}
                         </li>
                       ))}
                     </ul>
@@ -166,7 +169,9 @@ function Due({ date, today, done }: { date: string | null; today: string; done?:
   return <p className={DUE[state]}>{state === "late" ? "Late: was due" : "Due"} {formatDateShort(date)}</p>;
 }
 
-function Next({ label, detail, onClick }: { label: string; detail?: string; onClick: () => void }) {
+/** `who` = the step is another job's: say whose, and offer no button. */
+function Next({ label, detail, who, onClick }: { label: string; detail?: string; who: string | null; onClick: () => void }) {
+  if (who) return <p className="mt-2 text-stone-400" title={detail}>Next: {label} <span className="text-stone-500">({who})</span></p>;
   return (
     <button type="button" onClick={onClick} title={detail}
       className="mt-2 w-full flex items-center justify-between gap-2 rounded-md border border-stone-700 bg-stone-900 px-2.5 py-2 text-left text-[12px] font-semibold text-primary-ink hover:bg-stone-800 transition-colors">

@@ -4,6 +4,7 @@
  * DELETE /api/inventory/items/[id]  → delete the item (SKUs cascade)
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { roundQty } from "@/lib/inventory/round";
 import { db } from "@/db";
 import { identifiersForItem } from "@/lib/inventory/identifiers-server";
@@ -65,9 +66,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "buy")) return bad("Admins only", 403);
   const b = await req.json().catch(() => ({}));
   const [existing] = await db.select().from(apItems).where(and(eq(apItems.id, params.id), eq(apItems.orgId, orgId!))).limit(1);
   if (!existing) return bad("Item not found", 404);

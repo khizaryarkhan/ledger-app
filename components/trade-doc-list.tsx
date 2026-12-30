@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useJob } from "@/components/use-job";
 import { Plus, RefreshCw, Check, ChevronDown, ChevronRight, Layers, Loader, Trash2, Printer, Download, Route, CalendarCheck, Send, Settings2 } from "lucide-react";
 import { PoStageChip, usePoStages, findStage, type PoStageSet } from "@/components/po-stage-chip";
 import { PoItemsPanel } from "@/components/po-items-panel";
@@ -128,6 +129,7 @@ function exportColumns(kind: Kind, stages: PoStageSet): ExportColumn<DocRow>[] {
 }
 
 export function TradeDocList({ kind }: { kind: Kind }) {
+  const { may } = useJob();
   const meta = META[kind];
   const [rows, setRows] = useState<DocRow[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -430,7 +432,7 @@ export function TradeDocList({ kind }: { kind: Kind }) {
                         )}
                         {meta.fulfil ? (
                           <Link href={meta.fulfil} className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1">Fulfil in Shipping →</Link>
-                        ) : r.status !== "Closed" ? (
+                        ) : r.status !== "Closed" ? may("bill") && (
                           <>
                             <button onClick={() => setModal(r)} disabled={busyId === r.id} className="text-[11px] font-medium text-teal-400 hover:text-teal-300 inline-flex items-center gap-1 disabled:opacity-50"><Layers size={12} /> Partial…</button>
                             <button onClick={() => invoiceFull(r.id)} disabled={busyId === r.id} className="text-[11px] font-medium bg-stone-800 hover:bg-stone-700 text-stone-200 rounded px-2 py-1 disabled:opacity-50">{meta.invoiceVerb} remaining</button>

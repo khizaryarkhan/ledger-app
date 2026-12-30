@@ -14,6 +14,7 @@
  */
 import { db } from "@/db";
 import { documentAttachments } from "@/db/schema";
+import { paperRefusal } from "@/lib/dyeing/job-duties";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { docBelongsToOrg, type AttachmentDocKind } from "@/lib/document-attachments";
 import { and, eq, desc } from "drizzle-orm";
@@ -21,7 +22,7 @@ import { z } from "zod";
 import { logEvent } from "@/lib/audit";
 
 export async function GET(req: Request) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId, job } = await requireOrg();
   if (error) return error;
 
   const url = new URL(req.url);
@@ -30,6 +31,8 @@ export async function GET(req: Request) {
   if (!docType || !docId || (docType !== "ledger" && docType !== "trade")) {
     return bad("docType (ledger|trade) and docId are required");
   }
+  const notTheirs = paperRefusal(job, docType === "trade");
+  if (notTheirs) return bad(notTheirs, 403);
   if (!(await docBelongsToOrg(orgId!, docType, docId))) return bad("Document not found", 404);
 
   const rows = await db.select({
@@ -53,13 +56,15 @@ const PostSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const { error, orgId, session } = await requireOrg();
+  const { error, orgId, session, job } = await requireOrg();
   if (error) return error;
 
   let data: z.infer<typeof PostSchema>;
   try { data = PostSchema.parse(await req.json()); }
   catch (e: any) { return bad(e?.issues?.[0]?.message || "Invalid request"); }
 
+  const notTheirs = paperRefusal(job, data.docType === "trade");
+  if (notTheirs) return bad(notTheirs, 403);
   if (!(await docBelongsToOrg(orgId!, data.docType, data.docId))) return bad("Document not found", 404);
 
   // Vercel Blob URLs for our own stores always live under this host — refuse

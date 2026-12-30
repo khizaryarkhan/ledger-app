@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { Settings, BookOpen } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { useData } from "@/components/data-provider";
 import { hasModule } from "@/lib/modules";
 
@@ -10,6 +11,7 @@ import { hasModule } from "@/lib/modules";
 // from the sidebar footer so it's the same, out-of-the-way place in every module.
 export function ConfigMenu() {
   const { orgSettings } = useData();
+  const { mayOpen } = useJob();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -26,10 +28,10 @@ export function ConfigMenu() {
       </button>
       {open && (
         <div className="absolute right-0 top-full mt-1.5 z-50 bg-stone-900 border border-stone-700 rounded-lg shadow-2xl shadow-black/50 py-1 min-w-[180px]">
-          <Link href="/settings" onClick={() => setOpen(false)}
+          {mayOpen("/settings") && <Link href="/settings" onClick={() => setOpen(false)}
             className="flex items-center gap-2.5 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800 hover:text-white transition-colors">
             <Settings size={14} className="text-stone-500" /> Settings
-          </Link>
+          </Link>}
           <Link href="/guide" onClick={() => setOpen(false)}
             className="flex items-center gap-2.5 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800 hover:text-white transition-colors">
             <BookOpen size={14} className="text-stone-500" /> Help &amp; Guide

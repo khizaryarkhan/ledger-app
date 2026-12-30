@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FlaskConical, Printer } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { fmt, formatDate, localToday } from "@/lib/format";
@@ -26,6 +27,7 @@ export function TestingSection({ dyeLotId, stamp, openKey = 0, onSaved }: { dyeL
   useEffect(() => { load().catch(() => setErr("Could not load the testing reports")); }, [load, stamp]);
 
   useEffect(() => { if (openKey > 0) setOpen(true); }, [openKey]);
+  const { may } = useJob();
 
   return (
     <section>
@@ -34,7 +36,7 @@ export function TestingSection({ dyeLotId, stamp, openKey = 0, onSaved }: { dyeL
         <div className="flex items-center gap-3">
           {draft?.required && <span className="text-[12px] text-stone-500">Required before dispatch for this customer</span>}
           {draft?.notReady && <span className="text-[12px] text-stone-500">{draft.notReady}</span>}
-          <Button variant="secondary" icon={FlaskConical} disabled={!draft || !!draft.notReady} onClick={() => setOpen(true)}>{draft?.reports.length ? "Record re-test" : "Record report"}</Button>
+          {may("check") && <Button variant="secondary" icon={FlaskConical} disabled={!draft || !!draft.notReady} onClick={() => setOpen(true)}>{draft?.reports.length ? "Record re-test" : "Record report"}</Button>}
         </div>
       </div>
       {err && <p className="text-[13px] text-rose-400">{err}</p>}

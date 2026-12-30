@@ -13,6 +13,7 @@ import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actio
 import { ReworkDrawer } from "@/components/customer-stock/rework-drawer";
 import { ReworkReturnDrawer, faultLabel, workLabel, type ReworkLine, type ReworkReturn } from "@/components/customer-stock/rework-return-drawer";
 import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo";
+import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
@@ -33,6 +34,7 @@ const send = async (url: string, method: string, body?: unknown) => {
 };
 
 export function ReworkReturnsPage() {
+  const { may } = useJob();
   const [returns, setReturns] = useState<ReworkReturn[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);   // return shown in full
@@ -79,10 +81,10 @@ export function ReworkReturnsPage() {
   return (
     <ListPage>
       <ListPageHeader title="Rework returns" subtitle="Goods customers sent back after delivery. They go back on their original lot and are reworked in their own batches.">
-        <Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button>
+        {may("receive") && <Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button>}
       </ListPageHeader>
       {!returns ? <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
-        : rows.length === 0 ? <div className="p-6"><EmptyState icon={Undo2} title="Nothing has come back" description="When a customer sends finished goods back, record them here. They keep their original lot, and you plan a rework batch for them." action={<Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button>} /></div>
+        : rows.length === 0 ? <div className="p-6"><EmptyState icon={Undo2} title="Nothing has come back" description="When a customer sends finished goods back, record them here. They keep their original lot, and you plan a rework batch for them." action={may("receive") ? <Button icon={Undo2} onClick={() => setAdding(true)}>Record return</Button> : undefined} /></div>
         : (
           <>
             <ListFilterBar label="Returns to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search return, customer, lot…" />
@@ -105,12 +107,12 @@ export function ReworkReturnsPage() {
                       <td className="px-2 py-2"><span className={STATE[r.at].tone}>{STATE[r.at].label}</span>{r.batches.map((b, i) => <div key={b.no ?? i} className="text-[11px] text-stone-500">{b.no} {b.status.toLowerCase()}</div>)}</td>
                       <td className="px-2 py-2">
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                          {r.at === "plan" && <Button size="sm" variant="secondary" onClick={() => plan(r)}>Plan batch</Button>}
+                          {r.at === "plan" && may("plan") && <Button size="sm" variant="secondary" onClick={() => plan(r)}>Plan batch</Button>}
                           <RowMenu label={r.ret.receiptNo ?? "this return"} items={[
                             { label: "Open return", icon: ExternalLink, onClick: () => setOpened(r.ret.id) },
                             r.batches.length > 0 && { label: "Open Machine Batches", icon: Layers, href: "/supply-chain/loads" },
                             !!r.ret.photoName && { label: "View gate pass photo", icon: ImageIcon, onClick: () => { window.open(`/api/customer-stock/${r.ret.id}/photo`, "_blank", "noopener"); } },
-                            r.at !== "void" && { label: "Void the whole return", icon: Undo2, danger: true, onClick: () => voidIt(r.ret) },
+                            r.at !== "void" && may("receive") && { label: "Void the whole return", icon: Undo2, danger: true, onClick: () => voidIt(r.ret) },
                           ]} />
                         </div>
                       </td>

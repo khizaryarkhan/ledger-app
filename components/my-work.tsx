@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * My Work: one list per job in the dye house, most urgent first, and one button on each line that does the thing. Everyone can look at
- * every list; a person opens on their own (Setup, Users), or on the one last chosen on this device.
+ * My Work: what waits for this person, most urgent first, and one button on each line that does the thing. Someone held to one job sees only
+ * that job's list. Whoever runs the place, or has no single job, can go through every list.
  */
 
 import Link from "next/link";
@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { Button, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader } from "@/components/list-view";
+import { useJob } from "@/components/use-job";
 import { useData } from "@/components/data-provider";
 import { useJobActions } from "@/components/jobs/actions";
 import { useOrderActions } from "@/components/customer-orders/actions";
@@ -34,6 +35,8 @@ const DATE: Record<WorkTask["state"], string> = { stopped: "text-rose-400 font-s
 export function MyWork() {
   const router = useRouter();
   const { orgSettings, loaded } = useData();
+  const { job: locked } = useJob();
+  const [others, setOthers] = useState(false);
   const [chosen, setChosen] = useState<WorkRole | null>(null);
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
@@ -50,7 +53,10 @@ export function MyWork() {
   }, []);
   // Picked just now, else the person's own job, else the one last used on this device.
   const own = isWorkRole(orgSettings?.workRole) ? orgSettings.workRole : null;
-  const role: WorkRole = chosen ?? own ?? kept ?? "manager";
+  const role: WorkRole = locked ?? chosen ?? own ?? kept ?? "manager";
+  // One job and not the manager: the other lists are somebody else's, so they are put away, and closed altogether when access is one job.
+  const oneJob = !!own && own !== "manager";
+  const showJobs = !locked && (!oneJob || others || role !== own);
   const choose = (r: WorkRole) => { setChosen(r); localStorage.setItem(KEY, r); };
 
   const load = useCallback(async () => {
@@ -89,19 +95,20 @@ export function MyWork() {
 
   return (
     <ListPage>
-      <ListPageHeader title={role === own ? "My work" : `Work for: ${info.label}`} subtitle={info.does}>
+      <ListPageHeader title={role === (locked ?? own) ? "My work" : `Work for: ${info.label}`} subtitle={info.does}>
         {info.shortcuts.map(s => <Button key={s.href} variant="secondary" size="sm" onClick={() => router.push(s.href)}>{s.label}</Button>)}
+        {!locked && oneJob && !showJobs && <Button variant="ghost" size="sm" onClick={() => setOthers(true)}>Other jobs</Button>}
         <Button variant="ghost" size="sm" onClick={() => router.push("/supply-chain/guide")}>How to</Button>
         <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-lg hover:bg-stone-800 text-stone-500"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
       </ListPageHeader>
-      <nav aria-label="Whose work" className="flex flex-wrap gap-1.5 border-b border-stone-800 px-6 py-3">
+      {loaded && showJobs && <nav aria-label="Whose work" className="flex flex-wrap gap-1.5 border-b border-stone-800 px-6 py-3">
         {WORK_ROLES.map(r => (
           <button key={r} type="button" aria-pressed={role === r} onClick={() => choose(r)}
             className={`h-9 px-3 rounded-md text-[13px] ring-1 ${role === r ? "ring-stone-600 bg-stone-700 text-stone-100 font-semibold" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`}>
             {WORK_ROLE_INFO[r].label}{data && count(r) > 0 && <span className={`ml-1.5 tabular-nums ${urgent(r) ? "text-rose-400" : "text-stone-400"}`}>{count(r)}</span>}
           </button>
         ))}
-      </nav>
+      </nav>}
       {err && <p role="alert" className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {!data || !loaded ? (!err && <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-stone-500"><Loader2 size={15} className="animate-spin" /> Loading…</div>)
@@ -127,7 +134,7 @@ export function MyWork() {
               ))}
             </ul>
           )}
-        {data && !own && !chosen && !kept && (
+        {data && !locked && !own && !chosen && !kept && (
           <p className="mx-auto mt-3 max-w-[1100px] text-[12px] text-stone-500">Choose your job above; this device remembers it. An admin can set it for each person in <Link href="/supply-chain/users" className="text-sky-400 hover:underline">Users</Link>.</p>
         )}
       </div>

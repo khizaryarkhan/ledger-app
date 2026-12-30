@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { useJob } from "@/components/use-job";
 import { CellSelect, Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
 import { COLOURS, COLOUR_STANDARDS, DEPTHS, SUFFIXES, colourRef } from "@/lib/dyeing/shades";
@@ -24,6 +25,7 @@ const post = async (url: string, body: unknown, method = "POST") => {
 };
 
 export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?: string; onClose: () => void; onCreated?: (id: string) => void }) {
+  const { may } = useJob();
   const [parties, setParties] = useState<Party[]>([]);
   const [partyId, setPartyId] = useState(given ?? "");
   const [shades, setShades] = useState<Shade[]>([]);
@@ -121,13 +123,13 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
 
         {!onCreated && partyId && (
           <>
-            <Field label="Import from Excel" hint="Paste rows: name, depth, Pantone code, suffix, standard, reference, colour. Preview before saving.">
+            {may("shade_edit") && <><Field label="Import from Excel" hint="Paste rows: name, depth, Pantone code, suffix, standard, reference, colour. Preview before saving.">
               <textarea className={`${controlInset} h-28 font-mono`} value={paste} onChange={e => { setPaste(e.target.value); setPreview(null); }} />
             </Field>
             <div className="flex gap-3 text-[13px]">
               <button type="button" disabled={!paste.trim() || saving} onClick={() => runImport(false)} className="text-sky-400 hover:underline disabled:opacity-40">Preview</button>
               {preview && <button type="button" disabled={!toAdd || saving} onClick={() => runImport(true)} className="text-emerald-400 hover:underline disabled:opacity-40">Add {toAdd} shade{toAdd === 1 ? "" : "s"}</button>}
-            </div>
+            </div></>}
             {preview && (
               <ul className="text-[12px] space-y-0.5">
                 {preview.rows.map(r => (
@@ -144,10 +146,10 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
               {shades.map(s => (
                 <li key={s.id} className="flex items-center gap-3 py-1.5 text-stone-300">
                   <span className="flex-1">{s.name}</span>
-                  <span className="w-28"><CellSelect aria-label={`Colour of ${s.name}`} value={s.colour ?? ""} onChange={e => correct(s, { colour: e.target.value })}>
+                  <span className="w-28"><CellSelect aria-label={`Colour of ${s.name}`} value={s.colour ?? ""} disabled={!may("shade_edit")} onChange={e => correct(s, { colour: e.target.value })}>
                     <option value="">Not set</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}
                   </CellSelect></span>
-                  <span className="w-24"><CellSelect aria-label={`Depth of ${s.name}`} value={s.depth} onChange={e => correct(s, { depth: e.target.value })}>
+                  <span className="w-24"><CellSelect aria-label={`Depth of ${s.name}`} value={s.depth} disabled={!may("shade_edit")} onChange={e => correct(s, { depth: e.target.value })}>
                     {DEPTHS.map(d => <option key={d} value={d}>{title(d)}</option>)}
                   </CellSelect></span>
                   <span className="text-stone-500 w-56 text-right">{colourRef(s) ?? "—"}</span>

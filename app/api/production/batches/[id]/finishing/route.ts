@@ -8,6 +8,7 @@ import { requireModule } from "@/lib/modules-server";
 import { isAdminRole, readJson, run } from "@/lib/formulas/route-helpers";
 import { addTopUp, correctFinished, drain, finishingState, recordShade, recordStep, topUpItems } from "@/lib/dyeing/finishing-server";
 import { consumeOnFinish } from "@/lib/accounting/load-ingredients";
+import { refusal } from "@/lib/dyeing/job-duties";
 import { LedgerValidationError } from "@/lib/ledger";
 import { FLOOR_ROLE } from "@/lib/floor";
 import { logEvent } from "@/lib/audit";
@@ -28,12 +29,14 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 export async function POST(req: Request, { params }: Ctx) {
-  const { error, orgId, role, session } = await requireOrg({ allowFloor: true });
+  const { error, orgId, role, session, job } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
   if (!canWorkFloor(role)) return bad("You don't have permission to work this batch", 403);
   const body = await readJson(req);
+  const notTheirs = refusal(job, body?.action === "step" || body?.action === "correct" ? "finish" : "bath");
+  if (notTheirs) return bad(notTheirs, 403);
   const actor = ((session?.user as any)?.id ?? null) as string | null;
   return run("finishing step", async () => {
     let chemicals: { posted: boolean; reason?: string } | null = null;

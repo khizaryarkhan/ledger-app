@@ -18,6 +18,7 @@
  */
 
 import { MODULE_KEYS, type ModuleKey } from "@/lib/modules";
+import type { WorkRole } from "@/lib/dyeing/work-roles";
 
 export type ModuleAccess = "none" | "view" | "edit";
 export type PeopleScope = "self" | "team" | "department" | "all";
@@ -49,6 +50,8 @@ export interface OrgRole {
   /** Module -> access. A module missing from the map is "none". */
   modules: Partial<Record<ModuleKey, ModuleAccess>>;
   peopleScope: PeopleScope;
+  /** Set only on a role made for one dye house job: it may do that job's duties and nothing else (lib/dyeing/job-duties.ts). */
+  job?: WorkRole | null;
 }
 
 /** The built-in roles, shown beside custom ones. Not stored. */
@@ -109,7 +112,7 @@ export interface RoleInput {
 }
 
 /** Validate and normalise a role from a request. */
-export function parseRoleInput(input: RoleInput): { error: string } | { role: Omit<OrgRole, "id"> } {
+export function parseRoleInput(input: RoleInput): { error: string } | { role: Omit<OrgRole, "id" | "job"> } {
   const name = (input?.name || "").trim();
   if (!name) return { error: "Give the role a name." };
   if (name.length > 60) return { error: "Role names are 60 characters at most." };

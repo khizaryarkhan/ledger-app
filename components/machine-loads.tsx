@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Play, X, Layers, FlaskConical, ClipboardList, ClipboardCheck, Percent, Zap, Palette } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import { ChooseFormulaDrawer } from "@/components/loads/formula-drawer";
 import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
@@ -26,6 +27,7 @@ import { ListSearch } from "@/components/list-chrome";
 import { RowMenu, RowOpen, StatusTabs, openRow } from "@/components/row-actions";
 import { batchStep, inTab, matches, type BatchStep, type BatchTab } from "@/lib/dyeing/batch-list";
 import { askConfirm } from "@/lib/dialogs";
+import type { Duty } from "@/lib/dyeing/job-duties";
 import { fmt, formatDateShort } from "@/lib/format";
 
 type Load = {
@@ -45,6 +47,8 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 export function MachineLoads() {
+  const { may, mayOpen } = useJob();
+  const mine = (r: Load, s: BatchStep) => may(...({ formula: ["plan"], start: ["start"], finish: ["start"], resolve: ["redye"], work: [r.drainedAt ? "finish" : "bath"] } as Record<BatchStep["action"], Duty[]>)[s.action]);
   const [rows, setRows] = useState<Load[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<any>(null);
@@ -122,8 +126,8 @@ export function MachineLoads() {
           <button onClick={() => setView("loads")} className={`px-3 py-1.5 ${view === "loads" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Batches</button>
           <button onClick={() => setView("loss")} className={`px-3 py-1.5 ${view === "loss" ? "bg-stone-800 text-stone-100" : "text-stone-400 hover:text-stone-200"}`}>Loss by lot</button>
         </div>
-        <Button variant="ghost" icon={Zap} onClick={() => setRatesOpen(true)}>Utility rates</Button>
-        <Button variant="ghost" icon={Percent} onClick={() => setToleranceOpen(true)}>Loss tolerance</Button>
+        {may("bill") && <Button variant="ghost" icon={Zap} onClick={() => setRatesOpen(true)}>Utility rates</Button>}
+        {may("setup") && <Button variant="ghost" icon={Percent} onClick={() => setToleranceOpen(true)}>Loss tolerance</Button>}
       </ListPageHeader>
       {view === "loss" ? <LossView refreshKey={lossKey} /> : loading ? (
         <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
@@ -178,14 +182,14 @@ export function MachineLoads() {
                     <td className={`px-2 py-2 ${STATUS_STYLE[r.status] ?? "text-stone-300"}`}>{r.status}{r.downtimeMinutes ? <div className="text-[11px] text-amber-400">stopped {fmt.weight(r.downtimeMinutes)} min</div> : null}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                        {step && <Button size="sm" variant="secondary" onClick={() => doStep(r, step)}>{step.label}</Button>}
+                        {step && mine(r, step) && <Button size="sm" variant="secondary" onClick={() => doStep(r, step)}>{step.label}</Button>}
                         <RowMenu label={r.batchNo ?? "this batch"} items={[
                           { label: "Details, checks and re-run", icon: ClipboardCheck, onClick: () => setDetailFor(r.id) },
-                          !!r.dyeLotId && { label: `Open dye lot ${r.dyeLotNo ?? ""}`, icon: Palette, onClick: () => router.push(`/supply-chain/dye-lots/${r.dyeLotId}`) },
-                          r.status === "Planned" && !r.formula && { label: "Start without a formula", icon: Play, onClick: () => setStartFor(r.id) },
-                          r.status === "Planned" && !!r.formula && { label: "Change formula", icon: FlaskConical, onClick: () => setFormulaFor(r) },
+                          !!r.dyeLotId && mayOpen("/supply-chain/dye-lots") && { label: `Open dye lot ${r.dyeLotNo ?? ""}`, icon: Palette, onClick: () => router.push(`/supply-chain/dye-lots/${r.dyeLotId}`) },
+                          r.status === "Planned" && !r.formula && may("start") && { label: "Start without a formula", icon: Play, onClick: () => setStartFor(r.id) },
+                          r.status === "Planned" && !!r.formula && may("plan") && { label: "Change formula", icon: FlaskConical, onClick: () => setFormulaFor(r) },
                           !!r.formula && { label: "Print weigh-out sheet", icon: ClipboardList, href: `/print/weigh-out/${r.id}` },
-                          (r.status === "Planned" || (r.status === "Running" && !r.drainedAt)) && { label: "Cancel batch", icon: X, danger: true, onClick: () => move(r, "Cancelled") },
+                          (r.status === "Planned" || (r.status === "Running" && !r.drainedAt)) && may("plan") && { label: "Cancel batch", icon: X, danger: true, onClick: () => move(r, "Cancelled") },
                         ]} />
                       </div>
                     </td>
@@ -205,7 +209,7 @@ export function MachineLoads() {
         actions={detailRow && (
           <>
             {detailRow.dyeLotId && <Link href={`/supply-chain/dye-lots/${detailRow.dyeLotId}`} className="text-[13px] text-sky-400 hover:underline">Open dye lot {detailRow.dyeLotNo}</Link>}
-            {detailStep && detailStep.action !== "resolve" && <Button onClick={() => doStep(detailRow, detailStep)}>{detailStep.label}</Button>}
+            {detailStep && detailStep.action !== "resolve" && detailRow && mine(detailRow, detailStep) && <Button onClick={() => doStep(detailRow, detailStep)}>{detailStep.label}</Button>}
           </>
         )} onClose={() => { setDetailFor(null); load(); }} onChanged={msg => { setDetailFor(null); say(msg); setLossKey(k => k + 1); load(); }} />}
       {toleranceOpen && <ToleranceDrawer onClose={() => setToleranceOpen(false)} onChanged={() => setLossKey(k => k + 1)} />}

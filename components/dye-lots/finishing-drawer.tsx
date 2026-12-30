@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { Drawer, Field, SelectField, controlInset } from "@/components/form-kit";
+import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { fmt } from "@/lib/format";
 import { askConfirm } from "@/lib/dialogs";
@@ -23,6 +24,7 @@ const RESULTS: [string, string][] = [["match", "Match"], ["topup", "Top-up"], ["
 const OPERATOR_KEY = "finishing-operator";
 
 export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose: () => void }) {
+  const { may } = useJob();
   const [state, setState] = useState<State | null>(null);
   const [items, setItems] = useState<NonNullable<State["items"]>>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -87,7 +89,8 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
           {busy && <p role="status" className="text-[13px] text-stone-300">{busy}</p>}
           {state.status !== "Done" && <Field label="Operator" hint="Kept on this device"><input className={controlInset} value={operator} onChange={e => nameOperator(e.target.value)} /></Field>}
 
-          {state.status === "Running" && !state.drainedAt && (
+          {state.status === "Running" && !state.drainedAt && !may("bath") && <p className="text-[13px] text-stone-400">In the bath: the dye master checks the shade and drains it.</p>}
+          {state.status === "Running" && !state.drainedAt && may("bath") && (
             <section className="rounded-lg border border-stone-800 p-3 space-y-3">
               <h3 className="text-[13px] font-semibold text-stone-100">In the bath {state.needsShade ? "· the shade must match before draining" : ""}</h3>
               <div className="flex flex-wrap gap-2">
@@ -131,12 +134,12 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
                   // The last step can be sent again if the batch did not finish the first time.
                   // A step before the bath may be done while the batch is still only planned.
                   const early = state.status === "Planned" && !s.done && line.before.some(x => x.step === s.step);
-                  const can = early || state.status === "Running" && (next.some(x => x.step === s.step)
-                    || (isLast && s.done));   // the last one again puts a wrong weight right
+                  const can = may("finish") && (early || state.status === "Running" && (next.some(x => x.step === s.step)
+                    || (isLast && s.done)));   // the last one again puts a wrong weight right
                   const gsm = s.measures?.gsm;
                   const offBy = gsm != null && line.reqGsm ? Math.round((gsm - line.reqGsm) / line.reqGsm * 1000) / 10 : null;
                   const off = offBy != null && state.gsmTolerancePct != null && Math.abs(offBy) > state.gsmTolerancePct;
-                  const canCorrect = isLast && state.status === "Done" && !state.fixedBy && line.outKg != null;
+                  const canCorrect = may("finish") && isLast && state.status === "Done" && !state.fixedBy && line.outKg != null;
                   const lost = isLast && Number(vals.outKg) > 0 ? line.inKg - Number(vals.outKg) : null;
                   return (
                     <div key={s.step} className="text-[13px]">

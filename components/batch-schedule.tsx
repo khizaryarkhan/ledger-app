@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, PauseCircle } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, t } from "@/components/form-kit";
 import { DOWNTIME_REASONS } from "@/lib/inventory/production-performance";
@@ -27,6 +28,8 @@ const at = (ms: number) => { const d = new Date(ms); return `${formatDateShort(`
 const reasonLabel = (code: string) => DOWNTIME_REASONS.find(r => r.code === code)?.label ?? code;
 
 export function BatchSchedule() {
+  const { may } = useJob();
+  const plans = may("plan");
   const [from, setFrom] = useState(() => localToday());
   const [span, setSpan] = useState(7);
   const [board, setBoard] = useState<Board | null>(null);
@@ -89,9 +92,9 @@ export function BatchSchedule() {
   const noHours = (board?.machines ?? []).filter(m => m.hoursPerDay == null || !m.cycleHours);
 
   const chip = (b: Batch) => (
-    <div key={b.id} draggable={b.status === "Planned"} onDragStart={e => { e.dataTransfer.setData("text/plain", b.id); setDrag(b.id); }} onDragEnd={() => setDrag(null)}
-      onClick={() => { if (b.status === "Planned") setMoving(b); }} title={b.status === "Planned" ? "Drag, or click to move" : undefined}
-      className={`rounded-md ring-1 ring-stone-700 bg-stone-800 px-2 py-1 text-left ${b.status === "Planned" ? "cursor-grab" : ""} ${b.status === "Done" ? "opacity-60" : ""}`}>
+    <div key={b.id} draggable={plans && b.status === "Planned"} onDragStart={e => { e.dataTransfer.setData("text/plain", b.id); setDrag(b.id); }} onDragEnd={() => setDrag(null)}
+      onClick={() => { if (plans && b.status === "Planned") setMoving(b); }} title={plans && b.status === "Planned" ? "Drag, or click to move" : undefined}
+      className={`rounded-md ring-1 ring-stone-700 bg-stone-800 px-2 py-1 text-left ${plans && b.status === "Planned" ? "cursor-grab" : ""} ${b.status === "Done" ? "opacity-60" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[11px] text-stone-100">{b.batchNo}</span>
         {b.status !== "Planned" && <span className={`text-[11px] ${b.status === "Running" ? "text-sky-400" : "text-stone-500"}`}>{b.status}</span>}
@@ -118,9 +121,9 @@ export function BatchSchedule() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-[20px] font-semibold text-white tracking-tight">Batch schedule</h1>
-            <p className="text-[13px] text-stone-400 mt-0.5">What each machine has planned and how much of its day is taken. Drag a planned batch to another day or machine. Every day counts as a working day.</p>
+            <p className="text-[13px] text-stone-400 mt-0.5">What each machine has planned and how much of its day is taken.{plans ? " Drag a planned batch to another day or machine." : ""} Every day counts as a working day.</p>
           </div>
-          <Button variant="ghost" icon={PauseCircle} onClick={() => setStopOpen(true)}>Log a stoppage</Button>
+          {may("stoppage") && <Button variant="ghost" icon={PauseCircle} onClick={() => setStopOpen(true)}>Log a stoppage</Button>}
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
           <button aria-label="Earlier" onClick={() => setFrom(addDay(from, -span))} className={`${nav} w-8 ${off}`}><ChevronLeft size={14} /></button>
@@ -169,10 +172,10 @@ export function BatchSchedule() {
                       <td className="px-3 py-2">
                         <div className="text-[13px] font-semibold text-stone-100">{m.name}</div>
                         <div className="text-[11px] text-stone-500">{m.maxLoad != null ? `${fmt.qty(m.maxLoad)} ${m.uom ?? ""} · ` : ""}{m.cycleHours ? `${fmt.qty(m.cycleHours)} h a batch` : "no batch time"}{m.hoursPerDay != null ? ` · ${fmt.qty(m.hoursPerDay)} h a day` : ""}{m.units > 1 ? ` · ${m.units} units` : ""}</div>
-                        {m.hoursPerDay != null && m.cycleHours ? <button onClick={() => push(m)} className="mt-1 text-[11px] text-sky-400 hover:underline">Push plan forward</button> : null}
+                        {plans && m.hoursPerDay != null && m.cycleHours ? <button onClick={() => push(m)} className="mt-1 text-[11px] text-sky-400 hover:underline">Push plan forward</button> : null}
                       </td>
                       {m.cells.map(c => (
-                        <td key={c.day} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); drop(m, c.day, e.dataTransfer.getData("text/plain") || drag || ""); }} className={`px-2 py-2 border-l border-stone-800/60 ${c.over ? "bg-rose-500/10" : ""}`}>
+                        <td key={c.day} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (plans) drop(m, c.day, e.dataTransfer.getData("text/plain") || drag || ""); }} className={`px-2 py-2 border-l border-stone-800/60 ${c.over ? "bg-rose-500/10" : ""}`}>
                           {c.availableHours != null && (c.bookedHours > 0 || c.downHours > 0) && (
                             <div className="mb-1">
                               <div className="h-1.5 rounded-full bg-stone-800 overflow-hidden"><div className={`h-full ${c.over ? "bg-rose-500" : "bg-sky-500"}`} style={{ width: `${Math.min(100, c.usedPct ?? 100)}%` }} /></div>
@@ -180,7 +183,7 @@ export function BatchSchedule() {
                             </div>
                           )}
                           {(c as any).cleanDownHours > 0 && <div className="text-[11px] text-amber-400 mb-1">includes {fmt.qty((c as any).cleanDownHours)} h clean-down</div>}
-                          {c.batches.length > 1 && <button type="button" onClick={() => order(m, c.day)} className="mb-1 text-[11px] text-sky-400 hover:underline">Suggest order</button>}
+                          {plans && c.batches.length > 1 && <button type="button" onClick={() => order(m, c.day)} className="mb-1 text-[11px] text-sky-400 hover:underline">Suggest order</button>}
                           {c.downHours > 0 && <div className="text-[11px] text-amber-400 mb-1">stopped {fmt.qty(c.downHours)} h</div>}
                           <div className="space-y-1">{c.batches.map(id => by.get(id)).filter((b): b is Batch => !!b).map(chip)}</div>
                         </td>

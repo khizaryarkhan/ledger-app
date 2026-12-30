@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Ban, Loader2, PackageCheck, PackagePlus, Pencil, RotateCcw } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader, listNumCell, listRow, listTable } from "@/components/list-view";
 import { RowMenu } from "@/components/row-actions";
@@ -57,6 +58,9 @@ export function CustomerOrderDetail({ id }: { id: string }) {
   useEffect(() => { load(); }, [load]);
   const { act, answerLabDip, drawer } = useOrderActions({ onChanged: (message, type = "success") => { if (message) setToast({ message, type }); load(); } });
 
+  const { may } = useJob();
+  const DUTY = { labdip: "lab", receive: "receive", lot: "plan" } as const;
+
   async function setStatus(status: OrderStatus, ask: string | null, done: string) {
     if (ask && !await askConfirm(ask)) return;
     const res = await fetch(`/api/customer-stock/orders/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) }).catch(() => null);
@@ -78,9 +82,9 @@ export function CustomerOrderDetail({ id }: { id: string }) {
         order.partyName, order.customerRef ? `their order ${order.customerRef}` : null, `ordered ${formatDateShort(order.orderDate)}`, order.expectedDate ? `due ${formatDateShort(order.expectedDate)}` : null,
       ].filter(Boolean).join(" · ")}>
         <Link href="/supply-chain/customer-orders" className="inline-flex items-center gap-1.5 px-2 text-[13px] text-stone-400 hover:text-stone-100"><ArrowLeft size={14} /> Customer orders</Link>
-        {live && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Change order</Button>}
-        {order.toCome > 0 && <Button icon={PackagePlus} onClick={() => act({ orderId: order.id, partyId: order.partyId }, "receive")}>Receive the fabric</Button>}
-        <RowMenu label={`order ${order.orderNo}`} items={[
+        {live && may("order") && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Change order</Button>}
+        {order.toCome > 0 && may("receive") && <Button icon={PackagePlus} onClick={() => act({ orderId: order.id, partyId: order.partyId }, "receive")}>Receive the fabric</Button>}
+        {may("order") && <RowMenu label={`order ${order.orderNo}`} items={[
           order.status === "Open" && order.total.received > 0 && {
             label: "No more fabric is coming", icon: PackageCheck,
             onClick: () => setStatus("Closed", order.toCome > 0 ? `${fmt.weight(order.toCome)} kg has not come. Stop expecting it? What is here carries on as normal.` : "Close this order to further fabric? What is here carries on as normal.", "Order closed: nothing more is expected"),
@@ -89,7 +93,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
             label: "Cancel order", icon: Ban, danger: true, onClick: () => setStatus("Cancelled", `Cancel order ${order.orderNo}? You can reopen it later.`, "Order cancelled"),
           },
           order.status !== "Open" && { label: "Reopen order", icon: RotateCcw, onClick: () => setStatus("Open", null, "Order reopened") },
-        ]} />
+        ]} />}
       </ListPageHeader>
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
         {err && <p className="text-[13px] text-rose-400">{err}</p>}
@@ -114,7 +118,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
                   <tr key={c.id} className={listRow(false)}>
                     <td className="px-2 py-2 text-stone-100">{c.shade}<div className="text-[11px] text-stone-500"><span className="capitalize">{c.depth}</span>{c.colourRef ? ` · ${c.colourRef}` : ""}</div></td>
                     <td className="px-2 py-2 w-36">
-                      <SelectField inset aria-label={`Lab dip of ${c.shade}`} disabled={!live} value={c.labDip ?? ""} onChange={e => answerLabDip(ref(c), e.target.value || null)}>
+                      <SelectField inset aria-label={`Lab dip of ${c.shade}`} disabled={!live || !may("lab")} value={c.labDip ?? ""} onChange={e => answerLabDip(ref(c), e.target.value || null)}>
                         <option value="">Not stated</option>
                         {LAB_DIPS.map(d => <option key={d} value={d}>{LAB_DIP_LABELS[d]}</option>)}
                       </SelectField>
@@ -138,7 +142,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex flex-col items-end gap-1.5 whitespace-nowrap">
-                        {c.steps.map((s, i) => <Button key={s.action} size="sm" variant={i === 0 ? "secondary" : "ghost"} title={s.detail} onClick={() => act(ref(c), s.action)}>{s.label}</Button>)}
+                        {c.steps.filter(s => may(DUTY[s.action])).map((s, i) => <Button key={s.action} size="sm" variant={i === 0 ? "secondary" : "ghost"} title={s.detail} onClick={() => act(ref(c), s.action)}>{s.label}</Button>)}
                       </div>
                     </td>
                   </tr>

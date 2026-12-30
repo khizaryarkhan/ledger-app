@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Plus, TestTube } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
   ListChips, ListFoot, ListHead, ListPage, ListPageHeader, ListScroll, ListToolbar, listRow, listTable, useListView, type ListColumn,
@@ -23,6 +24,7 @@ const DUE: Record<string, string> = { none: "text-stone-500", late: "text-rose-4
 const fabricOf = (s: SampleRow) => (s.hasFabric ? s.itemName ?? "Not known yet" : "Colour reference only");
 
 export function Samples() {
+  const { may } = useJob();
   const [rows, setRows] = useState<SampleRow[] | null>(null);
   const [chosen, setTab] = useState<Tab | null>(null);
   const [q, setQ] = useState("");
@@ -68,7 +70,7 @@ export function Samples() {
   return (
     <ListPage>
       <ListPageHeader title="Samples" subtitle="Pieces customers send to be tested and matched before the bulk fabric. They are never counted as stock.">
-        <Button icon={Plus} onClick={() => setCreating(true)}>Receive a sample</Button>
+        {may("sample_in") && <Button icon={Plus} onClick={() => setCreating(true)}>Receive a sample</Button>}
       </ListPageHeader>
       {!rows ? (err ? <p className="px-6 py-4 text-[13px] text-rose-400">{err}</p>
         : <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
@@ -97,7 +99,7 @@ export function Samples() {
                     <td className="px-2 py-2 text-stone-300">{SAMPLE_STAGE[s.stage]}{s.stage === "answer" && s.sentOn && <div className="text-[11px] text-stone-500">sent {formatDateShort(s.sentOn)}</div>}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                        {s.stage === "test" && <Button size="sm" variant="secondary" onClick={() => show(s.id, true)}>Test the fabric</Button>}
+                        {s.stage === "test" && may("lab") && <Button size="sm" variant="secondary" onClick={() => show(s.id, true)}>Test the fabric</Button>}
                         <RowMenu label={s.sampleNo} items={[{ label: "Open sample", icon: ExternalLink, onClick: () => show(s.id) }]} />
                       </div>
                     </td>

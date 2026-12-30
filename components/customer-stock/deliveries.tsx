@@ -17,6 +17,7 @@ import { matches } from "@/lib/dyeing/batch-list";
 import { ListSearch, useRowSelection, ListSelectionBar } from "@/components/list-chrome";
 import { InvoiceDeliveriesDrawer } from "@/components/customer-stock/invoice-drawer";
 import { RatesDrawer } from "@/components/customer-stock/rates-drawer";
+import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, th, t } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
@@ -34,6 +35,7 @@ type Share = {
 };
 
 export function DeliveryRegister() {
+  const { may } = useJob();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
@@ -86,8 +88,8 @@ export function DeliveryRegister() {
     <ListPage>
       <ListPageHeader title="Customer deliveries" subtitle="Goods handed back to the customer who owns them, by quantity and lot number. Nothing here posts to your books or changes your own stock.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
-        <Button variant="ghost" icon={Tag} onClick={() => setRatesOpen(true)}>Service rates</Button>
-        <Button icon={Plus} onClick={() => setOpen(true)}>New delivery</Button>
+        {may("bill") && <Button variant="ghost" icon={Tag} onClick={() => setRatesOpen(true)}>Service rates</Button>}
+        {may("deliver") && <Button icon={Plus} onClick={() => setOpen(true)}>New delivery</Button>}
       </ListPageHeader>
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
         <>
@@ -97,7 +99,7 @@ export function DeliveryRegister() {
           </div>
           <ListToolbar lv={lv} noun="delivery" plural="deliveries" filtered={!!q.trim()} />
           <ListChips lv={lv} />
-          {sel.count > 0 && (
+          {sel.count > 0 && may("bill") && (
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} deliver{sel.count === 1 ? "y" : "ies"} selected</>}>
               {billable.length > 0 && oneCustomer
                 ? <Button icon={ReceiptText} onClick={() => setInvoicing(billable.map(r => r.id))}>Invoice the work done ({billable.length})</Button>
@@ -123,10 +125,10 @@ export function DeliveryRegister() {
                     <td className={`px-2 py-2 ${r.status === "Void" ? "text-stone-600 line-through" : "text-stone-300"}`}>{r.status}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                        {toBill(r) && <Button size="sm" variant="secondary" onClick={() => setInvoicing([r.id])}>Invoice</Button>}
+                        {toBill(r) && may("bill") && <Button size="sm" variant="secondary" onClick={() => setInvoicing([r.id])}>Invoice</Button>}
                         <RowMenu label={r.deliveryNo ?? "this delivery"} items={[
                           { label: "Open delivery note", icon: Printer, href: `/print/customer-delivery/${r.id}` },
-                          canVoid(r) && { label: "Void delivery", icon: Undo2, danger: true, onClick: () => voidIt(r) },
+                          canVoid(r) && may("deliver") && { label: "Void delivery", icon: Undo2, danger: true, onClick: () => voidIt(r) },
                         ]} />
                       </div>
                     </td>

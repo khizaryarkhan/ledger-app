@@ -6,6 +6,7 @@
  */
 import { db } from "@/db";
 import { documentAttachments } from "@/db/schema";
+import { paperRefusal } from "@/lib/dyeing/job-duties";
 import { requireOrg, bad, ok } from "@/lib/api";
 import { and, eq } from "drizzle-orm";
 import { del } from "@vercel/blob";
@@ -18,11 +19,13 @@ async function loadOwned(orgId: string, id: string) {
 }
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId, job } = await requireOrg();
   if (error) return error;
 
   const row = await loadOwned(orgId!, params.id);
   if (!row) return bad("Attachment not found", 404);
+  const notTheirs = paperRefusal(job, row.docType === "trade");
+  if (notTheirs) return bad(notTheirs, 403);
 
   const upstream = await fetch(row.blobUrl);
   if (!upstream.ok || !upstream.body) return bad("Could not retrieve the file", 502);
@@ -38,11 +41,13 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, session } = await requireOrg();
+  const { error, orgId, session, job } = await requireOrg();
   if (error) return error;
 
   const row = await loadOwned(orgId!, params.id);
   if (!row) return bad("Attachment not found", 404);
+  const notTheirs = paperRefusal(job, row.docType === "trade");
+  if (notTheirs) return bad(notTheirs, 403);
 
   await del(row.blobUrl).catch(e => console.error("[document-attachments] blob delete failed:", e));
   await db.delete(documentAttachments).where(eq(documentAttachments.id, row.id));

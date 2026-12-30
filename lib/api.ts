@@ -7,6 +7,8 @@ import { and, eq } from "drizzle-orm";
 import { bearerTokenFrom, verifyMobileToken, type MobileAccessClaims } from "@/lib/mobile-auth";
 import { APP_METHOD_HEADER, APP_PATH_HEADER, MODULES, hasModule, moduleForApi } from "@/lib/modules";
 import { canWriteShared, isWriteMethod, roleAllows } from "@/lib/roles";
+import { jobRequestRefusal } from "@/lib/dyeing/job-duties";
+import type { WorkRole } from "@/lib/dyeing/work-roles";
 import { FLOOR_ROLE } from "@/lib/floor";
 import { loadOrgRole } from "@/lib/roles-server";
 import { isBlockExemptPath, isOrgBlocked } from "@/lib/subscription-block";
@@ -247,8 +249,10 @@ export async function requireOrg(opts: {
       return { error: NextResponse.json({ error: msg }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
     }
   }
+  let job: WorkRole | null = null;
   if (!isSuperAdmin && customRoleId && !opts.allowEmployee) {
     const custom = await loadOrgRole(orgId, customRoleId);
+    job = custom?.job ?? null;
     let method: string | null = null;
     try { method = headers().get(APP_METHOD_HEADER); } catch { /* not in a request context */ }
     if (custom) {
@@ -261,6 +265,11 @@ export async function requireOrg(opts: {
       }
       if (!owner && isWriteMethod(method) && !canWriteShared(custom)) {
         return { error: NextResponse.json({ error: `Your role (${custom.name}) is view-only.` }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
+      }
+      // A role made for one dye house job does that job's work only. A route that holds several jobs' actions narrows further with `job`.
+      const notTheirs = jobRequestRefusal(job, method, appPath);
+      if (notTheirs) {
+        return { error: NextResponse.json({ error: notTheirs }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
       }
     }
   }
@@ -275,7 +284,7 @@ export async function requireOrg(opts: {
     if (rep) repId = rep.id;
   }
 
-  return { error: null, session, orgId, role, repId };
+  return { error: null, session, orgId, role, repId, job };
 }
 
 /** Roles that may change an organisation's integrations, mailbox and templates. */

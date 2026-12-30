@@ -5,6 +5,7 @@
  * PATCH /api/inventory/receiving/bill                  → correct the qty/price of one or more already-billed lines, in place
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { db } from "@/db";
 import { goodsReceipts, goodsReceiptLines, apItems, tradeDocumentLines, transactionLinks } from "@/db/schema";
@@ -89,11 +90,11 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const { error, orgId, role, session } = await requireOrg();
+  const { error, orgId, role, session, job } = await requireOrg();
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "bill")) return bad("Admins only", 403);
   const body = (await req.json().catch(() => ({}))) as BillFromReceiptsInput;
   try {
     const res = await billFromReceipts(orgId!, body, (session?.user as any)?.id ?? null);
@@ -106,11 +107,11 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { error, orgId, role, session } = await requireOrg();
+  const { error, orgId, role, session, job } = await requireOrg();
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "bill")) return bad("Admins only", 403);
   const body = (await req.json().catch(() => ({}))) as EditBillFromReceiptsInput & { billEntryId?: string };
   if (!body.billEntryId) return bad("billEntryId is required.");
   try {

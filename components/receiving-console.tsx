@@ -13,6 +13,7 @@ import { useData } from "@/components/data-provider";
 import { suggestLot } from "@/lib/inventory/lot-suggestion-client";
 import { Plus, RefreshCw, X, Loader, Check, Trash2, FileText, ChevronLeft, ChevronRight, Truck, Package, Boxes, Pencil, Search, Clock, Tag } from "lucide-react";
 import { kindOf } from "@/lib/inventory/item-kinds";
+import { useJob } from "@/components/use-job";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { QTY_EPSILON, roundQty } from "@/lib/inventory/round";
 import { orderOptions, type OrderOption } from "@/lib/inventory/order-options";
@@ -32,6 +33,7 @@ import { askConfirm } from "@/lib/dialogs";
 const money = fmt.num2;
 
 export function ReceivingConsole() {
+  const { may } = useJob();
   const { orgSettings } = useData() as any;
   const ccy = orgSettings?.currency ?? "EUR";
   const [rows, setRows] = useState<any[] | null>(null);
@@ -116,12 +118,12 @@ export function ReceivingConsole() {
   const selectedIds = Object.keys(sel).filter(k => sel[k]);
   const selectedReceipts = listRows.filter(r => sel[r.id]);
   const selSuppliers = [...new Set(selectedReceipts.map(r => r.supplierId ?? "—"))];
-  const canBill = selectedReceipts.length > 0 && selSuppliers.length === 1 && selectedReceipts.every(r => r.open > 0.005);
+  const canBill = may("bill") && selectedReceipts.length > 0 && selSuppliers.length === 1 && selectedReceipts.every(r => r.open > 0.005);
 
   return (
     <ListPage>
       <ListPageHeader title="Receiving" subtitle="Record goods received into stock — against a PO or ad-hoc. Then tick the receipts and create the bill when the supplier's invoice comes.">
-        {selectedIds.length > 0 && (
+        {selectedIds.length > 0 && may("bill") && (
           <button disabled={!canBill} onClick={() => setBilling(true)} className="flex items-center gap-1.5 text-[13px] font-semibold bg-stone-100 text-stone-900 rounded-lg px-3.5 py-2 hover:bg-white disabled:opacity-40" title={canBill ? "" : "Select unbilled receipts from one supplier"}>
             <FileText size={14} /> Bill {selectedIds.length} receipt{selectedIds.length > 1 ? "s" : ""}
           </button>
@@ -502,6 +504,7 @@ function StepHeader({ step }: { step: 1 | 2 | 3 | 4 }) {
 function PostedScreen({ info, onAnother, onBill, onOpen, onDone }: {
   info: PostedInfo; onAnother: () => void; onBill: () => void; onOpen: () => void; onDone: () => void;
 }) {
+  const { may } = useJob();
   return (
     <>
       <div className="sticky top-0 z-10 bg-stone-900 px-5 pt-4 pb-3 border-b border-stone-800">
@@ -555,14 +558,14 @@ function PostedScreen({ info, onAnother, onBill, onOpen, onDone }: {
 
         <div className="space-y-2.5">
           <div className="text-[11.5px] font-semibold text-stone-500 uppercase tracking-wide">What next</div>
-          <button onClick={onBill} disabled={!info.id}
+          {may("bill") && <button onClick={onBill} disabled={!info.id}
             className="w-full text-left rounded-lg bg-primary hover:bg-primary-hover text-white px-4 py-3 flex items-center gap-3 disabled:opacity-60">
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-semibold">Create the bill for this receipt</span>
               <span className="block text-[12px] opacity-80 mt-0.5">Have the supplier's invoice? Match it now.</span>
             </span>
             <ChevronRight size={16} className="shrink-0" />
-          </button>
+          </button>}
           <div className="grid grid-cols-2 gap-2.5">
             <button onClick={onAnother} className="h-11 rounded-lg border border-stone-600 text-[13px] font-medium text-stone-200 hover:bg-stone-800">Receive another delivery</button>
             <button onClick={onOpen} disabled={!info.id} className="h-11 rounded-lg border border-stone-600 text-[13px] font-medium text-stone-200 hover:bg-stone-800 disabled:opacity-60">Open the receipt</button>

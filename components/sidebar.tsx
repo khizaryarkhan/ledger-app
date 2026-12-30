@@ -19,6 +19,7 @@ import { resourceNavFor, SELF_ONLY_CAPS, type ResourceCaps } from "@/lib/resourc
 import { RESOURCE_NAV_ICONS } from "@/components/resource-nav-icons";
 import { useData } from "./data-provider";
 import { useWorkspaces } from "./use-workspaces";
+import { useJob } from "@/components/use-job";
 import { inWorkMenu, isWorkRole, WORK_ROLE_INFO } from "@/lib/dyeing/work-roles";
 
 interface SidebarProps {
@@ -40,6 +41,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   const router = useRouter();
   const { data: session } = useSession();
   const [wholeMenu, setWholeMenu] = useState(false);
+  const { job: lockedJob, mayOpen } = useJob();
   const { invoices, communications, tasks, orgSettings } = useData();
 
   const role = (session?.user as any)?.role;
@@ -395,7 +397,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   // the user came from). Every URL is unchanged, so no bookmark moves. Groups follow the order a job moves through the works, never "Other".
   // Loads, formulas and work centres need Manufacturing; a tolling org has it, but never draw a link that would only show a notice.
   const mfg = (...items: NavItem[]): NavItem[] => (on("manufacturing") ? items : []);
-  const workRole = isWorkRole(orgSettings?.workRole) && on("manufacturing") ? orgSettings.workRole : null;
+  const workRole = lockedJob ?? (isWorkRole(orgSettings?.workRole) && on("manufacturing") ? orgSettings.workRole : null);
   const processingSections: { label?: string; items: NavItem[] }[] = [
     // The exceptions page reads machine batches, so it needs Manufacturing too.
     { label: "Today", items: mfg(
@@ -494,8 +496,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       ],
     },
   ]
-    // Someone with a job sees that job's screens. The rest stay one click away: this tidies the menu, it does not restrict anyone.
-    .map((sec) => ({ ...sec, items: sec.items.filter((i) => wholeMenu || inWorkMenu(workRole, i.href)) }))
+    // Someone held to one job gets that job's screens and nothing else (the server refuses the rest). With wider access the rest stay one click away.
+    .map((sec) => ({ ...sec, items: sec.items.filter((i) => (lockedJob ? inWorkMenu(lockedJob, i.href) && mayOpen(i.href) : wholeMenu || inWorkMenu(workRole, i.href))) }))
     .filter((sec) => sec.items.length > 0);
 
   // Phase 1 of the Resource Management module (see CLAUDE.md): capacity &
@@ -700,7 +702,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
             </div>
             );
           })}
-          {department === "processing" && workRole && workRole !== "manager" && (
+          {department === "processing" && !lockedJob && workRole && workRole !== "manager" && (
             <button type="button" onClick={() => setWholeMenu((v) => !v)} className="mt-2 px-3 text-left text-[12px] text-sky-400 hover:underline">
               {wholeMenu ? `Show only the ${WORK_ROLE_INFO[workRole].label.toLowerCase()} menu` : "Show the whole menu"}
             </button>

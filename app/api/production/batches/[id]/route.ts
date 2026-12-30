@@ -5,6 +5,7 @@
  */
 
 import { requireOrg, ok, bad, canWorkFloor } from "@/lib/api";
+import { refusal } from "@/lib/dyeing/job-duties";
 import { FLOOR_ROLE } from "@/lib/floor";
 import { requireModule } from "@/lib/modules-server";
 import { LedgerValidationError } from "@/lib/ledger";
@@ -31,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const { error, orgId, role } = await requireOrg({ allowFloor: true });
+  const { error, orgId, role, job } = await requireOrg({ allowFloor: true });
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
@@ -40,6 +41,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const to = String(body?.status ?? "");
   // The floor starts batches; cancelling one stays with the planner.
   if (role === FLOOR_ROLE && to !== "Running") return bad("A floor login can only start a batch.", 403);
+  const notTheirs = refusal(job, to === "Cancelled" ? "plan" : "start");
+  if (notTheirs) return bad(notTheirs, 403);
   // A load is finished with what actually went in and came out (POST .../complete), never by a bare status change.
   if (to === "Done") return bad("Finish a batch with the quantities that went in and came out (Finish on Machine batches).");
   if (!["Running", "Cancelled"].includes(to)) return bad("Choose Running or Cancelled.");

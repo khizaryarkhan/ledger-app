@@ -9,6 +9,7 @@ import { useData } from "@/components/data-provider";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import type { DyehouseUser } from "@/components/dyehouse-users/list";
 import { ACCESS_INFO, accessChoices, accessFor, accessOf, areasFor, jobPreset, type UserAccess } from "@/lib/dyeing/user-access";
+import { workOf } from "@/lib/dyeing/job-duties";
 import { WORK_ROLES, WORK_ROLE_INFO, isWorkRole, type WorkRole } from "@/lib/dyeing/work-roles";
 
 export type UserTab = "details" | "access" | "signin";
@@ -147,7 +148,11 @@ export function UserDrawer({ user, firstTab, firstJob, own, onClose, onChanged, 
               </div>
             )}
             {!access && user && <p className="text-[12px] text-amber-400">This person has the role {user.roleName ?? user.role}, set in Settings. Choosing one above replaces it.</p>}
-            {areas && (
+            {access === "job" && job && (
+              <div className="text-[12px]"><div className="text-stone-500 mb-1">What they can do</div>{workOf(job).map(w => <div key={w} className="flex items-center gap-1.5 text-stone-200 py-0.5"><Check size={12} className="text-emerald-400 shrink-0" /> {w[0].toUpperCase() + w.slice(1)}</div>)}
+                <p className="mt-2 text-stone-400">They see only their own work list and menu. Anything else is refused, and the message says whose work it is.</p></div>
+            )}
+            {areas && access !== "job" && (
               <div className="grid sm:grid-cols-2 gap-4 text-[12px]">
                 <div><div className="text-stone-500 mb-1">They can open</div>{areas.open.map(n => <div key={n} className="flex items-center gap-1.5 text-stone-200 py-0.5"><Check size={12} className="text-emerald-400 shrink-0" /> {n}</div>)}</div>
                 {areas.closed.length > 0 && <div><div className="text-stone-500 mb-1">Screens closed to them</div>{areas.closed.map(n => <div key={n} className="flex items-center gap-1.5 text-stone-400 py-0.5"><X size={12} className="shrink-0" /> {n}</div>)}</div>}

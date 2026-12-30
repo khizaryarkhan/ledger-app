@@ -30,6 +30,17 @@ export type WorkFacts = {
   readyLoose: { key: string; customer: string; batchNo: string | null; item: string; qty: number }[];
 };
 
+/** What each job's list is made from. Someone held to one job is sent only this, so nobody else's work leaves the server. */
+type FactList = Exclude<keyof WorkFacts, "today">;
+const FACTS: Record<Exclude<WorkRole, "manager">, readonly FactList[]> = {
+  store: ["ordered", "expiring"], planner: ["jobs", "waiting", "batches"], lab: ["samples", "ordered", "waiting", "jobs"], buyer: ["shortages"],
+  kitchen: ["batches"], machine: ["batches"], dyemaster: ["batches"], finishing: ["batches"], quality: ["jobs", "batches"], dispatch: ["jobs", "readyLoose"], accounts: ["toInvoice"],
+};
+export function factsFor<T extends Partial<Record<FactList, unknown[]>>>(facts: T, job: WorkRole | null | undefined): T {
+  if (!job || job === "manager") return facts;
+  return Object.fromEntries(Object.entries(facts).map(([k, v]) => [k, Array.isArray(v) && !FACTS[job].includes(k as FactList) ? [] : v])) as T;
+}
+
 export type WorkAct =
   | { kind: "job"; job: WorkJob; next: JobNext }
   | { kind: "receive" | "labdip"; order: WorkOrder }

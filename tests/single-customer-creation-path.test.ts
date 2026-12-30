@@ -51,7 +51,8 @@ describe("single customer creation path", () => {
 
   it("any org user can create or edit a customer; suppliers/employees stay admin-only", () => {
     for (const p of ["app/api/parties/[type]/route.ts", "app/api/parties/[type]/[id]/route.ts"]) {
-      expect(read(p)).toMatch(/params\.type\s*!==\s*"customers"[^\n]*company_admin|company_admin[^\n]*params\.type\s*!==\s*"customers"/);
+// An admin, or a person whose one dye house job is buying (adminOr, tests/job-duties.test.ts).
+      expect(read(p)).toMatch(/params\.type\s*!==\s*"customers"\s*&&\s*!adminOr\(role, job, "buy", "bill"\)\) return bad\("Admins only", 403\)/);
     }
   });
 });

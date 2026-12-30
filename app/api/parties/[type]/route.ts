@@ -7,6 +7,7 @@
  * separate list. POST creates a NATIVE record.
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { db } from "@/db";
 import { customers, apSuppliers, employees, organisations, parties, countries } from "@/db/schema";
 import { partyEdiValues } from "@/lib/party-edi-server";
@@ -82,12 +83,12 @@ export async function GET(req: Request, { params }: { params: { type: string } }
 }
 
 export async function POST(req: Request, { params }: { params: { type: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
   if (!valid(params.type)) return bad("Unknown list", 404);
   // Customers are created by whoever works the ledger (collectors add them
   // too); suppliers and employees stay an admin decision.
-  if (params.type !== "customers" && !["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (params.type !== "customers" && !adminOr(role, job, "buy", "bill")) return bad("Admins only", 403);
 
   const body = await req.json().catch(() => ({}));
   const name = String(body?.name ?? "").trim();

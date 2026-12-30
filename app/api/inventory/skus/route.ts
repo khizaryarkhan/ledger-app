@@ -1,5 +1,6 @@
 /** GET /api/inventory/skus (every SKU of a producible item) · POST (finished-product SKU) · PATCH ?id= · DELETE ?id= */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { db } from "@/db";
 import { itemSkus, apItems } from "@/db/schema";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -55,9 +56,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "buy")) return bad("Admins only", 403);
   const b = await req.json().catch(() => ({}));
   const [item] = await db.select({ id: apItems.id }).from(apItems).where(and(eq(apItems.id, String(b?.itemId)), eq(apItems.orgId, orgId!))).limit(1);
   if (!item) return bad("Item not found", 404);
@@ -73,9 +74,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "buy")) return bad("Admins only", 403);
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return bad("id required");
   const b = await req.json().catch(() => ({}));

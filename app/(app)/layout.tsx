@@ -18,6 +18,7 @@ import { Toast } from "@/components/ui";
 import { SubscriptionGate } from "@/components/subscription-gate";
 import { ModuleGate } from "@/components/module-gate";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
+import { useJob } from "@/components/use-job";
 import { editionHome } from "@/lib/dyehouse-edition";
 
 function ThemeToggle() {
@@ -36,6 +37,9 @@ function ThemeToggle() {
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const { loaded, toastState, clearToast, orgSettings } = useData();
+  const { job } = useJob();
+  // Search, delay alerts and the QuickBooks/Xero sync show the whole business, so they go with keeping the books (and alerts with buying).
+  const office = !job || job === "accounts";
   const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -46,10 +50,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Dyehouse edition: the receivables dashboard is where sign-in lands, so send it on to the dyehouse instead.
-  const sendHome = loaded && !!orgSettings.dyehouseEdition && pathname === "/dashboard";
+  const sendHome = loaded && (!!orgSettings.dyehouseEdition || (!!job && job !== "accounts")) && pathname === "/dashboard";
   useEffect(() => {
-    if (sendHome) router.replace(editionHome(orgSettings.enabledModules, orgSettings.workRole));
-  }, [sendHome, router, orgSettings.enabledModules, orgSettings.workRole]);
+    if (sendHome) router.replace(editionHome(orgSettings.enabledModules, job ?? orgSettings.workRole));
+  }, [sendHome, router, orgSettings.enabledModules, orgSettings.workRole, job]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed(v => {
@@ -111,14 +115,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
             <Menu size={18} />
           </button>
           <div className="ml-1"><CreateMenu /></div>
-          <div className="ml-2 hidden sm:block"><GlobalSearch /></div>
+          {office && <div className="ml-2 hidden sm:block"><GlobalSearch /></div>}
           <ModuleTabs />
           <div className="flex-1" />
           <div className="flex items-center gap-1.5">
-            <AlertBell />
+            {(office || job === "buyer") && <AlertBell />}
             <ThemeToggle />
             <ConfigMenu />
-            <SyncButton />
+            {office && <SyncButton />}
             <OrgSwitcher />
           </div>
         </header>

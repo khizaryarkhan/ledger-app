@@ -4,6 +4,7 @@
 import { db } from "@/db";
 import { organisations, orgRoles, resources, userOrganisations, users } from "@/db/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { jobOfPreset } from "@/lib/dyeing/job-duties";
 import type { ModuleKey } from "@/lib/modules";
 import type { BaseRole, ModuleAccess, OrgRole, PeopleScope } from "@/lib/roles";
 
@@ -14,6 +15,7 @@ function toRole(r: typeof orgRoles.$inferSelect): OrgRole {
     baseRole: r.baseRole as BaseRole,
     modules: (r.modules ?? {}) as Partial<Record<ModuleKey, ModuleAccess>>,
     peopleScope: r.peopleScope as PeopleScope,
+    job: jobOfPreset(r.preset),
   };
 }
 

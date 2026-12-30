@@ -125,3 +125,11 @@ export function overall(facts: LoadFact[]) {
   const firstTime = facts.filter(f => !f.rerunReason).length;
   return { loads: facts.length, firstTime, reruns: facts.length - firstTime, rerunPct: firstTime > 0 ? round(((facts.length - firstTime) / firstTime) * 100, 2) : null, perUnit: rows };
 }
+
+const COST_KEYS = new Set(["ingredientCost", "costPerUnit", "serviceCost", "totalCostPerUnit", "reworkCost"]);
+/** The same report with every cost taken out, at any depth. */
+export function withoutCosts<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(withoutCosts) as T;
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, COST_KEYS.has(k) ? null : withoutCosts(v)])) as T;
+}

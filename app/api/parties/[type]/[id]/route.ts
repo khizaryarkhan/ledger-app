@@ -6,6 +6,7 @@
  * PATCH { status: "Inactive" } when the record can't be deleted.
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { db } from "@/db";
 import { customers, apSuppliers, employees, parties, countries } from "@/db/schema";
 import { requireOrg, ok, bad, ownsInOrg } from "@/lib/api";
@@ -48,12 +49,12 @@ export async function GET(_req: Request, { params }: { params: { type: string; i
 }
 
 export async function PATCH(req: Request, { params }: { params: { type: string; id: string } }) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
   if (!valid(params.type)) return bad("Unknown list", 404);
   // Customers are edited by whoever works the ledger; suppliers and employees
   // stay an admin decision (same split as POST).
-  if (params.type !== "customers" && !["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (params.type !== "customers" && !adminOr(role, job, "buy", "bill")) return bad("Admins only", 403);
   const b = await req.json().catch(() => ({}));
 
   const set: Record<string, any> = { updatedAt: new Date() };

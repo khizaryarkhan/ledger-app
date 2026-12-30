@@ -6,6 +6,7 @@
 
 import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";
+import { refusal } from "@/lib/dyeing/job-duties";
 import { readJson, run } from "@/lib/formulas/route-helpers";
 import { orderDetail, setLabDip, setOrderStatus, updateOrder } from "@/lib/dyeing/orders-server";
 import { stagesOf } from "@/lib/dyeing/job-flow-server";
@@ -16,12 +17,12 @@ export const revalidate = 0;
 type Ctx = { params: { id: string } };
 
 async function gate(write: boolean) {
-  const { error, orgId, role } = await requireOrg();
-  if (error) return { error, orgId: "" };
+  const { error, orgId, role, job } = await requireOrg();
+  if (error) return { error, orgId: "", job: null };
   const { error: modErr } = await requireModule(orgId!, "customer_stock");
-  if (modErr) return { error: modErr, orgId: "" };
-  if (write && !canPostInventoryTxn(role)) return { error: bad("You don't have permission to change a customer order", 403), orgId: "" };
-  return { error: null, orgId: orgId! };
+  if (modErr) return { error: modErr, orgId: "", job: null };
+  if (write && !canPostInventoryTxn(role)) return { error: bad("You don't have permission to change a customer order", 403), orgId: "", job: null };
+  return { error: null, orgId: orgId!, job };
 }
 
 export async function GET(_req: Request, { params }: Ctx) {
@@ -41,9 +42,11 @@ export async function PUT(req: Request, { params }: Ctx) {
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {
-  const { error, orgId } = await gate(true);
+  const { error, orgId, job } = await gate(true);
   if (error) return error;
   const body = await readJson(req);
+  const notTheirs = refusal(job, body?.colourId ? "lab" : "order");
+  if (notTheirs) return bad(notTheirs, 403);
   if (body?.colourId) return run("lab dip", () => setLabDip(orgId, params.id, body.colourId, body.labDip, body.today));
   return run("customer order status", () => setOrderStatus(orgId, params.id, body?.status));
 }

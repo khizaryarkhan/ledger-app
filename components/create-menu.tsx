@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Plus, ChevronDown } from "lucide-react";
 import { useData } from "@/components/data-provider";
 import { hasModule } from "@/lib/modules";
+import { useJob } from "@/components/use-job";
 import { editionCreateGroups } from "@/lib/dyehouse-edition";
 
 // QBO-style "+ Create" launcher. Each form posts to the ledger tagged with its
@@ -70,11 +71,12 @@ const SUPPLY_CHAIN_GROUPS: Groups = [
 export function CreateMenu() {
   const pathname = usePathname();
   const { orgSettings } = useData();
+  const { job, mayOpen } = useJob();
   // Each set of forms belongs to a module; with that module off there is
   // nothing to create here, so the button goes rather than opening onto
   // forms the org can't use (the pages are blocked by ModuleGate anyway).
   // The Dyehouse edition offers its own short list everywhere.
-  const GROUPS: Groups | null = orgSettings.dyehouseEdition ? editionCreateGroups(orgSettings.enabledModules)
+  const all: Groups | null = orgSettings.dyehouseEdition ? editionCreateGroups(orgSettings.enabledModules)
     : pathname.startsWith("/supply-chain")
     ? (hasModule(orgSettings.enabledModules, "manufacturing") ? SUPPLY_CHAIN_GROUPS : null)
     : (hasModule(orgSettings.enabledModules, "accounting") ? ACCOUNTING_GROUPS : null);
@@ -85,7 +87,9 @@ export function CreateMenu() {
   const closeSoon = () => { closeTimer.current = setTimeout(() => setOpen(false), 180); };
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
-  if (!GROUPS) return null;
+  // Held to one job: only what that job raises, and no button at all when that is nothing.
+  const GROUPS = job && all ? all.map(g => ({ ...g, items: g.items.filter(i => !!i.href && mayOpen(i.href)) })).filter(g => g.items.length > 0) : all;
+  if (!GROUPS?.length) return null;
 
   return (
     <div className="relative" onMouseEnter={openNow} onMouseLeave={closeSoon}>

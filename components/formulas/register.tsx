@@ -16,6 +16,7 @@ import { useIsAdmin } from "@/components/use-is-admin";
 import { matches } from "@/lib/dyeing/batch-list";
 import { formulaStep, type FormulaTab } from "@/lib/dyeing/list-steps";
 import { askConfirm } from "@/lib/dialogs";
+import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
 import { FormulaDrawer } from "@/components/formulas/formula-drawer";
 import { formatDate } from "@/lib/format";
@@ -33,7 +34,9 @@ export function FormulaRegister() {
   const [items, setItems] = useState<{ id: string; name: string; baseUom: string | null }[]>([]);
   const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState<string | "new" | null>(null);
-  const isAdmin = useIsAdmin();
+  // Admins, and the person whose one job is the lab: it keeps the formulas.
+  const { job } = useJob();
+  const admin = useIsAdmin(), isAdmin = admin || job === "lab";
   const [atTrials, setAtTrials] = useState(false);   // the drawer opens at its trials
   const [tab, setTab] = useState<FormulaTab>("all");
   const [q, setQ] = useState("");
@@ -95,7 +98,7 @@ export function FormulaRegister() {
     <ListPage>
       <ListPageHeader title="Formulas" subtitle="The ingredient lists a batch is treated with, as a % of its weight or an amount per litre of medium. A customer approves a trial sample first; only an approved formula can go on a machine batch.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
-        <Button icon={Plus} onClick={() => { setAtTrials(false); setOpen("new"); }}>New formula</Button>
+        {isAdmin && <Button icon={Plus} onClick={() => { setAtTrials(false); setOpen("new"); }}>New formula</Button>}
       </ListPageHeader>
 
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (

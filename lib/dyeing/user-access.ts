@@ -1,7 +1,7 @@
 /**
- * What each person in the dye house may open (pure, client-safe). A job (work-roles.ts) only tidies the menu; ACCESS is the control, and it
- * is made of the roles the app already enforces: "their job only" is a custom role with the modules that job needs, created the first time
- * it is given (job-access-server.ts) and adjustable in Settings, Roles.
+ * What each person in the dye house may open (pure, client-safe). A job (work-roles.ts) only tidies the menu; ACCESS is the control. "Their job
+ * only" is a custom role with the areas that job needs, created the first time it is given (job-access-server.ts); inside those areas it may do
+ * that job's duties and no others (job-duties.ts).
  */
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import type { ModuleAccess } from "@/lib/roles";
@@ -11,7 +11,7 @@ export const USER_ACCESS = ["job", "station", "all", "admin"] as const;
 export type UserAccess = (typeof USER_ACCESS)[number];
 
 export const ACCESS_INFO: Record<UserAccess, { label: string; text: string }> = {
-  job: { label: "Their job only", text: "The screens this job needs. The screens of other areas are closed." },
+  job: { label: "Their job only", text: "This job's own work list, screens and actions. Everybody else's work is closed to them." },
   station: { label: "Floor station only", text: "One touch screen for weighing, machines and checks. No menu and no costs. Good for a shared tablet." },
   all: { label: "Everything", text: "Every area of the suite. Cannot manage users." },
   admin: { label: "Admin", text: "Everything, and also users, roles, billing and settings." },
@@ -26,7 +26,7 @@ export const JOB_MODULES: Record<WorkRole, Modules | null> = {
   kitchen: FLOOR, machine: FLOOR,
   buyer: { customer_stock: "view", manufacturing: "edit", payables: "edit" },
   dispatch: { customer_stock: "edit", manufacturing: "view" },
-  accounts: { customer_stock: "edit", manufacturing: "view", accounting: "edit", receivables: "edit", payables: "edit" },
+  accounts: { customer_stock: "edit", manufacturing: "edit", accounting: "edit", receivables: "edit", payables: "edit" },
   manager: null,
 };
 

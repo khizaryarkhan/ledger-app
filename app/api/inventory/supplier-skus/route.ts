@@ -14,6 +14,7 @@
  * never be missing from the other.
  */
 
+import { adminOr } from "@/lib/dyeing/job-duties";
 import { db } from "@/db";
 import { itemSupplierSkus, apItems, apSuppliers } from "@/db/schema";
 import { requireOrg, ok, bad } from "@/lib/api";
@@ -128,9 +129,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Only an admin can link a supplier to an item. Ask an admin to link it.", 403);
+  if (!adminOr(role, job, "buy")) return bad("Only an admin can link a supplier to an item. Ask an admin to link it.", 403);
   const b = await req.json().catch(() => ({}));
   const item = await loadItem(orgId!, String(b?.itemId));
   if (!item) return bad("Item not found", 404);
@@ -172,9 +173,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "buy")) return bad("Admins only", 403);
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return bad("id required");
   const b = await req.json().catch(() => ({}));
@@ -228,9 +229,9 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const { error, orgId, role } = await requireOrg();
+  const { error, orgId, role, job } = await requireOrg();
   if (error) return error;
-  if (!["company_admin", "super_admin"].includes(role!)) return bad("Admins only", 403);
+  if (!adminOr(role, job, "buy")) return bad("Admins only", 403);
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return bad("id required");
   const blockers = await supplierSkuReferences(orgId!, id);

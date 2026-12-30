@@ -14,12 +14,13 @@
  */
 import { db } from "@/db";
 import { auditEvents, users } from "@/db/schema";
+import { paperRefusal } from "@/lib/dyeing/job-duties";
 import { requireOrg, ok, bad } from "@/lib/api";
 import { docBelongsToOrg, type AttachmentDocKind } from "@/lib/document-attachments";
 import { and, eq, desc } from "drizzle-orm";
 
 export async function GET(req: Request) {
-  const { error, orgId } = await requireOrg();
+  const { error, orgId, job } = await requireOrg();
   if (error) return error;
 
   const url = new URL(req.url);
@@ -28,6 +29,8 @@ export async function GET(req: Request) {
   if (!docType || !docId || (docType !== "ledger" && docType !== "trade")) {
     return bad("docType (ledger|trade) and docId are required");
   }
+  const notTheirs = paperRefusal(job, docType === "trade");
+  if (notTheirs) return bad(notTheirs, 403);
   // A deleted document's audit trail (document_deleted) is intentionally
   // still readable here even though docBelongsToOrg will say "no" for it —
   // see lib/accounting/documents.ts's deleteDocument comment. This route

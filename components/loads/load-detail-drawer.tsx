@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
@@ -42,6 +43,7 @@ const at = (iso: string | null) => (iso ? `${formatDate(iso.slice(0, 10))} ${iso
 
 /** `actions` are the caller's own next steps, shown beside Close. */
 export function LoadDetailDrawer({ id, onClose, onChanged, actions }: { id: string; onClose: () => void; onChanged: (message: string) => void; actions?: React.ReactNode }) {
+  const { may } = useJob();
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [chk, setChk] = useState({ name: "", result: "Pass", value: "", note: "" });
@@ -122,21 +124,21 @@ export function LoadDetailDrawer({ id, onClose, onChanged, actions }: { id: stri
                   </table>
                 </div>
               ) : (
-                ing.hasFormula ? <div onInput={() => setUnsaved(true)}><WeighIngredients id={id} lines={ing.lines} call={call} onSaved={() => { setUnsaved(false); load(); }} /></div>
-                  : <p className="text-[12px] text-stone-300">{ing.lines.map(l => `${fmt.qty(l.qty)} ${l.baseUom ?? ""} ${l.itemName}`).join(", ")} added at the bath.</p>
+                ing.hasFormula && may("weigh") ? <div onInput={() => setUnsaved(true)}><WeighIngredients id={id} lines={ing.lines} call={call} onSaved={() => { setUnsaved(false); load(); }} /></div>
+                  : <p className="text-[12px] text-stone-300">{ing.lines.map(l => `${fmt.qty(l.qty)} ${l.baseUom ?? ""} ${l.itemName}`).join(", ")}{ing.hasFormula ? " planned." : " added at the bath."}</p>
               )}
               {ing.consumed
-                ? <p className="text-[12px] text-emerald-400">Used up · cost {fmt.num2(ing.cost ?? 0)}{ing.docNumber ? ` · entry ${ing.docNumber}` : ""}</p>
+                ? <p className="text-[12px] text-emerald-400">Used up{ing.cost != null ? ` · cost ${fmt.num2(ing.cost)}` : ""}{ing.docNumber ? ` · entry ${ing.docNumber}` : ""}</p>
                 : (
                   <div className="flex items-center gap-3">
-                    <Button onClick={useUp} disabled={!ing.canConsume}>Use up ingredients now</Button>
+                    {may("weigh") && <Button onClick={useUp} disabled={!ing.canConsume}>Use up ingredients now</Button>}
                     <span className={`text-[12px] ${ing.lines.some(l => l.short > 0) ? "text-amber-400" : "text-stone-400"}`}>{ing.blocker ?? (ing.lines.some(l => l.short > 0) ? "Some stock is short: receive it first." : "Not used up yet.")}</span>
                   </div>
                 )}
             </Section>
           )}
 
-          {d.status !== "Cancelled" && <ServiceCostSection id={id} call={call} onChanged={load} />}
+          {d.status !== "Cancelled" && may("bill") && <ServiceCostSection id={id} call={call} onChanged={load} />}
 
           <Section title="Source lots and loss" desc="Loss is shared back to each lot by how much of it the batch took, and judged over every finished batch the lot went through.">
             <div className="rounded-lg border border-stone-800 overflow-hidden">
@@ -171,10 +173,10 @@ export function LoadDetailDrawer({ id, onClose, onChanged, actions }: { id: stri
                   {c.value && <span className="text-stone-400">{c.value}</span>}
                   <span className="text-stone-500">{at(c.checkedAt)}</span>
                   {c.note && <span className="text-stone-400 basis-full">{c.note}</span>}
-                  <button onClick={() => dropCheck(c.id)} className="ml-auto p-1 text-stone-600 hover:text-rose-400" aria-label="Remove check"><Trash2 size={12} /></button>
+                  {may("check") && <button onClick={() => dropCheck(c.id)} className="ml-auto p-1 text-stone-600 hover:text-rose-400" aria-label="Remove check"><Trash2 size={12} /></button>}
                 </div>
               ))}
-              {d.status !== "Cancelled" && (
+              {d.status !== "Cancelled" && may("check") && (
                 <div className="grid grid-cols-[1.4fr_7rem_1fr_1.6fr_auto] gap-2 items-end">
                   <Field label="Check"><input list="check-names" className={controlInset} value={chk.name} onChange={e => setChk(c => ({ ...c, name: e.target.value }))} placeholder="e.g. Appearance" /></Field>
                   <Field label="Result"><CellSelect value={chk.result} onChange={e => setChk(c => ({ ...c, result: e.target.value }))}>{CHECK_RESULTS.map(r => <option key={r}>{r}</option>)}</CellSelect></Field>
@@ -187,10 +189,10 @@ export function LoadDetailDrawer({ id, onClose, onChanged, actions }: { id: stri
             </div>
           </Section>
 
-          {(d.canRerun || d.reruns.length > 0) && (
+          {((d.canRerun && may("redye")) || d.reruns.length > 0) && (
             <Section title="Run again" desc="A re-run is a new batch linked to this one, drawing from the same lots in the same proportions. Its own loss adds to each lot's loss; the quantity is not counted as new material.">
               {d.reruns.length > 0 && <p className={t.secondary}>Re-runs: {d.reruns.map((r, i) => <span key={r.id}>{i ? " · " : ""}{r.batchNo} ({fmt.qty(r.qty)}, {r.status.toLowerCase()}{r.reason ? `, ${(RERUN_REASONS as Record<string, string>)[r.reason]?.toLowerCase() ?? r.reason}` : ""})</span>)}</p>}
-              {d.canRerun && (
+              {d.canRerun && may("redye") && (
                 <div className="grid grid-cols-[1.4fr_1fr_1fr_auto] gap-2 items-end">
                   <Field label="Why"><SelectField inset value={re.reason} onChange={e => setRe(r => ({ ...r, reason: e.target.value }))}>{Object.entries(RERUN_REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField></Field>
                   <Field label={`Quantity (up to ${fmt.qty(d.rerunLeft)})`}><input inputMode="decimal" className={controlInset} value={re.qty} placeholder={String(d.rerunLeft)} onChange={e => setRe(r => ({ ...r, qty: e.target.value }))} /></Field>

@@ -10,6 +10,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useJob } from "@/components/use-job";
 import { useData } from "@/components/data-provider";
 import { Plus, Trash2, Check, Loader, AlertTriangle, X, FileText, ChevronRight, Download, Printer, Mail } from "lucide-react";
 import { CURRENCIES } from "@/lib/accounting/currencies";
@@ -365,6 +366,7 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
   // trade documents here, since native documents get this from the page
   // wrapper's own actions bar instead (see transactions/[id]/page.tsx).
   const [emailOpen, setEmailOpen] = useState(false);
+  const { may } = useJob();
 
   // Reopen-to-edit: /accounting/new/<Type>?edit=<entryId> loads the stored form
   // payload and switches Save to an in-place update.
@@ -2470,10 +2472,10 @@ export function NewDocumentForm({ type, editId: editIdProp, readOnly, headerBadg
                     className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[13px] font-medium">
                     <Printer size={14} /> Print
                   </a>
-                  <button onClick={() => setEmailOpen(true)}
+                  {may("bill") && <button onClick={() => setEmailOpen(true)}
                     className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[13px] font-medium">
                     <Mail size={14} /> Email
-                  </button>
+                  </button>}
                 </>
               )}
               {actions}
