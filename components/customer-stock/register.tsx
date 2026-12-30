@@ -43,6 +43,7 @@ export function CustomerStockRegister() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(true);
   const [receiving, setReceiving] = useState(false);
+  const [card, setCard] = useState<string | null>(null);   // approval card that opened the form
   const [relotting, setRelotting] = useState<RelotSource | null>(null);
   const [planning, setPlanning] = useState<PlanLot[] | null>(null);   // lots being planned into machine loads
   const [merging, setMerging] = useState<MergeCandidate[] | null>(null);   // lots being merged into one
@@ -59,11 +60,13 @@ export function CustomerStockRegister() {
   const [shadesOpen, setShadesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<any>(null);
-  // The Job Board's Receive goods button lands here with the form open.
+  // The Job Board's Receive goods button, a scanned approval card and the lab's "Test the fabric" land here with their form open.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("new") !== "1") return;
+    const asked = new URLSearchParams(window.location.search);
+    if (!["new", "card", "test"].some(k => asked.get(k))) return;
     window.history.replaceState(null, "", window.location.pathname);
-    setReceiving(true);
+    if (asked.get("test")) return setTesting(asked.get("test"));
+    setCard(asked.get("card")); setReceiving(true);
   }, []);
   const say = (message: string, type = "success") => setToast({ message, type });
 
@@ -253,7 +256,7 @@ export function CustomerStockRegister() {
         </>
       )}
 
-      {receiving && <ReceiveStart onClose={() => setReceiving(false)} onDone={m => { setReceiving(false); say(m); load(); }} />}
+      {receiving && <ReceiveStart card={card} onClose={() => { setReceiving(false); setCard(null); }} onDone={m => { setReceiving(false); setCard(null); say(m); load(); }} />}
       {openedLot && <GoodsDrawer lot={openedLot} primary={primaryOf(openedLot)} actions={actionsOf(openedLot)} onClose={() => setOpened(null)} />}
       {making && <LotDrawer lines={making} free={dye.waiting} shades={dye.shades} onClose={() => setMaking(null)} onDone={id => router.push(`/supply-chain/dye-lots/${id}`)} />}
       {testing && <TestDrawer subject={{ kind: "lot", id: testing }} onClose={() => setTesting(null)} onDone={m => { setTesting(null); say(m); load(); }} />}

@@ -3,7 +3,7 @@
 /** Colour approvals: every shade a customer has said yes to, on which fabric, and with which formula. */
 
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Loader2, BadgeCheck } from "lucide-react";
+import { ExternalLink, Loader2, BadgeCheck, QrCode } from "lucide-react";
 import { EmptyState, Toast } from "@/components/ui";
 import { ListChips, ListFoot, ListHead, ListPage, ListPageHeader, ListScroll, ListToolbar, listRow, listTable, useListView, type ListColumn } from "@/components/list-view";
 import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
@@ -70,7 +70,7 @@ export function ColourApprovals() {
                     <td className="px-2 py-2 text-stone-300">{a.fabric}{a.covers.length > 0 && <div className="text-[11px] text-stone-500">and {a.covers.map(c => c.name).join(", ")}</div>}</td>
                     <td className="px-2 py-2 text-stone-300">{a.formula}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(a.approvedOn)}</td>
-                    <td className="px-2 py-2"><div className="flex justify-end"><RowMenu label={a.approvalNo} items={[{ label: "Open approval", icon: ExternalLink, onClick: () => setOpen(a.id) }]} /></div></td>
+                    <td className="px-2 py-2"><div className="flex justify-end"><RowMenu label={a.approvalNo} items={[{ label: "Open approval", icon: ExternalLink, onClick: () => setOpen(a.id) }, !a.withdrawnOn && { label: "Print the card", icon: QrCode, href: `/print/approval-card/${a.id}` }]} /></div></td>
                   </tr>
                 ))}
               </tbody>

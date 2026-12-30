@@ -35,6 +35,8 @@ async function resolveBrand(): Promise<{ name: string; logo: string | null }> {
 function safeNext(raw: string | string[] | undefined): string {
   const v = Array.isArray(raw) ? raw[0] : raw;
   const fallback = "/dashboard";
+  // The QR code on an approval card: its code is all the address may hold.
+  if (v && /^\/supply-chain\/approval-card\/[0-9a-f]{32}$/.test(v)) return v;
   if (!v || v.length >= 2000 || !v.startsWith("/oauth/authorize?")) return fallback;
   const CLEAN = /^\/(?![/\\])[^\s\u0000-\u001f]*$/;
   if (!CLEAN.test(v)) return fallback;

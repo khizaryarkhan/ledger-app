@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { PROCESSES } from "@/lib/dyeing/receiving";
+import { APPROVAL_RULES, APPROVAL_RULE_LABELS, ruleOf, type ApprovalRule } from "@/lib/dyeing/approval-gate";
 
 type Row = { lossPct: string; maxShortenPct: string; maxLengthenPct: string };
 const blank: Row = { lossPct: "", maxShortenPct: "", maxLengthenPct: "" };
@@ -22,12 +23,13 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
   const [labDips, setLabDips] = useState<string[]>([]);
   const [leadDays, setLeadDays] = useState("2");
   const [gsmTol, setGsmTol] = useState("");
+  const [rule, setRule] = useState<ApprovalRule>("off");
 
   useEffect(() => {
     fetch("/api/customer-stock/receiving-options").then(r => r.json()).then(d => {
       if (d?.weightLimitPct == null) return setErr(d?.error || "Could not load the settings.");
       setLimit(String(d.weightLimitPct));
-      setLabDips(d.labDipProcesses ?? []); setLeadDays(String(d.chemLeadDays ?? 2)); setGsmTol(d.gsmTolerancePct == null ? "" : String(d.gsmTolerancePct));
+      setLabDips(d.labDipProcesses ?? []); setRule(ruleOf(d.approvalRule)); setLeadDays(String(d.chemLeadDays ?? 2)); setGsmTol(d.gsmTolerancePct == null ? "" : String(d.gsmTolerancePct));
       setRows(Object.fromEntries(Object.entries(d.processes as Record<string, any>).map(([k, v]) => [k, { lossPct: String(v.lossPct), maxShortenPct: String(v.maxShortenPct), maxLengthenPct: String(v.maxLengthenPct) }])));
       setLoaded(true);
     }).catch(() => setErr("Could not load the settings."));
@@ -43,7 +45,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
     try {
       const res = await fetch("/api/customer-stock/receiving-settings", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weightLimitPct: limit, labDipProcesses: labDips, chemLeadDays: Number(leadDays), gsmTolerancePct: gsmTol, processes: PROCESSES.map(p => ({ process: p, ...(rows[p] ?? blank) })), ...(partyId ? { partyId, wastageBasis: basis } : {}) }),
+        body: JSON.stringify({ weightLimitPct: limit, labDipProcesses: labDips, approvalRule: rule, chemLeadDays: Number(leadDays), gsmTolerancePct: gsmTol, processes: PROCESSES.map(p => ({ process: p, ...(rows[p] ?? blank) })), ...(partyId ? { partyId, wastageBasis: basis } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Could not save the settings");
@@ -62,6 +64,9 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
                 className={labDips.includes(p) ? "rounded-md px-2 py-1 text-[12px] ring-1 ring-stone-500 bg-stone-700 text-stone-100" : "rounded-md px-2 py-1 text-[12px] ring-1 ring-stone-700 text-stone-400"}>{p}</button>
             ))}
           </div>
+        </Field>
+        <Field label="Bulk fabric with no approved shade" hint="For the processes above. A shade counts as approved when a colour approval covers the fabric, or the customer order says so.">
+          <SelectField inset value={rule} onChange={e => setRule(ruleOf(e.target.value))}>{APPROVAL_RULES.map(r => <option key={r} value={r}>{APPROVAL_RULE_LABELS[r]}</option>)}</SelectField>
         </Field>
         <Field label="Check dyes and chemicals this many days ahead" className="max-w-xs"><input inputMode="numeric" className={controlInset} value={leadDays} onChange={e => setLeadDays(e.target.value)} /></Field>
         <Field label="GSM tolerance %" hint="A measured GSM further off than this suggests a Hold. Empty for none." className="max-w-xs"><input inputMode="decimal" className={controlInset} value={gsmTol} onChange={e => setGsmTol(e.target.value)} /></Field>

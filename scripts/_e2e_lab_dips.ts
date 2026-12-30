@@ -23,6 +23,8 @@ async function main() {
   const R = await import("../lib/dyeing/receiving-server");
   const H = await import("../lib/dyeing/shades-server");
   const D = await import("../lib/dyeing/dye-lot-server");
+  const C = await import("../lib/dyeing/approval-card-server");
+  const P = await import("../lib/dyeing/planning-hints");
   const { itemReferences } = await import("../lib/inventory/references");
 
   const [org, other] = await db.select({ id: S.organisations.id }).from(S.organisations).limit(2);
@@ -81,7 +83,7 @@ async function main() {
     check("two answers at once: only one stands", won.length === 1, race.map(r => (typeof r === "string" ? r : r.approvalNo)).join(" | "));
     const s = await X.sampleDetail(orgId, id), yes = s.labDips.find(x => x.decision === "Approved")!;
     check("the sample closes, the other option is not chosen", s.status === "Closed" && s.shadeId === navy && s.labDips.filter(x => x.decision === "NotChosen").length === 1 && s.labDips.find(x => x.round === 1)!.decision === "Rejected");
-    let [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId);
+    let [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId && a.shadeId === navy);
     const lines = await db.select().from(S.formulaLines).where(eq(S.formulaLines.formulaId, ca.formulaId)), [f] = await db.select().from(S.formulas).where(eq(S.formulas.id, ca.formulaId));
     check("its amounts became the approved formula, with the bulk ratio", f.status === "Approved" && f.shadeId === navy && Number(f.mediumRatio) === 8 && lines.length === 2 && lines.some(l => Number(l.amount) === yes.recipe.lines[0].amount), ca.formula);
     check("the dye lot of body only is released, the colour with rib is not", won[0].dyeLots === 0 && won[0].orders === 0 && (await colour()) === "pending", `dye lots ${won[0].dyeLots}: its order still waits for the rib`);
@@ -97,7 +99,7 @@ async function main() {
     const s3 = await sample({ colour: undefined, shadeId: navy }), better = await L.addDip(orgId, s3.id, dip(2.1), null);
     const v2 = await L.answerDip(orgId, better.id, { decision: "Approved", decidedOn: day, covers: [rib], bulkRatio: 8 }, null);
     check("a better one is the next version", v2.approvalNo === ca.approvalNo && v2.formula === ca.formula.replace("v1", "v2"), v2.formula ?? "");
-    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId);
+    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId && a.shadeId === navy);
     check("the approval names what it covers and the dip behind it", ca.covers.length === 1 && ca.covers[0].id === rib && !!ca.dip, ca.dip ?? "");
     check("what is named cannot be deleted", (await itemReferences(orgId, rib)).some(b => b.label === "colour approvals") && (await itemReferences(orgId, red)).some(b => b.label === "lab dips"));
 
@@ -112,11 +114,66 @@ async function main() {
     check("two samples renewing one approval at once: one stands, nothing is lost", both.filter(x => x === "").length === 1 && live.length === 2, both.join(" | "));
     check("an answer from next year is refused", /not come yet/.test(await refused(L.answerDip(orgId, both[0] ? pd.id : qd.id, { decision: "Rejected", decidedOn: "2099-01-01", reason: "dark" }, null))));
 
+    // The card
+    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId && a.shadeId === navy);
+    const card = await C.cardToPrint(orgId, ca.id);
+    check("a card says what was approved and never the formula", card.shade.startsWith("E2E D Navy") && card.covers.length === 1 && !JSON.stringify(card).includes(ca.formula.split(" ")[0]));
+    const hit = await C.findCard(orgId, `https://x.example/supply-chain/approval-card/${card.code}`);
+    check("scanning it finds the approval, and so does its number", hit.approvalId === ca.id && (await C.findCard(orgId, ca.approvalNo.toLowerCase())).approvalId === ca.id);
+    check("another organisation's staff find nothing", /not found/.test(await refused(C.findCard(other.id, card.code))) && /not found/.test(await refused(C.cardToPrint(other.id, ca.id))));
+    await C.newCardCode(orgId, ca.id);
+    check("a replaced card stops working, the new one works", /not found/.test(await refused(C.findCard(orgId, card.code))) && !!(await C.findCard(orgId, (await C.cardToPrint(orgId, ca.id)).code)));
+    const seen = (await R.receivingOptions(orgId, partyId) as any).approved;
+    check("receiving is told what is approved, with the tested GSM", seen.find((a: any) => a.itemId === body)?.gsm === 180 && seen.some((a: any) => a.itemId === rib));
+
+    // Bulk with and without an approval, under each setting
+    const [ruleWas] = await db.select().from(S.receivingSettings).where(eq(S.receivingSettings.orgId, orgId));
+    try {
+      const plain = await shadeOf("E2E D Plain"); let n = 0;
+      const bulk = async (shadeId: string, more: object = {}) => {
+        const gatePassNo = `B${++n}-${stamp}`;
+        const got = await R.receiveGatePass(orgId, { partyId, receivedDate: "2026-12-12", gatePassNo, gatePassDate: "2026-12-12", lines: [{ itemId: body, shadeId, method: "total", rollsGate: 2, weightGate: 40, rollsReceived: 2, weightReceived: 40, processes: ["Reactive"], ...more }] } as any, null) as any;
+        return got.lots[0].id ?? got.lots[0].lotId;
+      };
+      const lotIn = async (id: string) => (await D.waitingLines(orgId)).find(l => l.lotId === id)!;
+      const mk = async (lotId: string, more: object = {}) => { const m = await D.createDyeLot(orgId, { dyeLotNo: `X${++n}${stamp}`.slice(0, 20), lines: [{ lotId, rolls: 2, kg: 40 }], ...more } as any, null); return (await db.select().from(S.dyeLots).where(eq(S.dyeLots.id, m.id)))[0]; };
+      const rule = (approvalRule: string) => R.saveReceivingSettings(orgId, { approvalRule });
+      await rule("off");
+      const a1 = await bulk(navy), a2 = await bulk(plain);
+      check("Off: nothing is asked, and an approval marks its dye lot approved", (await lotIn(a2)).labNeed === null && (await mk(a2)).labDip === null);
+      const good = await mk(a1);
+      check("an approved shade needs no lab dip on its dye lot", good.labDip === "approved");
+      const hint = await P.planningHints(orgId, good.id, day, "UTC");
+      check("planning starts from the approved formula", hint.formulaId === ca.formulaId && !!hint.formulaFrom?.includes(ca.approvalNo), hint.formulaFrom ?? "");
+      check("a No needs a reason", /how it differs/.test(await refused(bulk(navy, { fabricCheck: "no" }))));
+      const odd = await bulk(navy, { fabricCheck: "no", fabricCheckNote: "Looks like interlock" });
+      check("a No goes to the lab with the reason", (await lotIn(odd)).labNeed === "looks_different" && (await lotIn(odd)).fabricCheckNote === "Looks like interlock");
+      await X.testLot(orgId, odd, { testDate: "2026-12-13", gsm: 181, itemId: body } as any, null);
+      check("the lab's test settles it", (await lotIn(odd)).labNeed === null);
+      await rule("warn");
+      const w = await bulk(plain);
+      check("Warn: the lab is told, and dyeing may go on", (await lotIn(w)).labNeed === "no_approval" && (await mk(w)).labDip === null);
+      await rule("hold");
+      const h = await bulk(plain);
+      check("Hold: it cannot be called approved in passing", /No approved shade/.test(await refused(mk(h, { labDip: "approved" }))));
+      const waits = await mk(h);
+      check("Hold: the dye lot waits", waits.labDip === "pending");
+      const cut = await sample({ colour: undefined, shadeId: plain }), cd = await L.addDip(orgId, cut.id, dip(7), null);
+      const freed = await L.answerDip(orgId, cd.id, { decision: "Approved", decidedOn: day }, null);
+      const nowLot = (await db.select().from(S.dyeLots).where(eq(S.dyeLots.id, waits.id)))[0];
+      check("the approval of its cutting releases it", nowLot.labDip === "approved" && freed.dyeLots >= 1);
+      check("a wrong setting is refused", /Off, Warn or Hold/.test(await refused(R.saveReceivingSettings(orgId, { approvalRule: "maybe" }))));
+    } finally {
+      if (ruleWas) await db.update(S.receivingSettings).set({ approvalRule: ruleWas.approvalRule }).where(eq(S.receivingSettings.orgId, orgId));
+      else await db.delete(S.receivingSettings).where(eq(S.receivingSettings.orgId, orgId));
+    }
+
     // Withdrawing
     check("withdrawing needs a reason", /Say why/.test(await refused(L.withdrawApproval(orgId, ca.id, {}))));
-    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId);
+    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId && a.shadeId === navy);
     await L.withdrawApproval(orgId, ca.id, { reason: "Customer changed the standard", today: day });
-    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId);
+    [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId && a.shadeId === navy);
+    check("a withdrawn card says so by name", /was withdrawn: Customer changed/.test(await refused(C.findCard(orgId, ca.approvalNo))));
     check("withdrawn, and still says what it covered", ca.withdrawnOn === day && ca.covers[0]?.id === rib && (await itemReferences(orgId, rib)).some(b => b.label === "colour approvals"));
     const s4 = await sample({ colour: undefined, shadeId: navy }), fresh = await L.addDip(orgId, s4.id, dip(2.2), null);
     const next = await L.answerDip(orgId, fresh.id, { decision: "Approved", decidedOn: day }, null);

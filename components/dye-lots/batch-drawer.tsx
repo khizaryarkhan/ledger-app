@@ -168,7 +168,7 @@ export function BatchDrawer({ lotId, lotNo, partyId, lines, onClose, onDone }: {
                 <Field label="Liquor ratio" hint={m?.liquorRatio ? `Machine: 1:${fmt.qty(m.liquorRatio)}` : "Empty uses the formula's"}>
                   <input inputMode="decimal" className={controlInset} value={r.ratio} placeholder={ratio ? String(ratio) : ""} onChange={e => set(i, { ratio: e.target.value })} />
                 </Field>
-                <Field label="Formula" hint={hints?.formulaFrom && r.formulaId === hints.formulaId ? `Last used for this colour, on ${hints.formulaFrom}` : undefined}>
+                <Field label="Formula" hint={hints?.formulaFrom && r.formulaId === hints.formulaId ? hints.formulaFrom : undefined}>
                   <SelectField inset value={r.formulaId} onChange={e => set(i, { formulaId: e.target.value })}>
                     <option value="">None yet</option>
                     {formulas.map(f => <option key={f.id} value={f.id}>{f.code} v{f.version} · {f.name}</option>)}

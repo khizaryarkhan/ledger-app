@@ -20,7 +20,8 @@ import { askedProcesses, cleanProcesses, dyeLotKey, processesError } from "@/lib
 import { dropUnusedDyeLot, dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { attachFormula } from "@/lib/formulas/formula-server";
 import { ordersOfLots, stateOrderLabDip } from "@/lib/dyeing/order-links";
-import { askedLabDip } from "@/lib/dyeing/orders";
+import { LAB_NEED_TEXT, labNeed, startingDip, type ApprovalRule, type GateLine, type LabNeed } from "@/lib/dyeing/approval-gate";
+import { approvedPairs, gateSettings, testedLots } from "@/lib/dyeing/approval-card-server";
 import { listRoutes } from "@/lib/dyeing/routes-server";
 import { lineRoute, type Step } from "@/lib/dyeing/routes";
 import {
@@ -51,6 +52,8 @@ export type ReceivedLine = {
   receivedKg: number; receivedRolls: number | null; gateKg: number | null;
   /** The customer order the goods came against, with the lab dip of this colour on it. */
   order: { id: string; no: string; customerRef: string | null; colourId: string; labDip: string | null } | null;
+  /** The current approval covering this fabric in this shade, what the store saw, and why the lab must see the goods first (null = ready). */
+  approvalNo: string | null; gate: GateLine; labNeed: LabNeed | null; fabricCheckNote: string | null; approvalRule: ApprovalRule;
   freeKg: number; freeRolls: number | null;
   /** For a line weighed roll by roll: the rolls that can still be taken. */
   rolls: { id: string; rollNo: number; tag: string | null; weight: number }[] | null;
@@ -76,7 +79,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
   if (!rows.length) return [];
   const ids = rows.map(r => r.lot.id);
 
-  const [held, allocs, batched, rolls, orders] = await Promise.all([
+  const [held, allocs, batched, rolls, orders, approved, tested, gateRule] = await Promise.all([
     allocatedByLot(orgId, ids, null),
     db.select().from(dyeLotLines).where(and(eq(dyeLotLines.orgId, orgId), inArray(dyeLotLines.lotId, ids))),
     db.select({ lotId: processBatchLots.lotId, qty: sql<string>`sum(${processBatchLots.qty})` }).from(processBatchLots)
@@ -87,6 +90,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     db.select({ id: lotRolls.id, lotId: lotRolls.lotId, rollNo: lotRolls.rollNo, tag: lotRolls.tag, weight: lotRolls.weight, dyeLotId: lotRolls.dyeLotId, free: noBatch })
       .from(lotRolls).where(and(eq(lotRolls.orgId, orgId), inArray(lotRolls.lotId, ids))).orderBy(asc(lotRolls.rollNo)),
     ordersOfLots(orgId, ids),
+    approvedPairs(orgId, rows.map(r => r.r?.shadeId).filter(Boolean) as string[]), testedLots(orgId, ids), gateSettings(orgId),
   ]);
   const batchedBy = new Map(batched.map(b => [b.lotId, num(b.qty)]));
 
@@ -104,7 +108,8 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     let freeRolls = listed.length ? freeList.length
       : receivedRolls == null ? null : Math.max(0, receivedRolls - mine.reduce((s, a) => s + (a.rolls ?? 0), 0));
     if (freeKg < KG_TOLERANCE || freeRolls === 0) { freeKg = 0; freeRolls = freeRolls == null ? null : 0; }
-    const order = orders.get(lot.id);
+    const order = orders.get(lot.id), approvalNo = approved.get(`${r?.shadeId}|${lot.itemId}`) ?? null;
+    const gate: GateLine = { approved: !!approvalNo, fabricCheck: r?.fabricCheck ?? null, tested: tested.has(lot.id), orderDip: order?.labDip ?? null, processes: r?.processes ?? null };
     return {
       lotId: lot.id, lotNo: lot.lotNo, partyId: lot.ownerPartyId!, partyName, itemId: lot.itemId, itemName,
       shadeId: r?.shadeId ?? null, shade: shade ?? card?.shade ?? null, pantone: pantone ?? null, processes: r?.processes ?? null,
@@ -116,6 +121,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
       receivedKg, receivedRolls, gateKg: orNull(r?.weightGate),
       order: order ? { id: order.orderId, no: order.orderNo, customerRef: order.customerRef, colourId: order.colourId, labDip: order.labDip } : null,
       freeKg, freeRolls, rolls: listed.length ? freeList : null,
+      approvalNo, gate, labNeed: labNeed(gate, gateRule.rule, gateRule.listed), fabricCheckNote: r?.fabricCheckNote ?? null, approvalRule: gateRule.rule,
     };
   });
 }
@@ -204,7 +210,13 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     return { line, rolls: line.freeRolls == null ? null : rolls, kg, rollIds };
   });
   // Until the planner says otherwise, the lot does what its lines asked for.
-  return { takes: out, partyId: partyId!, shadeId: shadeId!, asked: askedProcesses(out.map(t => t.line.processes)), dip: askedLabDip(out.map(t => t.line.order?.labDip)), needShade };
+  const { rule, listed } = await gateSettings(orgId);
+  const gates = out.map(t => ({ ...t.line.gate, processes: input.processes?.length ? input.processes : t.line.processes }));
+  return {
+    takes: out, partyId: partyId!, shadeId: shadeId!, asked: askedProcesses(out.map(t => t.line.processes)), needShade,
+    dip: startingDip(gates, rule, listed, !lot.shadeId),
+    held: rule === "hold" ? gates.map(g => labNeed(g, rule, listed)).find(Boolean) ?? null : null,
+  };
 }
 
 /** Write the allocations, then make sure no line ended up over-taken by a save made at the same moment. */
@@ -273,6 +285,8 @@ export async function createDyeLot(orgId: string, input: DyeLotInput, actorId: s
   const badProcess = processesError(input.processes);
   if (badProcess) fail(badProcess);
   const got = await checkTakes(orgId, input, {});
+  // Under Hold the customer's yes is recorded on the dye lot, where it asks which lab dip was approved; it is never just picked here.
+  if (got.held && !head.isSample && (head.labDip ?? got.dip) !== "pending") fail(`${LAB_NEED_TEXT[got.held]} Make the dye lot with its lab dip pending, then record the customer's approval on it.`);
   const expected = head.expectedDate !== undefined ? head.expectedDate
     : got.takes.map(t => t.line.expectedDate).filter(Boolean).sort()[0] ?? null;
   const [lot] = await db.insert(dyeLots).values({

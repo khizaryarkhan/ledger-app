@@ -2590,11 +2590,13 @@ export const colourApprovals = pgTable("colour_approvals", {
   withdrawnOn:      date("withdrawn_on"),
   withdrawnReason:  varchar("withdrawn_reason", { length: 255 }),
   withdrawnFabrics: uuid("withdrawn_fabrics").array(),               // what it covered
+  cardCode:         varchar("card_code", { length: 32 }).notNull().default(sql`replace(gen_random_uuid()::text, '-', '')`),   // 0190: random, in the card's QR code
   createdBy:        uuid("created_by"),
   createdAt:        timestamp("created_at").notNull().defaultNow(),
   updatedAt:        timestamp("updated_at").notNull().defaultNow(),
 }, (t) => ({
   noUq:     uniqueIndex("colour_approvals_no_unique").on(t.orgId, t.approvalNo),
+  cardUq:   uniqueIndex("colour_approvals_card_unique").on(t.cardCode),
   partyIdx: index("colour_approvals_party_idx").on(t.orgId, t.partyId, t.shadeId),
 }));
 
@@ -2685,6 +2687,8 @@ export const lotReceiving = pgTable("lot_receiving", {
   weightReceived: numeric("weight_received", { precision: 20, scale: 6 }),
   diffReason:     varchar("diff_reason", { length: 16 }),
   diffNote:       varchar("diff_note", { length: 255 }),
+  fabricCheck:     varchar("fabric_check", { length: 3 }),   // 0190: does it look like the approved fabric? yes | no | null = not checked
+  fabricCheckNote: varchar("fabric_check_note", { length: 255 }),
 });
 
 // Rework returns (0175): goods a customer sends back. The header is a client_receipts row (kind "rework"), so one gate pass
@@ -2745,6 +2749,7 @@ export const receivingSettings = pgTable("receiving_settings", {
   labDipProcesses: text("lab_dip_processes").array(),   // 0178: null = every dyeing process
   chemLeadDays:    integer("chem_lead_days"),
   gsmTolerancePct: numeric("gsm_tolerance_pct", { precision: 5, scale: 2 }),   // 0179
+  approvalRule:    varchar("approval_rule", { length: 4 }).notNull().default("off"),   // 0190: off | warn | hold
 });
 
 export const processLimits = pgTable("process_limits", {

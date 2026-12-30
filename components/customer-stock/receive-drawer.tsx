@@ -14,6 +14,8 @@ import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo
 import { fmt, localToday } from "@/lib/format";
 import { tell } from "@/lib/dialogs";
 import { kindOf } from "@/lib/inventory/item-kinds";
+import { gsmLooksOff } from "@/lib/dyeing/approval-gate";
+import type { ApprovedFabric, FoundCard } from "@/lib/dyeing/approval-card-server";
 import { reachCheck, type ProcessLimit, type WidthForm } from "@/lib/dyeing/reach";
 import {
   DEFAULT_WEIGHT_LIMIT_PCT, DIFF_REASONS, FINISHES, lineFigures, receivingError, weightDifference,
@@ -27,15 +29,16 @@ type Item = { id: string; name: string; code?: string | null; baseUom: string | 
 type Options = {
   weightLimitPct: number; processes: Record<string, ProcessLimit>;
   shades: { id: string; name: string }[]; dyeLots: { no: string; shadeId: string }[]; orderLines: OpenOrderLine[];
+  approved: ApprovedFabric[]; gsmTolerancePct: number | null;
 };
-const NO_OPTIONS: Options = { weightLimitPct: DEFAULT_WEIGHT_LIMIT_PCT, processes: {}, shades: [], dyeLots: [], orderLines: [] };
+const NO_OPTIONS: Options = { weightLimitPct: DEFAULT_WEIGHT_LIMIT_PCT, processes: {}, shades: [], dyeLots: [], orderLines: [], approved: [], gsmTolerancePct: null };
 
 type Line = {
   orderLineId: string; itemId: string; shadeId: string; processes: string[]; finishes: string[]; pdoNo: string; styleNo: string; exporterRef: string;
   sourceLotNo: string; dyeLotNo: string; expectedDate: string;
   reqGsm: string; reqWidth: string; reqWidthForm: WidthForm; greyGsm: string; greyWidth: string; greyWidthForm: WidthForm;
   rollsGate: string; weightGate: string; method: "total" | "rolls"; rollsReceived: string; weightReceived: string; rolls: string;
-  diffReason: string; diffNote: string; descriptor: string; wash: string; altQty: string; altUom: string;
+  diffReason: string; diffNote: string; fabricCheck: string; fabricCheckNote: string; descriptor: string; wash: string; altQty: string; altUom: string;
   /** Everything about the line is shown. An order already says most of it, so its lines open with only what is counted. */
   more: boolean;
 };
@@ -43,12 +46,12 @@ const blankLine: Line = {
   orderLineId: "", itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
   reqGsm: "", reqWidth: "", reqWidthForm: "open", greyGsm: "", greyWidth: "", greyWidthForm: "open",
   rollsGate: "", weightGate: "", method: "total", rollsReceived: "", weightReceived: "", rolls: "",
-  diffReason: "", diffNote: "", descriptor: "", wash: "", altQty: "", altUom: "", more: true,
+  diffReason: "", diffNote: "", fabricCheck: "", fabricCheckNote: "", descriptor: "", wash: "", altQty: "", altUom: "", more: true,
 };
 /** An order line nothing was entered for did not come on this truck: it stays on the order and is left off the receipt. */
 const notHere = (l: Line) => !!l.orderLineId && ![l.rollsGate, l.weightGate, l.rollsReceived, l.weightReceived, l.rolls, l.sourceLotNo, l.dyeLotNo, l.descriptor, l.altQty].some(v => v.trim());
 /** A new line copies what describes the one above; what is counted and weighed is always entered. */
-const copyLine = (l: Line): Line => ({ ...l, rollsGate: "", weightGate: "", rollsReceived: "", weightReceived: "", rolls: "", diffReason: "", diffNote: "", altQty: "" });
+const copyLine = (l: Line): Line => ({ ...l, rollsGate: "", weightGate: "", rollsReceived: "", weightReceived: "", rolls: "", diffReason: "", diffNote: "", fabricCheck: "", fabricCheckNote: "", altQty: "" });
 
 /** A receiving line that already says what the order says. What is counted and weighed is still entered. A date already past is left for a new one. */
 const fromOrder = (o: OpenOrderLine, receivedDate: string): Line => ({
@@ -62,10 +65,12 @@ const nowTime = () => { const d = new Date(); return `${String(d.getHours()).pad
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 const link = "text-[12px] text-sky-400 hover:underline";
 
-export function ReceiveDrawer({ against, top, onClose, onDone }: {
+export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
   /** Shown above the form (the choice between a sample and bulk). */
   top?: ReactNode;
   /** Opened from an order: its fabric still to come fills the lines (one colour of it when named). */
+  /** The approval card that opened the form: its address, code or number. */
+  card?: string | null;
   against?: { orderId: string; partyId: string; colourId?: string };
   onClose: () => void; onDone: (summary: string) => void }) {
   const [parties, setParties] = useState<Party[]>([]);
@@ -78,6 +83,9 @@ export function ReceiveDrawer({ against, top, onClose, onDone }: {
   const [lines, setLines] = useState<Line[]>([blankLine]);
   const [newMaterialFor, setNewMaterialFor] = useState<number | null>(null);
   const [newShadeFor, setNewShadeFor] = useState<number | null>(null);
+  const [scan, setScan] = useState("");
+  const [scanned, setScanned] = useState<{ ok: boolean; text: string } | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -90,7 +98,7 @@ export function ReceiveDrawer({ against, top, onClose, onDone }: {
     const res = await fetch(`/api/customer-stock/receiving-options?partyId=${partyId}`);
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.shades) { setErr(data?.error || "Could not load shades and limits."); return null; }
-    setOpts({ ...data, orderLines: data.orderLines ?? [] });
+    setOpts({ ...data, orderLines: data.orderLines ?? [], approved: data.approved ?? [] });
     return (data.orderLines ?? []) as OpenOrderLine[];
   }, []);
 
@@ -127,6 +135,27 @@ export function ReceiveDrawer({ against, top, onClose, onDone }: {
     const mine = opts.orderLines.filter(o => o.orderId === orderId && o.toCome > 0 && !lines.some(l => l.orderLineId === o.id)).map(o => fromOrder(o, head.receivedDate));
     if (mine.length) setLines(ls => [...ls.filter(l => l.itemId), ...mine]);
   };
+
+  /** A scanned card adds the line it speaks for: from the customer's order when one is waiting for this fabric, else from the approval. */
+  async function addCard(text: string) {
+    if (!text.trim() || scanning) return;
+    setScanning(true); setScanned(null);
+    try {
+      const res = await fetch(`/api/customer-stock/approval-card?card=${encodeURIComponent(text)}`);
+      const c: (FoundCard & { error?: string }) | null = await res.json().catch(() => null);
+      if (!res.ok || !c?.approvalId) return setScanned({ ok: false, text: c?.error || "Could not read this card." });
+      const started = lines.some(l => l.itemId);
+      if (head.partyId && head.partyId !== c.partyId && started) return setScanned({ ok: false, text: `${c.approvalNo} belongs to ${c.partyName}. One gate pass is one customer.` });
+      if (lines.some(l => l.itemId === c.itemId && l.shadeId === c.shadeId)) return setScanned({ ok: false, text: `${c.shade} on ${c.fabric} is already on this receipt.` });
+      const due = ((await loadOptions(c.partyId)) ?? []).filter(o => o.itemId === c.itemId && o.shadeId === c.shadeId && o.toCome > 0);
+      const line = due.length === 1 ? fromOrder(due[0], head.receivedDate) : { ...blankLine, itemId: c.itemId, shadeId: c.shadeId };
+      setH({ partyId: c.partyId });
+      setLines(ls => [...ls.filter(l => l.itemId), line]);
+      setScanned({ ok: true, text: `${c.approvalNo}: ${c.shade} on ${c.fabric} for ${c.partyName}. ${due.length === 1 ? `Filled from order ${orderName(due[0])}.` : due.length ? "Several orders are waiting for it: choose one on the line." : "No order is waiting for it."}` });
+    } catch { setScanned({ ok: false, text: "Could not read this card." }); } finally { setScanning(false); setScan(""); }
+  }
+  const opening = useRef(false);
+  useEffect(() => { if (card && !opening.current) { opening.current = true; void addCard(card); } });
 
   async function save() {
     const here = lines.map((l, i) => ({ l, no: i + 1 })).filter(x => !notHere(x.l));
@@ -176,6 +205,9 @@ export function ReceiveDrawer({ against, top, onClose, onDone }: {
       >
         <div className="space-y-5">
           {top}
+          <Field label="Approval card" hint={scanned ? <span role="status" className={scanned.ok ? "text-emerald-400" : "text-amber-400"}>{scanned.text}</span> : "Scan the QR code, or type the number on the card and press Enter. Each card adds a line. Not needed to receive."}>
+            <input className={controlInset} value={scan} disabled={scanning} placeholder="CA-…" onChange={e => setScan(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addCard(scan); } }} />
+          </Field>
           <div className="grid grid-cols-3 gap-3">
             <Field label="Customer" required>
               <SelectField inset value={head.partyId} onChange={e => chooseExporter(e.target.value)}>
@@ -306,6 +338,19 @@ export function ReceiveDrawer({ against, top, onClose, onDone }: {
                       )}
                     </>
                   )}
+                  {(() => {
+                    const a = opts.approved.find(x => x.itemId === l.itemId && x.shadeId === l.shadeId);
+                    if (!a || notHere(l)) return null;
+                    const off = gsmLooksOff(num(l.greyGsm), a.gsm, opts.gsmTolerancePct);
+                    return (
+                      <div className="grid grid-cols-4 gap-3 items-end">
+                        <Field label="Does it look like the approved fabric?" className="col-span-2" hint={off ? <span className="text-amber-400">The grey GSM is far from the {fmt.qty(a.gsm!)} the lab tested. Look again.</span> : `${a.approvalNo}${a.gsm ? `, tested at ${fmt.qty(a.gsm)} gsm` : ""}`}>
+                          <SelectField inset value={l.fabricCheck} onChange={e => set(idx, { fabricCheck: e.target.value })}><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></SelectField>
+                        </Field>
+                        {l.fabricCheck === "no" && <Field label="How does it differ?" required className="col-span-2" hint="The lab is told to test it"><input className={controlInset} value={l.fabricCheckNote} onChange={e => set(idx, { fabricCheckNote: e.target.value })} /></Field>}
+                      </div>
+                    );
+                  })()}
                   {!trim && (() => {
                     const last = history.find(h => h.itemId === l.itemId && h.reqGsm === num(l.reqGsm) && (!h.form || h.form === l.reqWidthForm));
                     return last ? <p className="text-[12px] text-stone-400">Last passed test for this fabric and GSM: {fmt.qty(last.gsm)} gsm{last.width ? ` at ${fmt.qty(last.width)}"` : ""} ({last.reportNo}).</p> : null;

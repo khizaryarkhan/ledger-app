@@ -94,9 +94,9 @@ async function main() {
     check("and the database refuses it too", !!rawDup);
 
     const wrongShade = await refused(R.receiveGatePass(orgId, pass([line({ shadeId: nearSaved.shade!.id, diffReason: "scale" })], `W1-${stamp}`), null));
-    check("a dye lot is one shade", !!wrongShade && /one exporter and one shade/.test(wrongShade), wrongShade ?? "");
+    check("a dye lot is one shade", !!wrongShade && /one customer and one shade/.test(wrongShade), wrongShade ?? "");
     const wrongParty = await refused(R.receiveGatePass(orgId, pass([line({ shadeId: otherShade.id, diffReason: "scale" })], `W2-${stamp}`, { partyId: second }), null));
-    check("a dye lot is one exporter", !!wrongParty && /one exporter and one shade/.test(wrongParty), wrongParty ?? "");
+    check("a dye lot is one exporter", !!wrongParty && /one customer and one shade/.test(wrongParty), wrongParty ?? "");
     const crossShade = await refused(R.receiveGatePass(orgId, pass([line({ shadeId: otherShade.id, dyeLotNo: "", diffReason: "scale" })], `W3-${stamp}`), null));
     check("another exporter's shade cannot be used", !!crossShade && /does not belong/.test(crossShade), crossShade ?? "");
     const left = await db.select().from(S.clientReceipts).where(and(eq(S.clientReceipts.orgId, orgId), inArray(S.clientReceipts.partyId, [exporter, second])));

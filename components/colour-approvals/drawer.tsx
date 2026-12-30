@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
 import { Drawer, Field, Section, SelectField, controlInset, t } from "@/components/form-kit";
 import { freedText } from "@/components/samples/answer-drawer";
+import { askConfirm } from "@/lib/dialogs";
 import { formatDateShort, localToday } from "@/lib/format";
 import type { ApprovalRow } from "@/lib/dyeing/lab-dips-server";
 
@@ -56,6 +57,14 @@ export function ApprovalDrawer({ approval: a, canWithdraw, onClose, onDone }: { 
             </div>
           )}
         </Section>
+        {live && (
+          <Section title="Approval card" desc="A card with a QR code to keep with the swatch, or send to the customer. Scanning it when the bulk fabric arrives fills in the receipt. It never shows the formula.">
+            <div className="flex items-center gap-4">
+              <a href={`/print/approval-card/${a.id}`} target="_blank" rel="noopener noreferrer" className="rounded-md bg-stone-800 px-3 py-1.5 text-[13px] text-stone-100 ring-1 ring-stone-700 hover:bg-stone-700">Print or download the card</a>
+              {canWithdraw && <button type="button" disabled={busy} className="text-[12px] text-sky-400 hover:underline" onClick={async () => { if (await askConfirm(`Replace the card of ${a.approvalNo}? Every card printed before will stop working.`)) patch({ newCard: true }, () => `${a.approvalNo} has a new card. Print it again.`); }}>Card lost? Replace it</button>}
+            </div>
+          </Section>
+        )}
         {withdrawing && (
           <Section title="Withdraw this approval" desc="New work will need a new approval. Orders and dye lots already marked approved stay as they are; change those yourself if they must wait.">
             <div className="flex items-end gap-2">

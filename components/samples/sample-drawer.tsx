@@ -15,12 +15,15 @@ type Named = { id: string; name: string };
 const link = "text-[12px] text-sky-400 hover:underline";
 const list = async <T,>(url: string): Promise<T[]> => { const r = await fetch(url), d = await r.json().catch(() => null); if (!r.ok || !Array.isArray(d)) throw new Error(); return d; };
 
-export function SampleDrawer({ sample, top, onClose, onDone }: { sample?: SampleRow; top?: ReactNode; onClose: () => void; onDone: (message: string, id: string) => void }) {
+/** A cutting the lab takes from bulk fabric that is already here. */
+export type Cutting = { partyId: string; shadeId: string; itemId: string };
+
+export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample?: SampleRow; cutting?: Cutting | null; top?: ReactNode; onClose: () => void; onDone: (message: string, id: string) => void }) {
   const [f, setF] = useState({
-    partyId: sample?.partyId ?? "", receivedDate: sample?.receivedDate ?? localToday(), hasFabric: sample?.hasFabric ?? true,
-    shadeId: sample?.shadeId ?? "", colour: sample && !sample.shadeId ? sample.colour : "", statedFabric: sample?.statedFabric ?? "", itemId: sample?.itemId ?? "",
+    partyId: sample?.partyId ?? cutting?.partyId ?? "", receivedDate: sample?.receivedDate ?? localToday(), hasFabric: sample?.hasFabric ?? true,
+    shadeId: sample?.shadeId ?? cutting?.shadeId ?? "", colour: sample && !sample.shadeId ? sample.colour : "", statedFabric: sample?.statedFabric ?? "", itemId: sample?.itemId ?? cutting?.itemId ?? "",
     grams: sample?.grams != null ? String(sample.grams) : "", size: sample?.size ?? "", hasStandard: sample?.hasStandard ?? false, standardPlace: sample?.standardPlace ?? "",
-    customerRef: sample?.customerRef ?? "", neededBy: sample?.neededBy ?? "", note: sample?.note ?? "",
+    customerRef: sample?.customerRef ?? "", neededBy: sample?.neededBy ?? "", note: sample?.note ?? (cutting ? "Cutting from the bulk fabric" : ""),
   });
   const [parties, setParties] = useState<Named[]>([]);
   const [items, setItems] = useState<Named[]>([]);

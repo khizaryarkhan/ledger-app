@@ -678,13 +678,14 @@ Every fabric a live approval covers, its main one included. A shade is approved 
 - withdrawn_on: date
 - withdrawn_reason: varchar(255)
 - withdrawn_fabrics: uuid[] — what it covered
+- card_code: varchar(32) NN — 0190: random, in the card's QR code
 - created_by: uuid
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id
 - fk shade_id → shades.id
 - fk formula_id → formulas.id
-- unique indexes: colour_approvals_no_unique
+- unique indexes: colour_approvals_no_unique, colour_approvals_card_unique
 
 ### communications
 COMMUNICATIONS (emails + notes)
@@ -2335,6 +2336,8 @@ Job card (0171): what a customer asked for on one lot of their goods. One per lo
 - weight_received: numeric(20, 6)
 - diff_reason: varchar(16)
 - diff_note: varchar(255)
+- fabric_check: varchar(3) — 0190: does it look like the approved fabric? yes | no | null = not checked
+- fabric_check_note: varchar(255)
 - fk lot_id → inventory_lots.id
 - fk org_id → organisations.id
 - fk order_line_id → dye_order_lines.id
@@ -3456,6 +3459,7 @@ RATE LIMITS — fixed-window limiter backed by Postgres (see lib/rate-limit.ts)
 - lab_dip_processes: text[] — 0178: null = every dyeing process
 - chem_lead_days: integer
 - gsm_tolerance_pct: numeric(5, 2) — 0179
+- approval_rule: varchar(4) NN =off — 0190: off | warn | hold
 - fk org_id → organisations.id
 
 ### recurring_templates

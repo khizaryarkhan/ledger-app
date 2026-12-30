@@ -13,7 +13,7 @@ const KINDS: { key: Kind; label: string; detail: string }[] = [
   { key: "sample", label: "Sample", detail: "To be tested and matched: goes to the lab" },
 ];
 
-export function ReceiveStart({ onClose, onDone }: { onClose: () => void; onDone: (summary: string) => void }) {
+export function ReceiveStart({ card, onClose, onDone }: { card?: string | null; onClose: () => void; onDone: (summary: string) => void }) {
   const [kind, setKind] = useState<Kind>("bulk");
   const typed = useRef(false);
   async function choose(next: Kind) {
@@ -34,7 +34,7 @@ export function ReceiveStart({ onClose, onDone }: { onClose: () => void; onDone:
   );
   return (
     <div className="contents" onChange={() => { typed.current = true; }}>
-      {kind === "bulk" ? <ReceiveDrawer top={top} onClose={onClose} onDone={onDone} /> : <SampleDrawer top={top} onClose={onClose} onDone={onDone} />}
+      {kind === "bulk" ? <ReceiveDrawer card={card} top={top} onClose={onClose} onDone={onDone} /> : <SampleDrawer top={top} onClose={onClose} onDone={onDone} />}
     </div>
   );
 }

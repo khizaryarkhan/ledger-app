@@ -17,6 +17,7 @@ import { useOrderActions } from "@/components/customer-orders/actions";
 import { useJobActions } from "@/components/jobs/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { groupWaiting } from "@/lib/dyeing/waiting-groups";
+import { LAB_NEED_TEXT } from "@/lib/dyeing/approval-gate";
 import { dueState } from "@/lib/dyeing/job-card";
 import { JOB_STAGES, JOB_STAGE_LABELS, type JobStage } from "@/lib/dyeing/job-flow";
 import type { Job } from "@/lib/dyeing/job-flow-server";
@@ -125,6 +126,7 @@ export function JobBoard() {
                           <p className="text-stone-500 tabular-nums">{g.rolls ? `${g.rolls} rolls · ` : ""}{fmt.weight(g.kg)} kg</p>
                           {g.orders.length > 0 && <p className="text-stone-500">Order {g.orders.join(", ")}</p>}
                           <p className="text-stone-500">{g.gatePasses.length ? `Gate pass ${g.gatePasses.join(", ")}` : `${g.lines.length} line${g.lines.length === 1 ? "" : "s"}`}</p>
+                          {g.lab && <p className="text-amber-400">{LAB_NEED_TEXT[g.lab.need]}</p>}
                           <Due date={g.expectedDate} today={today} />
                           <Next label="Make the dye lot" onClick={() => setCreating(g.lines)} />
                         </li>

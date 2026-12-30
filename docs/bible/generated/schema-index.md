@@ -40,7 +40,7 @@
 | catalog_items | 10 | users |  |
 | client_receipts | 21 | organisations | rework_lines |
 | colour_approval_fabrics | 5 | colour_approvals, organisations, shades |  |
-| colour_approvals | 15 | formulas, organisations, shades | colour_approval_fabrics, lab_dips |
+| colour_approvals | 16 | formulas, organisations, shades | colour_approval_fabrics, lab_dips |
 | communications | 22 | contacts, customers, invoices, organisations, projects, users |  |
 | contacts | 16 | customers, organisations, projects | communications |
 | countries | 5 | organisations | customers, parties, projects |
@@ -126,7 +126,7 @@
 | loss_tolerances | 5 | organisations |  |
 | lot_allocations | 12 | inventory_lots, manufacturing_orders, organisations |  |
 | lot_job_cards | 8 | inventory_lots, organisations |  |
-| lot_receiving | 24 | dye_lots, dye_order_lines, inventory_lots, organisations, shades |  |
+| lot_receiving | 26 | dye_lots, dye_order_lines, inventory_lots, organisations, shades |  |
 | lot_relots | 11 | organisations |  |
 | lot_rolls | 8 | inventory_lots, organisations |  |
 | lot_weight_corrections | 8 | inventory_lots, organisations |  |
@@ -190,7 +190,7 @@
 | qbo_tokens | 11 | organisations, users |  |
 | qbo_webhook_events | 9 | organisations |  |
 | rate_limits | 3 |  |  |
-| receiving_settings | 5 | organisations |  |
+| receiving_settings | 6 | organisations |  |
 | recurring_templates | 19 | organisations |  |
 | refund_receipts | 15 | customers, organisations |  |
 | regions | 4 | organisations | customers, parties, projects |

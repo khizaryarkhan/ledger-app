@@ -21,8 +21,9 @@ import type { ProcessLimit } from "@/lib/dyeing/reach";
 import { dyeLotStarted } from "@/lib/dyeing/dye-lot-links";
 import { orderLinesById } from "@/lib/dyeing/order-links";
 import { openOrderLines } from "@/lib/dyeing/orders-server";
-import { askedLabDip } from "@/lib/dyeing/orders";
 import { takeWholeLine } from "@/lib/dyeing/dye-lot-server";
+import { APPROVAL_RULES, ruleOf, startingDip, type GateLine } from "@/lib/dyeing/approval-gate";
+import { approvedFabrics, approvedPairs } from "@/lib/dyeing/approval-card-server";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -41,6 +42,7 @@ export async function receivingSettingsFor(orgId: string) {
   return {
     weightLimitPct: org ? Number(org.weightLimitPct) : DEFAULT_WEIGHT_LIMIT_PCT, processes,
     labDipProcesses: org?.labDipProcesses ?? PROCESSES.filter(p => p !== "Wash only"), chemLeadDays: org?.chemLeadDays ?? 2, gsmTolerancePct: org?.gsmTolerancePct == null ? null : Number(org.gsmTolerancePct),
+    approvalRule: ruleOf(org?.approvalRule),
   };
 }
 
@@ -74,8 +76,12 @@ export async function saveReceivingSettings(orgId: string, body: any) {
     exporter = { partyId: await requireExporter(orgId, body.partyId), wastageBasis: body.wastageBasis };
   }
 
-  const extra: { labDipProcesses?: string[]; chemLeadDays?: number; gsmTolerancePct?: string | null } = {};
+  const extra: { labDipProcesses?: string[]; chemLeadDays?: number; gsmTolerancePct?: string; approvalRule?: string | null } = {};
   if (body?.gsmTolerancePct !== undefined) extra.gsmTolerancePct = body.gsmTolerancePct === "" || body.gsmTolerancePct === null ? null : percent(body.gsmTolerancePct, "GSM tolerance");
+  if (body?.approvalRule !== undefined) {
+    if (!APPROVAL_RULES.includes(body.approvalRule)) fail("Choose Off, Warn or Hold.");
+    extra.approvalRule = body.approvalRule;
+  }
   if (body?.labDipProcesses !== undefined) {
     if (!Array.isArray(body.labDipProcesses) || body.labDipProcesses.some((p: unknown) => !(PROCESSES as readonly string[]).includes(p as string))) fail("Unknown process.");
     extra.labDipProcesses = body.labDipProcesses;
@@ -102,15 +108,16 @@ export async function saveReceivingSettings(orgId: string, body: any) {
 /** What the receiving screen needs for one exporter. */
 export async function receivingOptions(orgId: string, partyId: string | null) {
   const settings = await receivingSettingsFor(orgId);
-  if (!isUuid(partyId)) return { ...settings, shades: [], dyeLots: [], orderLines: [], wastageBasis: "received" };
-  const [list, lots, [basis], orderLines] = await Promise.all([
+  if (!isUuid(partyId)) return { ...settings, shades: [], dyeLots: [], orderLines: [], approved: [], wastageBasis: "received" };
+  const [list, lots, [basis], orderLines, approved] = await Promise.all([
     listShades(orgId, partyId),
     db.select({ no: dyeLots.dyeLotNo, shadeId: dyeLots.shadeId }).from(dyeLots).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.partyId, partyId))),
     db.select().from(exporterReceivingSettings)
       .where(and(eq(exporterReceivingSettings.orgId, orgId), eq(exporterReceivingSettings.partyId, partyId))).limit(1),
     openOrderLines(orgId, partyId),
+    approvedFabrics(orgId, partyId),
   ]);
-  return { ...settings, shades: list, dyeLots: lots, orderLines, wastageBasis: basis?.wastageBasis ?? "received" };
+  return { ...settings, shades: list, dyeLots: lots, orderLines, approved, wastageBasis: basis?.wastageBasis ?? "received" };
 }
 
 // ── dye lots ──
@@ -173,6 +180,12 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
   }
 
   const isTrim = (l: GatePassLine) => (items.get(String(l.itemId))!.materialSpec as { type?: string } | null)?.type === "trim";
+  // The approval is looked up here, never taken from the form.
+  const approved = await approvedPairs(orgId, lines.map(l => String(l.shadeId)));
+  const gateOf = (l: GatePassLine): GateLine => ({
+    approved: approved.has(`${l.shadeId}|${l.itemId}`), fabricCheck: text(l.fabricCheck), tested: false,
+    orderDip: orderLines.get(String(l.orderLineId))?.labDip ?? null, processes: cleanProcesses(l.processes),
+  });
   const made: string[] = [];
   try {
     return await postClientReceipt(orgId, {
@@ -192,7 +205,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
       },
       afterLots: async (lotIds, receiptId) => {
         const rows: (typeof lotReceiving.$inferInsert)[] = [];
-        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; processes: string[] | null; expected: string | null; labDip: string | null }[] = [];
+        const takes: { dyeLotId: string; lotId: string; rolls: number; kg: number; gateKg: number; processes: string[] | null; expected: string | null; gate: GateLine }[] = [];
         for (let i = 0; i < lines.length; i++) {
           const l = lines[i], f = lineFigures(l), trim = isTrim(l), diff = weightDifference(l, settings.weightLimitPct);
           const no = text(l.dyeLotNo);
@@ -200,7 +213,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
           if (no) takes.push({
             dyeLotId: await dyeLotFor(orgId, partyId, String(l.shadeId), no, actorId, made), lotId: lotIds[i],
             rolls: f.rollsReceived, kg: f.weightReceived, gateKg: f.weightGate, processes: cleanProcesses(l.processes), expected: text(l.expectedDate || input.expectedDate),
-            labDip: orderLines.get(String(l.orderLineId))?.labDip ?? null,
+            gate: gateOf(l),
           });
           rows.push({
             orgId, lotId: lotIds[i], receiptId, orderLineId: text(l.orderLineId), shadeId: String(l.shadeId),
@@ -211,6 +224,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
             rollsGate: f.rollsGate, weightGate: f.weightGate.toFixed(6), method: f.method,
             rollsReceived: f.rollsReceived, weightReceived: f.weightReceived.toFixed(6),
             diffReason: diff?.flagged ? l.diffReason : null, diffNote: diff?.flagged ? text(l.diffNote) : null,
+            fabricCheck: text(l.fabricCheck), fabricCheckNote: l.fabricCheck === "no" ? text(l.fabricCheckNote) : null,
           });
         }
         await db.insert(lotReceiving).values(rows);
@@ -230,7 +244,9 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
         for (const id of new Set(takes.map(t => t.dyeLotId))) {
           const asked = askedProcesses(takes.filter(t => t.dyeLotId === id).map(t => t.processes));
           if (asked) await db.update(dyeLots).set({ processes: asked }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id), sql`${dyeLots.processes} is null`));
-          const dip = askedLabDip(takes.filter(t => t.dyeLotId === id).map(t => t.labDip));
+          const gates = takes.filter(t => t.dyeLotId === id).map(t => t.gate);
+          // An approval speaks for a dye lot made here. One that already had lines may hold goods it does not cover.
+          const dip = startingDip(gates, settings.approvalRule, settings.labDipProcesses, made.includes(id));
           if (dip) await db.update(dyeLots).set({ labDip: dip, labDipApprovedOn: null }).where(and(eq(dyeLots.orgId, orgId), eq(dyeLots.id, id), dip === "pending" ? undefined : sql`${dyeLots.labDip} is null`));
         }
       },

@@ -9,7 +9,7 @@ import { fmt } from "@/lib/format";
 import { LAB_DIPS, LAB_DIP_LABELS, kg2 } from "@/lib/dyeing/dye-lot";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
 import { askedProcesses } from "@/lib/dyeing/receiving";
-import { askedLabDip } from "@/lib/dyeing/orders";
+import { LAB_NEED_TEXT, startingDip } from "@/lib/dyeing/approval-gate";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 export type ShadeOption = { id: string; partyId: string; name: string };
@@ -32,9 +32,10 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
   const first = processes[0] ?? "";
   const [no, setNo] = useState("");
   const [expected, setExpected] = useState(() => lines.map(l => l.expectedDate).filter(Boolean).sort()[0] ?? "");
-  // The lab dip on the customer order these goods came against, until someone chooses here.
+  // From the customer order these goods came against, or a colour approval covering them all, until someone chooses here.
+  const held = takes.some(t => t.line.labNeed && t.line.approvalRule === "hold");
   const [pickedDip, setLabDip] = useState<string | null>(null);
-  const labDip = pickedDip ?? askedLabDip(takes.map(t => t.line.order?.labDip)) ?? "";
+  const labDip = pickedDip ?? (held ? "pending" : startingDip(takes.map(t => t.line.gate), "off", null)) ?? "";
   const [isSample, setIsSample] = useState(false);
   const [shadeId, setShadeId] = useState("");
   const [saving, setSaving] = useState(false);
@@ -122,8 +123,10 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
                 <p className="text-[12px] text-stone-500">
                   {t.line.order ? `Order ${t.line.order.customerRef ?? t.line.order.no} · ` : ""}Gate pass {t.line.gatePassNo ?? "—"} · lot {t.line.lotNo} · free {t.line.freeRolls != null ? `${t.line.freeRolls} rolls, ` : ""}{fmt.qty(t.line.freeKg)} kg
                 </p>
+                {t.line.labNeed ? <p className="text-[12px] text-amber-400">{LAB_NEED_TEXT[t.line.labNeed]}{t.line.fabricCheckNote ? ` "${t.line.fabricCheckNote}"` : ""}</p>
+                  : t.line.approvalNo && <p className="text-[12px] text-stone-400">Shade approved, {t.line.approvalNo}{t.line.gate.fabricCheck ? "" : ". Fabric not checked at the gate"}</p>}
               </div>
-              <button type="button" title="Leave this line out" onClick={() => setTakes(ts => ts.filter((_, k) => k !== i))}
+              <button type="button" title="Leave this line out" aria-label="Leave this line out" onClick={() => setTakes(ts => ts.filter((_, k) => k !== i))}
                 className="p-1.5 rounded-md text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Trash2 size={14} /></button>
             </div>
             {t.line.rolls ? (

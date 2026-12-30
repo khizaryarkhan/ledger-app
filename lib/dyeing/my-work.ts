@@ -6,6 +6,8 @@
 import { atStation, type StationBatch } from "@/lib/dyeing/batch-list";
 import { dueState } from "@/lib/dyeing/job-card";
 import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
+import { LAB_NEED_TEXT } from "@/lib/dyeing/approval-gate";
+import type { WaitingForLab } from "@/lib/dyeing/waiting-groups";
 import type { SampleStage } from "@/lib/dyeing/samples";
 import type { WorkRole } from "@/lib/dyeing/work-roles";
 
@@ -16,7 +18,7 @@ export type WorkBatch = StationBatch & {
 };
 export type WorkOrder = { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId?: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
 /** Received goods with no dye lot yet, one group per customer and shade. `lineIds` finds them again on the screen that makes the lot. */
-export type WorkGroup = { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null };
+export type WorkGroup = { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null; lab?: WaitingForLab | null };
 export type WorkSample = { id: string; sampleNo: string; partyId: string; partyName: string; shadeId: string | null; colour: string; answered: number; sentOn: string | null; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null };
 export type WorkFacts = {
   today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[]; samples: WorkSample[];
@@ -72,7 +74,13 @@ export function workTasks(f: WorkFacts): WorkTask[] {
     if (o.labDip === "pending" && !withLab) add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Record approval", { kind: "labdip", order: o });
   }
   for (const g of f.waiting) {
-    add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.`, "Make the dye lot", { kind: "lot", group: g.key });
+    add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.${g.lab ? ` ${LAB_NEED_TEXT[g.lab.need]}` : ""}`, "Make the dye lot", { kind: "lot", group: g.key });
+    // Bulk fabric that is already here holds up a delivery. A sample of the same shade already with the lab is its one line there.
+    const x = g.lab;
+    if (!x || (x.need === "no_approval" && f.samples.some(s => s.partyId === x.partyId && !!s.shadeId && s.shadeId === x.shadeId && ["test", "formula", "send", "answer"].includes(s.stage)))) continue;
+    const title = `${g.shade ?? "No shade given"} for ${g.partyName}`, said = `${x.itemName}, already received. ${LAB_NEED_TEXT[x.need]}${x.note ? ` "${x.note}"` : ""}`;
+    if (x.need === "looks_different") add("lab", `fabric:${x.lotId}`, g.expectedDate, title, said, "Test the fabric", { kind: "go", href: `/supply-chain/customer-stock?test=${x.lotId}` });
+    else add("lab", `fabric:${x.lotId}`, g.expectedDate, title, said, "Take a cutting", { kind: "go", href: `/supply-chain/samples?new=1&party=${x.partyId}&shade=${x.shadeId ?? ""}&fabric=${x.itemId}` });
   }
 
   for (const j of f.jobs) {

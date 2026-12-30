@@ -64,6 +64,9 @@ export type GatePassLine = {
   rolls?: string | null;               // roll weights when received roll by roll
   diffReason?: string | null;
   diffNote?: string | null;
+  /** Does it look like the fabric the customer approved? "yes", "no", or empty when it was not checked. */
+  fabricCheck?: string | null;
+  fabricCheckNote?: string | null;
   descriptor?: string | null;
   wash?: string | null;
   altQty?: number | string | null;
@@ -167,6 +170,10 @@ export function receivingError(input: GatePassInput, weightLimitPct: number): st
     if (f.method === "rolls" && !f.rolls.length) return `${n}: enter the weight of each roll, or receive by total.`;
     if (!count(f.rollsReceived)) return `${n}: enter the rolls received (at least 1).`;
     if (!(f.weightReceived > 0) || !Number.isFinite(f.weightReceived)) return `${n}: enter the weight received (more than zero).`;
+
+    if (!blank(l.fabricCheck) && l.fabricCheck !== "yes" && l.fabricCheck !== "no") return `${n}: say Yes, No or Not checked for the fabric.`;
+    if (l.fabricCheck === "no" && !String(l.fabricCheckNote ?? "").trim()) return `${n}: say how it differs from the approved fabric.`;
+    if (String(l.fabricCheckNote ?? "").trim().length > 255) return `${n}: keep the note on the fabric under 255 characters.`;
 
     const diff = weightDifference(l, weightLimitPct);
     if (diff?.flagged) {

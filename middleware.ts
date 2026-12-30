@@ -180,7 +180,10 @@ export default auth((req) => {
 
   if (!isAuth && !hasBearerAuth) {
     if (isApi) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return NextResponse.redirect(new URL("/login", req.nextUrl));
+    const login = new URL("/login", req.nextUrl);
+    // A scanned approval card comes back to the card after signing in. Nothing else does: the login page checks the same shape.
+    if (/^\/supply-chain\/approval-card\/[0-9a-f]{32}$/.test(path)) login.searchParams.set("next", path);
+    return NextResponse.redirect(login);
   }
 
   // Every authenticated request carries its real path to the route handler, so

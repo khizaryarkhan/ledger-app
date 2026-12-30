@@ -9,7 +9,7 @@ import {
   ListChips, ListFoot, ListHead, ListPage, ListPageHeader, ListScroll, ListToolbar, listRow, listTable, useListView, type ListColumn,
 } from "@/components/list-view";
 import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
-import { SampleDrawer } from "@/components/samples/sample-drawer";
+import { SampleDrawer, type Cutting } from "@/components/samples/sample-drawer";
 import { SampleDetail } from "@/components/samples/detail-drawer";
 import { formatDateShort, localToday } from "@/lib/format";
 import { matches } from "@/lib/dyeing/batch-list";
@@ -27,6 +27,7 @@ export function Samples() {
   const [chosen, setTab] = useState<Tab | null>(null);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
+  const [cutting, setCutting] = useState<Cutting | null>(null);   // the new sample is cut from bulk fabric
   const [open, setOpen] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);   // opened to be tested, not only read
   const [err, setErr] = useState("");
@@ -42,6 +43,7 @@ export function Samples() {
     const asked = new URLSearchParams(window.location.search);
     if (!asked.get("new") && !asked.get("open")) return;
     window.history.replaceState(null, "", window.location.pathname);
+    if (asked.get("party")) setCutting({ partyId: asked.get("party")!, shadeId: asked.get("shade") ?? "", itemId: asked.get("fabric") ?? "" });
     if (asked.get("new") === "1") setCreating(true);
     if (asked.get("open")) show(asked.get("open")!, asked.get("test") === "1");
   }, []);
@@ -107,7 +109,7 @@ export function Samples() {
           </ListScroll>
         </>
       )}
-      {creating && <SampleDrawer onClose={() => setCreating(false)} onDone={m => { setCreating(false); said(m); }} />}
+      {creating && <SampleDrawer cutting={cutting} onClose={() => { setCreating(false); setCutting(null); }} onDone={m => { setCreating(false); setCutting(null); said(m); }} />}
       {open && <SampleDetail id={open} test={testing} onClose={() => setOpen(null)} onChanged={said} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
