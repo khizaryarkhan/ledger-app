@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { Loader, X, FileText, CreditCard, AlertTriangle, CheckCircle2, ArrowRight } from "lucide-react";
 import { fmt } from "@/lib/format";
 import { Drawer } from "@/components/form-kit";
+import { ProductChoice } from "@/components/org-product";
+import { PRODUCT_LABEL, suggestPlanName, type OrgProduct } from "@/lib/org-product";
 
-type WonRow = { accountId: string; ref: string; name: string; email: string | null; organisationId: string | null; owner: string | null; leadId: string | null; value: number | null; currency: string };
+type WonRow = { accountId: string; ref: string; name: string; email: string | null; organisationId: string | null; product: OrgProduct | null; owner: string | null; leadId: string | null; value: number | null; currency: string };
 type FailRow = { accountId: string; ref: string; name: string; organisationId: string | null; owner: string | null; planName: string | null; subStatus: string | null; lastPaymentStatus: string | null };
 type AccountsQueueResponse = {
   wonUnbilled?: WonRow[];
@@ -130,7 +132,10 @@ function CreateInvoice({ row, onClose, onDone }: { row: WonRow; onClose: () => v
   const [currency, setCurrency] = useState(row.currency || "USD");
   const [amount, setAmount] = useState(row.value ? String(row.value) : "");
   const [interval, setInterval] = useState<"month" | "year">("month");
-  const [planName, setPlanName] = useState("Subscription");
+  const [planName, setPlanName] = useState(suggestPlanName("Subscription", row.product ?? "standard", "Subscription"));
+  const [product, setProduct] = useState<OrgProduct>(row.product ?? "standard");
+  // Once the organisation exists its product is changed on the customer's page, not while billing.
+  const [orgExists, setOrgExists] = useState(!!row.product);
   const [desc, setDesc] = useState("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -140,25 +145,31 @@ function CreateInvoice({ row, onClose, onDone }: { row: WonRow; onClose: () => v
   const [copied, setCopied] = useState(false);
 
   const submit = async () => {
-    setErr(""); setSaving(true);
+    setErr("");
+    // Checked before anything is created: ensure-org sets up a real organisation.
+    const amt = Math.round((parseFloat(amount) || 0) * 100);
+    if (amt <= 0) { setErr(mode === "subscription" ? "Enter a recurring amount" : "Enter an amount"); return; }
+    setSaving(true);
     try {
       // ensure-org also provisions the pending admin user — on payment this is
       // who receives the set-password invite. Without it the customer pays for
       // an account nobody can log into.
       const og = await fetch(`/api/admin/accounts/${row.accountId}/ensure-org`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminEmail: adminEmail.trim() || email.trim(), adminName: adminName.trim() || row.name }),
+        body: JSON.stringify({ adminEmail: adminEmail.trim() || email.trim(), adminName: adminName.trim() || row.name, product }),
       }).then(r => r.json());
-      if (!og?.orgId) { setErr("Could not set up the customer org"); setSaving(false); return; }
+      if (!og?.orgId) { setErr(og?.error || "Could not set up the customer org"); setSaving(false); return; }
+      setOrgExists(true);
+      if (og.product !== product) {
+        setProduct(og.product); setPlanName(n => suggestPlanName(n, og.product, "Subscription"));
+        setErr(`This customer already has an organisation, set to ${PRODUCT_LABEL[og.product as OrgProduct]}. Check the plan name and send again, or change the product on the customer's page first.`);
+        setSaving(false); return;
+      }
       if (!og.userCount) { setErr("The customer org has no user — enter the customer admin's email so they can receive login credentials on payment."); setSaving(false); return; }
       const body: any = { orgId: og.orgId, mode, billingEmail: email.trim(), currency: currency.toLowerCase(), daysUntilDue: 14 };
       if (mode === "subscription") {
-        const amt = Math.round((parseFloat(amount) || 0) * 100);
-        if (amt <= 0) { setErr("Enter a recurring amount"); setSaving(false); return; }
         body.amount = amt; body.interval = interval; body.planName = planName || "Subscription";
       } else {
-        const amt = Math.round((parseFloat(amount) || 0) * 100);
-        if (amt <= 0) { setErr("Enter an amount"); setSaving(false); return; }
         body.lineItems = [{ description: desc.trim() || "Services", amount: amt }];
       }
       const r = await fetch("/api/admin/billing/create-invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -213,6 +224,13 @@ function CreateInvoice({ row, onClose, onDone }: { row: WonRow; onClose: () => v
             {(["subscription", "oneoff"] as const).map(m => (
               <button key={m} onClick={() => setMode(m)} className={`px-3 h-7 text-xs font-medium rounded-md ${mode === m ? "bg-stone-600 text-white" : "text-stone-400"}`}>{m === "subscription" ? "Recurring" : "One-off"}</button>
             ))}
+          </div>
+          <div>
+            <div className="text-xs text-stone-400 mb-1.5">Product</div>
+            {orgExists
+              ? <p className="text-sm text-stone-200">{PRODUCT_LABEL[product]} <span className="text-[11px] text-stone-500">(change it on the customer&apos;s page)</span></p>
+              : <ProductChoice value={product} disabled={saving}
+                  onChange={p => { setProduct(p); setPlanName(n => suggestPlanName(n, p, "Subscription")); }} />}
           </div>
           <div><label className="text-xs text-stone-400 block mb-1.5">Billing email</label><input className={inp} value={email} onChange={e => setEmail(e.target.value)} placeholder="billing@company.com" /></div>
           <div className="grid grid-cols-2 gap-2">

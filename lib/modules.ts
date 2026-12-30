@@ -26,6 +26,9 @@ export const MODULES: Record<ModuleKey, { label: string; core: boolean; descript
   customer_stock: { label: "Dyeing",  core: false, description: "Dye work on fabric your customers own: the Dyeing workspace, with customer materials and stock tracked by lot, never on your books" },
 };
 
+/** What a new organisation starts with; the same list as the column default in db/schema.ts. */
+export const DEFAULT_MODULES: readonly ModuleKey[] = ["receivables", "payables", "studio", "accounting"];
+
 export function isModuleKey(v: unknown): v is ModuleKey {
   return typeof v === "string" && (MODULE_KEYS as readonly string[]).includes(v);
 }

@@ -1,4 +1,6 @@
 import { requirePlatformAdmin } from "@/lib/billing";
+import { DEFAULT_MODULES } from "@/lib/modules";
+import { isOrgProduct, productOf, productSettings } from "@/lib/org-product";
 import { db } from "@/db";
 import { crmAccounts, organisations, landingPageRequests, users, userOrganisations } from "@/db/schema";
 import { eq, and, desc } from "drizzle-orm";
@@ -10,14 +12,16 @@ const slugify = (s: string) =>
 
 // POST — ensure a Won account has a billing organisation (a pending shell) AND
 // a pending admin user, so an invoice/subscription can be created for it and
-// payment can activate a real login. Body (all optional): { adminEmail, adminName }.
-// Returns { orgId, name, billingEmail, userCount, provisionedUser }.
+// payment can activate a real login. Body (all optional): { adminEmail, adminName, product }.
+// `product` sets what a new org is given (lib/org-product.ts). An existing org keeps its own: that is changed on the customer's page, which asks first.
+// Returns { orgId, name, billingEmail, userCount, provisionedUser, product }.
 // Idempotent: reuses the existing org/user when present.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const { error } = await requirePlatformAdmin();
   if (error) return error;
 
   const body = await req.json().catch(() => ({} as any));
+  if (body.product !== undefined && !isOrgProduct(body.product)) return NextResponse.json({ error: "Unknown product" }, { status: 400 });
 
   const [account] = await db.select().from(crmAccounts).where(eq(crmAccounts.id, params.id)).limit(1);
   if (!account) return NextResponse.json({ error: "Account not found" }, { status: 404 });
@@ -36,6 +40,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const [org] = await db.insert(organisations).values({
       name, slug, status: "Inactive", accountId: account.id,
       currency: (account.country ? "EUR" : "USD"),
+      ...productSettings(body.product ?? "standard", DEFAULT_MODULES),
     }).returning({ id: organisations.id });
     orgId = org.id;
     await db.update(crmAccounts).set({ organisationId: org.id, updatedAt: new Date() }).where(eq(crmAccounts.id, account.id));
@@ -65,5 +70,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   const orgUsers = await db.select({ id: users.id }).from(users).where(eq(users.orgId, orgId!));
-  return NextResponse.json({ orgId, name, billingEmail, userCount: orgUsers.length, provisionedUser });
+  const [saved] = await db.select({ enabledModules: organisations.enabledModules, dyehouseEdition: organisations.dyehouseEdition })
+    .from(organisations).where(eq(organisations.id, orgId!)).limit(1);
+  return NextResponse.json({
+    orgId, name, billingEmail, userCount: orgUsers.length, provisionedUser, product: productOf(saved?.dyehouseEdition, saved?.enabledModules),
+  });
 }

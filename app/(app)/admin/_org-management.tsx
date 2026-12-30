@@ -9,6 +9,8 @@ import { Drawer } from "@/components/form-kit";
 import { Plus, Check, X, Eye, EyeOff, AlertTriangle, XCircle, Clock, CheckCircle2, Pencil, Loader2, Trash2, Copy, CheckCheck, ArrowUpRight } from "lucide-react";
 import { fmt } from "@/lib/format";
 import { askConfirm } from "@/lib/dialogs";
+import { ProductChoice } from "@/components/org-product";
+import type { OrgProduct } from "@/lib/org-product";
 
 export function CopyId({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
@@ -168,6 +170,7 @@ export function NextBillingCell({ org }: { org: any }) {
 // ============================================================
 export function CreateOrgModal({ onClose, onCreated }: any) {
   const [form, setForm] = useState({ name: "", slug: "", adminName: "", adminEmail: "", adminPassword: "" });
+  const [product, setProduct] = useState<OrgProduct>("standard");
   const [showPw, setShowPw] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -194,7 +197,7 @@ export function CreateOrgModal({ onClose, onCreated }: any) {
     try {
       const res = await fetch("/api/admin/organisations", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, product }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Failed"); return; }
@@ -230,6 +233,10 @@ export function CreateOrgModal({ onClose, onCreated }: any) {
           <div>
             <label className="text-xs font-semibold text-stone-500 uppercase tracking-wider block mb-1">Slug (URL-safe, unique)</label>
             <Input value={form.slug} onChange={(e: any) => set("slug", e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="acme-ltd" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1">Product</div>
+            <ProductChoice value={product} onChange={setProduct} disabled={saving} />
           </div>
           <div className="pt-2 border-t border-stone-800">
             <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-2">First Company Admin account</div>

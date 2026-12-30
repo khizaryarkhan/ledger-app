@@ -1,5 +1,6 @@
 import { requirePlatformAdmin } from "@/lib/billing";
 import { db } from "@/db";
+import { productOf } from "@/lib/org-product";
 import { crmAccounts, landingPageRequests, organisations, subscriptions, users } from "@/db/schema";
 import { desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -40,6 +41,7 @@ export async function GET() {
     // Org + subscription per linked org.
     const orgRows = await db.select({
       id: organisations.id, status: organisations.status,
+      enabledModules: organisations.enabledModules, dyehouseEdition: organisations.dyehouseEdition,
       subId: subscriptions.id, subStatus: subscriptions.status,
       lastPaymentStatus: subscriptions.lastPaymentStatus, planName: subscriptions.planName,
       planAmount: subscriptions.planAmount, planCurrency: subscriptions.planCurrency, planInterval: subscriptions.planInterval,
@@ -65,6 +67,7 @@ export async function GET() {
       const base = {
         accountId: a.id, ref: formatAccountRef(a.refSeq), name: a.name,
         email: a.billingEmail || lead?.email || null, organisationId: a.organisationId,
+        product: org ? productOf(org.dyehouseEdition, org.enabledModules) : null,
         owner: a.ownerAdminId ? (nameOf.get(a.ownerAdminId) ?? null) : null,
       };
       if (bucket === "won_unbilled") {

@@ -3,7 +3,10 @@
  *
  * Assign which product modules an org has access to — see lib/modules.ts.
  * Platform-admin only: this is an onboarding/sales decision (which vertical
- * an org has bought into), not a self-service org setting. `dyehouseEdition` (either alone or with the modules) is set here too.
+ * an org has bought into), not a self-service org setting.
+ *
+ * Send ONE of: `product` ("standard" | "dyeing", which sets the modules and the Dyehouse edition together, lib/org-product.ts)
+ * or `enabledModules` (the whole list). On the Dyeing Suite, a list that drops a module the suite needs is refused.
  */
 
 import { NextResponse } from "next/server";
@@ -12,6 +15,7 @@ import { organisations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { requirePlatformAdmin, logBillingEvent } from "@/lib/billing";
 import { MODULE_KEYS, type ModuleKey } from "@/lib/modules";
+import { ORG_PRODUCTS, isOrgProduct, moduleChangeProblem, productOf, productSettings } from "@/lib/org-product";
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const { error, userId } = await requirePlatformAdmin();
@@ -19,28 +23,39 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const body = await req.json().catch(() => ({}));
   const enabledModules = body?.enabledModules;
-  const edition = typeof body?.dyehouseEdition === "boolean" ? body.dyehouseEdition : undefined;
-  if (enabledModules === undefined && edition === undefined) {
-    return NextResponse.json({ error: "Nothing to change" }, { status: 400 });
+  const product = body?.product;
+  if ((product === undefined) === (enabledModules === undefined)) {
+    return NextResponse.json({ error: "Send either product or enabledModules" }, { status: 400 });
+  }
+  if (product !== undefined && !isOrgProduct(product)) {
+    return NextResponse.json({ error: `product must be one of: ${ORG_PRODUCTS.join(", ")}` }, { status: 400 });
   }
   if (enabledModules !== undefined && (!Array.isArray(enabledModules) || enabledModules.some((k) => !(MODULE_KEYS as readonly string[]).includes(k)))) {
     return NextResponse.json({ error: `enabledModules must be an array of: ${MODULE_KEYS.join(", ")}` }, { status: 400 });
   }
 
-  const [org] = await db.select({ id: organisations.id }).from(organisations).where(eq(organisations.id, params.id)).limit(1);
+  const [org] = await db
+    .select({ id: organisations.id, enabledModules: organisations.enabledModules, dyehouseEdition: organisations.dyehouseEdition })
+    .from(organisations).where(eq(organisations.id, params.id)).limit(1);
   if (!org) return NextResponse.json({ error: "Organisation not found" }, { status: 404 });
 
-  await db.update(organisations).set({
-    ...(enabledModules !== undefined ? { enabledModules: enabledModules as ModuleKey[] } : {}),
-    ...(edition !== undefined ? { dyehouseEdition: edition } : {}),
-  }).where(eq(organisations.id, params.id));
+  const current = productOf(org.dyehouseEdition, org.enabledModules);
+  if (enabledModules !== undefined) {
+    const problem = moduleChangeProblem(current, org.enabledModules, enabledModules);
+    if (problem) return NextResponse.json({ error: problem }, { status: 409 });
+  }
+  const next = product !== undefined
+    ? productSettings(product, org.enabledModules)
+    : { enabledModules: enabledModules as ModuleKey[], dyehouseEdition: current === "dyeing" };
+
+  await db.update(organisations).set(next).where(eq(organisations.id, params.id));
 
   await logBillingEvent({
     organizationId: params.id,
     actorUserId:    userId,
     action:         "organisation_modules_updated",
-    metadata:       { enabledModules, dyehouseEdition: edition },
+    metadata:       { product: product ?? current, before: org.enabledModules, ...next },
   }).catch(() => {});
 
-  return NextResponse.json({ ok: true, enabledModules, dyehouseEdition: edition });
+  return NextResponse.json({ ok: true, ...next });
 }

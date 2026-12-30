@@ -7438,3 +7438,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - `lib/dyeing/scale.ts` reads a scale's text line; `use-scale.ts` is Web Serial (Chrome/Edge on a computer). A weight is taken only when still, and a unit is never assumed. **No real scale has been connected yet.**
 - `lib/dyeing/waiting-weights.ts`: only WEIGHTS are kept and re-sent after an internet drop, because saving them twice is harmless. Never queue a start, drain, check or step: the first try may have arrived.
 - `lib/guide-dyeing.ts` is the dyehouse guide. Rename a button and `tests/guide-dyeing.test.ts` fails: change the guide with it.
+
+## Dyeing Suite: one product choice in the admin portal (2026-12-30, no migration)
+
+- `lib/org-product.ts` is the one rule: a product is `standard` or `dyeing`, DERIVED from `organisations.dyehouse_edition` plus the Dyeing module, never stored as its own value. Choosing Dyeing Suite sets all five suite modules and the switch together and drops Data Studio; Standard clears the switch and removes nothing.
+- `PATCH /api/admin/organisations/[id]/modules` takes `product` OR `enabledModules`; the switch can no longer be set alone. It refuses to drop a suite module. It judges only the change, so an organisation set up by hand before this can still be edited ("Complete the suite" on its page).
+- Set at creation too (`POST /api/admin/organisations`, `ensure-org`); `ensure-org` never changes an organisation that already exists. Self-serve sign-up always creates Standard. The product only suggests the plan name; nothing in Stripe switches modules on.

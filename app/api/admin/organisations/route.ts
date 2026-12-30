@@ -5,6 +5,8 @@ import { requireSuperAdmin, logBillingEvent } from "@/lib/billing";
 import { z } from "zod";
 import { eq, desc, sql, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { ORG_PRODUCTS, productOf, productSettings } from "@/lib/org-product";
+import { DEFAULT_MODULES } from "@/lib/modules";
 import { sendSystemEmail, renderWelcomeEmail, getAppUrl } from "@/lib/system-mailer";
 
 const OrgSchema = z.object({
@@ -13,6 +15,7 @@ const OrgSchema = z.object({
   adminName: z.string().min(1),
   adminEmail: z.string().email(),
   adminPassword: z.string().min(8).optional().or(z.literal("")),
+  product: z.enum(ORG_PRODUCTS).default("standard"),
 });
 
 export async function GET() {
@@ -51,6 +54,8 @@ export async function GET() {
       paymentMethodBrand:subscriptions.paymentMethodBrand,
       paymentMethodLast4:subscriptions.paymentMethodLast4,
       billingEmail:     subscriptions.billingEmail,
+      enabledModules:   organisations.enabledModules,
+      dyehouseEdition:  organisations.dyehouseEdition,
     })
     .from(organisations)
     .leftJoin(subscriptions, eq(subscriptions.orgId, organisations.id))
@@ -60,7 +65,7 @@ export async function GET() {
   const seen = new Set<string>();
   const orgs = rows.filter(r => { if (seen.has(r.id)) return false; seen.add(r.id); return true; });
 
-  return ok(orgs.map(org => ({ ...org, userCount: countMap[org.id] || 0 })));
+  return ok(orgs.map(org => ({ ...org, product: productOf(org.dyehouseEdition, org.enabledModules), userCount: countMap[org.id] || 0 })));
 }
 
 export async function POST(req: Request) {
@@ -84,7 +89,7 @@ export async function POST(req: Request) {
     // Create the org — one company = one account (account_id is NOT NULL).
     const { ensureAccount } = await import("@/lib/admin/accounts");
     const accountId = await ensureAccount({ name: data.name, email: data.adminEmail });
-    const [org] = await db.insert(organisations).values({ name: data.name, slug: data.slug, accountId }).returning();
+    const [org] = await db.insert(organisations).values({ name: data.name, slug: data.slug, accountId, ...productSettings(data.product, DEFAULT_MODULES) }).returning();
     try { await db.update(crmAccounts).set({ organisationId: org.id, lifecycleStage: "customer", updatedAt: new Date() }).where(eq(crmAccounts.id, accountId)); } catch {}
 
     // Create/link the admin. If this fails, roll the org back so we never leave

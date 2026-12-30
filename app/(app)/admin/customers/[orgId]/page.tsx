@@ -14,6 +14,8 @@ import { EditOrgModal } from "../../_org-management";
 import { fmt } from "@/lib/format";
 import { MODULE_KEYS, MODULES, type ModuleKey } from "@/lib/modules";
 import { askConfirm } from "@/lib/dialogs";
+import { ProductChoice } from "@/components/org-product";
+import { PRODUCT_LABEL, lockedBySuite, missingFromSuite, productOf, type OrgProduct } from "@/lib/org-product";
 
 const STATUS_BADGE: Record<string, string> = {
   paid: "green", open: "blue", draft: "neutral", void: "neutral", uncollectible: "red",
@@ -154,15 +156,19 @@ export default function CustomerDetailPage() {
     } finally { setSavingModules(false); }
   };
 
-  const toggleEdition = async (enabled: boolean) => {
+  const chooseProduct = async (product: OrgProduct) => {
+    const question = product === "dyeing"
+      ? "Set this organisation to the full Dyeing Suite? Its people will see only the Dyeing and Accounting tabs. Every module the suite needs is switched on, and Data Studio is switched off. No data is deleted."
+      : "Move this organisation to Standard? Its people will see a tab for every module that is ticked. No module is switched off.";
+    if (!await askConfirm(question)) return;
     setSavingModules(true);
     try {
       const r = await fetch(`/api/admin/organisations/${orgId}/modules`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dyehouseEdition: enabled }),
+        body: JSON.stringify({ product }),
       });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) { setToast({ type: "success", message: `Dyehouse edition ${enabled ? "on" : "off"}` }); load(); }
+      if (r.ok) { setToast({ type: "success", message: `Product set to ${PRODUCT_LABEL[product]}` }); load(); }
       else setToast({ type: "error", message: d.error ?? `Failed (${r.status})` });
     } catch (e: any) {
       setToast({ type: "error", message: e?.message ?? "Network error" });
@@ -261,6 +267,8 @@ export default function CustomerDetailPage() {
   if (!data) return null;
 
   const { org, subscription: sub, invoices, payments, creditNotes = [], stats } = data;
+  const product = productOf(org.dyehouseEdition, org.enabledModules);
+  const missing = missingFromSuite(org.enabledModules);
 
   const tabs: { key: Tab; label: string; icon: any; count: number }[] = [
     { key: "invoices", label: "Invoices", icon: FileText, count: invoices.length },
@@ -405,22 +413,34 @@ export default function CustomerDetailPage() {
       <Card padding="md">
         <div className="flex items-center gap-2 mb-3">
           <Blocks size={14} className="text-stone-500" />
-          <h2 className="text-sm font-semibold text-white">Modules</h2>
-          <span className="text-[11px] text-stone-500">— which product areas this org can access</span>
+          <h2 className="text-sm font-semibold text-white">Product and modules</h2>
+          <span className="text-[11px] text-stone-500">— what this org was sold, and which areas it can access</span>
+        </div>
+        <ProductChoice value={product} onChange={chooseProduct} disabled={savingModules} />
+        {product === "dyeing" && missing.length > 0 && (
+          <div className="mt-2.5 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+            <span className="flex-1">The suite is not complete here. Missing: {missing.map(k => MODULES[k].label).join(", ")}.</span>
+            <Button size="sm" variant="secondary" disabled={savingModules} onClick={() => chooseProduct("dyeing")}>Complete the suite</Button>
+          </div>
+        )}
+        <div className="text-[11px] text-stone-500 mt-4 mb-2">
+          {product === "dyeing" ? "Included in the suite, plus extras you can add" : "Modules"}
         </div>
         <div className="grid sm:grid-cols-2 gap-2.5">
           {MODULE_KEYS.map((key) => {
             const meta = MODULES[key];
             const enabled = Array.isArray(org.enabledModules) && org.enabledModules.includes(key);
+            const locked = lockedBySuite(product, key, enabled);
             return (
-              <label key={key} className="flex items-start gap-2.5 rounded-lg border border-stone-800 bg-stone-900/50 p-3 cursor-pointer hover:border-stone-700">
-                <input type="checkbox" checked={enabled} disabled={savingModules}
+              <label key={key} className={`flex items-start gap-2.5 rounded-lg border border-stone-800 bg-stone-900/50 p-3 ${locked ? "opacity-60" : "cursor-pointer hover:border-stone-700"}`}>
+                <input type="checkbox" checked={enabled} disabled={savingModules || locked}
                   onChange={(e) => toggleModule(key, e.target.checked)}
                   className="mt-0.5 accent-emerald-500" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[13px] font-medium text-stone-100">{meta.label}</span>
-                    {meta.core && <span className="text-[9px] uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-stone-800 text-stone-500">core</span>}
+                    {meta.core && product === "standard" && <span className="text-[9px] uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-stone-800 text-stone-500">core</span>}
+                    {locked && <span className="text-[11px] text-stone-500">{enabled ? "in the suite" : "not in the suite"}</span>}
                   </div>
                   <p className="text-[11px] text-stone-500 leading-snug mt-0.5">{meta.description}</p>
                 </div>
@@ -428,15 +448,6 @@ export default function CustomerDetailPage() {
             );
           })}
         </div>
-        <label className="flex items-start gap-2.5 mt-3 pt-3 border-t border-stone-800 cursor-pointer">
-          <input type="checkbox" checked={!!org.dyehouseEdition} className="mt-0.5 accent-emerald-500"
-            disabled={savingModules || !(Array.isArray(org.enabledModules) && org.enabledModules.includes("customer_stock"))}
-            onChange={(e) => toggleEdition(e.target.checked)} />
-          <div>
-            <span className="text-[13px] font-medium text-stone-100">Dyehouse edition</span>
-            <p className="text-[11px] text-stone-500 leading-snug mt-0.5">Shows only the Dyeing and Accounting tabs, a short Create menu, and opens on the Dyehouse Dashboard. Hides screens, does not lock them. Needs Dyeing.</p>
-          </div>
-        </label>
       </Card>
 
       {/* Tabs */}

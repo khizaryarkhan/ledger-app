@@ -330,7 +330,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/accounts/seed`
 - `GET /api/admin/accounts`
 - `GET,PATCH /api/admin/accounts/[id]` — body: ownerAdminId
-- `POST /api/admin/accounts/[id]/ensure-org` — body: adminEmail, adminName
+- `POST /api/admin/accounts/[id]/ensure-org` — body: adminEmail, adminName, product
 - `POST /api/admin/accounts/[id]/log-touch` — body: followupDue, followupTitle, note, outcome, type
 - `POST /api/admin/accounts/[id]/next-action`
 - `POST /api/admin/accounts/[id]/note`
@@ -391,10 +391,10 @@ Names only: a listed query parameter or body field is something the route reads,
 - `DELETE,GET,PATCH /api/admin/org-groups/[id]` — body: currency, headOfficeOrgId, logoUrl, name
 - `DELETE,POST /api/admin/org-groups/[id]/members` — query: orgId
 - `DELETE,GET,POST /api/admin/org-groups/[id]/users` — query: userId — body: email, role
-- `DELETE,GET,PATCH,POST /api/admin/organisations` — query: confirmName, orgId — body: adminEmail, adminName, adminPassword, name, slug
+- `DELETE,GET,PATCH,POST /api/admin/organisations` — query: confirmName, orgId — body: adminEmail, adminName, adminPassword, name, product, slug
 - `DELETE /api/admin/organisations/[id]`
 - `POST /api/admin/organisations/[id]/activate`
-- `PATCH /api/admin/organisations/[id]/modules` — body: dyehouseEdition
+- `PATCH /api/admin/organisations/[id]/modules`
 - `POST /api/admin/organisations/[id]/resend-welcome` — body: email
 - `PATCH /api/admin/organisations/[id]/subdomain` — body: subdomain
 - `DELETE,POST /api/admin/organisations/[id]/users` — query: userId

@@ -9,6 +9,7 @@
  *   • All action fields (subId, stripeSubscriptionId, etc.)
  */
 
+import { productOf } from "@/lib/org-product";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { organisations, subscriptions, users, userOrganisations, crmAccounts } from "@/db/schema";
@@ -31,7 +32,7 @@ export async function GET() {
   if (error) return error;
 
   const orgs = await db
-    .select({ id: organisations.id, name: organisations.name, accountId: organisations.accountId, enabledModules: organisations.enabledModules })
+    .select({ id: organisations.id, name: organisations.name, accountId: organisations.accountId, enabledModules: organisations.enabledModules, dyehouseEdition: organisations.dyehouseEdition })
     .from(organisations);
 
   const subs = await db.select().from(subscriptions);
@@ -79,6 +80,7 @@ export async function GET() {
       name:       o.name,
       email:      emailByOrg.get(o.id) ?? s?.billingEmail ?? null,
       enabledModules: Array.isArray(o.enabledModules) ? o.enabledModules as string[] : [],
+      product: productOf(o.dyehouseEdition, o.enabledModules),
 
       // subscription action fields
       subId:                 s?.id ?? null,

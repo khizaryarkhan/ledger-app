@@ -15,6 +15,8 @@ import { fmt } from "@/lib/format";
 import { COUNTRIES } from "@/lib/countries";
 import { MODULE_KEYS, MODULES, type ModuleKey } from "@/lib/modules";
 import { askConfirm } from "@/lib/dialogs";
+import { SuiteLabel } from "@/components/org-product";
+import { lockedBySuite, suggestPlanName, type OrgProduct } from "@/lib/org-product";
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -31,6 +33,7 @@ type Customer = {
   manualInvoiceRef: string | null; manualNotes: string | null;
   billingEmail: string | null; planAmountRaw: number | null;
   enabledModules: string[];
+  product: OrgProduct;
 };
 
 type Health = {
@@ -229,8 +232,8 @@ function GrantAccessDropdown({ orgId, onDone }: { orgId: string; onDone: (msg: s
 const MODULES_PANEL_WIDTH = 224;
 const MODULES_PANEL_EST_HEIGHT = 260;
 
-function ModulesDropdown({ orgId, enabledModules, onDone }: {
-  orgId: string; enabledModules: string[]; onDone: (msg: string, ok: boolean) => void;
+function ModulesDropdown({ orgId, enabledModules, product, onDone }: {
+  orgId: string; enabledModules: string[]; product: OrgProduct; onDone: (msg: string, ok: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -276,9 +279,11 @@ function ModulesDropdown({ orgId, enabledModules, onDone }: {
             {MODULE_KEYS.map(key => {
               const meta = MODULES[key];
               const checked = enabledModules.includes(key);
+              const locked = lockedBySuite(product, key, checked);
               return (
-                <label key={key} className="flex items-start gap-2 px-3 py-2 text-xs text-stone-300 hover:bg-stone-800 cursor-pointer">
-                  <input type="checkbox" checked={checked} disabled={saving !== null}
+                <label key={key} title={locked ? (checked ? "Part of the Dyeing Suite" : "Not part of the Dyeing Suite") : undefined}
+                  className={`flex items-start gap-2 px-3 py-2 text-xs text-stone-300 ${locked ? "opacity-60" : "hover:bg-stone-800 cursor-pointer"}`}>
+                  <input type="checkbox" checked={checked} disabled={saving !== null || locked}
                     onChange={e => toggle(key, e.target.checked)}
                     className="mt-0.5 accent-emerald-500" />
                   <span className="min-w-0">
@@ -304,7 +309,7 @@ function ModulesDropdown({ orgId, enabledModules, onDone }: {
 function StripeInvoiceModal({ open, onClose, onDone, onToast }: {
   open: boolean; onClose: () => void; onDone: () => void; onToast: (t: any) => void;
 }) {
-  const [orgs, setOrgs]         = useState<{ id: string; name: string }[]>([]);
+  const [orgs, setOrgs]         = useState<{ id: string; name: string; product?: OrgProduct }[]>([]);
   const [orgId, setOrgId]       = useState("");
   const [mode, setMode]         = useState<"subscription" | "oneoff">("subscription");
   const [billingEmail, setBillingEmail] = useState("");
@@ -330,7 +335,7 @@ function StripeInvoiceModal({ open, onClose, onDone, onToast }: {
     if (!open) return;
     setErr(""); setResult(null);
     fetch("/api/admin/organisations").then(r => r.ok ? r.json() : [])
-      .then(d => setOrgs((Array.isArray(d) ? d : (d?.organisations ?? [])).map((o: any) => ({ id: o.id, name: o.name }))));
+      .then(d => setOrgs((Array.isArray(d) ? d : (d?.organisations ?? [])).map((o: any) => ({ id: o.id, name: o.name, product: o.product }))));
     fetch("/api/admin/billing/coupons").then(r => r.ok ? r.json() : { coupons: [] })
       .then(d => setCoupons((d.coupons ?? []).filter((c: any) => c.valid).map((c: any) => ({
         id: c.id,
@@ -354,6 +359,12 @@ function StripeInvoiceModal({ open, onClose, onDone, onToast }: {
         if (d.address?.postalCode) setPostalCode(d.address.postalCode);
       }).catch(() => {});
   }, [open, orgId]);
+
+  // The plan name follows the product the organisation was sold, until somebody types their own.
+  const pickOrg = (id: string) => {
+    setOrgId(id);
+    setPlanName(n => suggestPlanName(n, orgs.find(o => o.id === id)?.product ?? "standard"));
+  };
 
   const setItem = (i: number, k: "description" | "amount", v: string) =>
     setItems(prev => prev.map((it, idx) => idx === i ? { ...it, [k]: v } : it));
@@ -440,7 +451,7 @@ function StripeInvoiceModal({ open, onClose, onDone, onToast }: {
         <div className="px-5 py-5 space-y-4">
           <div>
             <label className={lbl}>Organisation <span className="text-rose-400">*</span></label>
-            <select value={orgId} onChange={e => setOrgId(e.target.value)} className={inp + " w-full"}>
+            <select value={orgId} onChange={e => pickOrg(e.target.value)} className={inp + " w-full"}>
               <option value="">Select…</option>
               {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
@@ -541,7 +552,7 @@ function StripeInvoiceModal({ open, onClose, onDone, onToast }: {
 function ManualModal({ open, onClose, onSaved, existing }: {
   open: boolean; onClose: () => void; onSaved: () => void; existing?: Row | null;
 }) {
-  const [orgs, setOrgs]           = useState<{ id: string; name: string }[]>([]);
+  const [orgs, setOrgs]           = useState<{ id: string; name: string; product?: OrgProduct }[]>([]);
   const [orgId, setOrgId]         = useState(existing?.orgId ?? "");
   const [planName, setPlanName]   = useState(existing?.planName ?? "");
   const [amount, setAmount]       = useState(existing?.planAmountRaw != null ? String(existing.planAmountRaw / 100) : "");
@@ -559,8 +570,14 @@ function ManualModal({ open, onClose, onSaved, existing }: {
   useEffect(() => {
     if (!open || existing) return;
     fetch("/api/admin/organisations").then(r => r.ok ? r.json() : [])
-      .then(d => setOrgs((Array.isArray(d) ? d : (d?.organisations ?? [])).filter((o: any) => !o.subId).map((o: any) => ({ id: o.id, name: o.name }))));
+      .then(d => setOrgs((Array.isArray(d) ? d : (d?.organisations ?? [])).filter((o: any) => !o.subId).map((o: any) => ({ id: o.id, name: o.name, product: o.product }))));
   }, [open, existing]);
+
+  // The plan name follows the product the organisation was sold, until somebody types their own.
+  const pickOrg = (id: string) => {
+    setOrgId(id);
+    setPlanName(n => suggestPlanName(n, orgs.find(o => o.id === id)?.product ?? "standard"));
+  };
 
   const handleSubmit = async () => {
     setErr("");
@@ -604,7 +621,7 @@ function ManualModal({ open, onClose, onSaved, existing }: {
             <label className="text-xs text-stone-400 block mb-1.5">Organisation <span className="text-rose-400">*</span></label>
             {orgs.length === 0
               ? <div className="px-3 py-2.5 rounded-lg border border-stone-700 bg-stone-800/40 text-xs text-stone-400">All organisations already have a subscription.</div>
-              : <select value={orgId} onChange={e => setOrgId(e.target.value)} className={inp}><option value="">Select…</option>{orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
+              : <select value={orgId} onChange={e => pickOrg(e.target.value)} className={inp}><option value="">Select…</option>{orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
           </div>
         )}
         <div><label className="text-xs text-stone-400 block mb-1.5">Plan name <span className="text-rose-400">*</span></label><input value={planName} onChange={e => setPlanName(e.target.value)} placeholder="e.g. Annual Pro" className={inp} /></div>
@@ -899,6 +916,7 @@ export default function CustomersPage() {
                           {c.name}
                         </Link>
                         {c.email && <p className="text-[11px] text-stone-500 truncate max-w-[160px]">{c.email}</p>}
+                        {c.product === "dyeing" && <div className="mt-0.5"><SuiteLabel /></div>}
                         <div className="mt-0.5">
                           {c.accountRef
                             ? <span className="font-mono text-[10px] text-violet-400/70 bg-violet-500/10 px-1.5 py-0.5 rounded">{c.accountRef}</span>
@@ -999,7 +1017,7 @@ export default function CustomersPage() {
 
                       {/* Modules */}
                       <td className="px-4 py-3">
-                        <ModulesDropdown orgId={c.orgId} enabledModules={c.enabledModules}
+                        <ModulesDropdown orgId={c.orgId} enabledModules={c.enabledModules} product={c.product}
                           onDone={(message, ok) => { if (ok) load(); setToast({ type: ok ? "success" : "error", message }); }} />
                       </td>
 
