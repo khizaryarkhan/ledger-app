@@ -334,3 +334,6 @@ export function useData() {
   if (!ctx) throw new Error("useData must be used within DataProvider");
   return ctx;
 }
+
+/** The same, or null on the few screens outside the app shell (the floor login). */
+export const useOptionalData = () => useContext(DataContext);
