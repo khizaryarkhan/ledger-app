@@ -1,0 +1,146 @@
+/** The dyehouse guide: ten short tasks, in the order a job moves. Button and screen names are the ones on screen (tests/guide-dyeing.test.ts checks the links). */
+
+import type { GuideContent } from "@/components/guide";
+
+const at = (href: string, label: string) => `<a class="text-sky-400 hover:underline" href="${href}">${label}</a>`;
+const S = "/supply-chain";
+
+export const DYEING_GUIDE: GuideContent = {
+  title: "Dyehouse guide",
+  subtitle: "How to take a job from the customer's sample to the paid invoice. Each part is one task. My Work always shows what is waiting for you.",
+  sections: [
+    {
+      id: "sample", title: "Test a sample", icon: "Package",
+      intro: "A small piece the customer sends before the bulk fabric. It is never counted as stock.",
+      blocks: [
+        { type: "steps", items: [
+          `Open ${at(`${S}/samples`, "Samples")} and press <b>Receive a sample</b>. Give the customer and the colour wanted. If you are not sure what the fabric is, leave Fabric as <b>Not known yet</b>.`,
+          "The lab opens the sample and presses <b>Test the fabric</b>: fibres, GSM, width.",
+          "At the end of the test, confirm the fabric or choose the right one. What the store first wrote stays visible.",
+        ] },
+        { type: "callout", tone: "info", text: "A test is never changed after it is saved. Press Test again to record a new one." },
+      ],
+    },
+    {
+      id: "lab-dip", title: "Get a lab dip approved", icon: "FileText",
+      intro: "The customer says yes to a small dyed piece. That one yes prepares everything for the bulk.",
+      blocks: [
+        { type: "steps", items: [
+          "In the sample, press <b>Record a lab dip</b>. Enter each dye as % of fabric weight. The grams, and the ml of solution, are worked out for the piece.",
+          "Print the <b>Weighing sheet</b>, dye the piece, and mark it as sent.",
+          "When the customer answers, press <b>Record the answer</b>: Approved, Adjust or Rejected. After a no, record the next lab dip.",
+          `<b>Approved</b> creates the ${at(`${S}/colour-approvals`, "colour approval")} and its formula, and releases the orders and dye lots waiting for it.`,
+        ] },
+        { type: "bullets", items: [
+          "<b>Colour reading</b>: choose the QTX file from your spectrophotometer to see how far the lab dip is from the standard. Zero is the same colour. Decide on the swatch, not on the number alone.",
+          "<b>Approval card</b>: open the approval and print its card. Keep it with the swatch, or send it to the customer to come back with the fabric.",
+        ] },
+        { type: "callout", tone: "warn", text: "Tick rib, collar or cuff under Also good for only if the customer approved the shade on them too. An order colour waits until all its fabrics are covered." },
+      ],
+    },
+    {
+      id: "order", title: "Enter an order with its colours", icon: "ScrollText",
+      intro: "Do this as soon as the order comes, before any fabric is here.",
+      blocks: [
+        { type: "steps", items: [
+          `Open ${at(`${S}/customer-orders`, "Customer Orders")} and press <b>New order</b>.`,
+          "Give the customer, their order number and the Expected Completion Date.",
+          "Add the fabrics, then one row for each colour with the kg of each fabric.",
+          "Say for each colour whether the lab dip is approved, pending or not needed. A colour already approved is filled in for you.",
+        ] },
+        { type: "callout", tone: "info", text: "The order shows what has arrived, what is in work and what is delivered. Nobody has to update it by hand." },
+      ],
+    },
+    {
+      id: "receive", title: "Receive grey fabric", icon: "Building2",
+      intro: "Follow the customer's gate pass, and record what you really counted and weighed.",
+      blocks: [
+        { type: "steps", items: [
+          `Open ${at(`${S}/customer-stock`, "Receive Goods")} and press <b>Receive goods</b>.`,
+          "Scan the approval card, or choose the customer and their order. The lines fill in by themselves.",
+          "Enter the gate pass number and date, the rolls and weight on the gate pass, and the rolls and weight you received.",
+          "If the difference is more than your limit, choose a reason. Both figures are kept.",
+          "Where it asks <b>Does it look like the approved fabric?</b>, look at the fabric. A No tells the lab to test it.",
+        ] },
+        { type: "callout", tone: "tip", text: "Print lot labels from the list, so the goods can be found by scanning." },
+      ],
+    },
+    {
+      id: "dye-lot", title: "Make a dye lot and split it onto machines", icon: "Kanban",
+      intro: "A dye lot is one customer and one shade. It may take part of a receipt, or several receipts together.",
+      blocks: [
+        { type: "steps", items: [
+          `On the ${at(`${S}/jobs`, "Job Board")}, under goods waiting, press <b>Make the dye lot</b>. Take fewer rolls if the rest should wait.`,
+          "Open the dye lot and press <b>Plan batches</b>. Choose a machine: the split fits its largest and smallest batch.",
+          "Check the day, the liquor ratio and the formula. The formula the customer approved is chosen for you.",
+          `See every machine's day on the ${at(`${S}/schedule`, "Batch Schedule")}. Drag a batch to another day or machine if needed.`,
+        ] },
+        { type: "callout", tone: "info", text: "The Batch Schedule can also suggest an order from light to dark, so machines need less cleaning." },
+      ],
+    },
+    {
+      id: "dye", title: "Weigh, dye and check the shade", icon: "Flame",
+      intro: `The Floor Station has one screen for each place on the floor.`,
+      blocks: [
+        { type: "steps", items: [
+          `<b>Dye kitchen</b>: open the ${at(`${S}/station?station=kitchen`, "station")}, choose the batch and enter what was weighed from each lot. On a computer you can connect a scale and press <b>Take</b>.`,
+          "<b>Machine</b>: press Start. The lab dip, the chemicals and the cleaning of the machine are checked first.",
+          "<b>Shade</b>: record each shade check. If it is off, enter what you added to the bath and check again.",
+          "When the shade matches, press <b>Drain the bath</b>. The dyes and chemicals are now taken out of stock.",
+          "<b>Finishing</b>: record each step. The last step asks for the finished weight of each line.",
+        ] },
+        { type: "callout", tone: "warn", text: "Weigh the finished goods carefully. This weight decides the loss, the delivery and the bill." },
+      ],
+    },
+    {
+      id: "rework", title: "Re-dye, and who pays for it", icon: "RefreshCw",
+      blocks: [
+        { type: "subhead", text: "Still with you" },
+        { type: "p", text: "If a batch fails its check, choose to re-dye it and give the cause. It counts against right first time. The goods are billed once, when they are delivered." },
+        { type: "subhead", text: "Sent back by the customer" },
+        { type: "steps", items: [
+          `Open ${at(`${S}/rework-returns`, "Rework Returns")} and press <b>Record return</b>.`,
+          "Find the original lot, enter the weight, the reason and the work needed.",
+          "Under <b>Whose fault</b>, say who caused it. If it was the customer, open the return afterwards and tick that the rework is charged.",
+          "Press <b>Plan batch</b>. The rework is billed only when it was the customer's fault and you chose to charge.",
+        ] },
+      ],
+    },
+    {
+      id: "loss", title: "Check weight loss against the allowance", icon: "Percent",
+      blocks: [
+        { type: "steps", items: [
+          `Open ${at(`${S}/loads`, "Machine Batches")} and press <b>Loss tolerance</b>. Set one figure for everyone, and a different one for any customer who agreed it.`,
+          "The loss view compares each customer lot with that figure.",
+          `If the loss is above it, press <b>Raise a claim</b> in ${at(`${S}/loss-claims`, "Loss Claims")}, agree the amount with the customer, and issue the credit note.`,
+        ] },
+        { type: "callout", tone: "info", text: "A loss above the allowance is shown, but it never stops the work." },
+      ],
+    },
+    {
+      id: "deliver", title: "Deliver and send the invoice", icon: "Receipt",
+      blocks: [
+        { type: "steps", items: [
+          "Open the dye lot and record the testing report, if this customer needs one.",
+          `Press <b>Deliver to the customer</b>, or <b>New delivery</b> in ${at(`${S}/customer-deliveries`, "Customer Deliveries")}. Print the challan.`,
+          "Press <b>Invoice</b> on the delivery. The price comes from <b>Service rates</b>, which can differ by customer, fabric, dye method, colour and depth.",
+          "Choose the tax: as set on the service, no tax, or another tax rate. The tax and the total are shown before you create the invoice.",
+        ] },
+        { type: "callout", tone: "info", text: "You bill the work, not the fabric. The fabric belongs to the customer and is never in your books." },
+      ],
+    },
+    {
+      id: "reports", title: "Read the right first time report", icon: "BarChart3",
+      blocks: [
+        { type: "p", text: `Open ${at(`${S}/load-reports`, "Batch Reports")} and choose the days. <b>Right first time</b> is the share of batches that needed no re-dye and never failed a check.` },
+        { type: "bullets", items: [
+          "See it by cause, machine, formula, customer, shade, colour and depth, or operator.",
+          "A low figure on one shade usually means its formula needs work. A low figure on one machine points to the machine.",
+          "The figure of a past month can still fall, because a batch may be re-dyed later.",
+          "A fault in the goods you received is listed apart from your own.",
+        ] },
+        { type: "callout", tone: "tip", text: "Fill in the operator on each batch. Without it, the report cannot say who needs help." },
+      ],
+    },
+  ],
+};

@@ -91,6 +91,7 @@ export function MyWork() {
     <ListPage>
       <ListPageHeader title={role === own ? "My work" : `Work for: ${info.label}`} subtitle={info.does}>
         {info.shortcuts.map(s => <Button key={s.href} variant="secondary" size="sm" onClick={() => router.push(s.href)}>{s.label}</Button>)}
+        <Button variant="ghost" size="sm" onClick={() => router.push("/supply-chain/guide")}>How to</Button>
         <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-lg hover:bg-stone-800 text-stone-500"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
       </ListPageHeader>
       <nav aria-label="Whose work" className="flex flex-wrap gap-1.5 border-b border-stone-800 px-6 py-3">

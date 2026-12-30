@@ -3,10 +3,13 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { Settings, BookOpen } from "lucide-react";
+import { useData } from "@/components/data-provider";
+import { hasModule } from "@/lib/modules";
 
 // Configure menu — the gear in the top bar. Settings + Help & Guide moved here
 // from the sidebar footer so it's the same, out-of-the-way place in every module.
 export function ConfigMenu() {
+  const { orgSettings } = useData();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -31,6 +34,12 @@ export function ConfigMenu() {
             className="flex items-center gap-2.5 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800 hover:text-white transition-colors">
             <BookOpen size={14} className="text-stone-500" /> Help &amp; Guide
           </Link>
+          {hasModule(orgSettings?.enabledModules, "customer_stock") && (
+            <Link href="/supply-chain/guide" onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 px-3 py-2 text-[13px] text-stone-200 hover:bg-stone-800 hover:text-white transition-colors">
+              <BookOpen size={14} className="text-stone-500" /> Dyehouse guide
+            </Link>
+          )}
         </div>
       )}
     </div>

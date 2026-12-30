@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-258 screens, grouped by the module that owns them.
+259 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -26,8 +26,9 @@
 - `/accounting/reports/trial-balance`
 - `/accounting/tax-codes`
 
-## customer_stock (17)
+## customer_stock (19)
 
+- `/supply-chain/approval-card/[code]`
 - `/supply-chain/colour-approvals`
 - `/supply-chain/customer-deliveries`
 - `/supply-chain/customer-materials`
@@ -38,6 +39,7 @@
 - `/supply-chain/dye-lots`
 - `/supply-chain/dye-lots/[id]`
 - `/supply-chain/dyehouse`
+- `/supply-chain/guide`
 - `/supply-chain/jobs`
 - `/supply-chain/loss-claims`
 - `/supply-chain/margin`
@@ -50,11 +52,10 @@
 
 - `/supply-chain/edi`
 
-## manufacturing (16)
+## manufacturing (15)
 
 - `/supply-chain`
 - `/supply-chain/adjustments`
-- `/supply-chain/approval-card/[code]`
 - `/supply-chain/bom`
 - `/supply-chain/dashboard`
 - `/supply-chain/formulas`
