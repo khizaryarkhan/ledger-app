@@ -72,7 +72,7 @@ export const organisations = pgTable("organisations", {
   // covers every pre-existing org (core AR/AP/Studio/Accounting); vertical
   // modules like "manufacturing" are opt-in, assigned by a platform admin.
   enabledModules: jsonb("enabled_modules").notNull().default(["receivables", "payables", "studio", "accounting"]),
-  // Shows a Co-Manufacturer organisation as its own product (0184, lib/dyehouse-edition.ts): hides other module tabs. Platform admin sets it.
+  // Shows a Dyeing organisation as its own product (0184, lib/dyehouse-edition.ts): hides other module tabs. Platform admin sets it.
   dyehouseEdition: boolean("dyehouse_edition").notNull().default(false),
   // Version of the inventory-accounting seed template this org was provisioned
   // from (lib/accounting/account-roles.ts TEMPLATE_VERSION). null = not yet.
@@ -2052,7 +2052,7 @@ export const apItems = pgTable("ap_items", {
   weightPerUnitKg:   numeric("weight_per_unit_kg", { precision: 18, scale: 6 }),
   allergens:         text("allergens").array(),
   // 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of
-  // Products & Services and every item picker; listed under Co-Manufacturer > Customer Materials.
+  // Products & Services and every item picker; listed under Dyeing > Customer Materials.
   customerMaterial:  boolean("customer_material").notNull().default(false),
   // 0173: a customer material as picks (lib/dyeing/material-spec.ts); the name is built from them. NULL = typed before 0173.
   materialSpec:      jsonb("material_spec"),

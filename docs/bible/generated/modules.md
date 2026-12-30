@@ -68,10 +68,10 @@ A module is a unit an organisation buys or has switched on. An organisation's `e
 - Pages owned: `/supply-chain/edi`
 - API routes owned: `/api/edi`
 
-## customer_stock — Co-manufacturing
+## customer_stock — Dyeing
 
 - Opt-in module (an admin switches it on per organisation)
-- Work on goods a customer owns (tolling, contract processing, co-packing, consignment): the Co-Manufacturer workspace, with customer materials and stock tracked by lot, never on your books
+- Dye work on fabric your customers own: the Dyeing workspace, with customer materials and stock tracked by lot, never on your books
 - Home screen: `/supply-chain/customer-stock`
 - Pages owned: `/supply-chain/customer-stock`, `/supply-chain/customer-deliveries`, `/supply-chain/loss-claims`, `/supply-chain/on-time`, `/supply-chain/guide`, `/supply-chain/approval-card`, `/supply-chain/my-work`, `/supply-chain/jobs`, `/supply-chain/customer-orders`, `/supply-chain/colour-approvals`, `/supply-chain/samples`, `/supply-chain/dye-lots`, `/supply-chain/rework-returns`, `/supply-chain/customer-statement`, `/supply-chain/margin`, `/supply-chain/customer-materials`, `/supply-chain/dyehouse`
 - API routes owned: `/api/production/margin`, `/api/customer-stock`

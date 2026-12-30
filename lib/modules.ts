@@ -23,7 +23,7 @@ export const MODULES: Record<ModuleKey, { label: string; core: boolean; descript
   resources:     { label: "Resource Management",    core: false, description: "Schedule people and equipment against projects and production orders" },
   pax_console:   { label: "PAX Intelligence",       core: false, description: "Chat with your books using your own AI model, within your own permissions" },
   edi:           { label: "EDI",                    core: false, description: "Exchange purchase orders and other trade documents with trading partners as X12 files" },
-  customer_stock: { label: "Co-manufacturing",  core: false, description: "Work on goods a customer owns (tolling, contract processing, co-packing, consignment): the Co-Manufacturer workspace, with customer materials and stock tracked by lot, never on your books" },
+  customer_stock: { label: "Dyeing",  core: false, description: "Dye work on fabric your customers own: the Dyeing workspace, with customer materials and stock tracked by lot, never on your books" },
 };
 
 export function isModuleKey(v: unknown): v is ModuleKey {

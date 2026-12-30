@@ -434,7 +434,7 @@ export default function CustomerDetailPage() {
             onChange={(e) => toggleEdition(e.target.checked)} />
           <div>
             <span className="text-[13px] font-medium text-stone-100">Dyehouse edition</span>
-            <p className="text-[11px] text-stone-500 leading-snug mt-0.5">Shows only the Co-Manufacturer and Accounting tabs, a short Create menu, and opens on the Dyehouse Dashboard. Hides screens, does not lock them. Needs Co-manufacturing.</p>
+            <p className="text-[11px] text-stone-500 leading-snug mt-0.5">Shows only the Dyeing and Accounting tabs, a short Create menu, and opens on the Dyehouse Dashboard. Hides screens, does not lock them. Needs Dyeing.</p>
           </div>
         </label>
       </Card>

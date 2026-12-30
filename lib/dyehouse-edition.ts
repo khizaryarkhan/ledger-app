@@ -1,5 +1,5 @@
 /**
- * Dyehouse edition (pure, client-safe): an organisation that bought the Co-Manufacturer module can be shown as its own product.
+ * Dyehouse edition (pure, client-safe): an organisation that bought the Dyeing module can be shown as its own product.
  * It only HIDES: the other module tabs, the long Create menu and the receivables dashboard. Modules, permissions and URLs are unchanged,
  * so this is never a security control.
  */
@@ -7,7 +7,7 @@
 /** The workspaces whose tabs stay. Accounting stays for the bank, the ledger and the financial reports. */
 export const EDITION_WORKSPACES: readonly string[] = ["processing", "accounting"];
 
-/** On only when a platform admin switched it on AND the organisation (and this person's role) can open Co-Manufacturer. */
+/** On only when a platform admin switched it on AND the organisation (and this person's role) can open Dyeing. */
 export function isDyehouseEdition(flag: boolean | null | undefined, modules: readonly string[] | null | undefined): boolean {
   return !!flag && !!modules?.includes("customer_stock");
 }

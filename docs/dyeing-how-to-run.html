@@ -52,16 +52,16 @@
 <h2 class="pb">2. One-time setup</h2>
 <p>Do these once. A large organisation will do the first three through an administrator.</p>
 <ol>
-  <li><strong>Switch the module on.</strong> In the Admin Portal, open the organisation and tick <em>Co-manufacturing</em> in the Modules card. It also needs <em>Manufacturing &amp; Production</em>.</li>
+  <li><strong>Switch the module on.</strong> In the Admin Portal, open the organisation and tick <em>Dyeing</em> in the Modules card. It also needs <em>Manufacturing &amp; Production</em>.</li>
   <li><strong>Create the machines (Work Centres).</strong> One work centre per machine type, with its largest batch, smallest batch, unit, hours per batch and number of identical machines.</li>
-  <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a <em>Customer Material</em> (Co-Manufacturer, then Customer Materials, counted in kg; it never appears in Products &amp; Services or in any item picker); each dye and chemical as a stocked <em>Raw Material</em>, with stock received (goods receipt, or opening stock from Stock Adjustments) so there is something to use up; and a <em>Service</em> item with an income account for the processing charge.</li>
+  <li><strong>Create the items.</strong> You need three kinds: the customer's fabric as a <em>Customer Material</em> (Dyeing, then Customer Materials, counted in kg; it never appears in Products &amp; Services or in any item picker); each dye and chemical as a stocked <em>Raw Material</em>, with stock received (goods receipt, or opening stock from Stock Adjustments) so there is something to use up; and a <em>Service</em> item with an income account for the processing charge.</li>
   <li><strong>Create the customers</strong> in the normal Customers list.</li>
   <li><strong>Set service rates</strong> (Customer Deliveries, then Service rates): a rate per kg, per customer or for everyone, with an optional minimum charge.</li>
   <li><strong>Set utility rates</strong> (Machine Batches, then Utility rates, admins): what a unit of power, steam, water and effluent costs, so each batch's cost to run can be worked out.</li>
   <li><strong>Set a loss tolerance</strong> (Machine Batches, then Loss tolerance): a percentage per customer, or one default for the organisation. With none set, loss is only reported.</li>
 </ol>
 
-<figure><img src="dyeing-guide-images/01-module.png"><figcaption>Figure 1. The Modules card in the Admin Portal. Co-manufacturing is the last box; it opens the Co-Manufacturer workspace.</figcaption></figure>
+<figure><img src="dyeing-guide-images/01-module.png"><figcaption>Figure 1. The Modules card in the Admin Portal. Dyeing is the last box; it opens the Dyeing workspace.</figcaption></figure>
 
 <h3>Machines and capacity</h3>
 <p>This is where machine capacity is recorded. <em>Largest batch</em> is the most the machine takes at once; <em>Smallest batch</em> is the point below which a batch is flagged as short; <em>Identical machines</em> is how many of the same machine run side by side.</p>
@@ -71,7 +71,7 @@
 </div>
 
 <h3>Customer materials</h3>
-<p>The goods your customers send you are items, but they are never yours to buy, sell or cost. They live under <em>Customer Materials</em>, in the Co-Manufacturer workspace, and nowhere else: they are left out of Products &amp; Services, the invoice, bill and purchase order pickers, the formula ingredient list and the stock reports. Receiving customer goods and service rates choose from this list only. Create each one here: your own items and customer materials never move from one list to the other.</p>
+<p>The goods your customers send you are items, but they are never yours to buy, sell or cost. They live under <em>Customer Materials</em>, in the Dyeing workspace, and nowhere else: they are left out of Products &amp; Services, the invoice, bill and purchase order pickers, the formula ingredient list and the stock reports. Receiving customer goods and service rates choose from this list only. Create each one here: your own items and customer materials never move from one list to the other.</p>
 <div class="two">
 <figure><img src="dyeing-guide-images/03a-materials-list.jpg"><figcaption>Figure 4. Customer Materials: the kinds of goods customers send.</figcaption></figure>
 <figure><img src="dyeing-guide-images/03b-new-material.jpg"><figcaption>Figure 5. New customer material: a name, an optional code and category, and the unit it is counted in.</figcaption></figure>
@@ -174,7 +174,7 @@
 
 <h2 class="pb">4. Reports</h2>
 <p>Batch Reports covers batches finished in a chosen period, by machine, by formula and by customer: batches, re-runs, kg in and out, loss, fill (how full the batches were against the machine's largest batch), hours run and output per hour, and re-runs by reason.</p>
-<figure><img src="dyeing-guide-images/27-batch-reports-total.jpg"><figcaption>Figure 26. Batch Reports for MSQ (Co-Manufacturer workspace): 10 batches, 3,666.67 kg in, 3,452 kg out, loss 5.85%, right first time 100% (10 of 10). The FM-0002 row shows ingredient cost 1,606.00 (2.3275 per kg out), cost to run 420.00 and a total of 2.9362 per kg out.</figcaption></figure>
+<figure><img src="dyeing-guide-images/27-batch-reports-total.jpg"><figcaption>Figure 26. Batch Reports for MSQ (Dyeing workspace): 10 batches, 3,666.67 kg in, 3,452 kg out, loss 5.85%, right first time 100% (10 of 10). The FM-0002 row shows ingredient cost 1,606.00 (2.3275 per kg out), cost to run 420.00 and a total of 2.9362 per kg out.</figcaption></figure>
 <p><strong>Ingredient cost</strong> is what the dyes and chemicals used up by those batches cost. <strong>Cost per unit out</strong> is that cost divided by what came out of the batches whose cost is known, so a batch with no formula does not dilute it. <strong>Cost to run</strong> is machine labour, overhead and utilities. <strong>Total per unit out</strong> adds the two and is measured only over batches whose cost to run is known, with the ingredients those same batches used (here 765.00 + 210.00 over the 283 kg of PB-00006 = 3.4452).</p>
 <div class="note"><strong>Reading the hours.</strong> A batch run for less than a minute has no run time, so it adds its quantity but no hours. Output per hour is calculated only over batches that have a run time. In Figure 26 the hours come from the two batches that were left running while other things were tested, so the output per hour there is a test artefact, not a measure of the winch.</div>
 
@@ -189,7 +189,7 @@
 
 <h2>5. Controls for a large organisation</h2>
 <ul>
-  <li><strong>Roles.</strong> Settings, then Roles: each role gets none, view or edit access per module and a people scope. The Co-Manufacturer screens need the Co-manufacturing module, and the machine screens follow the Manufacturing module.</li>
+  <li><strong>Roles.</strong> Settings, then Roles: each role gets none, view or edit access per module and a people scope. The Dyeing screens need the Dyeing module, and the machine screens follow the Manufacturing module.</li>
   <li><strong>Who can change what.</strong> Creating formulas, service rates and loss claims is for administrators. Planning and running batches, recording trials and delivering need inventory permission.</li>
   <li><strong>Lot identity and traceability.</strong> Every customer lot keeps your lot number and the customer's number. Every batch names the lots it was made from, and each lot's quantity reconciles on the statement.</li>
   <li><strong>Nothing silent.</strong> Loss above tolerance, a lot held by a batch, a machine already running, an unapproved formula and a delivery of goods that failed a check are all refused or flagged with a reason.</li>
@@ -214,7 +214,7 @@
 
 <h2>7. Quick reference</h2>
 <table>
-  <tr><th style="width:34%">Task</th><th>Screen (under the Co-Manufacturer workspace; Work Centres is also in Supply Chain)</th></tr>
+  <tr><th style="width:34%">Task</th><th>Screen (under the Dyeing workspace; Work Centres is also in Supply Chain)</th></tr>
   <tr><td>Machines and capacity</td><td>Work Centres, <code>/supply-chain/work-centres</code></td></tr>
   <tr><td>The kinds of goods customers send</td><td>Customer Materials, <code>/supply-chain/customer-materials</code></td></tr>
   <tr><td>Receive, merge, re-lot customer goods</td><td>Customer-Owned Stock, <code>/supply-chain/customer-stock</code></td></tr>

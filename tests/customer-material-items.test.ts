@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // A customer's material is an item, but never one you trade. These guards pin where it is kept out: the ordinary item lists every picker
-// reads, the stock reports, and the Products register, while the Co-Manufacturer screens can still ask for it.
+// reads, the stock reports, and the Products register, while the Dyeing screens can still ask for it.
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
@@ -53,7 +53,7 @@ describe("customer materials stay out of ordinary item lists", () => {
   });
 });
 
-describe("the Co-Manufacturer screens ask for them", () => {
+describe("the Dyeing screens ask for them", () => {
   it("receiving customer goods and service rates read the customer-material list", () => {
     expect(read("components/customer-stock/receive-drawer.tsx")).toContain("customerMaterial=only");
     expect(read("components/customer-stock/rates-drawer.tsx")).toContain("customerMaterial=only");

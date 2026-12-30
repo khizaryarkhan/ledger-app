@@ -32,7 +32,7 @@ type WC = {
 export function WorkCentreRegister() {
   const { orgSettings } = useData() as any;
   const ccy = orgSettings?.currency ?? "EUR";
-  // The Co-Manufacturer menu names this screen differently. False until the organisation has loaded, so the server and first
+  // The Dyeing menu names this screen differently. False until the organisation has loaded, so the server and first
   // client render agree.
   const { department } = useWorkspaces();
   const inCoManufacturer = !!orgSettings?.enabledModules && department === "processing";

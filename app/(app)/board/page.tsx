@@ -214,7 +214,7 @@ export default function BoardPage() {
 
   const [groupBy, setGroupBy] = useState<"customer" | "project">("customer");
   const [viewMode, setViewMode] = useState<"cards" | "list">("list");
-  // From Co-Manufacturer the board is a list only: it opens on the list and offers no card view.
+  // From Dyeing the board is a list only: it opens on the list and offers no card view.
   const listOnly = useWorkspaces().department === "processing";
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draggingOverStage, setDraggingOverStage] = useState<string | null>(null);

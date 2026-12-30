@@ -51,8 +51,8 @@ describe("cost of rework", () => {
   });
 });
 
-// A page missing from the workspace list opens under Supply Chain's menu instead of Co-Manufacturer's.
-describe("co-manufacturer pages open in their own workspace", () => {
+// A page missing from the workspace list opens under Supply Chain's menu instead of Dyeing's.
+describe("dyeing pages open in their own workspace", () => {
   it("lists every customer_stock page", async () => {
     const { readFileSync } = await import("node:fs");
     const { PAGE_OWNERS } = await import("@/lib/modules");

@@ -8,14 +8,14 @@ const ALL = ["customer_stock", "manufacturing", "accounting", "receivables", "pa
 const hrefs = (modules: string[]) => editionCreateGroups(modules).flatMap(g => g.items.map(i => i.href));
 
 describe("Dyehouse edition", () => {
-  it("needs both the switch and the Co-Manufacturer module", () => {
+  it("needs both the switch and the Dyeing module", () => {
     expect(isDyehouseEdition(true, ALL)).toBe(true);
     expect(isDyehouseEdition(false, ALL)).toBe(false);
     expect(isDyehouseEdition(true, ["receivables"])).toBe(false);
     expect(isDyehouseEdition(undefined, undefined)).toBe(false);
   });
 
-  it("keeps only the Co-Manufacturer and Accounting tabs and lands on the dyehouse", () => {
+  it("keeps only the Dyeing and Accounting tabs and lands on the dyehouse", () => {
     expect(EDITION_WORKSPACES).toEqual(["processing", "accounting"]);
     expect(editionHome(ALL)).toBe("/supply-chain/dyehouse");
     expect(editionHome(["customer_stock"])).toBe("/supply-chain/customer-stock");

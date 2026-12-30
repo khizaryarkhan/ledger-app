@@ -240,7 +240,7 @@ AP — ITEMS / PRODUCTS / SERVICES (synced from QBO/Xero)
 - sourcing_policy: varchar(16) NN =restricted — Where this item may be bought from: "restricted" (only its linked suppliers) | "open" (any supplier, base UoM only, no pack configuration — there is no named vendor whose packaging it could describe). See lib/inventory/sourcing.ts; SAP puts the same indicator on the material master rather than on t…
 - weight_per_unit_kg: numeric(18, 6) — 0135: kilograms in ONE base unit (a litre, a case, a bar) so a BOM's weight check can add up non-mass items; mass units need none. Allergens are a fixed picklist (bom-rules).
 - allergens: text[]
-- customer_material: boolean NN =false — 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of Products & Services and every item picker; listed under Co-Manufacturer > Customer Materials.
+- customer_material: boolean NN =false — 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of Products & Services and every item picker; listed under Dyeing > Customer Materials.
 - material_spec: jsonb — 0173: a customer material as picks (lib/dyeing/material-spec.ts); the name is built from them. NULL = typed before 0173.
 - material_spec_key: text
 - material_aliases: text[]
@@ -2717,7 +2717,7 @@ ORGANISATIONS
 - ai_deletes_enabled: boolean NN =true
 - reporting_enabled: boolean NN =false — enables the Reporting module in the sidebar
 - enabled_modules: jsonb NN — Which product modules this org has access to — see lib/modules.ts. Default covers every pre-existing org (core AR/AP/Studio/Accounting); vertical modules like "manufacturing" are opt-in, assigned by a platform admin.
-- dyehouse_edition: boolean NN =false — Shows a Co-Manufacturer organisation as its own product (0184, lib/dyehouse-edition.ts): hides other module tabs. Platform admin sets it.
+- dyehouse_edition: boolean NN =false — Shows a Dyeing organisation as its own product (0184, lib/dyehouse-edition.ts): hides other module tabs. Platform admin sets it.
 - inventory_template_version: integer — Version of the inventory-accounting seed template this org was provisioned from (lib/accounting/account-roles.ts TEMPLATE_VERSION). null = not yet.
 - last_cron_run: timestamp — Cron run tracking — updated at the end of every cron execution
 - last_cron_stats: jsonb — { escalated, emailsSent, skipped, errors[] }

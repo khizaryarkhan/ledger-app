@@ -95,7 +95,7 @@ function TypeBadge({ t }: { t: string }) {
 }
 
 /**
- * `customerMaterials` is the Co-Manufacturer's register of goods customers send us: the SAME screen, so the two never drift,
+ * `customerMaterials` is Dyeing's register of goods customers send us: the SAME screen, so the two never drift,
  * minus everything that only applies to something we buy or sell (prices, accounts, tax, suppliers) and with the type locked.
  */
 export function ProductsRegister({ customerMaterials = false }: { customerMaterials?: boolean } = {}) {

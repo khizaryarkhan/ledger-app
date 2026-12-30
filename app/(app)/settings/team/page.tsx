@@ -30,7 +30,7 @@ type TeamUser = {
   roleName?: string | null;
   personId?: string | null;  // the staff record every member has (Resources → People)
   department?: string | null;
-  workRole?: string | null;  // the job they do in the dye house (Co-Manufacturer)
+  workRole?: string | null;  // the job they do in the dye house (Dyeing)
 };
 
 type CustomRole = { id: string; name: string; baseRole: string };
@@ -219,7 +219,7 @@ export default function TeamSettingsPage() {
     } finally { setRoleSaving(null); }
   };
 
-  /** Which work list and menu they open on in Co-Manufacturer. It changes nothing about what they may do. */
+  /** Which work list and menu they open on in Dyeing. It changes nothing about what they may do. */
   const changeWorkRole = async (m: TeamUser, workRole: string) => {
     setRoleError(null);
     const res = await fetch("/api/org/users", {

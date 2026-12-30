@@ -105,7 +105,7 @@ export function useWorkspaces() {
     if (typeof window === "undefined") return "ar";
     return ((localStorage.getItem("pa:lastDept") as Department) || "ar");
   });
-  // Reorder suggestions and stock adjustments stay Supply Chain screens too. Chasing money opens the Collections Board; raising an invoice or taking a payment opens a document under /accounting. From Co-Manufacturer it keeps that menu; from every
+  // Reorder suggestions and stock adjustments stay Supply Chain screens too. Chasing money opens the Collections Board; raising an invoice or taking a payment opens a document under /accounting. From Dyeing it keeps that menu; from every
   // other workspace it behaves as before.
   const isBorrowedByProcessing = lastDept === "processing" &&
     (pathname === "/board" || pathname.startsWith("/supply-chain/reorder") || pathname.startsWith("/supply-chain/adjustments") ||
@@ -154,7 +154,7 @@ export function useWorkspaces() {
     ...(on("payables") ? [{ key: "ap", label: "Payables", Icon: Package, href: "/payables/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(manufacturingEnabled ? [{ key: "supplychain", label: "Supply Chain", Icon: Workflow, href: "/supply-chain/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     // Owned by the customer-owned-stock module (which a tolling org already has); its screens are listed in the sidebar.
-    ...(on("customer_stock") ? [{ key: "processing", label: "Co-Manufacturer", Icon: Boxes, href: "/supply-chain/customer-stock", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
+    ...(on("customer_stock") ? [{ key: "processing", label: "Dyeing", Icon: Boxes, href: "/supply-chain/customer-stock", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("accounting") ? [{ key: "accounting", label: "Accounting", Icon: BookOpen, href: "/accounting/dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(resourcesEnabled ? [{ key: "resources", label: "Resources", Icon: CalendarClock, href: "/resources/my-dashboard", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),
     ...(on("pax_console") ? [{ key: "pax", label: "PAX Intelligence", Icon: Sparkles, href: "/pax-console", active: ACTIVE, tile: TILE, tileActive: TILE_ON }] : []),

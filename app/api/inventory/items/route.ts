@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const type = sp.get("type");
   // A customer's goods are never in the ordinary item list: every picker (documents, BOMs, formulas, receiving, products) reads this
-  // route, so leaving them out here keeps them out of all of them. Only the Co-Manufacturer screens ask for them ("only").
+  // route, so leaving them out here keeps them out of all of them. Only the Dyeing screens ask for them ("only").
   const cm = sp.get("customerMaterial");
   const scope = cm === "only" ? eq(apItems.customerMaterial, true) : cm === "include" ? undefined : eq(apItems.customerMaterial, false);
   const base = type ? and(eq(apItems.orgId, orgId!), eq(apItems.productType, type)) : eq(apItems.orgId, orgId!);
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   if (error) return error;
   const b = await req.json().catch(() => ({}));
   // A customer material is created from picks, by its own path (POST /api/inventory/materials).
-  if (b?.customerMaterial === true) return bad("Create a customer material under Co-Manufacturer > Customer Materials.");
+  if (b?.customerMaterial === true) return bad("Create a customer material under Dyeing > Customer Materials.");
   const name = s(b?.name); if (!name) return bad("Item name is required");
   if (await itemNameTaken(orgId!, name)) return bad(duplicateNameMessage(name), 409);
   const meta = kindOf(b?.productType);
