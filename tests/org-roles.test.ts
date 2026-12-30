@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
-  roleAllows, visibleModules, isWriteMethod, canWriteShared, parseRoleInput, wouldRemoveLastAdmin, checkModulesInOrg,
+  roleAllows, visibleModules, isWriteMethod, canWriteShared, parseRoleInput, wouldRemoveLastAdmin, checkModulesInOrg, canInvoiceWork,
 } from "@/lib/roles";
 
 const src = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
@@ -119,5 +119,22 @@ describe("wiring", () => {
   });
   it("AI connections cannot manage roles", () => {
     expect(src("lib/mcp/policy.ts")).toMatch(/"\/api\/org\/roles"/);
+  });
+});
+
+describe("billing the work done on delivered goods", () => {
+  it("is open to admins and to whoever keeps the books", () => {
+    for (const r of ["company_admin", "super_admin", "company_user"]) expect(canInvoiceWork(r, null)).toBe(true);
+    expect(canInvoiceWork("company_user", { modules: { customer_stock: "edit", accounting: "edit" } })).toBe(true);
+  });
+  it("is refused to roles without Accounting, and to every limited login", () => {
+    expect(canInvoiceWork("company_user", { modules: { customer_stock: "edit" } })).toBe(false);
+    expect(canInvoiceWork("company_user", { modules: { customer_stock: "edit", accounting: "view" } })).toBe(false);
+    for (const r of ["rep", "employee", "floor", null]) expect(canInvoiceWork(r, null)).toBe(false);
+  });
+  it("the route asks this rule, before the preview", () => {
+    const s = src("app/api/customer-stock/deliveries/invoice/route.ts");
+    expect(s.indexOf("canInvoiceWork(role, custom)")).toBeGreaterThan(0);
+    expect(s.indexOf("canInvoiceWork(role, custom)")).toBeLessThan(s.indexOf("body?.preview"));
   });
 });

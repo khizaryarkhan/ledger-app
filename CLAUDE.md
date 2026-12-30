@@ -7430,7 +7430,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 ## Tax on documents: one calculation for books, preview and paper (2026-12-30)
 
 - `withTax` (documents.ts) prices every line; `taxPostings` (tax-engine.ts) says what is posted. The printed document and the dyeing invoice preview call the same two. Never work out a document's tax anywhere else: paper used to show an invoice on a tax code with no tax at all.
-- A document may mix tax codes and plain tax rates. The dyeing delivery invoice has a Tax choice (`tax`: empty = each service's own, `none`, `rate:<id>`, `code:<id>`); loss-claim credits still use the service's own tax.
+- A document may mix tax codes and plain tax rates. The dyeing delivery invoice has a Tax choice (`tax`: empty = each service's own, `none`, `rate:<id>`, `code:<id>`); loss-claim credits still use the service's own tax. Who may bill deliveries is `canInvoiceWork` (`lib/roles.ts`): admins, Full Access, or a custom role that edits Accounting.
 
 ## Colour readings and scales (2026-12-30, migration `0191`)
 

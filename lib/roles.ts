@@ -86,6 +86,15 @@ export function canWriteShared(role: Pick<OrgRole, "modules"> | null | undefined
   return Object.values(role.modules).some((a) => a === "edit");
 }
 
+/**
+ * May this person bill the work done on delivered goods? Admins, and whoever keeps the books: the built-in Full Access role, or a custom
+ * role on it that can edit Accounting. A store or floor role without Accounting may deliver, but not bill.
+ */
+export function canInvoiceWork(baseRole: string | null | undefined, custom: Pick<OrgRole, "modules"> | null | undefined): boolean {
+  if (baseRole === "company_admin" || baseRole === "super_admin") return true;
+  return baseRole === "company_user" && (!custom || custom.modules.accounting === "edit");
+}
+
 /** The modules this person can see: the org's, narrowed by the role. */
 export function visibleModules(orgModules: readonly string[], role: Pick<OrgRole, "modules"> | null | undefined): string[] {
   if (!role) return [...orgModules];
