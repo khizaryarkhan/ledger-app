@@ -2628,6 +2628,7 @@ export const labDips = pgTable("lab_dips", {
   saidBy:      varchar("said_by", { length: 80 }),
   reason:      varchar("reason", { length: 20 }),
   answerNote:  varchar("answer_note", { length: 500 }),
+  reading:     jsonb("reading"),                                                   // 0191: DipReading, lib/dyeing/colour-reading.ts
   formulaId:   uuid("formula_id").references((): AnyPgColumn => formulas.id),       // the formula it became when approved
   approvalId:  uuid("approval_id").references(() => colourApprovals.id, { onDelete: "set null" }),
   photoUrl:    text("photo_url"),

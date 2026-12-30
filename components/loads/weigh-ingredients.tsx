@@ -11,6 +11,9 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui";
 import { controlInset, th } from "@/components/form-kit";
 import { fmt, formatDate } from "@/lib/format";
+import { ScaleBar } from "@/components/loads/scale-bar";
+import { useScale } from "@/components/loads/use-scale";
+import { weightFor } from "@/lib/dyeing/scale";
 import { suggestPicks, varianceOf } from "@/lib/dyeing/consumption";
 
 export type IngredientLine = {
@@ -35,6 +38,13 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
   const [take, setTake] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const scale = useScale();
+  const fromScale = (l: IngredientLine, lotId: string) => {
+    const got = weightFor(scale.steady, l.baseUom);
+    if ("why" in got) return setNote(`${l.itemName}: ${got.why}`);
+    set(l.itemId, lotId, String(got.qty));
+    setNote(`${l.itemName}: ${fmt.qty(got.qty)} ${l.baseUom ?? ""} taken from the scale. Save when everything is weighed.`);
+  };
 
   const total = (itemId: string) => Object.values(take[itemId] ?? {}).reduce((s, v) => s + (Number(v) > 0 ? Number(v) : 0), 0);
   const set = (itemId: string, lotId: string, v: string) => { setNote(null); setTake(t => ({ ...t, [itemId]: { ...(t[itemId] ?? {}), [lotId]: v } })); };
@@ -57,6 +67,7 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
 
   return (
     <div className="space-y-3">
+      <ScaleBar scale={scale} />
       {lines.length > 1 && lines.some(l => !total(l.itemId) && l.lots.length > 0) && (
         <div className="flex items-center gap-3">
           <Button variant="secondary" onClick={suggestAll}>Fill all from the plan</Button>
@@ -94,7 +105,7 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
                           <td className="px-2.5 py-1 font-mono text-stone-200">{o.lotNo}{o.supplierBatchNo ? <span className="text-stone-500"> ({o.supplierBatchNo})</span> : null}</td>
                           <td className="px-2.5 py-1 text-stone-400">{o.expiryDate ? formatDate(o.expiryDate) : "—"}</td>
                           <td className="px-2.5 py-1 text-right tabular-nums text-stone-300">{fmt.qty(o.available)}</td>
-                          <td className="px-2 py-1"><input inputMode="decimal" className={`${controlInset} text-right tabular-nums ${over ? "border-rose-700" : ""}`} value={val} title={over ? `Only ${fmt.qty(o.available)} is free in this lot.` : undefined} onChange={e => set(l.itemId, o.lotId, e.target.value)} /></td>
+                          <td className="px-2 py-1"><div className="flex gap-1.5">{scale.on && <Button variant="secondary" aria-label={`Take ${l.itemName} from the scale, lot ${o.lotNo ?? ""}`} onClick={() => fromScale(l, o.lotId)}>Take</Button>}<input inputMode="decimal" aria-label={`${l.itemName}, lot ${o.lotNo ?? ""}`} className={`${controlInset} text-right tabular-nums ${over ? "border-rose-700" : ""}`} value={val} title={over ? `Only ${fmt.qty(o.available)} is free in this lot.` : undefined} onChange={e => set(l.itemId, o.lotId, e.target.value)} /></div></td>
                         </tr>
                       );
                     })}

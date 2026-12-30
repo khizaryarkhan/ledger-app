@@ -2068,6 +2068,7 @@ One small dyed piece sent for a sample, with the amounts it was dyed with frozen
 - said_by: varchar(80)
 - reason: varchar(20)
 - answer_note: varchar(500)
+- reading: jsonb — 0191: DipReading, lib/dyeing/colour-reading.ts
 - formula_id: uuid — the formula it became when approved
 - approval_id: uuid
 - photo_url: text

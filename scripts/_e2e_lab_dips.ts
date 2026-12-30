@@ -114,6 +114,15 @@ async function main() {
     check("two samples renewing one approval at once: one stands, nothing is lost", both.filter(x => x === "").length === 1 && live.length === 2, both.join(" | "));
     check("an answer from next year is refused", /not come yet/.test(await refused(L.answerDip(orgId, both[0] ? pd.id : qd.id, { decision: "Rejected", decidedOn: "2099-01-01", reason: "dark" }, null))));
 
+    // A colour reading
+    const curve = (k: number) => Array.from({ length: 35 }, (_, i) => (10 + i * k).toFixed(3)).join(",");
+    const qtx = `[STANDARD_DATA 0]\nSTD_NAME=Swatch\nSTD_REFLINTERVAL=10,\nSTD_REFLLOW=360,\nSTD_R=${curve(1)}\n[BATCH_DATA 0]\nSTD_NAME=Swatch\nBAT_NAME=Dip\nBAT_REFLINTERVAL=10,\nBAT_REFLLOW=360,\nBAT_R=${curve(1.1)}\n`;
+    await L.saveDipReading(orgId, d1.id, { text: qtx, standard: 0, sample: 1 });
+    const read = (await L.dipsOf(orgId, eq(S.labDips.id, d1.id)))[0].reading;
+    check("a colour reading is kept with its dip", read?.standard === "Swatch" && read.diff.de > 0 && !("sampleR" in read), String(read?.diff.de));
+    check("another organisation cannot write one", /not found/.test(await refused(L.saveDipReading(other.id, d1.id, { text: qtx, standard: 0, sample: 1 }))));
+    check("a file with no reading is refused", /Choose the standard/.test(await refused(L.saveDipReading(orgId, d1.id, { text: "nothing", standard: 0, sample: 1 }))));
+
     // The card
     [ca] = (await L.listApprovals(orgId)).filter(a => a.partyId === partyId && a.shadeId === navy);
     const card = await C.cardToPrint(orgId, ca.id);

@@ -100,7 +100,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
             </Section>
             {s.hasFabric && <Section title="Fabric tests">{s.history.length ? <TestHistory tests={s.history} /> : <p className={t.secondary}>Not tested yet.</p>}</Section>}
             {s.stage !== "test" && <Section title="Lab dips">{s.labDips.length
-              ? <DipHistory dips={s.labDips} live={live} onAnswer={d => setAnswering(d.id)} onPhoto={addPhoto}
+              ? <DipHistory dips={s.labDips} live={live} onAnswer={d => setAnswering(d.id)} onPhoto={addPhoto} onChanged={changed}
                   onRemove={async d => { if (await askConfirm("Remove this lab dip? It has not been sent to the customer.")) dipCall(`/api/customer-stock/lab-dips/${d.id}`, "DELETE", undefined, "Lab dip removed."); }} />
               : <p className={t.secondary}>None dyed yet.</p>}</Section>}
             <Section title="What you can do">

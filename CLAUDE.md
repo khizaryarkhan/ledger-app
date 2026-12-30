@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0190` at `when` `1799800000000`;
+  this silently dropped a table in prod once). Latest is `0191` at `when` `1799900000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7431,3 +7431,8 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 - `withTax` (documents.ts) prices every line; `taxPostings` (tax-engine.ts) says what is posted. The printed document and the dyeing invoice preview call the same two. Never work out a document's tax anywhere else: paper used to show an invoice on a tax code with no tax at all.
 - A document may mix tax codes and plain tax rates. The dyeing delivery invoice has a Tax choice (`tax`: empty = each service's own, `none`, `rate:<id>`, `code:<id>`); loss-claim credits still use the service's own tax.
+
+## Colour readings and scales (2026-12-30, migration `0191`)
+
+- `lib/dyeing/colour-reading.ts` reads QTX files (layout confirmed from published Datacolor files) and gives CMC 2:1 under D65/10 degrees. Its CIE tables are checked against the instrument's own X, Y, Z: never edit them by hand. `saveDipReading` reads the file again on the server. No pass or fail: the swatch decides.
+- `lib/dyeing/scale.ts` reads a scale's text line; `use-scale.ts` is Web Serial (Chrome/Edge on a computer). A weight is taken only when still, and a unit is never assumed. **No real scale has been connected yet.**

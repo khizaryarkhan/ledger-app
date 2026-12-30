@@ -19,6 +19,7 @@ import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { ordersOfLots } from "@/lib/dyeing/order-links";
 import { readPhoto, removeOldPhoto } from "@/lib/dyeing/receipt-photo-server";
 import { colourRef } from "@/lib/dyeing/shades";
+import { QTX_MAX, compare, readQtx, type DipReading } from "@/lib/dyeing/colour-reading";
 import { dipName, nextPlace, readAnswer, readDip, released, sameRecipe, type DipAnswer, type LabRecipe } from "@/lib/dyeing/lab-dips";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -39,13 +40,20 @@ async function commit(steps: unknown[]) {
 
 // ── reading ──
 
+/** The figures without the two curves, which only a later calculation needs. */
+function readingOf(raw: unknown) {
+  if (!raw) return null;
+  const { standardR: _s, sampleR: _p, ...rest } = raw as DipReading;
+  return rest;
+}
+
 export async function dipsOf(orgId: string, where: SQL | undefined) {
   const rows = await db.select({ d: labDips, formulaCode: formulas.code, formulaVersion: formulas.version, approvalNo: colourApprovals.approvalNo }).from(labDips)
     .leftJoin(formulas, eq(formulas.id, labDips.formulaId)).leftJoin(colourApprovals, eq(colourApprovals.id, labDips.approvalId))
     .where(and(eq(labDips.orgId, orgId), where)).orderBy(desc(labDips.round), asc(labDips.option));
   return rows.map(({ d, formulaCode, formulaVersion, approvalNo }) => ({
     id: d.id, sampleId: d.sampleId, round: d.round, option: d.option, recipe: d.recipe as LabRecipe, swatchPlace: d.swatchPlace, note: d.note, sentDate: d.sentDate,
-    decision: d.decision, decidedOn: d.decidedOn, saidBy: d.saidBy, reason: d.reason, answerNote: d.answerNote, photoName: d.photoName,
+    decision: d.decision, decidedOn: d.decidedOn, saidBy: d.saidBy, reason: d.reason, answerNote: d.answerNote, reading: readingOf(d.reading), photoName: d.photoName,
     formula: formulaCode ? `${formulaCode} v${formulaVersion}` : null, approvalNo,
   }));
 }
@@ -332,6 +340,17 @@ export async function dipPhoto(orgId: string, id: string) {
   if (!isUuid(id)) return null;
   const [row] = await db.select({ photoUrl: labDips.photoUrl, photoType: labDips.photoType, photoName: labDips.photoName }).from(labDips).where(and(eq(labDips.orgId, orgId), eq(labDips.id, id))).limit(1);
   return row ?? null;
+}
+/** The file is read again here: what is kept is what it says, not what a browser says it says. */
+export async function saveDipReading(orgId: string, id: string, raw: Raw) {
+  const text = raw?.text;
+  if (typeof text !== "string" || !text.trim()) return fail("Choose the file from the spectrophotometer.");
+  if (text.length > QTX_MAX) fail("This file is too big. Export only the readings you need.");
+  const reading = compare(readQtx(text).readings, Number(raw?.standard), Number(raw?.sample));
+  if (!reading) return fail("Choose the standard and the lab dip's reading.");
+  const done = isUuid(id) ? await db.update(labDips).set({ reading }).where(and(eq(labDips.orgId, orgId), eq(labDips.id, id))).returning({ id: labDips.id }) : [];
+  if (!done.length) fail("Lab dip not found.");
+  return { id, de: reading.diff.de };
 }
 export async function saveDipPhoto(orgId: string, id: string, body: unknown) {
   const was = await dipPhoto(orgId, id);

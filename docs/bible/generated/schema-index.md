@@ -109,7 +109,7 @@
 | journal_entries | 25 | organisations, users | journal_lines |
 | journal_entry_ar_lines | 18 | customers, organisations |  |
 | journal_lines | 22 | accounts, customers, journal_entries, organisations, projects |  |
-| lab_dips | 21 | colour_approvals, dye_samples, formulas, organisations |  |
+| lab_dips | 22 | colour_approvals, dye_samples, formulas, organisations |  |
 | landing_page_requests | 23 | users | lead_contacts, lead_notes, lead_sequence_enrollments, lead_tasks, opportunities |
 | lead_contacts | 8 | landing_page_requests |  |
 | lead_email_templates | 8 | users |  |
