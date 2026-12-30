@@ -7436,3 +7436,5 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 - `lib/dyeing/colour-reading.ts` reads QTX files (layout confirmed from published Datacolor files) and gives CMC 2:1 under D65/10 degrees. Its CIE tables are checked against the instrument's own X, Y, Z: never edit them by hand. `saveDipReading` reads the file again on the server. No pass or fail: the swatch decides.
 - `lib/dyeing/scale.ts` reads a scale's text line; `use-scale.ts` is Web Serial (Chrome/Edge on a computer). A weight is taken only when still, and a unit is never assumed. **No real scale has been connected yet.**
+- `lib/dyeing/waiting-weights.ts`: only WEIGHTS are kept and re-sent after an internet drop, because saving them twice is harmless. Never queue a start, drain, check or step: the first try may have arrived.
+- `lib/guide-dyeing.ts` is the dyehouse guide. Rename a button and `tests/guide-dyeing.test.ts` fails: change the guide with it.

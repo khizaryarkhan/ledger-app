@@ -29,7 +29,8 @@ export function PreflightDrawer({ batchId, onClose, onStarted }: { batchId: stri
     setBusy(true); setErr(null);
     const res = await fetch(`/api/production/batches/${batchId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "Running", overrideReason: reason || undefined }),
-    });
+    }).catch(() => null);
+    if (!res) { setErr("The internet dropped. Close this and look whether the batch has started."); setBusy(false); return; }
     const d = await res.json().catch(() => ({}));
     if (!res.ok) { setErr(d?.error || "Could not start the batch"); setBusy(false); return; }
     onStarted("Batch started");

@@ -35,8 +35,8 @@ type Report = {
 
 const num = "px-2.5 py-1.5 text-right tabular-nums";
 const dash = <span className="text-stone-600">—</span>;
-const pct = (v: number | null) => (v == null ? dash : `${fmt.qty(v)} %`);
-const val = (v: number | null) => (v == null ? dash : fmt.qty(v));
+const pct = (v: number | null) => (v == null ? dash : `${fmt.weight(v)} %`);
+const val = (v: number | null) => (v == null ? dash : fmt.weight(v));
 const daysAgo = (n: number) => { const d = new Date(`${localToday()}T00:00:00`); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 type CostLine = { batches: number; cost: number; uncosted: number };
@@ -55,7 +55,7 @@ function CostOfRework({ c }: { c: ReworkCost }) {
   return (
     <div>
       <h2 className="text-[15px] font-semibold text-stone-100">Cost of rework</h2>
-      <p className={t.secondary}>Ingredients and cost to run of work done twice, in your books' currency. Preventable (internal and dyer's fault): <b className="text-stone-200 tabular-nums">{fmt.num2(c.preventable)}</b>{c.preventablePct != null ? ` (${fmt.qty(c.preventablePct)} % of ${fmt.num2(c.total)} spent on all batches)` : ""}. Of the customer's fault, {c.charged.batches} batch{c.charged.batches === 1 ? " is" : "es are"} marked to charge.</p>
+      <p className={t.secondary}>Ingredients and cost to run of work done twice, in your books' currency. Preventable (internal and dyer's fault): <b className="text-stone-200 tabular-nums">{fmt.num2(c.preventable)}</b>{c.preventablePct != null ? ` (${fmt.weight(c.preventablePct)} % of ${fmt.num2(c.total)} spent on all batches)` : ""}. Of the customer's fault, {c.charged.batches} batch{c.charged.batches === 1 ? " is" : "es are"} marked to charge.</p>
       <table className="w-full text-[13px] mt-2">
         <thead><tr className="border-b border-stone-800"><th className={th}>Kind</th><th className={th}>Cause</th><th className={`${th} text-right`}>Batches</th><th className={`${th} text-right`}>Cost</th></tr></thead>
         <tbody>
@@ -94,8 +94,8 @@ export function LoadReportsPage() {
         <div className="flex flex-wrap items-end gap-4 mt-3">
           <div className="w-40"><Field label="Finished from"><input type="date" className={controlInset} value={from} onChange={e => setFrom(e.target.value)} /></Field></div>
           <div className="w-40"><Field label="to"><input type="date" className={controlInset} value={to} onChange={e => setTo(e.target.value)} /></Field></div>
-          {rep && <p className="text-[13px] text-stone-300 pb-1.5"><b className="tabular-nums">{rep.overall.loads}</b> batch{rep.overall.loads === 1 ? "" : "es"}{rep.overall.reruns > 0 ? ` (${rep.overall.reruns} re-run${rep.overall.reruns === 1 ? "" : "s"}${rep.overall.rerunPct != null ? `, ${fmt.qty(rep.overall.rerunPct)} % of first-time batches` : ""})` : ""}
-            {rep.overall.perUnit.map(u => <span key={u.uom} className="text-stone-400"> · {fmt.qty(u.inQty)} in, {fmt.qty(u.outQty)} out {u.uom}{u.lossPct != null ? `, loss ${fmt.qty(u.lossPct)} %` : ""}</span>)}</p>}
+          {rep && <p className="text-[13px] text-stone-300 pb-1.5"><b className="tabular-nums">{rep.overall.loads}</b> batch{rep.overall.loads === 1 ? "" : "es"}{rep.overall.reruns > 0 ? ` (${rep.overall.reruns} re-run${rep.overall.reruns === 1 ? "" : "s"}${rep.overall.rerunPct != null ? `, ${fmt.weight(rep.overall.rerunPct)} % of first-time batches` : ""})` : ""}
+            {rep.overall.perUnit.map(u => <span key={u.uom} className="text-stone-400"> · {fmt.weight(u.inQty)} in, {fmt.weight(u.outQty)} out {u.uom}{u.lossPct != null ? `, loss ${fmt.weight(u.lossPct)} %` : ""}</span>)}</p>}
         </div>
       </div>
 
@@ -127,7 +127,7 @@ export function LoadReportsPage() {
                         <tbody>{rep.reasons.map(r => (
                           <tr key={r.reason} className="border-b border-stone-800/60 last:border-0">
                             <td className="px-2.5 py-1.5 text-stone-200">{r.label}</td><td className={`${num} text-stone-300`}>{r.loads}</td>
-                            <td className={`${num} text-stone-300`}>{fmt.qty(r.qty)}{r.uoms.length ? <span className="text-stone-600"> {r.uoms.join(", ")}</span> : null}</td><td className={`${num} text-stone-200`}>{pct(r.pctOfFirstTime)}</td>
+                            <td className={`${num} text-stone-300`}>{fmt.weight(r.qty)}{r.uoms.length ? <span className="text-stone-600"> {r.uoms.join(", ")}</span> : null}</td><td className={`${num} text-stone-200`}>{pct(r.pctOfFirstTime)}</td>
                           </tr>
                         ))}</tbody>
                       </table>
@@ -166,11 +166,11 @@ function RightFirstTime({ rft }: { rft: Rft }) {
       {rft.truncated && <div className="rounded-lg border border-amber-700/60 px-3 py-2 text-[13px] text-amber-300">This period has more than {rft.limit.toLocaleString()} first-time batches. Only the earliest are counted: choose a shorter period.</div>}
       <div className="grid gap-4 lg:grid-cols-[minmax(240px,300px)_1fr]">
         <div className="rounded-lg border border-stone-800 px-4 py-3">
-          <div className="text-[34px] leading-none font-semibold text-stone-100 tabular-nums">{o.rftPct == null ? dash : `${fmt.qty(o.rftPct)} %`}</div>
+          <div className="text-[34px] leading-none font-semibold text-stone-100 tabular-nums">{o.rftPct == null ? dash : `${fmt.weight(o.rftPct)} %`}</div>
           <p className="text-[13px] text-stone-300 mt-2"><b className="tabular-nums">{o.right}</b> of <b className="tabular-nums">{o.judged}</b> first-time batch{o.judged === 1 ? "" : "es"} right first time</p>
           {o.misses > 0 && <p className="text-[12px] text-amber-400 mt-0.5">{o.misses} had to be done again or failed a check</p>}
           {o.pending > 0 && <p className="text-[12px] text-stone-400 mt-0.5">{o.pending} on hold, not counted yet</p>}
-          {o.perUnit.map(u => <p key={u.uom} className="text-[12px] text-stone-400 mt-1">By quantity: {fmt.qty(u.rightQty)} of {fmt.qty(u.judgedQty)} {u.uom} ({u.rftPct == null ? "—" : `${fmt.qty(u.rftPct)} %`})</p>)}
+          {o.perUnit.map(u => <p key={u.uom} className="text-[12px] text-stone-400 mt-1">By quantity: {fmt.weight(u.rightQty)} of {fmt.weight(u.judgedQty)} {u.uom} ({u.rftPct == null ? "—" : `${fmt.weight(u.rftPct)} %`})</p>)}
         </div>
         <div>
           <h3 className="text-[13px] font-semibold text-stone-200 mb-1">Why the others were not</h3>
@@ -252,11 +252,11 @@ function Group({ title, desc, rows, machine }: { title: string; desc: string; ro
               <tr key={`${r.key}|${r.uom}`} className="border-b border-stone-800/60 last:border-0">
                 <td className="px-2.5 py-1.5 text-stone-200">{r.label}{r.sub ? <div className="text-[11px] text-stone-500">{r.sub}</div> : null}<span className="text-stone-600">{r.uom ? ` · ${r.uom}` : ""}</span></td>
                 <td className={`${num} text-stone-300`}>{r.loads}</td>
-                <td className={`${num} ${r.reruns ? "text-amber-400" : "text-stone-600"}`}>{r.reruns ? `${r.reruns}${r.rerunPct != null ? ` (${fmt.qty(r.rerunPct)} %)` : ""}` : "—"}</td>
-                <td className={`${num} text-stone-300`}>{fmt.qty(r.inQty)}</td><td className={`${num} text-stone-200`}>{fmt.qty(r.outQty)}</td>
-                <td className={`${num} text-stone-300`}>{fmt.qty(r.lossQty)}{r.lossPct != null ? <span className="text-stone-500"> ({fmt.qty(r.lossPct)} %)</span> : null}</td>
+                <td className={`${num} ${r.reruns ? "text-amber-400" : "text-stone-600"}`}>{r.reruns ? `${r.reruns}${r.rerunPct != null ? ` (${fmt.weight(r.rerunPct)} %)` : ""}` : "—"}</td>
+                <td className={`${num} text-stone-300`}>{fmt.weight(r.inQty)}</td><td className={`${num} text-stone-200`}>{fmt.weight(r.outQty)}</td>
+                <td className={`${num} text-stone-300`}>{fmt.weight(r.lossQty)}{r.lossPct != null ? <span className="text-stone-500"> ({fmt.weight(r.lossPct)} %)</span> : null}</td>
                 {machine && <td className={`${num} text-stone-300`}>{pct(r.avgLoadFactor)}</td>}
-                <td className={`${num} text-stone-300`}>{r.hours > 0 ? fmt.qty(r.hours) : dash}</td><td className={`${num} text-stone-200`}>{val(r.throughput)}</td>
+                <td className={`${num} text-stone-300`}>{r.hours > 0 ? fmt.weight(r.hours) : dash}</td><td className={`${num} text-stone-200`}>{val(r.throughput)}</td>
                 <td className={`${num} text-stone-300`}>{r.ingredientCost > 0 ? fmt.num2(r.ingredientCost) : dash}</td><td className={`${num} text-stone-200`}>{r.costPerUnit == null ? dash : fmt.num2(r.costPerUnit)}</td>
                 <td className={`${num} text-stone-300`}>{r.serviceCost > 0 ? fmt.num2(r.serviceCost) : dash}</td><td className={`${num} text-stone-100 font-medium`}>{r.totalCostPerUnit == null ? dash : fmt.num2(r.totalCostPerUnit)}</td>
                 {machine && <td className={`${num} ${r.downtimeMinutes ? "text-amber-400" : "text-stone-600"}`}>{r.downtimeMinutes || "—"}</td>}

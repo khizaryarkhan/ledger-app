@@ -43,7 +43,8 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
 
   async function act(body: Record<string, unknown>, doing = "Saving…") {
     setBusy(doing); setErr(null); setNote(null);
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    if (!res) { setBusy(null); setErr("The internet dropped. Close this and open it again to see whether it was recorded."); return false; }
     const d = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) { setErr(d?.error || "That did not work"); return false; }

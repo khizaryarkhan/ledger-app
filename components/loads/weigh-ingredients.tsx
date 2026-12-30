@@ -15,6 +15,7 @@ import { ScaleBar } from "@/components/loads/scale-bar";
 import { useScale } from "@/components/loads/use-scale";
 import { weightFor } from "@/lib/dyeing/scale";
 import { suggestPicks, varianceOf } from "@/lib/dyeing/consumption";
+import { dropWaiting, fingerprint, keepWaiting, readWaiting } from "@/lib/dyeing/waiting-weights";
 
 export type IngredientLine = {
   itemId: string; itemName: string; qty: number; baseUom: string | null; onHand: number; short: number;
@@ -33,8 +34,11 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
   const initial = useMemo(() => {
     const t: Record<string, Record<string, string>> = {};
     for (const l of lines) { t[l.itemId] = {}; for (const p of l.weighed?.picks ?? []) t[l.itemId][p.lotId] = String(p.qty); }
+    // Weights typed on this device and not sent yet come before what the server knows.
+    const kept = typeof window === "undefined" ? undefined : readWaiting().find(w => w.batchId === id);
+    for (const l of kept?.lines ?? []) if (t[l.itemId]) t[l.itemId] = Object.fromEntries(l.picks.map(p => [p.lotId, String(p.qty)]));
     return t;
-  }, [lines]);
+  }, [lines, id]);
   const [take, setTake] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -60,9 +64,15 @@ export function WeighIngredients({ id, lines, call, onSaved }: {
     const body = lines
       .map(l => ({ itemId: l.itemId, picks: Object.entries(take[l.itemId] ?? {}).filter(([, v]) => Number(v) > 0).map(([lotId, v]) => ({ lotId, qty: Number(v) })) }))
       .filter(x => x.picks.length);
-    const r = await call(`/api/production/batches/${id}/ingredients`, "PUT", { lines: body });
+    let r: any;
+    try { r = await call(`/api/production/batches/${id}/ingredients`, "PUT", { lines: body }); }
+    catch {
+      keepWaiting({ batchId: id, lines: body, before: fingerprint(lines.map(l => ({ itemId: l.itemId, picks: l.weighed?.picks ?? [] }))) });
+      setSaving(false); setNote("No internet. The weights are kept on this device and are sent when it returns.");
+      return;
+    }
     setSaving(false);
-    if (r) { setNote(body.length ? "Weights saved. They are used when the ingredients are used up." : "Cleared: the plan will be used."); onSaved(); }
+    if (r) { dropWaiting(id); setNote(body.length ? "Weights saved. They are used when the ingredients are used up." : "Cleared: the plan will be used."); onSaved(); }
   }
 
   return (

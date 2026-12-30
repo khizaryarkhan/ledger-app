@@ -19,6 +19,7 @@ import { SUGGESTED_CHECKS } from "@/lib/dyeing/loss";
 import { dueState } from "@/lib/dyeing/job-card";
 import { FinishLoadDrawer } from "@/components/loads/finish-drawer";
 import { WeighIngredients, type IngredientLine } from "@/components/loads/weigh-ingredients";
+import { WaitingWeights } from "@/components/loads/waiting-weights";
 import { StoppageDrawer } from "@/components/batch-schedule";
 
 type Batch = {
@@ -68,7 +69,7 @@ export function FloorStation() {
       const d = await r.json().catch(() => null);
       if (!live) return;
       if (r.ok && Array.isArray(d)) setRows(d); else say(d?.error || "Could not load the batches", "error");
-    }).catch(() => live && say("Could not load the batches", "error"));
+    }).catch(() => live && navigator.onLine && say("Could not load the batches", "error"));
     return () => { live = false; };
   }, [tick]);
   // Another station may have moved a batch along.
@@ -80,7 +81,8 @@ export function FloorStation() {
 
   async function check(b: Batch, name: string, result: "Pass" | "Hold" | "Fail", value: string) {
     setBusy(b.id);
-    const r = await fetch(`/api/production/batches/${b.id}/checks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, result, value, note: "" }) });
+    const r = await fetch(`/api/production/batches/${b.id}/checks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, result, value, note: "" }) }).catch(() => null);
+    if (!r) { setBusy(null); return say(`The internet dropped. Look at the checks of ${b.batchNo} before you record this again.`, "error"); }
     const d = await r.json().catch(() => ({}));
     setBusy(null);
     say(r.ok ? `${b.batchNo}: ${name} ${result.toLowerCase()}.` : d?.error || "Could not record the check", r.ok ? "success" : "error");
@@ -128,6 +130,8 @@ export function FloorStation() {
           </label>
         </div>
       </div>
+
+      <WaitingWeights nameOf={id => all.find(b => b.id === id)?.batchNo ?? "a batch"} onSent={names => { say(`Weights sent: ${names.join(", ")}.`); setTick(x => x + 1); }} />
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {rows === null ? <p className="text-[13px] text-stone-500">Loading…</p> : shown.length === 0 ? (
@@ -224,7 +228,8 @@ function WeighDrawer({ batch, onClose }: { batch: Batch; onClose: () => void }) 
   const url = `/api/production/batches/${batch.id}/ingredients`;
 
   async function load() {
-    const r = await fetch(url);
+    const r = await fetch(url).catch(() => null);
+    if (!r) return setErr("No internet. Open this batch again when it returns.");
     const d = await r.json().catch(() => null);
     if (!r.ok || !d) return setErr(d?.error || "Could not load the ingredients.");
     setConsumed(!!d.consumed); setLines(d.lines ?? []);
