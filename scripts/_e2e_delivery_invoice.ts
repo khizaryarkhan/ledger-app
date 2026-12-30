@@ -42,7 +42,7 @@ async function main() {
   }
   if (!goods || !svc || !party) { console.log("Need an organisation with a home-currency customer, a weight-measured stocked item and a sellable service item on dev; nothing to check."); return; }
   const otherOrg = "00000000-0000-0000-0000-000000000000";
-  const made: { receipts: string[]; lots: string[]; batches: string[]; deliveries: string[]; invoices: string[]; rates: string[]; wc?: string } = { receipts: [], lots: [], batches: [], deliveries: [], invoices: [], rates: [] };
+  const made: { receipts: string[]; lots: string[]; batches: string[]; deliveries: string[]; invoices: string[]; rates: string[]; wc?: string; shade?: string } = { receipts: [], lots: [], batches: [], deliveries: [], invoices: [], rates: [] };
   const entryCount = async () => Number((((await db.execute(sql`select count(*)::int as n from journal_entries where org_id = ${orgId}`)) as any).rows?.[0]?.n) ?? -1);
   const entriesBefore = await entryCount();
   const prevRates = await db.select().from(S.serviceRates).where(eq(S.serviceRates.orgId, orgId));
@@ -111,6 +111,23 @@ async function main() {
     check("another organisation cannot plan or invoice them", !!(await refused(A.planDeliveryInvoice(otherOrg, [d1.id]))) && !!(await refused(A.invoiceFromDeliveries(otherOrg, { deliveryIds: [d1.id], invoiceDate: "2026-12-23" }, null))));
     check("a bad invoice date is refused", !!(await refused(A.invoiceFromDeliveries(orgId, { deliveryIds: [d1.id], invoiceDate: "2026-02-31" }, null))));
 
+    // ── The same goods, priced by the shade they were dyed.
+    const Sh = await import("../lib/dyeing/shades-server");
+    const sh = (await Sh.createShade(orgId, { partyId: party.id, name: `E2E Rate ${Date.now().toString(36)}`, depth: "dark", confirmSimilar: true }, null)).shade!; made.shade = sh.id;
+    await db.insert(S.lotReceiving).values({ lotId: k1.id, orgId, shadeId: sh.id } as any).onConflictDoUpdate({ target: S.lotReceiving.lotId, set: { shadeId: sh.id } as any });
+    const rDark = await R.createRate(orgId, { serviceItemId: svc.id, rate: 4, depth: "dark" }); made.rates.push(rDark.id);
+    check("a second active rate for the same depth is refused", /already exists/.test(String(await refused(R.createRate(orgId, { serviceItemId: svc.id, rate: 5, depth: "dark" })))));
+    check("an unknown colour is refused", /colour/.test(String(await refused(R.createRate(orgId, { serviceItemId: svc.id, rate: 5, colour: "teal-ish" })))));
+    const pDark = await A.planDeliveryInvoice(orgId, [d1.id]);
+    check("a dark shade is billed at the dark rate: 470 x 4 = 1,880", near(pDark.lines[0]?.amount, 1880) && /\(dark\)/.test(pDark.lines[0].description), pDark.lines[0]?.description);
+    const rNavy = await R.createRate(orgId, { serviceItemId: svc.id, rate: 6, colour: "navy" }); made.rates.push(rNavy.id);
+    await Sh.updateShade(orgId, sh.id, { colour: "navy" });
+    check("once its colour is recorded, the navy rate wins", near((await A.planDeliveryInvoice(orgId, [d1.id])).lines[0]?.amount, 2820));
+    check("another organisation cannot change the shade", !!(await refused(Sh.updateShade(otherOrg, sh.id, { colour: "red" }))));
+    await R.updateRate(orgId, rDark.id, { rate: 4.5 });
+    check("changing only the price keeps the depth on the rate", (await R.listRates(orgId)).find(r => r.id === rDark.id)?.depth === "dark");
+    for (const id of [rDark.id, rNavy.id]) await R.updateRate(orgId, id, { status: "Inactive" });
+
     const inv = await A.invoiceFromDeliveries(orgId, { deliveryIds: [d1.id, d2.id], invoiceDate: "2026-12-23", reference: "E2E-REF" }, null);
     made.invoices.push(inv.id);
     check("an invoice was posted with a number", !!inv.docNumber && inv.lines === 1 && near(inv.total, 2370), `${inv.docNumber}`);
@@ -166,6 +183,7 @@ async function main() {
     if (made.wc) await db.delete(S.workCentres).where(eq(S.workCentres.id, made.wc)).catch(() => {});
     if (made.lots.length) await db.delete(S.inventoryMovements).where(inArray(S.inventoryMovements.lotId, made.lots)).catch(() => {});
     if (made.lots.length) await db.delete(S.inventoryLots).where(inArray(S.inventoryLots.id, made.lots)).catch(() => {});
+    if (made.shade) await db.delete(S.shades).where(eq(S.shades.id, made.shade)).catch(() => {});
     if (made.receipts.length) await db.delete(S.clientReceipts).where(inArray(S.clientReceipts.id, made.receipts)).catch(() => {});
     await db.delete(S.serviceRates).where(eq(S.serviceRates.orgId, orgId)).catch(() => {});
     if (prevRates.length) await db.insert(S.serviceRates).values(prevRates).catch(() => {});

@@ -14,10 +14,14 @@ import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } 
 import { askConfirm } from "@/lib/dialogs";
 import { fmt } from "@/lib/format";
 import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
-import { RATE_BASES } from "@/lib/dyeing/rates";
+import { RATE_BASES, workLabel } from "@/lib/dyeing/rates";
+import { PROCESSES } from "@/lib/dyeing/receiving";
+import { COLOURS, DEPTHS } from "@/lib/dyeing/shades";
+
+const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 type Rate = {
-  id: string; partyId: string | null; partyName: string | null; goodsItemId: string | null; goodsName: string | null; serviceItemId: string; serviceName: string | null;
+  id: string; partyId: string | null; partyName: string | null; goodsItemId: string | null; goodsName: string | null; colour: string | null; depth: string | null; process: string | null; serviceItemId: string; serviceName: string | null;
   basis: string; rate: number; minCharge: number | null; status: string; note: string | null;
 };
 type Pick = { id: string; name: string };
@@ -27,7 +31,7 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
   const [services, setServices] = useState<Pick[]>([]);
   const [goods, setGoods] = useState<Pick[]>([]);
   const [parties, setParties] = useState<Pick[]>([]);
-  const [f, setF] = useState({ partyId: "", goodsItemId: "", serviceItemId: "", basis: "qty_out", rate: "", minCharge: "" });
+  const [f, setF] = useState({ partyId: "", goodsItemId: "", colour: "", depth: "", process: "", serviceItemId: "", basis: "qty_out", rate: "", minCharge: "" });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -60,7 +64,7 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
   }
   async function add() {
     const ok = await call("/api/customer-stock/rates", "POST", {
-      partyId: f.partyId || null, goodsItemId: f.goodsItemId || null, serviceItemId: f.serviceItemId, basis: f.basis,
+      partyId: f.partyId || null, goodsItemId: f.goodsItemId || null, colour: f.colour || null, depth: f.depth || null, process: f.process || null, serviceItemId: f.serviceItemId, basis: f.basis,
       rate: f.rate === "" ? null : Number(f.rate), minCharge: f.minCharge === "" ? null : Number(f.minCharge),
     });
     if (ok) setF(p => ({ ...p, rate: "", minCharge: "" }));
@@ -72,19 +76,20 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
 
   return (
     <Drawer title="Service rates" size="2xl" onClose={onClose}
-      subtitle="What a customer is charged for the work done on their goods. The most specific rule wins: this customer and these goods, then this customer, then these goods, then everyone."
+      subtitle="What a customer is charged for the work done on their goods. The most specific rule wins: customer first, then goods, dye method, colour and depth."
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       <div className="space-y-6">
         <Section title="Rates">
           {rates === null ? <p className="text-[13px] text-stone-500">Loading…</p> : rates.length === 0 ? <p className={t.secondary}>No rates yet. Add one below: invoices can only be made for goods that have a rate.</p> : (
             <div className="rounded-lg border border-stone-800 overflow-hidden">
               <table className="w-full text-[12px]">
-                <thead><tr className="border-b border-stone-800"><th className={th}>Customer</th><th className={th}>Goods</th><th className={th}>Service billed</th><th className={th}>Charged on</th><th className={`${th} text-right`}>Rate</th><th className={`${th} text-right`}>Minimum</th><th className={th}>Status</th><th className="w-16" /></tr></thead>
+                <thead><tr className="border-b border-stone-800"><th className={th}>Customer</th><th className={th}>Goods</th><th className={th}>Kind of work</th><th className={th}>Service billed</th><th className={th}>Charged on</th><th className={`${th} text-right`}>Rate</th><th className={`${th} text-right`}>Minimum</th><th className={th}>Status</th><th className="w-16" /></tr></thead>
                 <tbody>
                   {rates.map(r => (
                     <tr key={r.id} className={`border-b border-stone-800/60 last:border-0 ${r.status === "Inactive" ? "opacity-50" : ""}`}>
                       <td className="px-2.5 py-1.5 text-stone-200">{r.partyName ?? <span className="text-stone-500">Everyone</span>}</td>
                       <td className="px-2.5 py-1.5 text-stone-300">{r.goodsName ?? <span className="text-stone-500">Any goods</span>}</td>
+                      <td className="px-2.5 py-1.5 text-stone-300">{title(workLabel(r)) || <span className="text-stone-500">Any work</span>}</td>
                       <td className="px-2.5 py-1.5 text-stone-300">{r.serviceName}</td>
                       <td className="px-2.5 py-1.5 text-stone-400">{(RATE_BASES as Record<string, string>)[r.basis] ?? r.basis}</td>
                       <td className="px-2.5 py-1.5 text-right tabular-nums text-stone-200">{fmt.num2(r.rate)}</td>
@@ -101,10 +106,15 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
           )}
         </Section>
 
-        <Section title="Add a rate" desc="Leave the customer or goods empty to cover everyone or any goods. Only one active rate can exist for each customer and goods pair.">
+        <Section title="Add a rate" desc="Leave a field empty to cover everything. A rate for a colour or depth needs that recorded on the shade, and a rate for a dye method needs the method on the dye lot.">
           <div className="grid grid-cols-2 gap-4">
             <Field label="Customer"><SelectField inset value={f.partyId} onChange={e => setF(p => ({ ...p, partyId: e.target.value }))}><option value="">Everyone</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
             <Field label="Goods"><SelectField inset value={f.goodsItemId} onChange={e => setF(p => ({ ...p, goodsItemId: e.target.value }))}><option value="">Any goods</option>{goods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
+            <Field label="Dye method"><SelectField inset value={f.process} onChange={e => setF(p => ({ ...p, process: e.target.value }))}><option value="">Any method</option>{PROCESSES.map(p => <option key={p} value={p}>{p}</option>)}</SelectField></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Depth"><SelectField inset value={f.depth} onChange={e => setF(p => ({ ...p, depth: e.target.value }))}><option value="">Any</option>{DEPTHS.map(d => <option key={d} value={d}>{title(d)}</option>)}</SelectField></Field>
+              <Field label="Colour"><SelectField inset value={f.colour} onChange={e => setF(p => ({ ...p, colour: e.target.value }))}><option value="">Any</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}</SelectField></Field>
+            </div>
             <Field label="Service to bill" required hint="A service or other non-stock item with an income account. Billing it never moves stock.">
               <SelectField inset value={f.serviceItemId} onChange={e => setF(p => ({ ...p, serviceItemId: e.target.value }))}><option value="">{services.length ? "Choose…" : "No service item available"}</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
             </Field>

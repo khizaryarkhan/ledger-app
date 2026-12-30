@@ -138,3 +138,19 @@ describe("source guards", () => {
     expect(readFileSync("lib/dyeing/reports-server.ts", "utf8")).toMatch(/rftReport\(/);
   });
 });
+
+describe("RFT by shade, colour and operator", () => {
+  const loads = [
+    L({ shadeId: "s1", shade: "Midnight", colour: "navy", depth: "dark", operator: "Ali  Khan" }),
+    L({ shadeId: "s2", shade: "Ink", colour: "navy", depth: "dark", operator: "ali khan", rerunReasons: ["uneven"] }),
+    L({ shadeId: "s3", shade: "Sky", depth: "light" }), L(),
+  ];
+  it("keeps two shades apart but adds them up under their colour and depth", () => {
+    expect(rftBy(loads, "shade").find(r => r.key === "s2")).toMatchObject({ label: "Ink", sub: "Customer One \u00b7 dark", rftPct: 0 });
+    expect(rftBy(loads, "colour").find(r => r.label === "Dark navy")).toMatchObject({ firstTime: 2, rftPct: 50 });
+    expect(rftBy(loads, "colour").map(r => r.label)).toContain("Light colour not set");
+  });
+  it("reads one person typed two ways as one, and says when nobody was recorded", () => {
+    expect(rftBy(loads, "operator").map(r => [r.label, r.firstTime])).toEqual([["Ali Khan", 2], ["Nobody recorded", 2]]);
+  });
+});

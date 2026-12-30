@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0188` at `when` `1799600000000`;
+  this silently dropped a table in prod once). Latest is `0189` at `when` `1799700000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7414,3 +7414,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Lab weights are never rounded (`labAmount`): do not use `roundQty` or `scaleFormula` for a 10 g piece.
 - An order or dye lot approved by hand with "None of these" has no colour approval behind it. Withdrawing never changes orders or dye lots.
 - Check: `scripts/_e2e_lab_dips.ts`. Not built: QR card, scan to receive, formula carried to planning, Off/Warn/Hold (slice 3); history and renewal (slice 4).
+
+## Colour and shade are two fields; rates by kind of work (2026-12-30, migration `0189`)
+
+- `shades.name` is the CUSTOMER's name for a shade (Midnight Navy), `shades.colour` the plain colour from a fixed list (navy) and `shades.depth` light/medium/dark. Prices, reports and searches group by colour and depth, never by the name. Colour may be blank on older shades.
+- `service_rates` may name a dye method, colour and depth. Order of precedence: customer, goods, dye method, colour, depth (`pickRule`); a rule never applies to work that is not on record, and a blend meeting two rules equally gets the dearer. Not built: add-on charges for finishes (one rate per delivery line).
+- Right first time is also by shade, by colour and depth, and by operator (batches' typed `operator`).

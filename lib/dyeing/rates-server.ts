@@ -9,7 +9,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { apItems, parties, serviceRates } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
-import { rateError, type RateRule } from "@/lib/dyeing/rates";
+import { rateError, workError, type RateRule } from "@/lib/dyeing/rates";
 
 const num = (v: unknown) => Number(v ?? 0);
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -17,7 +17,7 @@ const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isUuid = (v: unknown): v is string => typeof v === "string" && uuidRe.test(v);
 const isDup = (e: any) => String(e?.code ?? e?.cause?.code ?? "") === "23505" || /duplicate key/i.test(String(e?.message ?? ""));
 
-export type RateInput = { partyId?: unknown; goodsItemId?: unknown; serviceItemId?: unknown; basis?: unknown; rate?: unknown; minCharge?: unknown; note?: unknown; status?: unknown };
+export type RateInput = { partyId?: unknown; goodsItemId?: unknown; colour?: unknown; depth?: unknown; process?: unknown; serviceItemId?: unknown; basis?: unknown; rate?: unknown; minCharge?: unknown; note?: unknown; status?: unknown };
 
 export async function listRates(orgId: string) {
   const rows = await db.select().from(serviceRates).where(eq(serviceRates.orgId, orgId)).orderBy(asc(serviceRates.createdAt));
@@ -30,7 +30,7 @@ export async function listRates(orgId: string) {
   return rows.map(r => ({
     id: r.id, partyId: r.partyId, partyName: r.partyId ? names.get(r.partyId) ?? null : null,
     goodsItemId: r.goodsItemId, goodsName: r.goodsItemId ? names.get(r.goodsItemId) ?? null : null,
-    serviceItemId: r.serviceItemId, serviceName: names.get(r.serviceItemId) ?? null,
+    colour: r.colour, depth: r.depth, process: r.process, serviceItemId: r.serviceItemId, serviceName: names.get(r.serviceItemId) ?? null,
     basis: r.basis, rate: num(r.rate), minCharge: r.minCharge == null ? null : num(r.minCharge), status: r.status, note: r.note,
   }));
 }
@@ -38,7 +38,7 @@ export async function listRates(orgId: string) {
 /** The active rules as the pure planner wants them. */
 export async function activeRules(orgId: string): Promise<RateRule[]> {
   const rows = await db.select().from(serviceRates).where(and(eq(serviceRates.orgId, orgId), eq(serviceRates.status, "Active")));
-  return rows.map(r => ({ id: r.id, partyId: r.partyId, goodsItemId: r.goodsItemId, serviceItemId: r.serviceItemId, basis: r.basis as RateRule["basis"], rate: num(r.rate), minCharge: r.minCharge == null ? null : num(r.minCharge) }));
+  return rows.map(r => ({ id: r.id, partyId: r.partyId, goodsItemId: r.goodsItemId, colour: r.colour, depth: r.depth, process: r.process, serviceItemId: r.serviceItemId, basis: r.basis as RateRule["basis"], rate: num(r.rate), minCharge: r.minCharge == null ? null : num(r.minCharge) }));
 }
 
 /** A service item must exist here, must NOT be a stocked item (billing it must never move stock), must be sellable and have an income account. */
@@ -69,6 +69,16 @@ async function checkScope(orgId: string, partyId: unknown, goodsItemId: unknown)
   return { party, goods };
 }
 
+const DUP = "An active rate for that customer, goods and kind of work already exists. Edit it, or make it inactive first.";
+/** The kind of work on a rule, checked. A field left out keeps what is stored. */
+function checkWork(i: RateInput, cur?: { colour: string | null; depth: string | null; process: string | null }) {
+  const pick = (k: "colour" | "depth" | "process") => (i[k] === undefined ? cur?.[k] ?? null : i[k] ? String(i[k]) : null);
+  const work = { colour: pick("colour"), depth: pick("depth"), process: pick("process") };
+  const why = workError(work);
+  if (why) fail(why);
+  return work;
+}
+
 const parse = (i: RateInput) => ({
   basis: i.basis, rate: i.rate === "" || i.rate == null ? NaN : Number(i.rate),
   minCharge: i.minCharge === "" || i.minCharge == null ? null : Number(i.minCharge),
@@ -81,13 +91,14 @@ export async function createRate(orgId: string, input: RateInput) {
   if (why) fail(why);
   const serviceItemId = await checkServiceItem(orgId, input.serviceItemId);
   const { party, goods } = await checkScope(orgId, input.partyId, input.goodsItemId);
+  const work = checkWork(input);
   try {
     const [row] = await db.insert(serviceRates).values({
-      orgId, partyId: party, goodsItemId: goods, serviceItemId, basis: String(p.basis), rate: String(p.rate), minCharge: p.minCharge == null ? null : p.minCharge.toFixed(2),
+      orgId, partyId: party, goodsItemId: goods, ...work, serviceItemId, basis: String(p.basis), rate: String(p.rate), minCharge: p.minCharge == null ? null : p.minCharge.toFixed(2),
       note: input.note ? String(input.note).trim().slice(0, 255) : null,
     }).returning({ id: serviceRates.id });
     return { id: row.id };
-  } catch (e) { if (isDup(e)) fail("An active rate for that customer and goods already exists. Edit it, or make it inactive first."); throw e; }
+  } catch (e) { if (isDup(e)) fail(DUP); throw e; }
 }
 
 export async function updateRate(orgId: string, id: string, input: RateInput) {
@@ -99,15 +110,16 @@ export async function updateRate(orgId: string, id: string, input: RateInput) {
   if (why) fail(why);
   const serviceItemId = input.serviceItemId === undefined ? cur.serviceItemId : await checkServiceItem(orgId, input.serviceItemId);
   const scope = await checkScope(orgId, input.partyId === undefined ? cur.partyId : input.partyId, input.goodsItemId === undefined ? cur.goodsItemId : input.goodsItemId);
+  const work = checkWork(input, cur);
   const status = input.status === undefined ? cur.status : input.status;
   if (status !== "Active" && status !== "Inactive") fail("Status is Active or Inactive.");
   try {
     await db.update(serviceRates).set({
-      partyId: scope.party, goodsItemId: scope.goods, serviceItemId, basis: String(p.basis), rate: String(p.rate), minCharge: p.minCharge == null ? null : p.minCharge.toFixed(2),
+      partyId: scope.party, goodsItemId: scope.goods, ...work, serviceItemId, basis: String(p.basis), rate: String(p.rate), minCharge: p.minCharge == null ? null : p.minCharge.toFixed(2),
       status: String(status), note: input.note === undefined ? cur.note : (input.note ? String(input.note).trim().slice(0, 255) : null), updatedAt: new Date(),
     }).where(and(eq(serviceRates.id, id), eq(serviceRates.orgId, orgId)));
     return { id };
-  } catch (e) { if (isDup(e)) fail("An active rate for that customer and goods already exists. Edit it, or make it inactive first."); throw e; }
+  } catch (e) { if (isDup(e)) fail(DUP); throw e; }
 }
 
 /** A rule is only a price list entry: invoices keep their own copy of what they charged, so deleting one changes no invoice. */

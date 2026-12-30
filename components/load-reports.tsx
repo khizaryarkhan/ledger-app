@@ -22,8 +22,9 @@ type Rft = {
   overall: { firstTime: number; judged: number; right: number; misses: number; pending: number; rftPct: number | null; perUnit: { uom: string; judgedQty: number; rightQty: number; rftPct: number | null }[] };
   causes: { cause: string; label: string; group: "process" | "goods" | "other"; loads: number; sharePct: number | null }[];
   trend: { month: string; judged: number; right: number; misses: number; rftPct: number | null }[];
-  machines: RftRow[]; formulas: RftRow[]; customers: RftRow[];
+  machines: RftRow[]; formulas: RftRow[]; customers: RftRow[]; shades: RftRow[]; colours: RftRow[]; operators: RftRow[];
 };
+const RFT_BY = { machines: "Machine", formulas: "Formula", customers: "Customer", shades: "Shade", colours: "Colour and depth", operators: "Operator" } as const;
 type Report = {
   from: string; to: string; loads: number; withoutFigures: number; truncated: boolean; limit: number;
   overall: { loads: number; firstTime: number; reruns: number; rerunPct: number | null; perUnit: Row[] };
@@ -150,7 +151,7 @@ const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1] ?? m.slic
  * two different definitions is how a KPI stops being trusted. Colour marks only the exception (misses), as on the Collections Board.
  */
 function RightFirstTime({ rft }: { rft: Rft }) {
-  const [by, setBy] = useState<"machines" | "formulas" | "customers">("machines");
+  const [by, setBy] = useState<keyof typeof RFT_BY>("machines");
   const o = rft.overall;
   if (o.firstTime === 0) return (
     <div><h2 className="text-[15px] font-semibold text-stone-100">Right first time</h2><p className={t.secondary}>No first-time batch finished in this period.</p></div>
@@ -190,18 +191,18 @@ function RightFirstTime({ rft }: { rft: Rft }) {
       </div>
 
       <div>
-        <div className="flex items-center gap-1 mb-1">
+        <div className="flex flex-wrap items-center gap-1 mb-1">
           <h3 className="text-[13px] font-semibold text-stone-200 mr-2">By</h3>
-          {(["machines", "formulas", "customers"] as const).map(k => (
+          {(Object.keys(RFT_BY) as (keyof typeof RFT_BY)[]).map(k => (
             <button key={k} type="button" onClick={() => setBy(k)}
               className={`h-7 px-2.5 text-[12px] rounded-md ring-1 ${by === k ? "ring-stone-600 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`}>
-              {k === "machines" ? "Machine" : k === "formulas" ? "Formula" : "Customer"}
+              {RFT_BY[k]}
             </button>
           ))}
         </div>
         <div className="rounded-lg border border-stone-800 overflow-x-auto">
           <table className="w-full text-[12px]">
-            <thead><tr className="border-b border-stone-800"><th className={th}>{by === "machines" ? "Machine" : by === "formulas" ? "Formula" : "Customer"}</th><th className={`${th} text-right`}>First-time batches</th><th className={`${th} text-right`}>Right first time</th><th className={`${th} text-right`}>Not right</th><th className={`${th} text-right`}>On hold</th><th className={`${th} text-right`}>RFT</th></tr></thead>
+            <thead><tr className="border-b border-stone-800"><th className={th}>{RFT_BY[by]}</th><th className={`${th} text-right`}>First-time batches</th><th className={`${th} text-right`}>Right first time</th><th className={`${th} text-right`}>Not right</th><th className={`${th} text-right`}>On hold</th><th className={`${th} text-right`}>RFT</th></tr></thead>
             <tbody>{rows.map(r => (
               <tr key={`${r.key}|${r.label}`} className="border-b border-stone-800/60 last:border-0">
                 <td className="px-2.5 py-1.5 text-stone-200">{r.label}{r.sub ? <div className="text-[11px] text-stone-500">{r.sub}</div> : null}</td>

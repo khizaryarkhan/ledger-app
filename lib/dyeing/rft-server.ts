@@ -10,6 +10,7 @@ import { db } from "@/db";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { formulas, loadChecks, parties, processBatches, workCentres } from "@/db/schema";
 import { qualityStatus } from "@/lib/dyeing/loss";
+import { shadeByBatch } from "@/lib/dyeing/preflight-server";
 import { causeBreakdown, rftBy, rftOverall, rftTrend, type RftLoad } from "@/lib/dyeing/rft";
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -21,7 +22,7 @@ export async function rftReport(orgId: string, from: string, to: string) {
     id: processBatches.id, workCentreId: processBatches.workCentreId, machine: workCentres.name, uom: workCentres.loadUom,
     customerId: processBatches.ownerPartyId, customerName: parties.name, formulaSnapshot: processBatches.formulaSnapshot,
     formulaCode: formulas.code, formulaReference: formulas.reference, formulaName: formulas.name,
-    outQty: processBatches.actualOutQty, endedAt: processBatches.endedAt,
+    operator: processBatches.operator, outQty: processBatches.actualOutQty, endedAt: processBatches.endedAt,
   }).from(processBatches)
     .innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId))
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
@@ -35,7 +36,7 @@ export async function rftReport(orgId: string, from: string, to: string) {
   const used = truncated ? rows.slice(0, MAX_LOADS) : rows;
   const ids = used.map(r => r.id);
 
-  const [reruns, checks] = ids.length ? await Promise.all([
+  const [reruns, checks, shadeOf] = ids.length ? await Promise.all([
     db.select({ of: processBatches.rerunOfId, reason: processBatches.rerunReason }).from(processBatches)
       .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.rerunOfId, ids), inArray(processBatches.status, ["Planned", "Running", "Done"]),
         // Goods returned through the exporter's own fault are not our miss.
@@ -43,7 +44,8 @@ export async function rftReport(orgId: string, from: string, to: string) {
       .orderBy(asc(processBatches.createdAt)),
     db.select({ batchId: loadChecks.batchId, name: loadChecks.name, result: loadChecks.result, checkedAt: loadChecks.checkedAt }).from(loadChecks)
       .where(and(eq(loadChecks.orgId, orgId), inArray(loadChecks.batchId, ids))).orderBy(asc(loadChecks.checkedAt)),
-  ]) : [[], []];
+    shadeByBatch(orgId, ids),
+  ]) : [[], [], new Map() as Awaited<ReturnType<typeof shadeByBatch>>];
 
   const reasonsBy = new Map<string, string[]>();
   // A re-run saved without a reason is still a re-run: it counts, under "other".
@@ -54,11 +56,12 @@ export async function rftReport(orgId: string, from: string, to: string) {
   const loads: RftLoad[] = used.map(r => {
     const snap = r.formulaSnapshot as { code?: string; name?: string } | null;
     const code = r.formulaCode ?? snap?.code ?? null;
-    const cs = checksBy.get(r.id) ?? [];
+    const cs = checksBy.get(r.id) ?? [], sh = shadeOf.get(r.id);
     return {
       id: r.id, workCentreId: r.workCentreId, machine: r.machine, uom: r.uom ?? null, outQty: num(r.outQty),
       customerId: r.customerId ?? null, customerName: r.customerName ?? null,
       formulaCode: code, formulaLabel: code ? (r.formulaReference ?? r.formulaName ?? snap?.name ?? null) : null,
+      shadeId: sh?.shadeId ?? null, shade: sh?.name ?? null, colour: sh?.colour ?? null, depth: sh?.depth ?? null, operator: r.operator,
       endedDay: (r.endedAt ? new Date(r.endedAt) : new Date(0)).toISOString().slice(0, 10),
       rerunReasons: reasonsBy.get(r.id) ?? [],
       everFailed: cs.some(c => c.result === "Fail"),
@@ -70,5 +73,6 @@ export async function rftReport(orgId: string, from: string, to: string) {
     truncated, limit: MAX_LOADS,
     overall: rftOverall(loads), causes: causeBreakdown(loads), trend: rftTrend(loads),
     machines: rftBy(loads, "machine"), formulas: rftBy(loads, "formula"), customers: rftBy(loads, "customer"),
+    shades: rftBy(loads, "shade"), colours: rftBy(loads, "colour"), operators: rftBy(loads, "operator"),
   };
 }

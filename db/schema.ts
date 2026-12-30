@@ -2413,6 +2413,7 @@ export const shades = pgTable("shades", {
   name:          varchar("name", { length: 80 }).notNull(),
   nameKey:       varchar("name_key", { length: 80 }).notNull(),
   depth:         varchar("depth", { length: 8 }).notNull(),
+  colour:        varchar("colour", { length: 16 }),           // 0189: the plain colour (navy, green), apart from the customer's shade name
   pantoneCode:   varchar("pantone_code", { length: 7 }),
   pantoneSuffix: varchar("pantone_suffix", { length: 3 }),
   matchAgainst:  varchar("match_against", { length: 12 }),   // the colour standard (Pantone, Coloro, …, swatch, lab dip)
@@ -3086,14 +3087,17 @@ export const customerDeliveryLines = pgTable("customer_delivery_lines", {
 }));
 
 // What a customer is charged for the work done on goods they own (0164): a rate per unit of the quantity delivered (or received)
-// against a SERVICE item, for one customer and/or one kind of goods (null = any), with an optional minimum charge. At most one active
-// rule per (customer, goods) scope: the unique expression index on coalesce() is SQL-only.
+// against a SERVICE item, for one customer, one kind of goods and/or one kind of work (null = any), with an optional minimum charge. At
+// most one active rule per scope: the unique expression index on coalesce() is SQL-only.
 export const serviceRates = pgTable("service_rates", {
   id:            uuid("id").defaultRandom().primaryKey(),
   orgId:         uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
   partyId:       uuid("party_id"),                       // null = every customer
   goodsItemId:   uuid("goods_item_id"),                  // the goods processed; null = any goods
   serviceItemId: uuid("service_item_id").notNull(),      // the Service / non-stock item that is billed
+  colour:        varchar("colour", { length: 16 }),      // 0189: the work the rate is for; null = any
+  depth:         varchar("depth", { length: 8 }),
+  process:       varchar("process", { length: 16 }),
   basis:         varchar("basis", { length: 8 }).notNull().default("qty_out"),   // qty_out | qty_in
   rate:          numeric("rate", { precision: 18, scale: 6 }).notNull(),
   minCharge:     numeric("min_charge", { precision: 18, scale: 2 }),             // per invoice line

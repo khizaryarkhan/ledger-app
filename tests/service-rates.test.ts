@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billingQty, pickRule, planServiceLines, rateError, type DeliveryLineFacts, type RateRule } from "@/lib/dyeing/rates";
+import { billingQty, pickRule, planServiceLines, rateError, workError, type DeliveryLineFacts, type RateRule } from "@/lib/dyeing/rates";
 
 const R = (over: Partial<RateRule> & { id: string }): RateRule => ({ partyId: null, goodsItemId: null, serviceItemId: "svc", basis: "qty_out", rate: 2, minCharge: null, ...over });
 const L = (over: Partial<DeliveryLineFacts> & { lineId: string }): DeliveryLineFacts => ({ deliveryId: "d1", deliveryNo: "CD-0001", goodsItemId: "g1", goodsName: "Fabric A", qtyOut: 100, released: 106, noCharge: false, ...over });
@@ -81,5 +81,43 @@ describe("rateError", () => {
     expect(rateError({ rate: "2", minCharge: null, basis: "qty_out" })).not.toBeNull();
     expect(rateError({ rate: 1, minCharge: -1, basis: "qty_out" })).toMatch(/minimum/);
     expect(rateError({ rate: 1, minCharge: null, basis: "per_load" })).toMatch(/charged on/);
+  });
+});
+
+describe("rates by the kind of work", () => {
+  const dark = { colour: "navy", depth: "dark", processes: ["Disperse", "Reactive"] };
+  const rules = [R({ id: "any", rate: 2 }), R({ id: "dark", depth: "dark", rate: 4 }), R({ id: "navy", colour: "navy", rate: 5 }), R({ id: "reactive", process: "Reactive", rate: 3 })];
+  it("the dye method decides before the colour, and the colour before the depth", () => {
+    expect(pickRule(rules, "c1", "g1", dark)?.id).toBe("reactive");
+    expect(pickRule(rules, "c1", "g1", { ...dark, processes: null })?.id).toBe("navy");
+    expect(pickRule(rules, "c1", "g1", { colour: "red", depth: "dark", processes: null })?.id).toBe("dark");
+    expect(pickRule(rules, "c1", "g1", { colour: "red", depth: "light", processes: ["Vat"] })?.id).toBe("any");
+  });
+  it("a customer's own rate still wins over a general rate for the work", () => {
+    expect(pickRule([R({ id: "cust", partyId: "c1" }), R({ id: "all", process: "Reactive", colour: "navy", depth: "dark" })], "c1", "g1", dark)?.id).toBe("cust");
+  });
+  it("a rate for a kind of work never applies to work that is not on record", () => {
+    expect(pickRule([R({ id: "dark", depth: "dark" })], "c1", "g1")).toBeNull();
+    expect(pickRule([R({ id: "dark", depth: "dark" })], "c1", "g1", { colour: null, depth: null, processes: null })).toBeNull();
+  });
+  it("a blend that meets two rules equally is charged the dearer, in either order", () => {
+    const two = [R({ id: "d", process: "Disperse", rate: 3 }), R({ id: "r", process: "Reactive", rate: 4 })];
+    expect(pickRule(two, "c1", "g1", dark)?.id).toBe("r");
+    expect(pickRule([...two].reverse(), "c1", "g1", dark)?.id).toBe("r");
+  });
+  it("bills light and dark on their own lines and names the work", () => {
+    const p = planServiceLines([L({ lineId: "a", work: dark }), L({ lineId: "b", work: { colour: null, depth: "light", processes: null } })], [R({ id: "l", depth: "light", rate: 1 }), R({ id: "d", depth: "dark", rate: 2 })], "c1");
+    expect(p.lines.map(l => [l.work, l.amount])).toEqual([["dark", 200], ["light", 100]]);
+  });
+  it("says which work has no rate", () => {
+    const p = planServiceLines([L({ lineId: "a", work: dark })], [R({ id: "l", depth: "light" })], "c1");
+    expect(p.unpriced[0].goodsName).toBe("Fabric A (dark navy, Disperse and Reactive)");
+  });
+  it("refuses a colour, depth or method that is not on the list", () => {
+    expect(workError({ colour: "navy", depth: "dark", process: "Reactive" })).toBeNull();
+    expect(workError({ colour: "", depth: null })).toBeNull();
+    expect(workError({ colour: "teal-ish" })).toMatch(/colour/);
+    expect(workError({ depth: "very dark" })).toMatch(/depth/);
+    expect(workError({ process: "Magic" })).toMatch(/dye method/);
   });
 });

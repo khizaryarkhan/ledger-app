@@ -31,4 +31,11 @@ describe("shade records", () => {
       .toEqual([[2, "Navy", "dark", "19-4024", "TCX"], [3, "Sky", "light", null, null]]);
     expect(r.problems.map(p => p.line)).toEqual([5, 6]);
   });
+
+  it("keeps the colour apart from the shade name, and it may be left out", () => {
+    expect(readShade({ name: "Midnight Navy", colour: " Navy ", depth: "dark" })).toMatchObject({ name: "Midnight Navy", colour: "navy" });
+    expect(shadeError(readShade({ name: "Midnight Navy", depth: "dark" }))).toBeNull();
+    expect(shadeError(readShade({ name: "X", colour: "midnight", depth: "dark" }))).toMatch(/colour from the list/);
+    expect(parseShadeList("Midnight,dark,,,,,Navy").rows[0].shade.colour).toBe("navy");
+  });
 });

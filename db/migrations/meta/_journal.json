@@ -1317,6 +1317,13 @@
       "when": 1799600000000,
       "tag": "0188_lab_dips_and_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "6",
+      "when": 1799700000000,
+      "tag": "0189_shade_colour_and_rate_scope",
+      "breakpoints": true
     }
   ]
 }

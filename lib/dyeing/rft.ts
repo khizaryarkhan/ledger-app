@@ -24,6 +24,7 @@ export type RftLoad = {
   id: string; workCentreId: string; machine: string;
   formulaCode: string | null; formulaLabel: string | null;
   customerId: string | null; customerName: string | null;
+  shadeId?: string | null; shade?: string | null; colour?: string | null; depth?: string | null; operator?: string | null;
   uom: string | null; outQty: number;
   /** The day the first-time load finished (YYYY-MM-DD, read in UTC). */
   endedDay: string;
@@ -72,16 +73,20 @@ export function rftOverall(loads: RftLoad[]) {
   return { firstTime: loads.length, judged, right, misses, pending, rftPct: pct(right, judged), perUnit };
 }
 
-export type Dimension = "machine" | "formula" | "customer";
+export type Dimension = "machine" | "formula" | "customer" | "shade" | "colour" | "operator";
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const keyOf: Record<Dimension, (l: RftLoad) => { key: string; label: string; sub: string | null }> = {
   machine: l => ({ key: l.workCentreId, label: l.machine, sub: null }),
   formula: l => (l.formulaCode ? { key: l.formulaCode, label: l.formulaCode, sub: l.formulaLabel } : { key: "", label: "No formula", sub: null }),
   customer: l => (l.customerId ? { key: l.customerId, label: l.customerName ?? "Customer", sub: null } : { key: "", label: "Our own stock", sub: null }),
+  shade: l => (l.shadeId ? { key: l.shadeId, label: l.shade ?? "Shade", sub: [l.customerName, l.depth].filter(Boolean).join(" · ") || null } : { key: "", label: "No shade on record", sub: null }),
+  colour: l => (l.colour || l.depth ? { key: `${l.depth ?? ""}|${l.colour ?? ""}`, label: cap([l.depth, l.colour ?? "colour not set"].filter(Boolean).join(" ")), sub: null } : { key: "", label: "No shade on record", sub: null }),
+  operator: l => { const who = l.operator?.trim().replace(/\s+/g, " "); return who ? { key: who.toLowerCase(), label: who, sub: null } : { key: "", label: "Nobody recorded", sub: null }; },
 };
 
 export type RftRow = { key: string; label: string; sub: string | null; firstTime: number; judged: number; right: number; misses: number; pending: number; rftPct: number | null };
 
-/** RFT per machine, formula or customer. Lowest first among those that have been judged, so the exception is at the top. */
+/** RFT per machine, formula, customer, shade, colour or operator. Lowest first among those that have been judged, so the exception is at the top. */
 export function rftBy(loads: RftLoad[], by: Dimension): RftRow[] {
   const groups = new Map<string, { key: string; label: string; sub: string | null; loads: RftLoad[] }>();
   for (const l of loads) {

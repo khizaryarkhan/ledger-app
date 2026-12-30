@@ -10,9 +10,9 @@
  */
 
 import { db } from "@/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-  apItems, customerDeliveries, customerDeliveryLines, customers as customersTable, inventoryLots, journalEntries, organisations, parties, processBatches, reworkLines,
+  apItems, customerDeliveries, customerDeliveryLines, customers as customersTable, dyeLots, inventoryLots, journalEntries, lotReceiving, organisations, parties, processBatches, reworkLines, shades,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { postDocument, deleteDocument } from "@/lib/accounting/documents";
@@ -104,11 +104,15 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const rows = await db.select({
     id: customerDeliveryLines.id, lotId: customerDeliveryLines.lotId, deliveryId: customerDeliveryLines.deliveryId, qtyOut: customerDeliveryLines.qtyOut, released: customerDeliveryLines.releasedQty,
     goodsItemId: inventoryLots.itemId, goodsName: apItems.name, reworkLineId: processBatches.reworkLineId,
-    fault: reworkLines.fault, charge: reworkLines.charge,
+    fault: reworkLines.fault, charge: reworkLines.charge, colour: shades.colour, depth: shades.depth, lotProcesses: dyeLots.processes, asked: lotReceiving.processes,
   }).from(customerDeliveryLines)
     .innerJoin(inventoryLots, eq(inventoryLots.id, customerDeliveryLines.lotId)).innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
     .innerJoin(processBatches, eq(processBatches.id, customerDeliveryLines.batchId))
     .leftJoin(reworkLines, and(eq(reworkLines.id, processBatches.reworkLineId), eq(reworkLines.orgId, orgId)))
+    // The work done: the shade and dye methods of the dye lot, else what this lot was received for.
+    .leftJoin(dyeLots, eq(dyeLots.id, processBatches.dyeLotId))
+    .leftJoin(lotReceiving, eq(lotReceiving.lotId, customerDeliveryLines.lotId))
+    .leftJoin(shades, eq(shades.id, sql`coalesce(${dyeLots.shadeId}, ${lotReceiving.shadeId})`))
     .where(and(eq(customerDeliveryLines.orgId, orgId), inArray(customerDeliveryLines.deliveryId, ids)));
   const done = await invoicedLines(orgId, ids);
   const open = rows.filter(r => !done.has(r.id));
@@ -118,6 +122,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const facts: DeliveryLineFacts[] = open.map(r => ({
     lineId: r.id, deliveryId: r.deliveryId, deliveryNo: noOf.get(r.deliveryId) ?? null, goodsItemId: r.goodsItemId, goodsName: r.goodsName,
     qtyOut: num(r.qtyOut), released: num(r.released), noCharge: !isBillable(r),
+    work: { colour: r.colour, depth: r.depth, processes: r.lotProcesses ?? r.asked },
   }));
   const plan = planServiceLines(facts, await activeRules(orgId), partyId);
 
@@ -148,10 +153,10 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const lines: InvoicePlanLine[] = plan.lines.map(pl => {
     const s = svcBy.get(pl.serviceItemId);
     const nos = [...new Set(pl.allocations.map(a => nosByLine.get(a.lineId)).filter(Boolean))].join(", ");
-    const name = s?.name ?? "Service";
+    const name = [s?.name ?? "Service", pl.work && `(${pl.work})`].filter(Boolean).join(" ");
     const rework = pl.allocations.some(a => charged.has(a.lineId)) ? " including chargeable rework" : "";
     return {
-      ruleId: pl.ruleId, serviceItemId: pl.serviceItemId, serviceName: name, uom: s?.baseUom ?? null,
+      ruleId: pl.ruleId, serviceItemId: pl.serviceItemId, serviceName: s?.name ?? "Service", uom: s?.baseUom ?? null,
       description: pl.minApplied ? `${name}: minimum charge (${nos})${rework}` : `${name}: ${roundQty(pl.qty)}${s?.baseUom ? ` ${s.baseUom}` : ""} (${nos})${rework}`,
       qty: pl.minApplied ? 1 : pl.qty, rate: pl.minApplied ? pl.amount : pl.rate, amount: pl.amount, minApplied: pl.minApplied, basisLabel: RATE_BASES[pl.basis], allocations: pl.allocations,
     };

@@ -3820,12 +3820,15 @@ Data Studio scheduled imports — re-import a Google Sheet on a cadence.
 - fk created_by → users.id
 
 ### service_rates
-What a customer is charged for the work done on goods they own (0164): a rate per unit of the quantity delivered (or received) against a SERVICE item, for one customer and/or one kind of goods (null = any), with an optional minimum charge. At most one active rule per (customer, goods) scope: the un…
+What a customer is charged for the work done on goods they own (0164): a rate per unit of the quantity delivered (or received) against a SERVICE item, for one customer, one kind of goods and/or one kind of work (null = any), with an optional minimum charge. At most one active rule per scope: the un…
 - id: uuid pk NN
 - org_id: uuid NN
 - party_id: uuid — null = every customer
 - goods_item_id: uuid — the goods processed; null = any goods
 - service_item_id: uuid NN — the Service / non-stock item that is billed
+- colour: varchar(16) — 0189: the work the rate is for; null = any
+- depth: varchar(8)
+- process: varchar(16)
 - basis: varchar(8) NN =qty_out — qty_out | qty_in
 - rate: numeric(18, 6) NN
 - min_charge: numeric(18, 2) — per invoice line
@@ -3851,6 +3854,7 @@ Receiving (0174). Unique and partial indexes live in the SQL migration. Quantiti
 - name: varchar(80) NN
 - name_key: varchar(80) NN
 - depth: varchar(8) NN
+- colour: varchar(16) — 0189: the plain colour (navy, green), apart from the customer's shade name
 - pantone_code: varchar(7)
 - pantone_suffix: varchar(3)
 - match_against: varchar(12) — the colour standard (Pantone, Coloro, …, swatch, lab dip)

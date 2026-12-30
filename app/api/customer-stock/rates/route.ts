@@ -1,6 +1,6 @@
 /**
  * GET  /api/customer-stock/rates  → the service rate rules (what a customer is charged for the work done on goods they own)
- * POST /api/customer-stock/rates  → { serviceItemId, rate, basis: "qty_out" | "qty_in", partyId?, goodsItemId?, minCharge?, note? }
+ * POST /api/customer-stock/rates  → { serviceItemId, rate, basis: "qty_out" | "qty_in", partyId?, goodsItemId?, colour?, depth?, process?, minCharge?, note? }
  *
  * Rules are price-list entries: changing or deleting one never changes an invoice already made. Writes are admin only (money
  * master data, like items). The billed item must be a non-stock service. Module `customer_stock` is enforced by requireOrg().
