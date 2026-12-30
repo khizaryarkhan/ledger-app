@@ -27,8 +27,9 @@ Three groups of rules that decide whether a document posts and what number it ca
 3. A tax code with `compound` false computes every component on the same net (combined rate = sum, like CGST + SGST). With `compound` true each component is computed on net plus every earlier component (combined = product of the steps).
 4. Treatments `zero_rated`, `exempt`, `out_of_scope`, `export`, `reverse_charge` charge nothing on the document (components zeroed) but still compute a notional amount.
 5. Posting: the document's net goes to the revenue/expense/inventory line; tax posts to the **tax account**. With tax codes: one journal line per component, on the component's sales account (sales documents) or purchase account (purchase documents), falling back to the agency's liability account; no account at all is refused by name. With flat rates: one line against the org's Sales Tax Payable control account (subtype `SalesTaxPayable`) for both sales (credit) and purchases (input tax, debit). Sales credits reverse the direction.
-6. Rounding: each line's tax is rounded to 2 decimals and components are summed per document (`perLine`). The `perDocument` mode exists in the engine but posting is fixed to per line.
-7. The Receivables mirror (`invoices.amount`, `taxAmount`, `total`) and Payables mirror (`ap_bills.subtotal`, `taxTotal`, `total`) are recomputed with the same functions, so mirror and ledger agree.
+6. One document may mix lines on tax codes and lines on plain tax rates: each part posts to its own account and together they equal the total. The printed document is priced by the same function that posted it, so its tax and total match the books, tax codes and tax-inclusive prices included. The invoice for dyeing deliveries (Customer Deliveries, Invoice) has its own Tax choice: as set on each service, no tax, or any tax rate or code, shown with the total before it is created.
+7. Rounding: each line's tax is rounded to 2 decimals and components are summed per document (`perLine`). The `perDocument` mode exists in the engine but posting is fixed to per line.
+8. The Receivables mirror (`invoices.amount`, `taxAmount`, `total`) and Payables mirror (`ap_bills.subtotal`, `taxTotal`, `total`) are recomputed with the same functions, so mirror and ledger agree.
 
 ### Setting tax up
 `/accounting/tax-codes` (admin to change, anyone in the org to read) lists agencies, components and codes. Order of creation: agency (name, country, liability account of type Other Current Liability) -> component (rate 0 to 100, dated, sales account of an income type and/or purchase account of an expense type; each optional if the agency has a liability account) -> code (name, treatment, compound, component list in sequence). Deleting a component/agency still referenced is refused. A synced (QuickBooks/Xero) org does not use this screen. Tax rates and tax codes can exist side by side; a line uses one or the other.
@@ -69,7 +70,7 @@ Tax: `tax_agencies`, `tax_components`, `tax_codes`, `tax_code_components`, `ap_t
 - Routes: `GET|POST /api/accounting/tax-codes` (and `[id]`), `/api/accounting/tax-components`, `/api/accounting/tax-agencies`, `GET /api/accounting/tax-liability?from&to`, `GET /api/accounting/fx-exposure?asOf`, `GET|POST /api/period-close`, `GET|POST /api/accounting/[entity]` with entity `tax-rates`.
 
 ## Tax liability report
-`taxLiability(orgId, from, to)` reads ONLY accounts whose subtype is `SalesTaxPayable`: opening balance (credits minus debits before `from`), output tax (credits of sales documents in the period), input tax (debits of purchase documents), adjustments (everything else, such as manual journals and payments to the authority), net liability and closing balance. Lines posted to a component's own account (not subtype `SalesTaxPayable`) do NOT appear in it. (lib/accounting/analysis.ts)
+`taxLiability(orgId, from, to)` reads accounts whose subtype is `SalesTaxPayable` and every tax agency's own liability account: opening balance (credits minus debits before `from`), output tax (credits of sales documents in the period), input tax (debits of purchase documents), adjustments (everything else, such as manual journals and payments to the authority), net liability and closing balance. Lines posted to a component's own income or expense account do NOT appear in it. (lib/accounting/analysis.ts)
 
 ## Ask the user when
 - **Which tax method**: does the org use tax rates or tax codes? Use what the existing documents and item defaults use; do not mix on one document.
@@ -88,13 +89,12 @@ Tax: `tax_agencies`, `tax_components`, `tax_codes`, `tax_code_components`, `ap_t
 ## Known gaps, not built
 - Rounding-mode setting per company, reverse-charge wording on PDFs, tax-label localisation, an external tax provider (the interface `TaxProvider` exists but is not wired into posting).
 - No automatic FX revaluation or unrealized gain/loss posting; credit-note or overpayment application against a foreign invoice is refused.
-- Tax liability report ignores component-specific accounts (see above).
+- Tax liability report ignores tax posted to a component's own income or expense account (an agency's liability account is included).
 - Reopening a period that is not the latest one does not unlock anything: the lock drops only to the latest other closed period's end, so reopen from the latest backwards.
 - `closePeriod` does not require `periodEnd` to be a fiscal-year end; it accepts any date after the current lock and labels the entry with the fiscal year containing it.
 - Opening stock and the stock accounts follow other rules (see the inventory chapter).
 
 ## Discrepancies
 - CLAUDE.md says the native engine "is not wired into posting" in its 3a note and later that it is wired; the code **is wired** per line through `taxCodeId` (default behaviour for every document that sends only `taxRateId` is unchanged).
-- CLAUDE.md says a document can mix tax codes and flat rates. In `pushTax`, if ANY line has resolved components, only those components are posted and flat-rate tax is left out of the tax lines while still counted in the total, which would unbalance the entry. Treat mixing as unsupported until tested.
 - CLAUDE.md describes the Balance Sheet date for "Retained Earnings" as calendar-year; the code uses the org's fiscal year start month. The code governs.
 - The period-presets test file and CLAUDE.md say "Pakistan FY starts July" was hardcoded in the old page; the API now returns `fiscalYearStartMonth` in `meta` and presets use it.

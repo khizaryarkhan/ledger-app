@@ -53,7 +53,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/customer-stock/deliveries` — query: partyId
 - `DELETE,GET /api/customer-stock/deliveries/[id]`
 - `GET /api/customer-stock/deliveries/available` — query: partyId
-- `POST /api/customer-stock/deliveries/invoice` — body: deliveryIds
+- `POST /api/customer-stock/deliveries/invoice` — body: deliveryIds, invoiceDate, tax
 - `GET,POST /api/customer-stock/dye-lots` — query: suggest
 - `DELETE,GET,PATCH /api/customer-stock/dye-lots/[id]` — body: lineRoute
 - `GET,PATCH,POST /api/customer-stock/dye-lots/[id]/batches` — query: today, tz — body: id

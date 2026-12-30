@@ -36,7 +36,7 @@ import { openDocsForParty, availableCreditsForParty } from "@/lib/accounting/pay
 import { loadItemCostInfo, planIssue, commitReceipt, commitIssue, commitLotIncrease, planCustomerReturn, revalueLot, reverseInventoryByEntry, type ItemCostInfo, type IssuePlan } from "@/lib/inventory/valuation";
 import { resolveLocationId } from "@/lib/inventory/locations";
 import { resolveTaxCodes } from "@/lib/accounting/tax-engine-server";
-import { calcLineTax, aggregateDocumentTax, type TaxComponentAmount } from "@/lib/accounting/tax-engine";
+import { calcLineTax, taxPostings, type TaxComponentAmount } from "@/lib/accounting/tax-engine";
 import { settleFlatTax } from "@/lib/accounting/flat-tax";
 import { baseQtyOfLine } from "@/lib/inventory/order-options";
 import { roundQty } from "@/lib/inventory/round";
@@ -222,7 +222,7 @@ async function controlAccounts(orgId: string) {
  * document can mix tax codes and flat rates under one pricing mode without
  * the two disagreeing on what "inclusive" means.
  */
-async function withTax(orgId: string, lines: DocLineInput[], opts: { isSale: boolean; asOf: string; pricing: "exclusive" | "inclusive" }) {
+export async function withTax(orgId: string, lines: DocLineInput[], opts: { isSale: boolean; asOf: string; pricing: "exclusive" | "inclusive" }) {
   const codeIds = [...new Set(lines.map(l => l.taxCodeId).filter(Boolean) as string[])];
   const codes = codeIds.length ? await resolveTaxCodes(orgId, codeIds, opts.asOf) : new Map();
 
@@ -346,30 +346,19 @@ async function buildSalesPurchaseLines(orgId: string, type: DocType, input: Post
   const netTotal = round2(priced.reduce((s, l) => s + l.net, 0));
   const taxTotal = round2(priced.reduce((s, l) => s + l.tax, 0));
   const grand = round2(netTotal + taxTotal);
-  // A line using the new taxCodeId gets one journal line per resolved tax
-  // component's account (Phase 3b). Every line still using taxRateId (which
-  // is every document today — see withTax()) has an empty taxComponents, so
-  // this is empty and posting falls through to the old single-control-account
-  // behaviour below — byte-identical to before this phase.
-  const taxBreakdown = aggregateDocumentTax(priced.map(l => ({
-    net: l.net, gross: round2(l.net + l.tax), taxTotal: l.tax,
-    componentAmounts: l.taxComponents, notionalComponentAmounts: [], notionalTotal: 0,
-  })), "perLine"); // company-configurable rounding mode is Phase 3c/3d
-  /** Post the tax for this document: one line per resolved component when
-   *  there is a breakdown (native orgs), else the old flat single line
-   *  against the one control account (synced orgs, or a native org whose
-   *  code had no components — e.g. "no tax"). */
+  // Lines on a tax code post to each component's account; lines on a plain tax rate to the one sales tax account. Both may be on one document.
+  const taxes = taxPostings(priced);
   const pushTax = (direction: "debit" | "credit", label: string) => {
-    if (taxBreakdown.components.length) {
-      for (const c of taxBreakdown.components) {
-        if (!c.amount) continue;
-        const acctId = c.accountId ?? taxId;
-        if (!acctId) err(`No account is set up for "${c.name}" — set a sales/purchase account on the tax component, or a liability account on its agency.`);
-        lines.push(direction === "debit" ? { accountId: acctId!, debit: c.amount, description: c.name } : { accountId: acctId!, credit: c.amount, description: c.name });
-      }
-    } else if (taxTotal) {
+    const post = (accountId: string, amount: number, description: string) =>
+      lines.push(direction === "debit" ? { accountId, debit: amount, description } : { accountId, credit: amount, description });
+    for (const c of taxes.components) {
+      const acctId = c.accountId ?? taxId;
+      if (!acctId) err(`No account is set up for "${c.name}" — set a sales/purchase account on the tax component, or a liability account on its agency.`);
+      post(acctId!, c.amount, c.name);
+    }
+    if (taxes.control) {
       if (!taxId) err("No Sales Tax Payable account is set up.");
-      lines.push(direction === "debit" ? { accountId: taxId!, debit: taxTotal, description: label } : { accountId: taxId!, credit: taxTotal, description: label });
+      post(taxId!, taxes.control, label);
     }
   };
   // projectId is header-level (the form has one project picker per document,

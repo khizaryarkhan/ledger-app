@@ -7426,3 +7426,8 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - `lib/dyeing/approval-gate.ts` is the one rule: `labNeed` (why goods must see the lab first) and `startingDip` (the lab dip a dye lot starts with). Worked out when read, never stored; the approval is looked up from shade and fabric, never taken from the form.
 - `receiving_settings.approval_rule` is `off` by default. A store's "No" (`lot_receiving.fabric_check`) counts whatever the rule, until the lot has a fabric test.
 - The card's address holds only `colour_approvals.card_code`. Middleware and `safeNext` in the login page allow a return to exactly that shape after sign-in; keep the two patterns the same and never widen them.
+
+## Tax on documents: one calculation for books, preview and paper (2026-12-30)
+
+- `withTax` (documents.ts) prices every line; `taxPostings` (tax-engine.ts) says what is posted. The printed document and the dyeing invoice preview call the same two. Never work out a document's tax anywhere else: paper used to show an invoice on a tax code with no tax at all.
+- A document may mix tax codes and plain tax rates. The dyeing delivery invoice has a Tax choice (`tax`: empty = each service's own, `none`, `rate:<id>`, `code:<id>`); loss-claim credits still use the service's own tax.

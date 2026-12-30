@@ -218,7 +218,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/deliveries", methods: ["GET","POST"], params: ["partyId"] },
   { path: "/api/customer-stock/deliveries/[id]", methods: ["DELETE","GET"] },
   { path: "/api/customer-stock/deliveries/available", methods: ["GET"], params: ["partyId"] },
-  { path: "/api/customer-stock/deliveries/invoice", methods: ["POST"], body: ["deliveryIds"] },
+  { path: "/api/customer-stock/deliveries/invoice", methods: ["POST"], body: ["deliveryIds","invoiceDate","tax"] },
   { path: "/api/customer-stock/dye-lots", methods: ["GET","POST"], params: ["suggest"] },
   { path: "/api/customer-stock/dye-lots/[id]", methods: ["DELETE","GET","PATCH"], body: ["lineRoute"] },
   { path: "/api/customer-stock/dye-lots/[id]/batches", methods: ["GET","PATCH","POST"], params: ["today","tz"], body: ["id"] },

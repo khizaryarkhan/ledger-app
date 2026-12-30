@@ -18,6 +18,8 @@ import {
 } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { linksFor } from "@/lib/accounting/links";
+import { withTax } from "@/lib/accounting/documents";
+import { taxPostings } from "@/lib/accounting/tax-engine";
 import { amountInWords } from "@/lib/accounting/amount-in-words";
 import { termsLabel, incotermLabel } from "@/lib/party-terms";
 import { shipToLines } from "@/lib/customer-ship-to";
@@ -188,6 +190,35 @@ async function decorateLines(orgId: string, rawLines: any[]): Promise<PrintLine[
   });
 }
 
+type Taxes = { label: string; amount: number }[];
+
+/**
+ * A posted sales or purchase document as it was priced: the same function that posted it works out the net and the tax, so the paper can
+ * never show another total than the books (tax codes, tax-inclusive prices and once-per-rate rounding included).
+ */
+async function pricedLines(orgId: string, payload: any, isSale: boolean, asOf: string): Promise<{ lines: PrintLine[]; taxes: Taxes }> {
+  const raw = payload.lines.filter((l: any) => num(l.amount) !== 0);
+  const [plain, priced] = await Promise.all([
+    decorateLines(orgId, raw),
+    withTax(orgId, raw.map((l: any) => ({ amount: num(l.amount), taxRateId: l.taxRateId ?? null, taxCodeId: l.taxCodeId ?? null })), { isSale, asOf, pricing: payload.pricing === "inclusive" ? "inclusive" : "exclusive" }),
+  ]);
+  const lines = plain.map((l, i) => {
+    const p = priced[i], coded = p.taxComponents.length > 0;
+    return {
+      ...l, amount: p.net, rate: l.rate != null && p.net !== l.amount && l.amount ? round2(l.rate * p.net / l.amount) : l.rate,
+      ...(coded ? { taxLabel: null, taxPct: round2(p.taxComponents.reduce((s, c) => s + (c.amount ? c.rate : 0), 0)) } : {}),
+    };
+  });
+  const byRate = new Map<string, number>();
+  priced.forEach((p, i) => {
+    if (!p.tax || p.taxComponents.length) return;
+    const label = lines[i].taxLabel ? `${lines[i].taxLabel} (${lines[i].taxPct}%)` : `Tax (${lines[i].taxPct}%)`;
+    byRate.set(label, round2((byRate.get(label) ?? 0) + p.tax));
+  });
+  const coded = taxPostings(priced).components.map(c => ({ label: `${c.name} (${c.rate}%)`, amount: c.amount }));
+  return { lines, taxes: [...[...byRate].map(([label, amount]) => ({ label, amount })), ...coded] };
+}
+
 /** Group per-line tax into one row per rate, the way a tax authority expects. */
 function taxBreakdown(lines: PrintLine[]): { label: string; amount: number }[] {
   const byLabel = new Map<string, number>();
@@ -242,6 +273,7 @@ export async function loadLedgerDocumentForPrint(orgId: string, entryId: string)
   const isSettlement = SETTLEMENT_TYPES.has(entry.sourceType);
 
   let lines: PrintLine[];
+  let posted: Taxes | null = null;
   let paid = 0;
   if (isSettlement) {
     // `links` here IS what this Payment/BillPayment was applied to — one row
@@ -262,7 +294,7 @@ export async function loadLedgerDocumentForPrint(orgId: string, entryId: string)
     }
     lines = applied;
   } else if (payload?.lines?.length) {
-    lines = await decorateLines(orgId, payload.lines.filter((l: any) => num(l.amount) !== 0));
+    ({ lines, taxes: posted } = await pricedLines(orgId, payload, !meta.purchase, entry.entryDate));
   } else {
     // Pre-payload entries: fall back to the journal lines, excluding the
     // control/tax/bank postings so only the goods-and-services rows show.
@@ -286,7 +318,7 @@ export async function loadLedgerDocumentForPrint(orgId: string, entryId: string)
     (await firstNameLabel(orgId, entryId)) ?? payload?.partyLabel ?? null);
 
   const subtotal = round2(lines.reduce((s, l) => s + l.amount, 0));
-  const taxes = taxBreakdown(lines);
+  const taxes = posted ?? taxBreakdown(lines);
   const taxTotal = round2(taxes.reduce((s, t) => s + t.amount, 0));
   const total = round2(subtotal + taxTotal);
 

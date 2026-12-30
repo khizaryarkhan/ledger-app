@@ -166,6 +166,34 @@ async function main() {
     check("and the other left no invoice behind", (await entryCount()) === e0 + 1, `${e0} -> ${await entryCount()}`);
     for (const w of won) { await deleteDocument(orgId, w.value.id, null); made.invoices.pop(); }
 
+    // ── Tax: chosen on the invoice, the same in the preview, the books and on paper.
+    const { loadLedgerDocumentForPrint } = await import("../lib/accounting/document-print");
+    const Tax = await import("../lib/accounting/tax-engine-server");
+    const tag = `E2E ${Date.now()}`;
+    const [gst] = await db.insert(S.apTaxRates).values({ orgId, name: `${tag} GST`, rate: 18, source: "native", status: "Active" } as any).returning({ id: S.apTaxRates.id });
+    const agency = await Tax.createTaxAgency(orgId, { name: `${tag} Agency` }) as any;
+    const parts = [await Tax.createTaxComponent(orgId, { agencyId: agency.id, name: `${tag} A`, rate: 8.75, effectiveFrom: "2020-01-01" } as any), await Tax.createTaxComponent(orgId, { agencyId: agency.id, name: `${tag} B`, rate: 8.75, effectiveFrom: "2020-01-01" } as any)] as any[];
+    const code = await Tax.createTaxCode(orgId, { name: `${tag} Code`, treatment: "standard", compound: false, components: parts.map((p, sequence) => ({ componentId: p.id, sequence })) } as any) as any;
+    try {
+      const plain = await A.planDeliveryInvoice(orgId, [d1.id], { choice: "none" });
+      check("no tax can be chosen, and is said", plain.taxes.length === 0 && plain.grandTotal === plain.total);
+      for (const [name, choice, pct] of [["rate", `rate:${gst.id}`, 18], ["code", `code:${code.id}`, 17.5]] as const) {
+        const p = await A.planDeliveryInvoice(orgId, [d1.id], { choice, date: "2026-12-23" });
+        check(`a tax ${name} is worked out before posting`, near(p.grandTotal, Math.round(p.total * (100 + pct)) / 100, 0.011), `${p.total} -> ${p.grandTotal}`);
+        const made1 = await A.invoiceFromDeliveries(orgId, { deliveryIds: [d1.id], invoiceDate: "2026-12-23", tax: choice }, null); made.invoices.push(made1.id);
+        const jl = await db.select().from(S.journalLines).where(eq(S.journalLines.entryId, made1.id));
+        const debit = jl.reduce((s, l) => s + Number(l.debit ?? 0), 0), credit = jl.reduce((s, l) => s + Number(l.credit ?? 0), 0);
+        check(`and posts the same total, balanced (${name})`, near(debit, p.grandTotal) && near(credit, p.grandTotal), `${debit} / ${credit}`);
+        const paper = await loadLedgerDocumentForPrint(orgId, made1.id);
+        check(`the printed invoice shows that tax and total (${name})`, near(paper!.totals.total, p.grandTotal) && paper!.totals.taxes.length === (name === "code" ? 2 : 1), JSON.stringify(paper!.totals.taxes));
+        await deleteDocument(orgId, made1.id, null); made.invoices.pop();
+      }
+      check("another organisation's or a made-up tax is refused", /not found/.test(String(await refused(A.planDeliveryInvoice(orgId, [d1.id], { choice: "rate:11111111-1111-4111-8111-111111111111" })))));
+    } finally {
+      await Tax.deleteTaxCode(orgId, code.id); for (const p of parts) await Tax.deleteTaxComponent(orgId, p.id); await Tax.deleteTaxAgency(orgId, agency.id);
+      await db.delete(S.apTaxRates).where(eq(S.apTaxRates.id, gst.id));
+    }
+
     // ── A customer-specific rule with a minimum charge wins over the default.
     const r2 = await R.createRate(orgId, { serviceItemId: svc.id, rate: 1, basis: "qty_in", partyId: party.id, minCharge: 5000 }); made.rates.push(r2.id);
     const planMin = await A.planDeliveryInvoice(orgId, [d1.id]);

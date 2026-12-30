@@ -12,10 +12,11 @@
 import { db } from "@/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-  apItems, customerDeliveries, customerDeliveryLines, customers as customersTable, dyeLots, inventoryLots, journalEntries, lotReceiving, organisations, parties, processBatches, reworkLines, shades,
+  apItems, apTaxRates, customerDeliveries, customerDeliveryLines, customers as customersTable, dyeLots, inventoryLots, journalEntries, lotReceiving, organisations, parties, processBatches, reworkLines, shades, taxCodes,
 } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
-import { postDocument, deleteDocument } from "@/lib/accounting/documents";
+import { postDocument, deleteDocument, withTax } from "@/lib/accounting/documents";
+import { taxPostings } from "@/lib/accounting/tax-engine";
 import { createLink } from "@/lib/accounting/links";
 import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
 import { roundQty } from "@/lib/inventory/round";
@@ -65,13 +66,16 @@ export async function invoiceNumbers(orgId: string, entryIds: (string | null | u
 
 export type InvoicePlanLine = {
   ruleId: string; serviceItemId: string; serviceName: string; uom: string | null; description: string; qty: number; rate: number; amount: number;
-  minApplied: boolean; basisLabel: string; allocations: Allocation[];
+  minApplied: boolean; basisLabel: string; allocations: Allocation[]; taxRateId: string | null; taxCodeId: string | null;
 };
 export type InvoicePlan = {
   customer: { id: string; name: string };
   deliveries: { id: string; no: string | null }[];
   lines: InvoicePlanLine[];
+  /** Before tax. */
   total: number;
+  taxes: { label: string; amount: number }[];
+  grandTotal: number;
   /** Goods with no rate rule, and lines left off on purpose. */
   unpriced: { goodsName: string }[];
   skipped: { deliveryNo: string | null; goodsName: string; reason: string }[];
@@ -83,8 +87,28 @@ export type InvoicePlan = {
   customerRef: string | null;
 };
 
+/**
+ * The tax on this invoice: "" = as set on each service item, "none", "rate:<id>" or "code:<id>" (the tax rates and tax codes of
+ * Accounting, Setup). A choice must be one of this organisation's own and still in use.
+ */
+async function taxChoice(orgId: string, raw: unknown): Promise<{ taxRateId: string | null; taxCodeId: string | null } | null> {
+  const v = String(raw ?? "");
+  if (!v) return null;
+  if (v === "none") return { taxRateId: null, taxCodeId: null };
+  const [kind, id] = v.split(":");
+  if (isUuid(id) && kind === "rate") {
+    const [r] = await db.select({ id: apTaxRates.id }).from(apTaxRates).where(and(eq(apTaxRates.orgId, orgId), eq(apTaxRates.id, id), sql`coalesce(${apTaxRates.status}, 'Active') <> 'Inactive'`)).limit(1);
+    if (r) return { taxRateId: id, taxCodeId: null };
+  }
+  if (isUuid(id) && kind === "code") {
+    const [c] = await db.select({ id: taxCodes.id }).from(taxCodes).where(and(eq(taxCodes.orgId, orgId), eq(taxCodes.id, id))).limit(1);
+    if (c) return { taxRateId: null, taxCodeId: id };
+  }
+  return fail("That tax was not found, or is no longer in use.");
+}
+
 /** What invoicing these deliveries would post. Read-only: the same plan is used to preview and to post, so they cannot differ. */
-export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): Promise<InvoicePlan> {
+export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown, tax: { choice?: unknown; date?: unknown } = {}): Promise<InvoicePlan> {
   if (!Array.isArray(deliveryIds) || !deliveryIds.length) fail("Choose at least one delivery to invoice.");
   const ids = [...new Set((deliveryIds as unknown[]).map(String))];
   if (ids.length > 50) fail("That is too many deliveries for one invoice.");
@@ -149,6 +173,7 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   const orders = await ordersOfLots(orgId, [...new Set(open.map(r => r.lotId))]);
   const refs = [...new Set(open.map(r => orders.get(r.lotId)?.customerRef ?? null))];
 
+  const chosen = await taxChoice(orgId, tax.choice);
   const nosByLine = new Map(facts.map(f => [f.lineId, f.deliveryNo]));
   const lines: InvoicePlanLine[] = plan.lines.map(pl => {
     const s = svcBy.get(pl.serviceItemId);
@@ -158,12 +183,19 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
     return {
       ruleId: pl.ruleId, serviceItemId: pl.serviceItemId, serviceName: s?.name ?? "Service", uom: s?.baseUom ?? null,
       description: pl.minApplied ? `${name}: minimum charge (${nos})${rework}` : `${name}: ${roundQty(pl.qty)}${s?.baseUom ? ` ${s.baseUom}` : ""} (${nos})${rework}`,
+      taxRateId: chosen ? chosen.taxRateId : s?.taxRateId ?? null, taxCodeId: chosen?.taxCodeId ?? null,
       qty: pl.minApplied ? 1 : pl.qty, rate: pl.minApplied ? pl.amount : pl.rate, amount: pl.amount, minApplied: pl.minApplied, basisLabel: RATE_BASES[pl.basis], allocations: pl.allocations,
     };
   });
+  // Worked out by the function that posts it, so the preview and the invoice cannot differ.
+  const asOf = isDay(tax.date) ? tax.date : new Date().toISOString().slice(0, 10);
+  const priced = await withTax(orgId, lines.map(l => ({ amount: l.amount, taxRateId: l.taxRateId, taxCodeId: l.taxCodeId })), { isSale: true, asOf, pricing: "exclusive" });
+  const posts = taxPostings(priced), total = round2(lines.reduce((s, l) => s + l.amount, 0));
+  const taxes = [...posts.components.map(c => ({ label: `${c.name} (${c.rate}%)`, amount: c.amount })), ...(posts.control ? [{ label: "Sales tax", amount: posts.control }] : [])];
   return {
+    taxes, grandTotal: round2(total + taxes.reduce((s, x) => s + x.amount, 0)),
     customer: { id: party.id, name: party.name }, deliveries: heads.map(h => ({ id: h.id, no: h.deliveryNo })), lines,
-    total: round2(lines.reduce((s, l) => s + l.amount, 0)),
+    total,
     unpriced: plan.unpriced.map(u => ({ goodsName: u.goodsName })),
     skipped: plan.skipped.map(s => { const f = facts.find(x => x.lineId === s.lineId)!; return { deliveryNo: f.deliveryNo, goodsName: f.goodsName, reason: "Returned goods, reworked without a charge" }; }),
     alreadyInvoiced: rows.length - open.length, problems, terms: { termsDays: cust?.terms ?? null },
@@ -171,13 +203,13 @@ export async function planDeliveryInvoice(orgId: string, deliveryIds: unknown): 
   };
 }
 
-export type InvoiceFromDeliveriesInput = { deliveryIds?: unknown; invoiceDate?: unknown; dueDate?: unknown; reference?: unknown; memo?: unknown };
+export type InvoiceFromDeliveriesInput = { deliveryIds?: unknown; invoiceDate?: unknown; dueDate?: unknown; reference?: unknown; memo?: unknown; tax?: unknown };
 
 /** Invoice the work done on delivered goods. Refuses (naming why) anything the plan reports; ties every line to its delivery or undoes itself. */
 export async function invoiceFromDeliveries(orgId: string, input: InvoiceFromDeliveriesInput, actorId: string | null) {
   if (!isDay(input.invoiceDate)) fail("Give the invoice date as a real day (YYYY-MM-DD).");
   if (input.dueDate != null && input.dueDate !== "" && !isDay(input.dueDate)) fail("Give the due date as a real day (YYYY-MM-DD).");
-  const plan = await planDeliveryInvoice(orgId, input.deliveryIds);
+  const plan = await planDeliveryInvoice(orgId, input.deliveryIds, { choice: input.tax, date: input.invoiceDate });
   if (plan.problems.length) fail(plan.problems[0]);
 
   const svc = await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, plan.lines.map(l => l.serviceItemId))));
@@ -190,7 +222,7 @@ export async function invoiceFromDeliveries(orgId: string, input: InvoiceFromDel
     dueDate, termsDays: dueDate ? null : plan.terms.termsDays, reference: input.reference ? String(input.reference).trim().slice(0, 64) : null,
     lines: plan.lines.map(l => {
       const s = svcBy.get(l.serviceItemId)!;
-      return { accountId: s.incomeAccountId!, itemId: s.id, description: l.description, qty: l.qty, rate: l.rate, amount: l.amount, taxRateId: s.taxRateId ?? null };
+      return { accountId: s.incomeAccountId!, itemId: s.id, description: l.description, qty: l.qty, rate: l.rate, amount: l.amount, taxRateId: l.taxRateId, taxCodeId: l.taxCodeId };
     }),
   } as any, actorId);
 
@@ -210,5 +242,5 @@ export async function invoiceFromDeliveries(orgId: string, input: InvoiceFromDel
     if (isDup(e)) fail("Some of these deliveries were just invoiced by someone else. Nothing further was billed; reload and check.");
     throw e;
   }
-  return { id: entry.id, docNumber: entry.docNumber, txnNo: entry.txnNo, total: plan.total, lines: plan.lines.length, deliveries: plan.deliveries.map(d => d.no) };
+  return { id: entry.id, docNumber: entry.docNumber, txnNo: entry.txnNo, total: plan.grandTotal, lines: plan.lines.length, deliveries: plan.deliveries.map(d => d.no) };
 }

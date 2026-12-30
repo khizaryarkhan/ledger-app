@@ -219,6 +219,22 @@ export function aggregateDocumentTax(lines: LineTaxResult[], mode: RoundingMode)
 /** What a provider needs to price one line — intentionally a superset of what
  *  the native engine itself needs, since an address-based engine (US sales
  *  tax) requires ship-from/ship-to that a jurisdiction-rate engine does not. */
+export type TaxPosting = { name: string; rate: number; accountId: string | null; amount: number };
+
+/**
+ * What a document posts for tax. `components` come from tax codes; `control` is the tax of lines on a plain tax rate, which goes to the
+ * one sales tax account. A document may hold both. Together they equal the lines' tax to the cent: two halves of a tax rounded apart can
+ * add up to a cent more than the whole, and that cent is taken from the largest component, or the entry would not balance.
+ */
+export function taxPostings(lines: { tax: number; taxComponents: TaxComponentAmount[] }[]): { components: TaxPosting[]; control: number } {
+  const coded = lines.filter(l => l.taxComponents.length), sum = (xs: { tax: number }[]) => round2(xs.reduce((s, l) => s + l.tax, 0));
+  const components = aggregateDocumentTax(coded.map(l => ({ net: 0, gross: 0, taxTotal: l.tax, componentAmounts: l.taxComponents, notionalComponentAmounts: [], notionalTotal: 0 })), "perLine")
+    .components.map(({ name, rate, accountId, amount }) => ({ name, rate, accountId, amount }));
+  const gap = round2(sum(coded) - components.reduce((s, c) => s + c.amount, 0));
+  const top = components.reduce((best, c, i) => (Math.abs(c.amount) > Math.abs(components[best]?.amount ?? 0) ? i : best), 0);
+  return { components: components.map((c, i) => (i === top ? { ...c, amount: round2(c.amount + gap) } : c)).filter(c => c.amount), control: sum(lines.filter(l => !l.taxComponents.length)) };
+}
+
 export type TaxProviderLineInput = {
   amount: number;
   pricing: PricingMode;

@@ -5,7 +5,7 @@
  */
 
 import { db } from "@/db";
-import { accounts, apDimensions, invoices, journalEntries, journalLines, parties, projects, regions, transactionLinks } from "@/db/schema";
+import { accounts, apDimensions, invoices, journalEntries, journalLines, parties, projects, regions, taxAgencies, transactionLinks } from "@/db/schema";
 import { and, eq, inArray, lte, gte, lt, sql } from "drizzle-orm";
 import { classificationForType } from "@/lib/accounting/account-types";
 
@@ -126,7 +126,9 @@ export type TaxLiability = {
 export async function taxLiability(orgId: string, from: string, to: string): Promise<TaxLiability> {
   const taxAccts = await db.select({ id: accounts.id }).from(accounts)
     .where(and(eq(accounts.orgId, orgId), sql`lower(${accounts.subtype}) = 'salestaxpayable'`));
-  const ids = taxAccts.map(a => a.id);
+  // A tax code may post to its agency's own liability account instead of the general sales tax one.
+  const agencyAccts = await db.select({ id: taxAgencies.liabilityAccountId }).from(taxAgencies).where(eq(taxAgencies.orgId, orgId));
+  const ids = [...new Set([...taxAccts, ...agencyAccts].map(a => a.id).filter(Boolean))] as string[];
   if (!ids.length) return { from, to, outputTax: 0, inputTax: 0, adjustments: 0, netLiability: 0, openingBalance: 0, closingBalance: 0 };
 
   // Opening balance (liability = credit − debit) strictly before `from`.
