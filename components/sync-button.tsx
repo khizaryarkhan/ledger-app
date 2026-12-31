@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { RefreshCw } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 
 type Source = "qbo" | "xero";
 
@@ -47,7 +48,7 @@ export function SyncButton() {
 
   // Starting a sync is an admin action on the server (requireOrgAdmin), so don't
   // offer a button that would only answer "Admins only".
-  const role = (session?.user as any)?.role;
+  const role = useRole();
   const isAdmin = role === "company_admin" || role === "super_admin";
   if (!source || !isAdmin) return null;
 

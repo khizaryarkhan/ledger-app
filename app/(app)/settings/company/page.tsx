@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import { useData } from "@/components/data-provider";
 import { Card, Button, Badge } from "@/components/ui";
 import { MfaCard } from "@/components/mfa-card";
@@ -62,7 +63,7 @@ export default function CompanySettingsPage() {
     }
   }
 
-  const role = (session?.user as any)?.role;
+  const role = useRole();
   const isAdmin = role === "company_admin" || role === "super_admin";
 
   const userName = session?.user?.name || "";
@@ -174,7 +175,7 @@ export default function CompanySettingsPage() {
             <div className="text-sm text-stone-400">{userEmail}</div>
             <div className="mt-1">
               <Badge variant={isAdmin ? "purple" : "neutral"} size="sm">
-                {(session?.user as any)?.role || "User"}
+                {role || "User"}
               </Badge>
             </div>
           </div>

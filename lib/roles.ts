@@ -151,3 +151,7 @@ export function checkModulesInOrg(modules: Record<string, string>, enabled: read
   const extra = Object.keys(modules).filter((k) => !enabled.includes(k));
   return extra.length ? `This organisation does not have: ${extra.join(", ")}.` : null;
 }
+
+/** The role a screen goes by: the one held in this organisation now, else the one from signing in. Platform staff keep theirs, as on the server. */
+export const shownRole = (signedInAs: string | undefined, here: string | null | undefined): string | undefined =>
+  signedInAs === "super_admin" || signedInAs === "platform_admin" ? signedInAs : here ?? signedInAs;

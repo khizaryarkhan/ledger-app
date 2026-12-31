@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import { Eye, KeyRound, Loader2, Pencil, Plus, Trash2, UserCheck, UserX } from "lucide-react";
 import { Button, Toast } from "@/components/ui";
 import { useData } from "@/components/data-provider";
@@ -31,8 +32,8 @@ const jobLabel = (u: DyehouseUser) => jobsLabel(jobsFrom(u.workRole)) || "Not se
 
 export function DyehouseUsers() {
   const { data: session, update } = useSession();
-  const me = session?.user as { id?: string; role?: string } | undefined;
-  const isAdmin = me?.role === "company_admin" || me?.role === "super_admin";
+  const me = session?.user as { id?: string } | undefined, role = useRole();
+  const isAdmin = role === "company_admin" || role === "super_admin";
   const { refresh } = useData();
   const [users, setUsers] = useState<DyehouseUser[] | null>(null);
   const [err, setErr] = useState("");
@@ -117,7 +118,7 @@ export function DyehouseUsers() {
                 {view.rows.map(u => {
                   const own = u.id === me?.id, active = u.status === "Active";
                   // The server refuses another admin's account too; a platform admin may open any.
-                  const canSwitch = !own && active && (me?.role === "super_admin" || u.role !== "company_admin");
+                  const canSwitch = !own && active && (role === "super_admin" || u.role !== "company_admin");
                   const edit = (t?: UserTab) => setOpen({ user: u, tab: t });
                   return (
                     <tr key={u.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, () => edit())}>

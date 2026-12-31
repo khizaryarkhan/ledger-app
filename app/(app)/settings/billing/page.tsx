@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import {
   CreditCard, RefreshCw, AlertTriangle, CheckCircle2, Clock,
   XCircle, ExternalLink, ChevronRight, Loader, ShieldAlert, ArrowLeft,
@@ -183,7 +184,7 @@ function RenewModal({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 export default function BillingPage() {
   const { data: session } = useSession();
-  const role = (session?.user as any)?.role;
+  const role = useRole();
   // Full Access (company_user) can view billing, pay, and manage the payment
   // method — "can do everything except create or delete users" (Settings →
   // Team's own description) includes billing. Cancelling the subscription is

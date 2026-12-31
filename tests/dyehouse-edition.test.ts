@@ -15,8 +15,8 @@ describe("Dyehouse edition", () => {
     expect(isDyehouseEdition(undefined, undefined)).toBe(false);
   });
 
-  it("keeps only the Dyeing and Accounting tabs and lands on the dyehouse", () => {
-    expect(EDITION_WORKSPACES).toEqual(["processing", "accounting"]);
+  it("keeps the Dyeing, Accounting and PAX tabs and lands on the dyehouse", () => {
+    expect(EDITION_WORKSPACES).toEqual(["processing", "accounting", "pax"]);
     expect(editionHome(ALL)).toBe("/supply-chain/dyehouse");
     expect(editionHome(["customer_stock"])).toBe("/supply-chain/customer-stock");
   });

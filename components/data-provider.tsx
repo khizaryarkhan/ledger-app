@@ -36,7 +36,7 @@ type DataContextType = {
     /** The jobs this person does in the dye house (Dyeing, Users). */
     workRoles?: readonly WorkRole[];
     /** The only jobs this person may do, when their access is "Their job only". The server refuses the rest. */
-    lockedJobs?: readonly WorkRole[] | null;
+    lockedJobs?: readonly WorkRole[] | null; memberRole?: string | null;
     company?: Record<string, string | null>;
   };
   refresh: () => Promise<void>;
@@ -93,7 +93,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [reps, setReps] = useState<any[]>([]);
   const [regions, setRegions] = useState<any[]>([]);
   const [countries, setCountries] = useState<any[]>([]);
-  const [orgSettings, setOrgSettings] = useState<{ classificationLevel: "customer" | "project"; dateFormat: string; currency: string; logoUrl: string | null; displayName: string | null; name: string; stages: import("@/lib/stages").Stage[]; disabledRules: string[]; lastCronRun: string | null; lastCronStats: { emailsSent: number; skipped: number; errors: string[] } | null; showPaymentHistory: boolean; payLinksEnabled: boolean; reportingEnabled: boolean; multicurrencyEnabled: boolean; fiscalYearStartMonth: number; enabledModules: string[]; dyehouseEdition?: boolean; workRoles?: readonly WorkRole[]; lockedJobs?: readonly WorkRole[] | null; company?: Record<string, string | null> }>({ classificationLevel: "customer", dateFormat: "DD MMM YYYY", currency: "EUR", logoUrl: null, displayName: null, name: "", stages: [], disabledRules: [], lastCronRun: null, lastCronStats: null, showPaymentHistory: false, payLinksEnabled: true, reportingEnabled: false, multicurrencyEnabled: false, fiscalYearStartMonth: 1, enabledModules: ["receivables", "payables", "studio", "accounting"] });
+  const [orgSettings, setOrgSettings] = useState<{ classificationLevel: "customer" | "project"; dateFormat: string; currency: string; logoUrl: string | null; displayName: string | null; name: string; stages: import("@/lib/stages").Stage[]; disabledRules: string[]; lastCronRun: string | null; lastCronStats: { emailsSent: number; skipped: number; errors: string[] } | null; showPaymentHistory: boolean; payLinksEnabled: boolean; reportingEnabled: boolean; multicurrencyEnabled: boolean; fiscalYearStartMonth: number; enabledModules: string[]; dyehouseEdition?: boolean; workRoles?: readonly WorkRole[]; lockedJobs?: readonly WorkRole[] | null; memberRole?: string | null; company?: Record<string, string | null> }>({ classificationLevel: "customer", dateFormat: "DD MMM YYYY", currency: "EUR", logoUrl: null, displayName: null, name: "", stages: [], disabledRules: [], lastCronRun: null, lastCronStats: null, showPaymentHistory: false, payLinksEnabled: true, reportingEnabled: false, multicurrencyEnabled: false, fiscalYearStartMonth: 1, enabledModules: ["receivables", "payables", "studio", "accounting"] });
   const [toastState, setToastState] = useState<any>(null);
 
   const refresh = useCallback(async () => {

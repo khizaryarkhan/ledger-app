@@ -19,6 +19,7 @@ import { resourceNavFor, SELF_ONLY_CAPS, type ResourceCaps } from "@/lib/resourc
 import { RESOURCE_NAV_ICONS } from "@/components/resource-nav-icons";
 import { useData } from "./data-provider";
 import { useWorkspaces } from "./use-workspaces";
+import { useRole } from "@/components/use-role";
 import { useJob } from "@/components/use-job";
 import { inWorkMenu, WORK_ROLE_INFO } from "@/lib/dyeing/work-roles";
 
@@ -40,12 +41,14 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
-  const [wholeMenu, setWholeMenu] = useState(false);
+  // Null until chosen: an admin starts with the whole menu, everybody else with the one for their jobs.
+  const [menuChoice, setMenuChoice] = useState<boolean | null>(null);
   const { job: lockedJob, mayOpen } = useJob();
   const { invoices, communications, tasks, orgSettings } = useData();
 
-  const role = (session?.user as any)?.role;
+  const role = useRole();
   const isAdmin = role === "super_admin" || role === "company_admin";
+  const wholeMenu = menuChoice ?? isAdmin;
 
   const { department, workspaces: WORKSPACES, current: currentWs, on } = useWorkspaces();
 
@@ -707,7 +710,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
             );
           })}
           {department === "processing" && !lockedJob && workRoles.length > 0 && workRoles[0] !== "manager" && (
-            <button type="button" onClick={() => setWholeMenu((v) => !v)} className="mt-2 px-3 text-left text-[12px] text-sky-400 hover:underline">
+            <button type="button" onClick={() => setMenuChoice(!wholeMenu)} className="mt-2 px-3 text-left text-[12px] text-sky-400 hover:underline">
               {wholeMenu ? (workRoles.length > 1 ? "Show only the menu for my jobs" : `Show only the ${WORK_ROLE_INFO[workRoles[0]].label.toLowerCase()} menu`) : "Show the whole menu"}
             </button>
           )}
@@ -721,7 +724,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-[13px] font-semibold text-white truncate">{userName}</div>
-            <div className="text-[11px] text-stone-400 truncate">{(session?.user as any)?.role || "User"}</div>
+            <div className="text-[11px] text-stone-400 truncate">{role || "User"}</div>
           </div>
           <button
             onClick={() => signOut({ callbackUrl: "/login" })}

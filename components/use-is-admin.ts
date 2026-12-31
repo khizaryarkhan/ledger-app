@@ -1,10 +1,9 @@
 "use client";
 
-import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 
 /** Whether to offer what only administrators may do. The server decides; this only keeps buttons it would refuse off the screen. */
 export function useIsAdmin(): boolean {
-  const { data: session } = useSession();
-  const role = (session?.user as { role?: string } | undefined)?.role;
+  const role = useRole();
   return role === "company_admin" || role === "super_admin";
 }

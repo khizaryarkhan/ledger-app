@@ -11,10 +11,14 @@
 import Link from "next/link";
 import { useWorkspaces } from "./use-workspaces";
 
+/** So few that all their names fit on any wide screen. */
+const FEW = 3;
+
 export function ModuleTabs() {
   const { workspaces, current } = useWorkspaces();
   // One module (or none) is not a choice: the sidebar already names it.
   if (workspaces.length < 2) return null;
+  const named = workspaces.length <= FEW;
 
   return (
     <nav aria-label="Modules" className="hidden xl:flex items-center gap-1 min-w-0 overflow-hidden ml-2">
@@ -30,7 +34,9 @@ export function ModuleTabs() {
             className={
               isActive
                 ? "shrink-0 flex items-center gap-2 h-8 pl-1.5 pr-3 rounded-md bg-primary-ink/10 text-primary-ink text-[13px] font-semibold"
-                : "shrink-0 flex items-center gap-2 h-8 pl-1.5 pr-1.5 min-[2200px]:pr-3 rounded-md text-stone-300 hover:bg-stone-900 hover:text-stone-50 text-[13px] font-medium transition-colors"
+                : named
+                  ? "shrink-0 flex items-center gap-2 h-8 pl-1.5 pr-3 rounded-md text-stone-300 hover:bg-stone-900 hover:text-stone-50 text-[13px] font-medium transition-colors"
+                  : "shrink-0 flex items-center gap-2 h-8 pl-1.5 pr-1.5 min-[2200px]:pr-3 rounded-md text-stone-300 hover:bg-stone-900 hover:text-stone-50 text-[13px] font-medium transition-colors"
             }
           >
             <span
@@ -40,7 +46,7 @@ export function ModuleTabs() {
             >
               <w.Icon size={14} />
             </span>
-            <span className={isActive ? "" : "hidden min-[2200px]:inline"}>{w.label}</span>
+            <span className={isActive || named ? "" : "hidden min-[2200px]:inline"}>{w.label}</span>
           </Link>
         );
       })}

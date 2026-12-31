@@ -7517,3 +7517,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Inngest's free plan allows 50,000 executions a month, and each run AND each step counts. The 2-minute and 5-minute watchdogs alone used about 60,000; every Inngest job stopped on 22 December 2026 and nothing in the app noticed (the limit is the likely cause, not confirmed).
 - `tests/schedule-budget.test.ts` adds up every schedule and keeps it under 20,000 a month, leaving the rest for real work. A new job that runs oftener than hourly needs a reason; prefer a longer interval.
 - An import is failed only after `CHUNKED_QUIET_FAIL_MS` without progress, which must stay longer than the watchdog interval.
+
+## The role a screen goes by (2027-01-01)
+
+- **Never read `session.user.role` in a screen: use `useRole()` / `useIsAdmin()`.** The session keeps the GLOBAL role from signing in, so a person just made an admin (or with another role in this organisation) saw the wrong buttons. `tests/shown-role.test.ts` guards it. Only platform-staff checks may use the session. The server was always right (`requireOrg`).
+- An admin starts with the whole Dyeing menu, whatever jobs they hold; the job menu is one click away.
+- The Dyeing Suite shows three tabs: Dyeing, Accounting, PAX Intelligence (`EDITION_WORKSPACES`). Up to three tabs all show their names.

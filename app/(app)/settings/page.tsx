@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import { useEffect, useState } from "react";
 import { useData } from "@/components/data-provider";
 import { Card } from "@/components/ui";
@@ -42,6 +43,7 @@ export default function SettingsPage() {
     });
   }, []);
 
+  const role = useRole();
   const userName  = session?.user?.name  || "";
   const userEmail = session?.user?.email || "";
 
@@ -213,7 +215,7 @@ export default function SettingsPage() {
         </div>
         <div className="ml-auto">
           <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-700 text-stone-300">
-            {(session?.user as any)?.role || "User"}
+            {role || "User"}
           </span>
         </div>
       </div>

@@ -4,8 +4,8 @@
  * so this is never a security control.
  */
 
-/** The workspaces whose tabs stay. Accounting stays for the bank, the ledger and the financial reports. */
-export const EDITION_WORKSPACES: readonly string[] = ["processing", "accounting"];
+/** The workspaces whose tabs stay: Accounting for the bank, the ledger and the financial reports, PAX Intelligence where the organisation has it. */
+export const EDITION_WORKSPACES: readonly string[] = ["processing", "accounting", "pax"];
 
 /** On only when a platform admin switched it on AND the organisation (and this person's role) can open Dyeing. */
 export function isDyehouseEdition(flag: boolean | null | undefined, modules: readonly string[] | null | undefined): boolean {

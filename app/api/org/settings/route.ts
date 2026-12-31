@@ -45,7 +45,7 @@ function getStages(org: any): Stage[] {
 }
 
 export async function GET() {
-  const { error, orgId, session } = await requireOrg();
+  const { error, orgId, session, role: memberRoleNow } = await requireOrg();
   if (error) return error;
   // A custom role narrows the modules this viewer sees (sidebar, page gate, Create menu).
   const userId = (session?.user as any)?.id as string | undefined;
@@ -141,6 +141,8 @@ export async function GET() {
     workRoles: jobsFrom(member?.workRole),
     // Set when their access is "Their job only": the screens then offer those jobs' work and nothing else.
     lockedJobs: customRole?.job ?? null,
+    // Their role in this organisation now; the one in the session is from when they signed in (components/use-role.ts).
+    memberRole: memberRoleNow,
     role: customRole ? { id: customRole.id, name: customRole.name, modules: customRole.modules } : null,
   });
 }

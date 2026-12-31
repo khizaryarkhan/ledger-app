@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import { ChevronLeft, Plus, Shield, Lock, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -34,7 +35,7 @@ function accessSummary(r: Role, orgModules: string[]): string {
 
 export default function RolesPage() {
   const { data: session } = useSession();
-  const sessionRole = (session?.user as any)?.role;
+  const sessionRole = useRole();
   const isAdmin = sessionRole === "company_admin" || sessionRole === "super_admin" || sessionRole === "platform_admin";
 
   const [system, setSystem] = useState<SystemRole[]>([]);

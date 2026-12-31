@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import { useData } from "@/components/data-provider";
 import { Card, Button, Badge } from "@/components/ui";
 import {
@@ -28,7 +29,7 @@ function XeroLogo({ size = 16 }: { size?: number }) {
 export default function IntegrationsSettingsPage() {
   const { customers, invoices, refresh, toast } = useData() as any;
   const { data: session } = useSession();
-  const role = (session?.user as any)?.role;
+  const role = useRole();
   const isAdmin = role === "super_admin" || role === "company_admin";
   const primaryCcy: string = invoices[0]?.currency ?? "USD";
   const searchParams = useSearchParams();

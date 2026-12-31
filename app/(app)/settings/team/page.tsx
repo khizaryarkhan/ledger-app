@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useRole } from "@/components/use-role";
 import { Eye } from "lucide-react";
 import { useData } from "@/components/data-provider";
 import { CountryIsoField } from "@/components/country-iso-field";
@@ -101,7 +102,7 @@ export default function TeamSettingsPage() {
   const dyehouse = ["customer_stock", "manufacturing"].every(k => orgSettings.enabledModules?.includes(k));
 
   const currentUserId = (session?.user as any)?.id;
-  const sessionRole   = (session?.user as any)?.role;
+  const sessionRole   = useRole();
   const isAdmin = sessionRole === "company_admin" || sessionRole === "super_admin";
   const isSuper = sessionRole === "super_admin";
 
