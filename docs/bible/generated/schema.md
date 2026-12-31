@@ -900,6 +900,25 @@ A delivery of goods a CUSTOMER owns back to them after processing (0163). Quanti
 - fk org_id → organisations.id
 - fk delivery_id → customer_deliveries.id
 
+### customer_messages
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid NN
+- order_id: uuid — null: about anything else
+- from_customer: boolean NN
+- author: varchar(80) NN
+- user_id: uuid
+- about_colour: boolean NN =false
+- body: varchar(2000) NN
+- answered_at: timestamp — on a customer's message: somebody dealt with it
+- answered_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk party_id → parties.id
+- fk order_id → dye_orders.id
+- fk user_id → users.id
+- fk answered_by → users.id
+
 ### customer_portal_tokens
 CUSTOMER RESPONSE PORTAL A tokenised, no-login portal sent to customers by email. Lets them set promise-to-pay dates and/or raise disputes on their open invoices. Promises and disputes are modelled as first-class EVENTS (one row each) rather than single fields on the invoice, so we keep a full audi…
 - id: uuid pk NN

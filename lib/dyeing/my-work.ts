@@ -8,6 +8,7 @@ import { dueState } from "@/lib/dyeing/job-card";
 import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
 import { LAB_NEED_TEXT } from "@/lib/dyeing/approval-gate";
 import type { WaitingForLab } from "@/lib/dyeing/waiting-groups";
+import { REPLY_WITHIN_HOURS, type OpenThread } from "@/lib/dyeing/customer-messages";
 import type { SampleStage } from "@/lib/dyeing/samples";
 import { asJobs, type Held, type WorkRole } from "@/lib/dyeing/work-roles";
 
@@ -30,12 +31,13 @@ export type WorkFacts = {
   runningLong: { id: string; batchNo: string | null; machine: string; hours: number; expected: number }[];
   toInvoice: { id: string; deliveryNo: string | null; customer: string; partyId: string; date: string; qty: number }[];
   readyLoose: { key: string; customer: string; batchNo: string | null; item: string; qty: number }[];
+  messages: OpenThread[];
 };
 
 /** What each job's list is made from. Someone held to their job, or jobs, is sent only this, so nobody else's work leaves the server. */
 type FactList = Exclude<keyof WorkFacts, "today">;
 const FACTS: Record<Exclude<WorkRole, "manager">, readonly FactList[]> = {
-  store: ["ordered", "expiring"], planner: ["jobs", "waiting", "batches"], lab: ["samples", "ordered", "waiting", "jobs"], buyer: ["shortages"],
+  store: ["ordered", "expiring"], planner: ["jobs", "waiting", "batches", "messages"], lab: ["samples", "ordered", "waiting", "jobs", "messages"], buyer: ["shortages"],
   kitchen: ["batches"], machine: ["batches"], dyemaster: ["batches"], finishing: ["batches"], quality: ["jobs", "batches"], dispatch: ["jobs", "readyLoose"], accounts: ["toInvoice"],
 };
 export function factsFor<T extends Partial<Record<FactList, unknown[]>>>(facts: T, job: Held): T {
@@ -51,6 +53,7 @@ export type WorkAct =
   | { kind: "lot"; group: string }
   | { kind: "start" | "work"; batchId: string }
   | { kind: "invoice"; deliveryIds: string[] }
+  | { kind: "messages"; partyId: string; orderId: string | null }
   | { kind: "go"; href: string };
 export type WorkTask = {
   key: string; role: WorkRole; title: string; detail: string;
@@ -161,6 +164,15 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   for (const [partyId, ds] of billTo) {
     add("accounts", partyId, ds.map(d => d.date).sort()[0], ds[0].customer, `${kg(ds.reduce((s, d) => s + d.qty, 0))} delivered and not billed: ${ds.map(d => d.deliveryNo ?? "a delivery").join(", ")}.`,
       "Create the invoice", { kind: "invoice", deliveryIds: ds.map(d => d.id) }, "soon");
+  }
+  // A question about the colour is the lab's to answer; anything else, whoever plans the work.
+  for (const m of f.messages) {
+    const late = m.hours >= REPLY_WITHIN_HOURS, said = m.last.replace(/\s+/g, " "), key = `message:${m.partyId}:${m.orderId ?? "other"}`;
+    const title = `${m.partyName} wrote${m.orderRef ? ` about order ${m.orderRef}` : ""}`, act: WorkAct = { kind: "messages", partyId: m.partyId, orderId: m.orderId };
+    const detail = `${m.count > 1 ? `${m.count} messages. ` : ""}"${said.length > 140 ? `${said.slice(0, 139)}…` : said}"${late ? ` Waiting ${m.hours < 48 ? "since yesterday" : `${Math.floor(m.hours / 24)} days`}.` : ""}`;
+    if (m.colour) add("lab", key, null, title, detail, "Answer", act, late ? "late" : "soon");
+    if (m.other) add("planner", key, null, title, detail, "Answer", act, late ? "late" : "soon");
+    if (late) add("manager", key, null, title, detail, "Answer", act, "late");
   }
   for (const o of f.overDays) add("manager", `over:${o.machine}:${o.day}`, o.day, `${o.machine} is over-booked`, "More hours are planned than the machine has that day.", "Open the schedule", { kind: "go", href: "/supply-chain/schedule" }, "late");
   for (const b of f.runningLong) add("manager", `long:${b.id}`, null, `${b.batchNo ?? "Batch"} is running long`, `${b.hours} hours on ${b.machine}, usually ${b.expected}.`, "Open", { kind: "go", href: "/supply-chain/loads" }, "soon");

@@ -6,6 +6,7 @@ import { itemSupplierSkus, parties, shades } from "@/db/schema";
 import { listLoads } from "@/lib/dyeing/batches-server";
 import { dyehouseDashboard } from "@/lib/dyeing/dyehouse-server";
 import { jobBoard } from "@/lib/dyeing/job-flow-server";
+import { openThreads } from "@/lib/dyeing/customer-messages-server";
 import { openSamples } from "@/lib/dyeing/samples-server";
 import type { WorkFacts } from "@/lib/dyeing/my-work";
 
@@ -22,14 +23,15 @@ async function suppliersOf(orgId: string, itemIds: string[]) {
 
 export async function myWorkFacts(orgId: string, today: unknown, tz: unknown) {
   const loads = await listLoads(orgId);
-  const [board, dash, samples, shadeList] = await Promise.all([
+  const [board, dash, samples, shadeList, messages] = await Promise.all([
     jobBoard(orgId, false, loads), dyehouseDashboard(orgId, today, tz, loads), openSamples(orgId),
     db.select({ id: shades.id, partyId: shades.partyId, name: shades.name }).from(shades).where(eq(shades.orgId, orgId)).orderBy(asc(shades.name)),
+    openThreads(orgId),
   ]);
   const supplier = await suppliersOf(orgId, dash.shortages.map(s => s.itemId));
   const lotOf = new Map(loads.map(l => [l.id, l.dyeLotId]));
   const facts: Omit<WorkFacts, "waiting"> = {
-    today: dash.today, jobs: board.jobs, ordered: board.ordered,
+    today: dash.today, messages, jobs: board.jobs, ordered: board.ordered,
     samples: samples.map(s => ({ id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName: s.partyName, shadeId: s.shadeId, answered: s.answered, sentOn: s.sentOn, colour: s.colour, stage: s.stage, statedFabric: s.statedFabric, fabric: s.itemName, neededBy: s.neededBy, tone: { colour: s.colourFamily, depth: s.depth }, customerSaid: s.customerSaid })),
     batches: loads.filter(l => l.status === "Planned" || l.status === "Running" || (l.status === "Done" && (l.left ?? 0) > 0)).map(l => ({
       id: l.id, batchNo: l.batchNo, status: l.status, dyeLotId: l.dyeLotId, dyeLotNo: l.dyeLotNo, drainedAt: l.drainedAt, consumed: l.consumed, weighed: l.weighed, quality: l.quality, left: l.left,

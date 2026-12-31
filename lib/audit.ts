@@ -100,7 +100,7 @@ export type EventType =
   // A customer approved a colour, more fabrics were put under it, or it was withdrawn. meta: approvalNo, plus what changed.
   | "colour_approved" | "colour_approval_covered" | "colour_approval_new_card" | "colour_approval_withdrawn"
   // A customer's private page was opened to them, switched off, or they answered a lab dip on it. meta: dipId, decision.
-  | "customer_window_shared" | "customer_window_stopped" | "customer_window_answer"
+  | "customer_window_shared" | "customer_window_stopped" | "customer_window_answer" | "customer_window_message" | "customer_window_reply"
   // EDI (0145): a file generated for a document, marked sent, or voided. Keyed on docType "trade" / the PO id.
   | "edi_generated"
   | "edi_sent"

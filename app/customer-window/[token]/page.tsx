@@ -9,12 +9,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { shadeTone } from "@/components/shade-name";
 import { AnswerCard } from "@/components/customer-window/answer-card";
+import { Chat } from "@/components/customer-window/chat";
 import { windowCss } from "@/components/customer-window/style";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { expected, stepText, WINDOW_STEPS, type DipState, type WindowStep } from "@/lib/dyeing/customer-window";
+import type { ChatMessage } from "@/lib/dyeing/customer-messages";
 import type { WindowView } from "@/lib/dyeing/customer-window-server";
 
 type Order = WindowView["orders"][number];
+type Talk = { token: string; all: ChatMessage[]; onSent: () => Promise<void> };
+const MESSAGES_EVERY_MS = 30_000;
 
 export default function CustomerWindowPage() {
   const { token } = useParams<{ token: string }>();
@@ -31,11 +35,26 @@ export default function CustomerWindowPage() {
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
+  // Messages come by themselves while the page is in front of somebody. A failure keeps what is shown and tries again.
+  const [all, setAll] = useState<ChatMessage[]>([]);
+  const loadMessages = useCallback(async () => {
+    const r = await fetch(`/api/customer-window/${token}/messages`).catch(() => null), d = r?.ok ? await r.json().catch(() => null) : null;
+    if (d?.messages) setAll(d.messages);
+  }, [token]);
+  useEffect(() => {
+    loadMessages();
+    const timer = setInterval(() => { if (document.visibilityState === "visible") loadMessages(); }, MESSAGES_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [loadMessages]);
+
   const css = <style dangerouslySetInnerHTML={{ __html: windowCss }} />;
   if (!view) return <div className="cw">{css}<main><p className="cw-empty" role={err ? "alert" : undefined}>{err || "Loading your orders…"}</p>{err && <p style={{ textAlign: "center" }}><button className="cw-btn" onClick={load}>Try again</button></p>}</main></div>;
 
   const done = (o: Order) => o.colours.length > 0 && o.colours.every(c => c.step === "delivered");
   const open = view.orders.filter(o => !done(o)), finished = view.orders.filter(done);
+  const talk: Talk = { token, all, onSent: loadMessages };
+  // An order that has left the page keeps its conversation here.
+  const gone = [...new Set(all.map(m => m.orderId).filter((id): id is string => !!id && !view.orders.some(o => o.id === id)))];
   const toAnswer = view.dips.filter(d => !d.options.some(o => o.reply)).length;
   return (
     <div className="cw">
@@ -45,7 +64,7 @@ export default function CustomerWindowPage() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {view.from.logoUrl && <img src={view.from.logoUrl} alt="" referrerPolicy="no-referrer" />}
           <div><p className="cw-from">{view.from.name}</p><h1>{view.customer}</h1></div>
-          <button className="cw-btn cw-quiet" onClick={load} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
+          <button className="cw-btn cw-quiet" onClick={() => { load(); loadMessages(); }} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
         </div>
       </header>
       <main>
@@ -59,7 +78,7 @@ export default function CustomerWindowPage() {
         <section>
           <h2>Your orders</h2>
           {!open.length && !view.loose.length && <p className="cw-empty">Nothing is in work right now.</p>}
-          {open.map(o => <OrderCard key={o.id} o={o} />)}
+          {open.map(o => <OrderCard key={o.id} o={o} talk={talk} />)}
           {view.loose.length > 0 && (
             <article className="cw-card">
               <h3>{view.orders.length ? "Other goods with us" : "Goods with us"}</h3>
@@ -73,7 +92,16 @@ export default function CustomerWindowPage() {
           )}
         </section>
 
-        {finished.length > 0 && <details className="cw-fold"><summary>Delivered orders ({finished.length})</summary>{finished.map(o => <OrderCard key={o.id} o={o} />)}</details>}
+        <section>
+          <h2>Write to us</h2>
+          <p className="cw-sub">About one order, please write under that order.</p>
+          <article className="cw-card">
+            <Chat {...talk} orderId={null} title="Ask about anything else" />
+            {gone.map(id => <Chat key={id} {...talk} orderId={id} title="An earlier order" />)}
+          </article>
+        </section>
+
+        {finished.length > 0 && <details className="cw-fold"><summary>Delivered orders ({finished.length})</summary>{finished.map(o => <OrderCard key={o.id} o={o} talk={talk} />)}</details>}
         <Papers title="Delivery papers" empty="Nothing has been delivered yet." rows={view.deliveries.map(d => ({ id: d.id, main: d.no ?? "Delivery", sub: `${formatDateShort(d.on)} · ${fmt.weight(d.qty)} ${d.uom ?? ""}`, href: `/customer-window/${token}/paper/delivery/${d.id}` }))} />
         <Papers title="Test reports" empty="A report appears here once your goods have passed." rows={view.reports.map(r => ({ id: r.id, main: `${r.no} · ${r.shade}`, sub: `${formatDateShort(r.on)} · Lot ${r.lot} · Passed`, href: `/customer-window/${token}/paper/report/${r.id}` }))} />
         {view.approved.length > 0 && (
@@ -89,7 +117,7 @@ export default function CustomerWindowPage() {
   );
 }
 
-function OrderCard({ o }: { o: Order }) {
+function OrderCard({ o, talk }: { o: Order; talk: Talk }) {
   return (
     <article className="cw-card">
       <div className="cw-row"><h3 className="cw-grow">{o.yourRef ? `Your order ${o.yourRef}` : `Order ${o.orderNo}`}</h3><p className="cw-sub cw-right">{o.yourRef && <>{o.orderNo}<br /></>}{formatDateShort(o.orderDate)}</p></div>
@@ -108,6 +136,7 @@ function OrderCard({ o }: { o: Order }) {
           {c.labDip && <p className={c.labDip === "yours" ? "cw-warn" : "cw-sub"}>{c.labDip === "yours" ? "Please approve the lab dip at the top of this page." : c.labDip === "answered" ? "Thank you for your answer. We are recording it now." : "We are matching this colour. The lab dip comes to you next."}</p>}
         </div>
       ))}
+      <Chat {...talk} orderId={o.id} title="Messages about this order" />
     </article>
   );
 }

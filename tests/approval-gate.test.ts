@@ -47,7 +47,7 @@ it("a grey GSM far from the tested one is said, only with a tolerance", () => {
 });
 
 describe("My Work", () => {
-  const facts = (p: Partial<WorkFacts> = {}): WorkFacts => ({ today: "2026-12-30", jobs: [], ordered: [], batches: [], samples: [], shortages: [], expiring: [], overDays: [], runningLong: [], toInvoice: [], readyLoose: [],
+  const facts = (p: Partial<WorkFacts> = {}): WorkFacts => ({ today: "2026-12-30", jobs: [], ordered: [], batches: [], samples: [], shortages: [], expiring: [], overDays: [], runningLong: [], toInvoice: [], messages: [], readyLoose: [],
     waiting: [{ key: "g", partyName: "MSQ", shade: "Navy", kg: 100, expectedDate: null, lab: { need: "no_approval", lotId: "L", partyId: "P", shadeId: "S", itemId: "I", itemName: "Jersey", note: null } }], ...p });
   const lab = (f: WorkFacts) => workTasks(f).filter(t => t.role === "lab");
   it("the lab is asked for a cutting, and the planner is told", () => {

@@ -94,7 +94,7 @@ const facts = {
   expiring: [{ lotId: "l", name: "Dye", lotNo: "1", risk: "soon", expiryDate: "2026-01-09" }],
   overDays: [{ machine: "M", day: "2026-01-06" }], runningLong: [{ id: "b", batchNo: "B", machine: "M", hours: 9, expected: 5 }],
   toInvoice: [{ id: "d", deliveryNo: "D", customer: "C", partyId: "p", date: "2026-01-01", qty: 5 }],
-  readyLoose: [{ key: "k", customer: "C", batchNo: "B", item: "F", qty: 5 }],
+  messages: [{ partyId: "p", partyName: "C", orderId: null, orderRef: null, count: 2, colour: true, other: true, hours: 30, last: "Hello" }], readyLoose: [{ key: "k", customer: "C", batchNo: "B", item: "F", qty: 5 }],
 } as unknown as WorkFacts;
 
 describe("My Work", () => {

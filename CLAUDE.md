@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0199` at `when` `1800700000000`;
+  this silently dropped a table in prod once). Latest is `0200` at `when` `1800800000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7484,7 +7484,10 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - The token is looked up by SHA-256 and kept encrypted. GET about a window never returns the address; only opening it (POST) does, because rep, view-only and "Sign in as" logins can GET. An expired window always gets a new address. AI connections are blocked from both route trees.
 - Private links are scrubbed from Sentry (`lib/sentry-scrub.ts`): add a new keyed path there.
 - The step shown is that of the goods furthest behind, so "Delivered" means all of it.
-- Check: `scripts/_e2e_customer_window.ts` (`keep` / `clean`). Not built: a message to the customer when something changes, and a photo of the lab dip (it may show the formula).
+- Check: `scripts/_e2e_customer_window.ts` (`keep` / `clean`). Not built: a photo of the lab dip (it may show the formula).
+- **Approval step**: `withApproval` holds received goods at "approval" while their lab dip is pending. Never show a passed date as expected (`expected()`); the date is the latest of the order colour's and its open dye lots'.
+- **Emails to a customer** (`window-mail-server.ts`) go only when a person ticked the box. Read the address (`readTo`) BEFORE saving; a failed mail (`tellCustomer`) is reported and never undoes the save.
+- **Messages (0200, `customer_messages`)**: one conversation per order. Everything there is read by the customer: never put an internal note, a log line or a system message in it. A message approves nothing. A reply settles only what was on the screen (`upTo`). `openThreads` feeds My Work.
 
 ## Dates at risk (2026-12-31, migration `0197`)
 

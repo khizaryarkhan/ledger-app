@@ -5752,6 +5752,25 @@ export const labDipReplies = pgTable("lab_dip_replies", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ sampleIdx: index("lab_dip_replies_sample_idx").on(t.orgId, t.sampleId) }));
 
+/** 0200: messages with a dyeing customer, one conversation per order (lib/dyeing/customer-messages-server.ts). Read by the customer: never a private note. */
+export const customerMessages = pgTable("customer_messages", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:      uuid("party_id").notNull().references(() => parties.id, { onDelete: "cascade" }),
+  orderId:      uuid("order_id").references(() => dyeOrders.id, { onDelete: "set null" }),   // null: about anything else
+  fromCustomer: boolean("from_customer").notNull(),
+  author:       varchar("author", { length: 80 }).notNull(),
+  userId:       uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  aboutColour:  boolean("about_colour").notNull().default(false),
+  body:         varchar("body", { length: 2000 }).notNull(),
+  answeredAt:   timestamp("answered_at"),                   // on a customer's message: somebody dealt with it
+  answeredBy:   uuid("answered_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  partyIdx: index("customer_messages_party_idx").on(t.orgId, t.partyId, t.createdAt),
+  openIdx:  index("customer_messages_open_idx").on(t.orgId).where(sql`${t.fromCustomer} and ${t.answeredAt} is null`),
+}));
+
 /** 0197: people who asked for the morning message about dates at risk (lib/dyeing/late-server.ts). */
 export const morningMessages = pgTable("morning_messages", {
   id:         uuid("id").defaultRandom().primaryKey(),

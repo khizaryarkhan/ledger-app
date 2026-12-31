@@ -7,7 +7,7 @@ import { editionHome } from "@/lib/dyehouse-edition";
 import type { JobAction, JobStage } from "@/lib/dyeing/job-flow";
 
 const today = "2026-12-25";
-const facts = (p: Partial<WorkFacts> = {}): WorkFacts => ({ today, jobs: [], samples: [], ordered: [], waiting: [], batches: [], shortages: [], expiring: [], overDays: [], runningLong: [], toInvoice: [], readyLoose: [], ...p });
+const facts = (p: Partial<WorkFacts> = {}): WorkFacts => ({ today, jobs: [], samples: [], ordered: [], waiting: [], batches: [], shortages: [], expiring: [], overDays: [], runningLong: [], toInvoice: [], messages: [], readyLoose: [], ...p });
 const job = (stage: JobStage, action: JobAction | null, p: Partial<WorkJob> = {}, also: JobAction[] = [], stops: string[] = []): WorkJob => ({
   id: stage, dyeLotNo: "DL-1", partyId: "p", partyName: "Test Textiles", shade: "Navy", kg: 300, expectedDate: "2026-12-30", labDipPending: false, toInvoice: [],
   flow: { stage, stops, steps: [], next: action && { action, label: action, detail: "" }, also: also.map(a => ({ action: a, label: a, detail: "" })) }, ...p,
@@ -105,4 +105,15 @@ describe("jobs and their menus", () => {
   it("is never read by an access check", () => {
     for (const f of ["lib/api.ts", "lib/roles.ts", "lib/roles-server.ts", "middleware.ts"]) expect(readFileSync(join(__dirname, "..", f), "utf8"), f).not.toMatch(/workRole|work_role/);
   });
+});
+
+describe("a customer's message", () => {
+  const m = { partyId: "p", partyName: "Ali Textiles", orderId: "o", orderRef: "PO-1", count: 1, colour: false, other: true, hours: 2, last: "When is it ready?" };
+  const who = (x: object) => workTasks(facts({ messages: [{ ...m, ...x }] })).map(t => `${t.role}:${t.state}`).sort();
+  it("goes to the planner, or to the lab when it is about the colour", () => {
+    expect(who({})).toEqual(["planner:soon"]);
+    expect(who({ colour: true, other: false })).toEqual(["lab:soon"]);
+    expect(who({ colour: true })).toEqual(["lab:soon", "planner:soon"]);
+  });
+  it("reaches the manager after a day without an answer", () => expect(who({ hours: 24 })).toEqual(["manager:late", "planner:late"]));
 });

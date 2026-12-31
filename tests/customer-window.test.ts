@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { colourStep, expected, latestDate, readReply, replyText, stepOf, stepText, withApproval } from "@/lib/dyeing/customer-window";
+import { readAuthor, readMessage } from "@/lib/dyeing/customer-messages";
 import { JOB_STAGES } from "@/lib/dyeing/job-flow";
 import { withoutPrivateLinks } from "@/lib/sentry-scrub";
 import { checkApiPath } from "@/lib/mcp/policy";
@@ -61,6 +62,28 @@ describe("an answer from somebody we cannot see", () => {
   it("is told to the lab in words", () => {
     expect(replyText({ decision: "Approved", saidBy: "Ali", reason: null }, "B")).toBe("Ali approved option B");
     expect(replyText({ decision: "Adjust", saidBy: "Ali", reason: "red" })).toBe("Ali asked to change it: too red");
+  });
+});
+
+describe("a message", () => {
+  it("reads only what is on the form, and keeps its line breaks", () => {
+    expect(readMessage({ body: " Hi\r\n\u0007there ", orgId: "x", fromCustomer: false })).toEqual({ message: { orderId: null, body: "Hi\n there", aboutColour: false } });
+    expect(readMessage({ body: "Hi", orderId: DIP, aboutColour: true })).toEqual({ message: { orderId: DIP, body: "Hi", aboutColour: true } });
+  });
+  it("is refused when empty, too long, or about something that is no order", () => {
+    for (const b of [null, {}, { body: "  " }, { body: "a".repeat(2001) }, { body: "Hi", orderId: "1 or 1=1" }]) expect(readMessage(b), JSON.stringify(b)?.slice(0, 40)).toHaveProperty("error");
+    expect(readAuthor({ saidBy: " " })).toHaveProperty("error");
+    expect(readAuthor({ saidBy: "Ali \n Raza" })).toEqual({ author: "Ali Raza" });
+  });
+  it("approves nothing and touches no order, lab dip or batch", () => {
+    const m = src("lib/dyeing/customer-messages-server.ts");
+    expect(m).not.toMatch(/update\(|answerDip|setLabDip|lab_dips|insert into (?!customer_messages)/);
+    expect(m.match(/update (\w+)/g)).toEqual(["update customer_messages"]);
+  });
+  it("keeps the public side to the window's own customer, and AI connections out", () => {
+    const r = src("app/api/customer-window/[token]/messages/route.ts");
+    expect(r).toContain("windowByToken(params.token)"); expect(r).toContain("rateLimit("); expect(r).not.toMatch(/partyId\b.*body|replyToCustomer|conversation\(/);
+    for (const p of ["/api/customer-window/abc/messages", `/api/customer-stock/windows/${DIP}/messages`]) expect(checkApiPath(p).ok, p).toBe(false);
   });
 });
 

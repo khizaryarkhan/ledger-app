@@ -1,6 +1,6 @@
 /** The look of the customer window. Its own colours: outside the app there is no theme to follow. */
 export const windowCss = `
-.cw{min-height:100vh;background:#f4f5f6;color:#1a1d21;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.cw{color-scheme:light;min-height:100vh;background:#f4f5f6;color:#1a1d21;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .cw *{box-sizing:border-box}.cw p,.cw h1,.cw h2,.cw h3{margin:0}
 .cw header{background:#fff;border-bottom:1px solid #dfe2e6}
 .cw-head,.cw main{max-width:760px;margin:0 auto;padding:16px}
@@ -25,6 +25,9 @@ export const windowCss = `
 .cw-said{margin-top:8px;padding:10px 12px;border-radius:8px;background:#e9f6f0;color:#0b5c3f;font-weight:600}
 .cw-warn{color:#8a5a00;font-weight:600;font-size:13px}.cw-err{color:#b3261e;font-weight:600;margin-top:10px}
 .cw-fold{margin-top:18px}.cw-fold summary{cursor:pointer;font-weight:600;font-size:16px;padding:8px 0;min-height:44px;display:flex;align-items:center}.cw-fold summary::after{content:"Show";margin-left:auto;font-size:13px;color:#1a5cb0}.cw-fold[open] summary::after{content:"Hide"}
+.cw-chat{margin-top:12px;border-top:1px solid #eceef0}.cw-chat summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:14px;color:#1a5cb0}.cw-chat summary::before{content:"+";width:18px}.cw-chat[open] summary::before{content:"−"}
+.cw-talk{max-height:320px;overflow-y:auto;padding:4px 0}.cw-msg{width:fit-content;max-width:88%;margin-top:8px;padding:8px 12px;border-radius:10px;background:#eef0f2}.cw-msg.me{margin-left:auto;background:#eaf2fc}.cw-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.cw label.cw-tick{display:flex;align-items:center;gap:8px;min-height:32px;font-weight:400}.cw label.cw-tick input{width:18px;height:18px;margin:0}
 .cw-line{padding:10px 0;color:inherit;text-decoration:none}.cw-line+.cw-line{border-top:1px solid #eceef0}.cw-open{color:#1a5cb0;font-weight:600}
 .cw-empty{padding:28px 0;text-align:center;color:#5a626c}.cw-foot{margin:28px 0 12px;font-size:12px;color:#5a626c;text-align:center}
 `;

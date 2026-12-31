@@ -22,6 +22,7 @@ import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
 import { PreflightDrawer } from "@/components/dye-lots/preflight-drawer";
 import { FinishingDrawer } from "@/components/dye-lots/finishing-drawer";
 import { InvoiceDeliveriesDrawer } from "@/components/customer-stock/invoice-drawer";
+import { MessagesDrawer } from "@/components/customer-window/messages-drawer";
 import { formatDateShort, localToday } from "@/lib/format";
 import { workTasks, type WorkFacts, type WorkTask } from "@/lib/dyeing/my-work";
 import { groupWaiting } from "@/lib/dyeing/waiting-groups";
@@ -29,7 +30,7 @@ import { WORK_ROLES, jobsLabel, WORK_ROLE_INFO, isWorkRole, type WorkRole } from
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 type Data = { facts: Omit<WorkFacts, "waiting">; waiting: ReceivedLine[]; shades: ShadeOption[] };
-type Open = { kind: "lot"; lines: ReceivedLine[] } | { kind: "start" | "work"; batchId: string } | { kind: "invoice"; deliveryIds: string[] };
+type Open = { kind: "lot"; lines: ReceivedLine[] } | { kind: "start" | "work"; batchId: string } | { kind: "invoice"; deliveryIds: string[] } | { kind: "messages"; partyId: string; orderId: string | null };
 
 const KEY = "my-work-role";
 const NO_JOBS: readonly WorkRole[] = [];
@@ -100,6 +101,7 @@ export function MyWork() {
     else if (a.kind === "lot") { const g = groups.find(x => x.key === a.group); if (g) setOpen({ kind: "lot", lines: g.lines }); }
     else if (a.kind === "go") router.push(a.href);
     else if (a.kind === "invoice") setOpen({ kind: "invoice", deliveryIds: a.deliveryIds });
+    else if (a.kind === "messages") setOpen(a);
     else if (a.kind === "start" || a.kind === "work") setOpen({ kind: a.kind, batchId: a.batchId });
   }
 
@@ -154,6 +156,7 @@ export function MyWork() {
       {open?.kind === "start" && <PreflightDrawer batchId={open.batchId} onClose={() => setOpen(null)} onStarted={m => changed(m)} />}
       {open?.kind === "work" && <FinishingDrawer batchId={open.batchId} onClose={() => changed()} />}
       {open?.kind === "invoice" && <InvoiceDeliveriesDrawer deliveryIds={open.deliveryIds} onClose={() => setOpen(null)} onDone={m => changed(m)} />}
+      {open?.kind === "messages" && <MessagesDrawer partyId={open.partyId} orderId={open.orderId} onClose={() => changed()} onChanged={load} />}
       {jobs.drawer}
       {orders.drawer}
       <Toast toast={toast} onClose={() => setToast(null)} />

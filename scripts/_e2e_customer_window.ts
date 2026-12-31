@@ -117,6 +117,24 @@ async function main() {
     check("the answer changes nothing by itself", d2.decision === "Pending" && before === "pending");
     const smp = await X.sampleDetail(orgId, s1);
     check("the lab sees it on the sample and in its form", smp.customerSaid?.text === "Ali approved option B" && smp.customerSaid.dipId === b && (await L.answerState(orgId, b)).dip.reply?.note === "Go ahead");
+    // Messages
+    const M = await import("../lib/dyeing/customer-messages-server"), myOrder = v.orders[0].id, theirOrder = (await O.customerOrders(orgId, theirs))[0].id;
+    await M.messageFromWindow(key, { orderId: myOrder, body: "When is it ready?", saidBy: "Ali", partyId: theirs, orgId: other.id });
+    await M.messageFromWindow(key, { body: "Too red?", saidBy: "Ali", aboutColour: true });
+    check("a message cannot name another customer's order", (await refused(M.messageFromWindow(key, { orderId: theirOrder, body: "x", saidBy: "Ali" }))) !== "" && (await refused(M.replyToCustomer(orgId, mine, { orderId: theirOrder, body: "x" }, { id: null, name: "Sara" }))) !== "");
+    check("another organisation cannot read or answer it", (await refused(M.conversation(other.id, mine))) !== "" && (await refused(M.replyToCustomer(other.id, mine, { body: "x" }, { id: null, name: "S" }))) !== "");
+    const c1 = await M.conversation(orgId, mine), t1 = (await M.openThreads(orgId)).filter(t => t.partyId === mine);
+    check("both wait for us, by order, and nobody else's customer is touched", c1.waiting.length === 2 && t1.length === 2 && t1.some(t => t.orderId === myOrder && t.other && !t.colour) && t1.some(t => !t.orderId && t.colour) && (await M.conversation(orgId, theirs)).messages.length === 0);
+    const onScreen = c1.messages.find(m => m.orderId === myOrder)!.id;
+    await M.messageFromWindow(key, { orderId: myOrder, body: "And the red?", saidBy: "Ali" });
+    await M.replyToCustomer(orgId, mine, { orderId: myOrder, body: "On Monday.", upTo: onScreen }, { id: null, name: "Sara" });
+    const c2 = await M.conversation(orgId, mine), said = await M.windowMessages(key);
+    check("an answer settles what was on the screen, not what came in after", c2.waiting.length === 2 && !c2.waiting.includes(onScreen) && c2.messages.filter(m => m.orderId === myOrder).length === 3);
+    check("the customer reads the answer, and only the fields meant for them", said.some(m => m.author === "Sara" && !m.fromCustomer) && Object.keys(said[0]).sort().join() === "aboutColour,at,author,body,fromCustomer,id,orderId");
+    await M.noReplyNeeded(orgId, mine, { orderId: null, upTo: c2.messages.find(m => !m.orderId)!.id }, null);
+    check("no answer needed takes it off the list", (await M.openThreads(orgId)).filter(t => t.partyId === mine).length === 1);
+    check("a message changed neither the order nor the lab dip", (await O.customerOrders(orgId, mine))[0].colours[0].labDip === "pending");
+
     if (mode !== "keep") {
       const today = new Date().toISOString().slice(0, 10);
       const seenAt = (await L.answerState(orgId, b)).dip.reply!.at;

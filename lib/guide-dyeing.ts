@@ -28,8 +28,9 @@ export const DYEING_GUIDE: GuideContent = {
         { type: "steps", items: [
           `Look at <b>Colour memory</b> in the sample first. It shows the nearest colours you have dyed, their formulas and how the bulk came out. Press <b>Read the swatch</b> to find them by reading, then <b>Start from this</b>. To look up any colour, open ${at(`${S}/colour-memory`, "Colour Memory")}.`,
           "Or press <b>Record a lab dip</b> to begin from blank. Enter each dye as % of fabric weight. The grams, and the ml of solution, are worked out for the piece.",
-          "Print the <b>Weighing sheet</b>, dye the piece, and mark it as sent.",
+          "Print the <b>Weighing sheet</b>, dye the piece, and press <b>Mark as sent</b>. Tick the email box to tell the customer it waits for their approval.",
           `Or let the customer answer by themselves. In ${at(`${S}/customer-orders`, "Customer Orders")} press <b>Customer window</b>, choose the customer and <b>Copy the link</b> or send it. Their answer comes to My Work, already filled in for you to check and save.`,
+          `Customers can also write to you on that page. Their messages come to My Work: colour questions to the lab, the rest to the planner. Press <b>Answer</b> there, or <b>Messages</b> in the order. A message never approves a colour.`,
           "When the customer answers, press <b>Record the answer</b>: Approved, Adjust or Rejected. After a no, record the next lab dip.",
           `<b>Approved</b> creates the ${at(`${S}/colour-approvals`, "colour approval")} and its formula, and releases the orders and dye lots waiting for it.`,
         ] },
