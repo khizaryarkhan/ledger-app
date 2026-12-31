@@ -1078,7 +1078,7 @@ outbound polling and rejected (beta, production-only, no inbound).
     exist and the receipt hangs. The `ACME2048`/`PEER2048` pair stays configured as a self-test.
   - **Monitoring (2026-12-10, migration `0154`, additive)**: the courier posts disk free, certificate days left and backup age to
     `POST /api/public/edi-gateway/status` every 5 minutes; `lib/edi/gateway-health.ts` (pure, tested) judges them and
-    `inngest/functions/edi-gateway-watchdog.ts` (every 5 minutes) alerts the organisation's admins by email and a `gateway_problem`
+    `inngest/functions/edi-gateway-watchdog.ts` (every 15 minutes) alerts the organisation's admins by email and a `gateway_problem`
     notification, at most every 6 hours (the notification table is the idempotency record). **Silence is judged by the app** from
     `edi_gateways.last_used_at` (15 minutes), because a dead server cannot report itself. Also alerted: files the courier gave up on.
     Needs `SYSTEM_SMTP_*` in the app's environment for the email. Not verified end to end against production (no alert has fired).
@@ -5918,9 +5918,10 @@ of the reported bug (a 300-row import showing 70 success / 1 failed, with the
 other 229 unaccounted for anywhere). Now: a stuck CHUNKED job (leaseUntil is
 the structural marker — set, already-expired, at job creation by every
 chunked start route) gets nudged via the same Inngest event rather than
-failed outright, and only gives up after ~20 minutes of failed nudges, with
+failed outright, and only gives up after ~20 minutes without progress
+(`lib/batch/stale.ts`), with
 an honest count (`"71 of 300 attempted — the remaining 229 were never
-attempted"`). A `batchJobWatchdog` cron (every 2 minutes) does the same thing
+attempted"`). A `batchJobWatchdog` cron (every 15 minutes) does the same thing
 independent of anyone opening Job History, so an interrupted run self-heals
 without a human noticing. Legacy whole-job runners (Xero commit, scheduled
 QBO imports) never set `leaseUntil` — that's what tells the reaper/watchdog
@@ -7507,3 +7508,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - After changing a prompt, a dataset or the model: `npx tsx scripts/pax-dyeing-eval.ts` (96 questions, about two minutes; `--id x --repeat 4` for one). A question that failed for a user is added there.
 - Check: `scripts/_e2e_pax_changes.ts` (dev database; applies each change and reads it back). Not built: changes to deliveries, invoices and lab dips.
 - **Reports by email and alerts (migration `0199`)**: rules pure in `lib/pax/messages.ts`, the hourly job in `messages-server.ts`, both routes and the job through `liveCaller`, which must refuse whoever `requireOrg` would. Only ever to the person themselves; no AI in either. Claim before sending (`last_sent_on`, `pax_alerts.rev`), put back on failure. An alert keeps WHICH problems were told, never a figure, and `whatIsNew` is the one rule for telling. A new alert = an entry in `ALERTS` with the dataset that guards it, plus its `…Problems` function. Check: `scripts/_e2e_pax_messages.ts`.
+
+## Background job budget (2026-12-31)
+
+- Inngest's free plan allows 50,000 executions a month, and each run AND each step counts. The 2-minute and 5-minute watchdogs alone used about 60,000; every Inngest job stopped on 22 December 2026 and nothing in the app noticed (the limit is the likely cause, not confirmed).
+- `tests/schedule-budget.test.ts` adds up every schedule and keeps it under 20,000 a month, leaving the rest for real work. A new job that runs oftener than hourly needs a reason; prefer a longer interval.
+- An import is failed only after `CHUNKED_QUIET_FAIL_MS` without progress, which must stay longer than the watchdog interval.

@@ -16,7 +16,7 @@ The app runs on Vercel and cannot listen for SFTP or AS2 connections. So each or
 - **Gateway reference** (`gatewayRef`): the partner's name in `courier.json`. Must match the partner profile in the app.
 - **MDN**: AS2 delivery receipt. **Host key**: an SFTP server's fingerprint, pinned per partner.
 - **Silent**: the app has not heard from the courier for 15 minutes.
-- **Watchdog**: the app's five-minute job that judges gateway health and alerts admins.
+- **Watchdog**: the app's 15-minute job that judges gateway health and alerts admins.
 
 ## How it works
 ### Setup (one organisation)
@@ -38,7 +38,7 @@ The app runs on Vercel and cannot listen for SFTP or AS2 connections. So each or
 
 ### Monitoring
 - Every five minutes the courier posts `{diskFreePct, certDaysLeft, backupAgeHours}` to `POST /api/public/edi-gateway/status` (body at most 2,000 bytes; values must be plain bounded numbers).
-- The Inngest job `edi-gateway-watchdog` (every five minutes) judges each live credential and alerts the organisation's active admins (`company_admin`, `super_admin`) by an in-app notification of kind `gateway_problem` and an email.
+- The Inngest job `edi-gateway-watchdog` (every 15 minutes) judges each live credential and alerts the organisation's active admins (`company_admin`, `super_admin`) by an in-app notification of kind `gateway_problem` and an email.
 - Problems and thresholds (lib/edi/gateway-health.ts): `silent` (no courier call for more than 15 minutes, only once the credential has ever been used), `disk_low` (below 15% free), `cert_expiring` (under 14 days, or expired), `cert_unchecked` (courier could not read the certificate), `backup_stale` (older than 30 hours, or never), `files_stuck` (outbound files that used all 5 attempts). Host measurements count only while the report is under 30 minutes old.
 - Alerts repeat at most every 6 hours while the problem remains (the notification table is the idempotency record; the email is sent only when a new notification was just created). The email needs `SYSTEM_SMTP_*` configured in the app environment.
 

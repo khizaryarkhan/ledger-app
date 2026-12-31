@@ -84,7 +84,7 @@ docker compose logs -f courier
 The courier measures its host every five minutes (disk free, days left on the TLS certificate, age of the last good backup) and posts
 it to the app (`POST /api/public/edi-gateway/status`). The app judges it and tells the organisation's admins by email and an in-app
 notification (`gateway_problem`), at most every six hours while a problem remains. Rules: `lib/edi/gateway-health.ts`; job:
-`inngest/functions/edi-gateway-watchdog.ts` (every five minutes).
+`inngest/functions/edi-gateway-watchdog.ts` (every 15 minutes).
 - **Silent gateway** (no call for 15 minutes) is judged by the app, since a server that is down cannot report it. A credential that has
   never been used is not reported.
 - Disk below 15% free, certificate under 14 days, a backup older than 30 hours (or none), and outbound files the courier gave up on after

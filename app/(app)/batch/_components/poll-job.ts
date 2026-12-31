@@ -6,12 +6,12 @@
  * A chunked job is SUPPOSED to keep advancing on its own: it self-chains via
  * Inngest events (lib/batch/lease.ts's engine + inngest/functions/batch.ts's
  * runBatchChunkLoop), with a batchJobWatchdog cron re-kicking any job whose
- * lease has gone stale every 2 minutes as a server-side safety net. In
+ * lease has gone stale every 15 minutes as a server-side safety net. In
  * practice, Inngest's event delivery in this environment is not fully
  * reliable — confirmed repeatedly this week, including during a same-day
  * load test where several chunked jobs sat with zero progress for minutes
- * at a time (well past a single dropped event, and past what the 2-minute
- * watchdog alone should allow) until manually nudged via
+ * at a time (well past a single dropped event, and past what the
+ * watchdog, every 2 minutes at the time, should allow) until manually nudged via
  * /api/batch/jobs/[id]/run-chunk-now.
  *
  * The watchdog cron depends on Inngest's cron delivery too, so it shares the

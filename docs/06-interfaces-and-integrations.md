@@ -112,7 +112,7 @@ schedule but are reachable the same way.
 | `xeroSyncScheduler` / `runOrgXeroSync` | cron `0 2 * * *` / event `xero/sync-org` |
 | `runBatchCommit`, `runBatchUndo` | events `batch/commit`, `batch/undo` |
 | `runBatchChunkLoop` | event `batch/chunk-run`, self-chaining, 2 retries |
-| `batchJobWatchdog` | cron `*/2 * * * *` |
+| `batchJobWatchdog` | cron `*/15 * * * *` |
 | `scheduledImportScan` / `runScheduledImportFn` | cron `0 * * * *` / event `batch/scheduled-run` |
 
 Adding a function requires **three** edits: define it in `inngest/functions/`,

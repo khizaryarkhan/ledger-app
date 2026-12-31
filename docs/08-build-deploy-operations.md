@@ -124,7 +124,7 @@ Summary of what runs unattended, by time (UTC):
 
 | Time | Job | Owner |
 |---|---|---|
-| `*/2 min` | `batchJobWatchdog` — resume stuck chunked jobs | Inngest |
+| `*/15 min` | `batchJobWatchdog` — resume stuck chunked jobs | Inngest |
 | hourly | `scheduledImportScan` | Inngest |
 | 02:00 | QuickBooks sync (HTTP cron) / Xero sync (Inngest) | both |
 | 03:00 | Xero sync (HTTP cron) / QuickBooks sync (Inngest) | both |

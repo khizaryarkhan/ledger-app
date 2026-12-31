@@ -175,15 +175,19 @@ export const runBatchChunkLoop = inngest.createFunction(
  * above should keep it fresh every ~1-2s while genuinely progressing — a
  * stale lease past 2 minutes means an event was dropped, not that the job is
  * dead) and re-kicks them. Runs independently of anyone opening Job History,
- * so an interrupted run self-heals within a couple of minutes rather than
- * waiting for a human to notice and revisit the page.
+ * so an interrupted run self-heals within about 15 minutes rather than
+ * waiting for a human to notice and revisit the page. A page that is open
+ * nudges its own job within seconds (poll-job.ts), so this is only for closed
+ * tabs. Every 15 minutes and not oftener because each run counts against the
+ * Inngest plan (tests/schedule-budget.test.ts); keep it equal to
+ * WATCHDOG_MINUTES in lib/batch/stale.ts.
  *
  * Only jobs that were ever leased (leaseUntil is not null) are chunked jobs —
  * the whole-file Xero/legacy runners never set a lease, so they're untouched
  * here and continue to age out via the reaper in lib/batch/reap.ts.
  */
 export const batchJobWatchdog = inngest.createFunction(
-  { id: "batch-job-watchdog", triggers: [{ cron: "*/2 * * * *" }] },
+  { id: "batch-job-watchdog", triggers: [{ cron: "*/15 * * * *" }] },
   async ({ step }) => {
     const stale = await step.run("find-stale", () =>
       db.select({ id: batchJobs.id, orgId: batchJobs.orgId })

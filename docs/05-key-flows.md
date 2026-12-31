@@ -353,7 +353,7 @@ sequenceDiagram
 - **Processing is server-driven.** The browser used to run the chunk loop itself, so closing the tab silently stopped the import. Inngest self-chaining makes it independent of any tab; the client only nudges once and then polls.
 - **`claimChunk` is an atomic conditional `UPDATE`** on `(id, processedCount, expired lease)`, so a client nudge racing the Inngest chain can never process the same cursor twice.
 - **`recordItem` writes cursor, result and counters in one statement**, so a crash loses at most the in-flight item.
-- **`lib/batch/reap.ts` resumes before it gives up.** A stuck *chunked* job (identified by a set-and-expired `leaseUntil`) is nudged rather than failed, and only abandoned after about 20 minutes — with an honest count such as "71 of 300 attempted; the remaining 229 were never attempted". A `batchJobWatchdog` cron does the same every two minutes. Legacy whole-job runners never set `leaseUntil`, which is exactly what stops the watchdog from firing a second concurrent processor at a healthy legacy job.
+- **`lib/batch/reap.ts` resumes before it gives up.** A stuck *chunked* job (identified by a set-and-expired `leaseUntil`) is nudged rather than failed, and only abandoned after about 20 minutes without progress — with an honest count such as "71 of 300 attempted; the remaining 229 were never attempted". A `batchJobWatchdog` cron does the same every 15 minutes. Legacy whole-job runners never set `leaseUntil`, which is exactly what stops the watchdog from firing a second concurrent processor at a healthy legacy job.
 
 **Rules that exist because of real corruption**
 
