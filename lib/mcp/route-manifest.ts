@@ -454,6 +454,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/pax-console/conversations", methods: ["GET"] },
   { path: "/api/pax-console/conversations/[id]", methods: ["DELETE","GET"] },
   { path: "/api/pax-console/dyeing", methods: ["POST"] },
+  { path: "/api/pax-console/dyeing/prepare", methods: ["POST"] },
   { path: "/api/pax-console/feedback", methods: ["POST"], body: ["answer","conversationId","note","question","requests","verdict"] },
   { path: "/api/pax-console/policy", methods: ["GET","POST","PUT"], body: ["allowCustomEndpoints","allowedProviders","consentText","emailEnabled","qboWritesEnabled","writesEnabled"] },
   { path: "/api/pax-console/reports", methods: ["GET","POST"], body: ["dataset"] },

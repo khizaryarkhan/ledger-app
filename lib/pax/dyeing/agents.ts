@@ -1,12 +1,12 @@
 /**
  * The dye house agents (pure): who does what, what each may read, and what it is told. An agent is a narrow job, not a wider power: its only
- * tool is `report`, limited to its own datasets, and every report runs as the signed-in person. Agents of later phases are listed here so the
- * orchestrator can say plainly that something is not available yet instead of guessing.
+ * tool is `report`, limited to its own datasets, and every report runs as the signed-in person.
  */
 
 import { DATASETS, DATASET_IDS, VIEWS, datasetOf, type AgentId, type DatasetId, type ReportRequest } from "@/lib/pax/dyeing/catalog";
+import { CHANGE_TOOL_NAME } from "@/lib/pax/dyeing/changes";
 
-export type Agent = { name: string; does: string; live: boolean; /** What it will do, for an agent that is not live yet. */ later?: string; rules: string[] };
+export type Agent = { name: string; does: string; live: boolean; rules: string[] };
 
 export const AGENTS: Record<AgentId, Agent> = {
   production: {
@@ -31,14 +31,39 @@ export const AGENTS: Record<AgentId, Agent> = {
       "Re-dyeing done inside the dye house and rework of returned goods are different things; do not add them together.",
     ],
   },
-  planning: { name: "Planning & Scheduling", live: false, does: "the dyeing plan", later: "planning batches, loading machines and delivery priorities", rules: [] },
-  lab: { name: "Lab & Recipe", live: false, does: "the lab", later: "lab dips, shade approvals and recipes", rules: [] },
-  costing: { name: "Costing", live: false, does: "costing", later: "cost by batch, lot and PO, and actual against standard cost", rules: [] },
-  dispatch: { name: "Dispatch", live: false, does: "dispatch", later: "ready lots, pending deliveries and order status", rules: [] },
+  planning: {
+    name: "Planning & Scheduling", live: true, does: "what is planned on each machine and day, how full the machines are, where there is room, what to dye first, and planned batches that miss a formula or chemicals",
+    rules: [
+      "What is planned, on a machine or a day: plan without groupBy, so that each batch is named; only that, unless room was asked about too. How full, booked, free hours or room: capacity, groupBy [machine], or [machine, day] when days matter. Read each day's own row before you call a day free or empty.",
+      "Priorities or what to dye first: at_risk without groupBy, soonest due first; it says why and what helps. Do not invent an order of your own.",
+      "Not ready to dye, missing a formula or short of chemicals: plan with measures [no_formula, short] and no groupBy.",
+    ],
+  },
+  lab: {
+    name: "Lab & Recipe", live: true, does: "samples and the stage each is at, lab dips and how customers answered them, colour approvals, and what is in a formula",
+    rules: [
+      "Samples waiting, to test, to send or with the customer: samples. How customers answered lab dips, approval rate, how long they take: lab_dips. Which shades are approved: approvals. How many formulas or how often used: formulas.",
+      "The recipe of a shade or formula: recipes, filtered by shade or formula, without groupBy. Give amounts with the unit shown. Never add amounts together or turn them into kilograms.",
+    ],
+  },
+  costing: {
+    name: "Costing", live: true, does: "what batches, dye lots and customer orders cost, cost per kg, cost over standard, and margin by customer",
+    rules: [
+      "Cost by batch, dye lot, PO, shade or machine: job_cost. Margin, profit or what was invoiced: margin. What only re-dyeing cost belongs to Quality.",
+      "Actual against standard cost: job_cost with measures [standard, dye_cost, variance]. For one PO filter by order; its value is the customer's PO number or our order number.",
+    ],
+  },
+  dispatch: {
+    name: "Dispatch", live: true, does: "goods ready to deliver or held back, deliveries made, on-time delivery, and how far customer orders have got",
+    rules: [
+      "Ready to go, waiting to be delivered, pending deliveries: ready without groupBy, so that each lot is named. Why goods are held back: ready by state. Sent or delivered in a period, not invoiced: deliveries. On-time rate: on_time. Status of an order or PO, fabric still to come: orders.",
+      "\"What can we send to\" a customer: the same, filtered by customer.",
+    ],
+  },
 };
 export const LIVE_AGENTS = (Object.keys(AGENTS) as AgentId[]).filter(a => AGENTS[a].live) as [AgentId, ...AgentId[]];
 export const isLiveAgent = (v: unknown): v is AgentId => typeof v === "string" && (LIVE_AGENTS as string[]).includes(v);
-export const datasetsOf = (a: AgentId): DatasetId[] => DATASET_IDS.filter(d => DATASETS[d].agent === a);
+export const datasetsOf = (a: AgentId): DatasetId[] => DATASET_IDS.filter(d => datasetOf(d).agent === a || !!datasetOf(d).also?.includes(a));
 
 /** The agent's one tool. Only its own datasets are named, and the server checks the request again. */
 export function reportTool(a: AgentId) {
@@ -74,7 +99,7 @@ export function agentPrompt(a: AgentId, today: string, shown: readonly ReportReq
     `You are the ${g.name} agent of a dye house. You answer about: ${g.does}. You can only read.`,
     `Today is ${today}, a ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${today}T00:00:00Z`).getUTCDay()]}. Weeks start on Monday. "This month" is from the 1st to today; "last month" is the whole month before.`,
     "", "Your datasets, for the report tool:",
-    ...datasetsOf(a).map(id => { const d = datasetOf(id); return `- ${id}: ${d.what} Split or filter by: ${Object.keys(d.dims).join(", ")}. Measures: ${Object.entries(d.measures).map(([k, m]) => `${k} (${m.what})`).join("; ")}. Usual: ${d.defaults.join(", ")}.${d.time === "now" ? " No dates: it is as things stand now." : ""}`; }),
+    ...datasetsOf(a).map(id => { const d = datasetOf(id); return `- ${id}: ${d.what} Split or filter by: ${Object.keys(d.dims).join(", ")}. Measures: ${Object.entries(d.measures).map(([k, m]) => `${k} (${m.what})`).join("; ")}. Usual: ${d.defaults.join(", ")}.${d.time === "now" ? " No dates: it is as things stand now." : d.time === "due" ? " Leave from and to out for everything." : d.time === "ahead" ? " Dates look ahead from today." : ""}`; }),
     "", "How to work:",
     ...g.rules.map(r => `- ${r}`),
     "- Always call report before you answer. One report usually answers the question; make two only when it really asks for two things.",
@@ -99,13 +124,12 @@ export const askTool = {
   function: {
     name: ASK_TOOL_NAME,
     description:
-      "Ask the dye house agents. Use it for every question about dyeing work: batches, machines, shades, re-dyeing, right first time, checks, dyes and chemicals, late jobs. " +
+      "Ask the dye house agents. Use it for every question about dyeing work: batches, machines, shades, re-dyeing, right first time, checks, dyes and chemicals, late jobs, the plan and free machines, samples, lab dips, colour approvals and formulas, what work costs, goods ready to deliver, deliveries and customer orders. " +
       LIVE_AGENTS.map(a => `${a}: ${AGENTS[a].does}.`).join(" ") +
       " Each task goes to one agent with a complete question in plain words: include the period, filters and split the user gave, and for a follow-up use the user's own words for what changes and say it is a change to the last report. " +
       "One task per subject, not per split: re-dyeing by shade and by machine with its cost is ONE quality task with the user's words unchanged. Two tasks only for two different subjects. " +
       "Independent tasks go together in one call and run at the same time; ask again only when one answer is needed to word the next question. " +
-      "The reports they make are shown to the user directly. " +
-      `Not available yet: ${(Object.keys(AGENTS) as AgentId[]).filter(a => !AGENTS[a].live).map(a => AGENTS[a].later).join("; ")}. Say so if asked for those.`,
+      "The reports they make are shown to the user directly. ",
     parameters: {
       type: "object", additionalProperties: false, required: ["tasks", "complete"],
       properties: { complete: { type: "boolean", description: "true when these tasks cover everything the user asked. false when something else must be looked up as well, such as invoices, payments, customers or purchase orders." }, tasks: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", additionalProperties: false, required: ["agent", "question"], properties: { agent: { type: "string", enum: [...LIVE_AGENTS] }, question: { type: "string" } } } } },
@@ -114,8 +138,8 @@ export const askTool = {
 };
 
 /**
- * The first release only reads: no change to dye house work may even be proposed, whatever the model was talked into. Items stay open, because
- * they are the shared price list the books use too.
+ * Routes that change dye house work. A model may never word a request to one itself: only changes.ts does, from names, for the few changes on
+ * its list. Items stay open, because they are the shared price list the books use too.
  */
 export function isDyeHouseWork(path: string): boolean {
   const p = path.toLowerCase().split("?")[0];
@@ -123,16 +147,20 @@ export function isDyeHouseWork(path: string): boolean {
 }
 
 /** What the orchestrator is told, in an organisation with the Dyeing Suite. */
-export const ORCHESTRATOR_RULES: readonly string[] = [
+const CAN_CHANGE = `You can prepare these changes with ${CHANGE_TOOL_NAME}, at once and without asking an agent first: move a planned batch, make the change that saves a job's date, plan the batches of a dye lot, record a check on a batch, and order what Reorder suggests. Asked for one of these, prepare it; do not ask "shall I?", because the card asks that. A question about it ("what would save DL-1?") is a question: ask the agent, prepare nothing.`;
+const NAME_SCREEN = "say so at once and name the screen, nothing more: dye lots: Dye Lots; starting, finishing or cancelling a batch: Machine Batches; lab dips and colours: Samples or Colour Approvals; formulas: Formulas; orders: Customer Orders; deliveries: Customer Deliveries; invoices for dyeing: Customer Deliveries; stock of dyes: Stock Adjustments. Never describe buttons, menus or steps.";
+export const orchestratorRules = (canChange: boolean): readonly string[] => [
   `This organisation runs a dye house. Send every question about dyeing work to ${ASK_TOOL_NAME}; do not look those things up any other way.`,
   "Do not answer a dyeing question from memory or from an earlier answer: ask again, the figures move.",
-  "\"Save\", \"rescue\" or \"help\" a job or dye lot means making its delivery date: that is the production agent. Ask the agents before you ask the user back.",
+  "\"Save\", \"rescue\" or \"help\" a job or dye lot means making its delivery date. As a question it is for the production agent; ask the agents before you ask the user back.",
+  "Late, at risk or held up is production; what is planned, free machines and what to dye first is planning; ready to deliver, sent or an order's progress is dispatch; what work cost or earned is costing, but the cost of re-dyeing alone is quality.",
+  "A PO number in a question about dyeing, its cost, chemicals, progress or delivery is the CUSTOMER's order: give it to the agent as it is, and do not look for a supplier's purchase order.",
   "Anything about re-dyes, right first time, checks or returned goods is quality alone, whatever it is split by (machine, shade, operator) and including its cost.",
   "Pass the user's own words on (\"held up\", \"on hold\", \"late\" mean different things): do not reword them.",
   "When several agents answered, join their answers into one short reply: the main point first, then one sentence each. The user already sees their tables and charts, so do not repeat them.",
   "Use only figures the agents gave. Never add, subtract, average or work out a percentage yourself. If the user needs a figure nobody gave, ask the agent for it.",
   "Say highest, lowest, most or worst only where an agent said it.",
-  "Nothing in the dye house can be changed from here yet. Asked to make, change, approve or delete something, say so at once and name the screen, nothing more: dye lots and planning batches: Dye Lots; starting, finishing or cancelling a batch: Machine Batches; moving a batch to another day or machine: Batch Schedule; lab dips and colours: Samples or Colour Approvals; formulas: Formulas; orders: Customer Orders; deliveries: Customer Deliveries; stock of dyes: Stock Adjustments. Never describe buttons, menus or steps.",
+  ...(canChange ? [CAN_CHANGE, `Any other change to dye house work cannot be made from here: ${NAME_SCREEN}`] : [`Nothing in the dye house can be changed in this conversation. Asked to make, change, approve or delete something, ${NAME_SCREEN}`]),
   "If an agent failed, was refused or could not answer, say exactly which part is missing and why.",
   "If a dyeing question could mean two different things and the answer would change, ask one short question instead.",
 ];

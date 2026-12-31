@@ -27,9 +27,10 @@ type Convo = { id: string; title: string; updatedAt: string };
 type Shown = UiBlock | { kind: "error"; text: string } | ({ kind: "report" } & ReportOffer);
 
 const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
-  { area: "Dyeing: production", module: "customer_stock", prompts: ["Which lots are at risk of missing delivery this week, and why?", "Show output and loss by machine this month"] },
-  { area: "Dyeing: quality", module: "customer_stock", prompts: ["Show this month's re-dyeing by shade and machine, with cost impact", "Right first time by month this year, as a trend"] },
-  { area: "Dyeing: dyes and chemicals", module: "customer_stock", prompts: ["What dyes and chemicals do we need to reorder?", "Compare standard and actual chemical use this month"] },
+  { area: "Dyeing: production", module: "customer_stock", prompts: ["Which lots are at risk of missing delivery this week, and why?", "Which machines have room this week?", "What is ready to deliver, and what is held back?"] },
+  { area: "Dyeing: quality and lab", module: "customer_stock", prompts: ["Show this month's re-dyeing by shade and machine, with cost impact", "Right first time by month this year, as a trend", "Which samples are waiting for the customer?"] },
+  { area: "Dyeing: chemicals and costs", module: "customer_stock", prompts: ["What dyes and chemicals do we need to reorder?", "Compare standard and actual chemical use this month", "What did each customer order cost this month?"] },
+  { area: "Dyeing: make a change", module: "customer_stock", prompts: ["Save the job that will miss its date", "Order the chemicals that are below their minimum"] },
   { area: "Receivables", module: "receivables", prompts: ["Which invoices are overdue by more than 60 days?", "Which customers owe us the most right now?"] },
   { area: "Payables", module: "payables", prompts: ["Which bills are due this week?", "Show supplier balances that are over 30 days old"] },
   { area: "Accounting", module: "accounting", prompts: ["What was net profit this financial year to date?", "Show the trial balance as at last month end"] },
@@ -202,7 +203,7 @@ export function PaxConsole() {
     URL.revokeObjectURL(url);
   }
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [blocks]);
+  useEffect(() => { if (blocks.length) endRef.current?.scrollIntoView({ block: "end" }); }, [blocks]);   // the examples are read from the top
 
 
   /** Apply every card still waiting, one after another, exactly as if each Apply had been pressed (no edits). */

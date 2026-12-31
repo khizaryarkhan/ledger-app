@@ -5,16 +5,13 @@
 
 import { db } from "@/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { apItems, dyeLots, inventoryLots, inventoryMovements, loadChecks, parties, processBatches, processBatchLots, productionDowntime, workCentres } from "@/db/schema";
+import { apItems, inventoryLots, loadChecks, processBatches, productionDowntime, workCentres } from "@/db/schema";
 import { finishedBatches } from "@/lib/dyeing/reports-server";
-import { usageFromSnapshot } from "@/lib/dyeing/consumption";
 import { expiryHorizon } from "@/lib/dyeing/expiry";
 import { JOB_STAGE_LABELS } from "@/lib/dyeing/job-flow";
 import { jobBoard } from "@/lib/dyeing/job-flow-server";
 import { lateForecast } from "@/lib/dyeing/late-server";
 import { RERUN_REASONS } from "@/lib/dyeing/loss";
-import { ordersOfLots } from "@/lib/dyeing/order-links";
-import { shadeByBatch } from "@/lib/dyeing/preflight-server";
 import { judge, missCause } from "@/lib/dyeing/rft";
 import { rftLoads } from "@/lib/dyeing/rft-server";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -22,39 +19,16 @@ import { DOWNTIME_REASONS } from "@/lib/inventory/production-performance";
 import { reorderSuggestions } from "@/lib/inventory/reorder-server";
 import type { DatasetId } from "@/lib/pax/dyeing/catalog";
 import type { Fact } from "@/lib/pax/dyeing/engine";
+import { MORE_READERS } from "@/lib/pax/dyeing/facts-more-server";
+import { ingredientFacts } from "@/lib/pax/dyeing/ingredients-server";
+import { tagged, tagsOf } from "@/lib/pax/dyeing/tags-server";
 
 const num = (v: unknown) => Number(v ?? 0);
 const orNull = (v: unknown) => (v == null ? null : Number(v));
 const dayOf = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const LIMIT = 20_000;
 export type FactInput = { orgId: string; from: string; to: string; today: string; tz: number };
-export type Facts = { facts: Fact[]; notes: string[]; /** When the money is not in the currency of the books. */ currency?: string };
-
-/** Everything a batch can be split by, for any set of batches. */
-async function tagsOf(orgId: string, ids: string[]) {
-  if (!ids.length) return new Map<string, { dims: Record<string, string | null>; href: string }>();
-  const [rows, shades, shares] = await Promise.all([
-    db.select({ id: processBatches.id, no: processBatches.batchNo, dyeLotId: processBatches.dyeLotId, lot: dyeLots.dyeLotNo, machine: workCentres.name, customer: parties.name, operator: processBatches.operator, snap: processBatches.formulaSnapshot })
-      .from(processBatches).innerJoin(workCentres, eq(workCentres.id, processBatches.workCentreId)).leftJoin(dyeLots, eq(dyeLots.id, processBatches.dyeLotId)).leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
-      .where(and(eq(processBatches.orgId, orgId), inArray(processBatches.id, ids))),
-    shadeByBatch(orgId, ids),
-    db.select({ batchId: processBatchLots.batchId, lotId: processBatchLots.lotId }).from(processBatchLots).where(and(eq(processBatchLots.orgId, orgId), inArray(processBatchLots.batchId, ids))),
-  ]);
-  const orders = await ordersOfLots(orgId, [...new Set(shares.map(s => s.lotId))]), of = new Map<string, Set<string>>();
-  for (const s of shares) { const o = orders.get(s.lotId); if (o) (of.get(s.batchId) ?? of.set(s.batchId, new Set()).get(s.batchId)!).add(o.customerRef ? `${o.customerRef} (${o.orderNo})` : o.orderNo); }
-  return new Map(rows.map(r => {
-    const s = shades.get(r.id), f = r.snap as { code?: string; name?: string } | null;
-    return [r.id, {
-      href: r.dyeLotId ? `/supply-chain/dye-lots/${r.dyeLotId}` : "/supply-chain/loads",
-      dims: {
-        batch: r.no ?? "Batch", machine: r.machine, customer: r.customer, operator: r.operator?.trim() || null, formula: f?.code ? `${f.code}${f.name ? ` ${f.name}` : ""}` : null, dye_lot: r.lot,
-        shade: s?.name ?? null, colour: s?.colour ?? null, depth: s?.depth ?? null, order: of.has(r.id) ? [...of.get(r.id)!].sort().join(", ") : null,
-      },
-    }] as const;
-  }));
-}
-type Tags = Awaited<ReturnType<typeof tagsOf>>;
-const tagged = (tags: Tags, id: string) => tags.get(id) ?? { href: "/supply-chain/loads", dims: { batch: "Batch" } as Record<string, string | null> };
+export type Facts = { facts: Fact[]; notes: string[]; /** Notes that matter only when this measure is shown, or in a list. */ about?: Record<string, string>; /** When the money is not in the currency of the books. */ currency?: string };
 
 async function finished(i: FactInput) {
   const got = await finishedBatches(i.orgId, i.from, i.to), tags = await tagsOf(i.orgId, got.rows.map(r => r.id)), rowOf = new Map(got.rows.map(r => [r.id, r]));
@@ -164,21 +138,13 @@ const READERS: Record<DatasetId, (i: FactInput) => Promise<Facts>> = {
     const rows = await db.select({ id: processBatches.id, snap: processBatches.formulaSnapshot, additions: processBatches.additions, consumedAt: processBatches.consumedAt, drainedAt: processBatches.drainedAt, endedAt: processBatches.endedAt }).from(processBatches)
       .where(and(eq(processBatches.orgId, i.orgId), sql`${used} >= ${i.from}::date and ${used} < (${i.to}::date + 1)`, sql`(${processBatches.formulaSnapshot} is not null or ${processBatches.additions} is not null)`)).limit(5001);
     const done = rows.slice(0, 5000).filter(r => r.consumedAt), ids = done.map(r => r.id), waiting = rows.length - rows.filter(r => r.consumedAt).length;
-    const [tags, moves] = await Promise.all([tagsOf(i.orgId, ids), ids.length ? db.select({ batchId: inventoryMovements.refId, itemId: inventoryMovements.itemId, name: apItems.name, uom: apItems.baseUom, qty: sql<string>`sum(-${inventoryMovements.qty})`, cost: sql<string>`sum(abs(${inventoryMovements.totalCost}))` })
-      .from(inventoryMovements).innerJoin(apItems, eq(apItems.id, inventoryMovements.itemId)).where(and(eq(inventoryMovements.orgId, i.orgId), eq(inventoryMovements.refType, "ProcessLoad"), inArray(inventoryMovements.refId, ids)))
-      .groupBy(inventoryMovements.refId, inventoryMovements.itemId, apItems.name, apItems.baseUom) : []]);
-    const issued = new Map<string, typeof moves>();
-    for (const m of moves) issued.get(m.batchId!)?.push(m) ?? issued.set(m.batchId!, [m]);
+    const [tags, lines] = await Promise.all([tagsOf(i.orgId, ids), ingredientFacts(i.orgId, done)]);
     return {
       notes: [...(waiting ? [`${waiting} batch${waiting === 1 ? "" : "es"} in this period ${waiting === 1 ? "has" : "have"} not had the chemicals taken from stock yet, so ${waiting === 1 ? "it is" : "they are"} not included.`] : []), ...(rows.length > 5000 ? ["Only the first 5000 batches are counted. Choose a shorter period."] : [])],
       facts: done.flatMap(r => {
-        const t = tagged(tags, r.id), std = new Map(usageFromSnapshot(r.snap as any).map(u => [u.itemId, u])), out = issued.get(r.id) ?? [];
-        const added = new Map<string, number>(); for (const a of (Array.isArray(r.additions) ? r.additions : []) as { itemId: string; qty: number }[]) added.set(a.itemId, (added.get(a.itemId) ?? 0) + num(a.qty));
-        return [...new Set([...std.keys(), ...out.map(o => o.itemId)])].map((itemId): Fact => {
-          const o = out.find(x => x.itemId === itemId), s = std.get(itemId), standard = s?.qty ?? 0, actual = num(o?.qty), variance = actual - standard, cost = num(o?.cost);
-          return { ref: t.dims.batch!, href: t.href, day: dayOf(r.drainedAt ?? r.endedAt), uom: o?.uom ?? s?.baseUom ?? "", dims: { ...t.dims, item: o?.name ?? s?.itemName ?? null },
-            n: { standard, actual, added: added.get(itemId) ?? 0, variance: Math.abs(variance) < 1e-6 ? 0 : variance, cost, varianceCost: actual > 0 ? (cost / actual) * variance : null } };
-        });
+        const t = tagged(tags, r.id);
+        return (lines.get(r.id) ?? []).map((l): Fact => ({ ref: t.dims.batch!, href: t.href, day: dayOf(r.drainedAt ?? r.endedAt), uom: l.uom, dims: { ...t.dims, item: l.item },
+          n: { standard: l.standard, actual: l.actual, added: l.added, variance: l.variance, cost: l.cost, varianceCost: l.actual > 0 ? (l.cost / l.actual) * l.variance : null } }));
       }),
     };
   },
@@ -206,6 +172,7 @@ const READERS: Record<DatasetId, (i: FactInput) => Promise<Facts>> = {
         n: { items: 1, available: r.available, shortfall: r.shortfall, suggested: orNull(r.suggestedQty), estCost: mix ? null : orNull(r.estimatedCost) } })),
     };
   },
+  ...MORE_READERS,
 };
 
 export const readFacts = (dataset: DatasetId, i: FactInput): Promise<Facts> => READERS[dataset](i);

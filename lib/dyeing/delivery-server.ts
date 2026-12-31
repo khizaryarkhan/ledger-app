@@ -331,15 +331,17 @@ export async function voidDelivery(orgId: string, id: string) {
 
 /* ───────────────────────────── lists and the delivery note ───────────────────────────── */
 
-export async function listDeliveries(orgId: string, f: { partyId?: string | null } = {}) {
+/** The newest 500, or every one of a period when it is given. */
+export async function listDeliveries(orgId: string, f: { partyId?: string | null; from?: string; to?: string } = {}) {
   const conds = [eq(customerDeliveries.orgId, orgId)];
+  if (f.from && f.to) conds.push(sql`${customerDeliveries.deliveryDate} between ${f.from}::date and ${f.to}::date`);
   if (f.partyId) { if (!isUuid(f.partyId)) fail("That customer is not valid."); conds.push(eq(customerDeliveries.partyId, f.partyId)); }
   const rows = await db.select({
     id: customerDeliveries.id, deliveryNo: customerDeliveries.deliveryNo, deliveryDate: customerDeliveries.deliveryDate, ref: customerDeliveries.ref, status: customerDeliveries.status,
     partyId: customerDeliveries.partyId, partyName: parties.name, note: customerDeliveries.note,
     lineCount: sql<number>`(select count(*)::int from customer_delivery_lines l where l.delivery_id = ${customerDeliveries.id})`,
     outTotal: sql<string>`coalesce((select sum(l.qty_out) from customer_delivery_lines l where l.delivery_id = ${customerDeliveries.id}), 0)`,
-  }).from(customerDeliveries).leftJoin(parties, eq(parties.id, customerDeliveries.partyId)).where(and(...conds)).orderBy(desc(customerDeliveries.deliveryDate), desc(customerDeliveries.createdAt)).limit(500);
+  }).from(customerDeliveries).leftJoin(parties, eq(parties.id, customerDeliveries.partyId)).where(and(...conds)).orderBy(desc(customerDeliveries.deliveryDate), desc(customerDeliveries.createdAt)).limit(f.from && f.to ? 20_000 : 500);
   const inv = await invoicedLines(orgId, rows.map(r => r.id));
   // Only lines that are billed count towards "invoiced".
   const lineIds = rows.length ? await db.select({ id: customerDeliveryLines.id, d: customerDeliveryLines.deliveryId, reworkLineId: processBatches.reworkLineId, fault: reworkLines.fault, charge: reworkLines.charge })

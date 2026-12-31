@@ -97,7 +97,8 @@ export function buildReport(i: BuildInput): Report {
   const holes = measures.some(m => isMoney(r.dataset, m)) ? facts.filter(f => f.uncosted).length : 0;
   if (holes) notes.push(`${holes} batch${holes === 1 ? " here has" : "es here have"} no full cost on record, so the cost is lower than it really was.`);
   const dims = r.groupBy ?? [], units = [...new Set(facts.map(f => f.uom))].sort(), mixed = units.length > 1;
-  const value = (m: string, s: Sums) => valueOf(r.dataset, m, s);
+  const lone = measures.some(m => d.measures[m].single);
+  const value = (m: string, s: Sums, records = 1) => (d.measures[m].single && records > 1 ? null : valueOf(r.dataset, m, s));
   // Compared on the first measure only: a table with every figure three times over is not readable.
   const versus = r.compare && i.previous ? measures[0] : null;
   const listing = !dims.length && r.view !== "kpi" && !versus;
@@ -138,7 +139,7 @@ export function buildReport(i: BuildInput): Report {
     if (dims.length === 1 && isTimeDim(dims[0]) && i.from && i.to && facts.length) for (const u of units) for (let x = i.from; x <= i.to; x = addDays(x, 1)) { const k = JSON.stringify([bucket(x, dims[0]), u]); if (!by.has(k)) by.set(k, []); }
     columns = [...dims.map(k => ({ key: k, label: d.dims[k], kind: "text" as const })), ...(mixed && dims.length ? [{ key: "uom", label: "Unit", kind: "text" as const }] : []), ...mCols, ...vCols];
     rows = [...by].flatMap(([k, fs]) => {
-      const parts = JSON.parse(k) as string[], names = parts.slice(0, dims.length), u = parts[parts.length - 1], s = addUp(fs), vals = measures.map(m => value(m, s));
+      const parts = JSON.parse(k) as string[], names = parts.slice(0, dims.length), u = parts[parts.length - 1], s = addUp(fs), vals = measures.map(m => value(m, s, fs.length));
       // A group with nothing to show for what was asked (a shade with no re-dyes) is not a row.
       if (dims.length && !isTimeDim(dims[0]) && !says(vals) && !(versus && value(versus, addUp(was.get(k) ?? [])))) return [];
       return [{ cells: [...names, ...(mixed && dims.length ? [u] : []), ...vals, ...(versus ? change(vals[0], value(versus, addUp(was.get(k) ?? []))) : [])], drill: names.length ? Object.fromEntries(dims.map((x, j) => [x, [names[j]]])) : undefined, flag: flagOf(s) }];
@@ -158,12 +159,13 @@ export function buildReport(i: BuildInput): Report {
   rows = overTime ? rows.slice(-limit) : rows.slice(0, limit);
 
   const lead = columns.length - mCols.length - vCols.length;
-  const totals: Row[] = !lead || !facts.length ? [] : units.map(u => {
-    const s = addUp(facts.filter(f => f.uom === u)), vals = measures.map(m => value(m, s));
+  const totals: Row[] = !lead || !facts.length || lone ? [] : units.map(u => {
+    const mine = facts.filter(f => f.uom === u), s = addUp(mine), vals = measures.map(m => value(m, s, mine.length));
     const label = Array.from({ length: lead }, (_, j) => (j === 0 ? "Total" : mixed && columns[j].key === "uom" ? u : null));
     return { cells: [...label, ...vals, ...(versus ? change(vals[0], value(versus, addUp(before.filter(f => f.uom === u)))) : [])], flag: flagOf(s) };
   });
   if (all > rows.length) notes.push(`${all - rows.length} ${overTime ? "older" : "more"} ${all - rows.length === 1 ? "row is" : "rows are"} not shown. The total includes ${all - rows.length === 1 ? "it" : "them"}.`);
+  if (lone && !listing && facts.length) notes.push("Amounts of different dyes and chemicals are never added up. A dash means there is more than one: list them instead.");
   if (facts.length && !rows.length) notes.push("There is something on record, but none of these figures is above zero.");
   if (!facts.length && !got.notes.length) notes.push("There is nothing on record for this.");
 

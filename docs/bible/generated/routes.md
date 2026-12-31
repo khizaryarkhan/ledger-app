@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-684 routes.
+685 routes.
 
 ## accounting (29)
 
@@ -212,7 +212,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/production/work-centres`
 - `DELETE,PATCH /api/production/work-centres/[id]` — body: code, name
 
-## pax_console (13)
+## pax_console (14)
 
 - `POST /api/pax-console/actions/[id]` — body: decision
 - `POST /api/pax-console/analyze` — body: across, asOf, bucket, currency, customer, dataset, disputed, escalatedTo, filters, from, groupBy, limit, minDaysPastDue, number, overdueOnly, stage, supplier, to, type, withRows
@@ -220,6 +220,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/pax-console/conversations`
 - `DELETE,GET /api/pax-console/conversations/[id]`
 - `POST /api/pax-console/dyeing`
+- `POST /api/pax-console/dyeing/prepare`
 - `POST /api/pax-console/feedback` — body: answer, conversationId, note, question, requests, verdict
 - `GET,POST,PUT /api/pax-console/policy` — body: allowCustomEndpoints, allowedProviders, consentText, emailEnabled, qboWritesEnabled, writesEnabled
 - `GET,POST /api/pax-console/reports` — body: dataset

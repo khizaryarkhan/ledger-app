@@ -5,6 +5,8 @@
 // STORED request (method, path, body), never from the model's text; the raw request stays
 // one click away under "Technical details". Pure: no db, no React.
 
+import { describeChange } from "./dyeing/changes";
+
 export interface PlainField { label: string; value: string }
 export interface PlainTable { label: string; columns: string[]; rows: string[][]; more: number }
 export interface PlainRequest {
@@ -140,6 +142,8 @@ const QBO_PATH = "/api/qbo/api";
 
 /** The whole card body: a title and the fields that will be sent, in plain words. */
 export function describeRequest(r: { method: string; path: string; body: unknown }, names?: Record<string, string>): PlainRequest {
+  const dyeing = describeChange(r.method, r.path, r.body, names ?? {});
+  if (dyeing) return dyeing;
   NAMES = names ?? {};
   try { return describeRequestInner(r); } finally { NAMES = {}; }
 }
@@ -190,6 +194,8 @@ export function describeResult(status: string, result: string | null): string {
     const e = o.error ?? (o.Fault as { Error?: { Detail?: string; Message?: string }[] } | undefined)?.Error?.[0]?.Detail ?? (o.Fault as any)?.Error?.[0]?.Message;
     return typeof e === "string" && e ? e.slice(0, 300) : "The app refused it.";
   }
+  // What the app wants the person to know about what it just did, such as a formula that could not be added.
+  if (Array.isArray(o.notes) && o.notes.length && o.notes.every((n) => typeof n === "string")) return o.notes.join(" ").slice(0, 300);
   const name = [src.docNumber, src.DocNumber, src.entryNumber, src.number, src.name, src.DisplayName, src.Name]
     .find((x) => typeof x === "string" && x.trim());
   return name ? String(name).slice(0, 200) : "";

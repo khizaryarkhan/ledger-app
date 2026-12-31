@@ -5,8 +5,9 @@
  * "today" is Wednesday 20 January 2027. When pilot users ask something that goes wrong, add it here: that is what keeps it from coming back.
  */
 
-import type { ReportRequest } from "@/lib/pax/dyeing/catalog";
-import { buildReport, periodOf, previousOf, type Fact, type Report } from "@/lib/pax/dyeing/engine";
+import { datasetOf, type ReportRequest } from "@/lib/pax/dyeing/catalog";
+import { addDays, buildReport, periodOf, previousOf, type Fact, type Report } from "@/lib/pax/dyeing/engine";
+import { moreFacts, moreQuestions } from "@/lib/pax/eval/dyeing-more";
 
 export const TODAY = "2027-01-20";
 type Batch = { no: string; day: string; machine: string; shade: string; colour: string; depth: string; customer: string; order: string; op: string; in: number; out: number; h: number; dye: number; run: number; redye?: string; fail?: string };
@@ -63,22 +64,24 @@ const FACTS: Record<string, () => Fact[]> = {
   consumption: () => USE.map(([no, item, uom, standard, actual, added, cost]) => ({ ref: no, href: null, day: of(no).day, uom, dims: { ...dims(of(no)), item }, n: { standard, actual, added, variance: Math.round((actual - standard) * 1e6) / 1e6, cost, varianceCost: (cost / actual) * (actual - standard) } })),
   stock: () => STOCK.map(([item, on, min, expired, soon, value]) => ({ ref: item, href: null, day: null, uom: "kg", dims: { item, category: null, level: on === 0 ? "Out of stock" : on < min ? "Below minimum" : "Enough" }, n: { items: 1, onHand: on, minimum: min, below: Math.max(0, min - on), expired, expiring: soon, value } })),
   reorder: () => REORDER.map(([item, supplier, available, shortfall, suggested, estCost]) => ({ ref: item, href: null, day: null, uom: "kg", dims: { item, supplier, urgency: available ? "Below minimum" : "Out of stock" }, n: { items: 1, available, shortfall, suggested, estCost } })),
+  ...moreFacts(PAST.map(b => ({ ...b, dims: dims(b) })), no => { const u = USE.filter(x => x[0] === no); return u.length ? u.reduce((t, x) => t + (x[6] / x[4]) * (x[4] - x[3]), 0) : null; }),
 };
-const DUE = new Set(["at_risk"]), NOW = new Set(["progress", "stock", "reorder"]);
+const timeOf = (d: string) => datasetOf(d as ReportRequest["dataset"]).time;
 
 /** The plant's answer to a report request, through the real engine. */
 export function answerFrom(request: ReportRequest, today = TODAY): Report {
-  const all = FACTS[request.dataset](), p = periodOf(request, today), within = (from: string, to: string) => all.filter(f => f.day! >= from && f.day! <= to);
-  const period = !DUE.has(request.dataset) && !NOW.has(request.dataset), previous = period && request.compare ? previousOf(p.from, p.to) : null;
-  const facts = period ? within(p.from, p.to) : DUE.has(request.dataset) ? all.filter(f => (!request.from || f.day! >= request.from) && (!request.to || f.day! <= request.to)) : all;
-  return buildReport({ request, facts, before: previous ? within(previous.from, previous.to) : undefined, previous, from: period ? p.from : request.from ?? null, to: period ? p.to : request.to ?? null, canSeeCost: true, currency: "PKR", refreshedAt: `${today}T08:00:00Z`, notes: period && p.assumed ? ["No period was named, so this is the month so far."] : [] });
+  const time = timeOf(request.dataset), period = time === "period", ahead = time === "ahead", all = FACTS[request.dataset](), dated = all.some(f => f.day);
+  const p = ahead ? { from: request.from ?? today, to: request.to ?? addDays(request.from ?? today, 6), assumed: false } : periodOf(request, today), within = (from: string, to: string) => (dated ? all.filter(f => f.day! >= from && f.day! <= to) : all);
+  const previous = period && request.compare ? previousOf(p.from, p.to) : null;
+  const facts = period || ahead ? within(p.from, p.to) : time === "due" ? all.filter(f => (!request.from || f.day! >= request.from) && (!request.to || f.day! <= request.to)) : all;
+  return buildReport({ request, facts, before: previous ? within(previous.from, previous.to) : undefined, previous, from: period || ahead ? p.from : request.from ?? null, to: period || ahead ? p.to : request.to ?? null, canSeeCost: true, currency: "PKR", refreshedAt: `${today}T08:00:00Z`, notes: period && p.assumed ? ["No period was named, so this is the month so far."] : [] });
 }
 
 // ── the questions ──
 
 export type Got = { reports: Report[]; text: string };
 /** `need`: every figure that must be on the user's screen or in the words. `say`: words the reply must hold. `not`: words it may not. */
-export type Question = { id: string; ask: string; before?: string; need?: number[]; say?: RegExp[]; not?: RegExp[]; asks?: string[]; back?: boolean; /** One report must be split by all of these. */ split?: string[]; /** Another tool that must have been used as well. */ also?: string };
+export type Question = { id: string; ask: string; before?: string; need?: number[]; say?: RegExp[]; not?: RegExp[]; asks?: string[]; back?: boolean; /** One report must be split by all of these. */ split?: string[]; /** Another tool that must have been used as well. */ also?: string; /** Exactly one card, saying this. Without it, no card may be made. */ card?: RegExp[] };
 const sum = (rows: Batch[], k: (b: Batch) => number) => Math.round(rows.reduce((s, b) => s + k(b), 0) * 1e6) / 1e6;
 const jan = BATCHES.filter(b => b.day >= "2027-01-01"), dec = BATCHES.filter(b => b.day.startsWith("2026-12")), nov = BATCHES.filter(b => b.day.startsWith("2026-11"));
 const again = (rows: Batch[]) => rows.filter(b => b.redye), first = (rows: Batch[]) => rows.filter(b => !b.redye), on = (rows: Batch[], m: string) => rows.filter(b => b.machine === m), pc = (a: number, b: number) => Math.round((a / b) * 1e4) / 100;
@@ -121,4 +124,5 @@ export const QUESTIONS: Question[] = [
   { id: "p-heavy", ask: "Which shade had the biggest output this month?", say: [/Olive/], not: [/Navy (had|was|gave) the (biggest|highest|most) (output|kg)/i], need: [sum(jan.filter(b => b.shade === "Olive Green"), b => b.out)] }, { id: "q-costly", ask: "Which re-dyed shade cost us the most in January?", need: [3155.25], say: [/Navy/] },
   { id: "m-mixed", ask: "How many re-dyes this month, and how much do customers owe us that is overdue?", need: [3], say: [/overdue|owe/i], not: [/how much customers owe.*(can(no|')t|not available)/i], asks: ["redyes"], also: "analyze" },
   { id: "x-shade", ask: "How many re-dyes on Purple Rain this month?", say: [/no|none|nothing|not/i], not: [/\b[1-9]\d* re-dye/i] },
+  ...moreQuestions(p => { const mine = BATCHES.filter(p); return { total: sum(mine, b => b.dye + b.run), out: sum(mine, b => b.out), dye: sum(mine, b => b.dye) }; }),
 ];

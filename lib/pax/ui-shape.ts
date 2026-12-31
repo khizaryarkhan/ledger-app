@@ -66,6 +66,7 @@ export function toolLabel(name: string, rawArgs: unknown): string {
   if (name === "prepare_project") return "Prepared: projects";
   if (name === "prepare_document") return `Prepared: ${typeof args.type === "string" ? args.type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase() : "document"}`.slice(0, MAX_LABEL);
   if (name === "ask_dyeing_agents") return `Asked ${(Array.isArray(args.tasks) ? args.tasks : []).map((t) => AGENTS[(t as { agent: AgentId })?.agent]?.name).filter(Boolean).join(" and ") || "the dye house agents"}`.slice(0, MAX_LABEL);
+  if (name === "prepare_dyeing_change") return ({ move_batch: "Prepared: move a batch", save_job: "Looked for a way to save a job", plan_batches: "Prepared: plan batches", record_check: "Prepared: a check", order_chemicals: "Prepared: purchase order" } as Record<string, string>)[String(args.change)] ?? "Prepared a change";
   if (name === "bible") return "Checked how the app works";
   if (name === "whoami") return "Checked who you are";
   return name.slice(0, MAX_LABEL);

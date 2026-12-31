@@ -113,11 +113,14 @@ export async function pushPreview(orgId: string, workCentreId: unknown, fromDay:
   return pushForward(m, batches, stops, fromDay, tz);
 }
 
-/** Move planned batches to a day and, optionally, another machine. All are checked before any is written. */
+/**
+ * Move planned batches to a day and, optionally, another machine. All are checked before any is written. A move may say where the batch `was`
+ * when somebody decided on it: if it has been moved since, nothing is done.
+ */
 export async function moveBatches(orgId: string, moves: unknown) {
   if (!Array.isArray(moves) || !moves.length) return fail("Nothing to move.");
   if (moves.length > 200) return fail("That is too many batches at once.");
-  const list = moves as { id?: unknown; day?: unknown; workCentreId?: unknown }[];
+  const list = moves as { id?: unknown; day?: unknown; workCentreId?: unknown; was?: { day?: unknown; workCentreId?: unknown } }[];
   if (list.some(m => !isUuid(m.id) || (m.day !== null && !isDay(m.day)) || (m.workCentreId != null && !isUuid(m.workCentreId)))) return fail("One of the moves is not valid.");
   const ids = list.map(m => m.id as string);
   if (new Set(ids).size !== ids.length) return fail("A batch is listed twice.");
@@ -131,6 +134,7 @@ export async function moveBatches(orgId: string, moves: unknown) {
     const b = by.get(m.id as string);
     if (!b) return fail("Batch not found.");
     if (b.status !== "Planned") return fail(`${b.batchNo ?? "That batch"} is ${b.status.toLowerCase()} and can no longer be moved.`);
+    if (m.was && ((m.was.day ?? null) !== b.plannedStart || m.was.workCentreId !== b.workCentreId)) return fail(`${b.batchNo ?? "That batch"} has been moved by somebody since, so nothing was changed. Look at the plan again.`);
     const to = (m.workCentreId as string | null | undefined) ?? b.workCentreId;
     if (to !== b.workCentreId) {
       const target = wcBy.get(to), source = wcBy.get(b.workCentreId);

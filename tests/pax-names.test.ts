@@ -86,7 +86,7 @@ describe('reason inference', () => {
 describe('a freshly raised card carries its names', () => {
   it('sends names with the streamed proposal and keeps them on the card', () => {
     const route = readFileSync('app/api/pax-console/chat/route.ts', 'utf8');
-    expect(route).toMatch(/nameMap\(orgId!, collectIds\(\[p\.body\]\)\)/);
+    expect(route).toMatch(/nameMap\(orgId!, collectIds\(\[p\.path, p\.body\]\)\)/);
     expect(route).toMatch(/type: "proposal"[^\n]*names,/);
     expect(readFileSync('components/pax-console.tsx', 'utf8')).toContain('names: ev.names');
   });

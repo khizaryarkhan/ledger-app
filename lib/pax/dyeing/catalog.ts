@@ -6,26 +6,9 @@
 
 import { z } from "zod";
 
-export type Kind = "int" | "qty" | "hours" | "percent" | "money" | "rate";
-/** `sum` adds a field over the records. `ratio` divides two sums, so an average is never an average of averages. */
-export type Measure = { label: string; kind: Kind; sum?: string; ratio?: [string, string]; dp?: number; what: string };
-export type Dataset = {
-  label: string; agent: AgentId; what: string;
-  /** The screen that shows the same figures: whoever may not open it may not ask for them. */
-  screen: string;
-  time: "period" | "now" | "due";
-  dims: Record<string, string>; measures: Record<string, Measure>; defaults: string[];
-  /** Extra columns shown when records are listed one by one. */
-  record?: { key: string; label: string; kind: "text" | "date" }[];
-};
-export type AgentId = "planning" | "lab" | "inventory" | "production" | "quality" | "costing" | "dispatch";
-
-const TIME = { day: "Day", week: "Week", month: "Month" };
-const WHERE = { machine: "Machine", shade: "Shade", colour: "Colour", depth: "Depth", customer: "Customer", order: "Order", dye_lot: "Dye lot", operator: "Operator", formula: "Formula" };
-const n = (label: string, sum: string, what: string): Measure => ({ label, kind: "int", sum, what });
-const kg = (label: string, sum: string, what: string): Measure => ({ label, kind: "qty", sum, what });
-const pct = (label: string, top: string, bottom: string, what: string): Measure => ({ label, kind: "percent", ratio: [top, bottom], what });
-const money = (label: string, sum: string, what: string, dp = 4): Measure => ({ label, kind: "money", sum, dp, what });
+import { TIME, WHERE, kg, money, n, pct, type AgentId, type Dataset, type Kind, type Measure } from "@/lib/pax/dyeing/catalog-parts";
+import { MORE_DATASETS } from "@/lib/pax/dyeing/catalog-more";
+export type { AgentId, Dataset, Kind, Measure };
 
 export const DATASETS = {
   batches: {
@@ -57,7 +40,7 @@ export const DATASETS = {
     defaults: ["lots", "kg", "stopped"], record: [{ key: "due", label: "Expected", kind: "date" }, { key: "next", label: "Next step", kind: "text" }, { key: "why", label: "Held up by", kind: "text" }],
   },
   at_risk: {
-    label: "Dates at risk", agent: "production", screen: "/api/production/late", time: "due",
+    label: "Dates at risk", agent: "production", also: ["planning"], screen: "/api/production/late", time: "due",
     what: "Every open job with a date, played forward on today's plan: the same as Dates at Risk. from and to filter by the DUE date.",
     dims: { status: "Status", customer: "Customer", shade: "Shade", colour: "Colour", depth: "Depth", what: "What it is" },
     measures: { jobs: n("Jobs", "jobs", "open jobs with a date"), kg: kg("Weight", "kg", "weight in them"), late_days: n("Days late", "daysLate", "days past the date, added up") },
@@ -128,6 +111,7 @@ export const DATASETS = {
     measures: { batches: n("Rework batches", "batches", "finished in the period"), kg_in: kg("In", "in", "weight loaded"), kg_out: kg("Out", "out", "finished weight"), cost: money("Cost of rework", "cost", "dyes, chemicals and running cost", 2) },
     defaults: ["batches", "kg_in", "kg_out"],
   },
+  ...MORE_DATASETS,
 } as const satisfies Record<string, Dataset>;
 
 export type DatasetId = keyof typeof DATASETS;
@@ -135,7 +119,7 @@ export const DATASET_IDS = Object.keys(DATASETS) as [DatasetId, ...DatasetId[]];
 export const datasetOf = (id: DatasetId): Dataset => DATASETS[id];
 export const VIEWS = ["table", "bar", "line", "pie", "kpi"] as const;
 export type View = (typeof VIEWS)[number];
-export const MAX_ROWS = 100, MAX_DAYS = 731;
+export const MAX_ROWS = 100, MAX_DAYS = 731, MAX_AHEAD = 31;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates are YYYY-MM-DD.").refine(s => { const t = new Date(`${s}T00:00:00Z`); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === s; }, "That is not a real date.");
 const word = z.string().max(40);

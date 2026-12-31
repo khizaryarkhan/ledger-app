@@ -5,8 +5,8 @@
  */
 
 import type { ChatClient, ChatMessage } from "@/lib/pax/agent";
-import { AGENTS, ASK, agentPrompt, isLiveAgent, reportTool } from "@/lib/pax/dyeing/agents";
-import { REPORT_REQUEST, datasetOf, type AgentId, type ReportRequest } from "@/lib/pax/dyeing/catalog";
+import { AGENTS, ASK, agentPrompt, datasetsOf, isLiveAgent, reportTool } from "@/lib/pax/dyeing/agents";
+import { REPORT_REQUEST, type AgentId, type ReportRequest } from "@/lib/pax/dyeing/catalog";
 import { reportText, type Report } from "@/lib/pax/dyeing/engine";
 import { keepTraceable, unknownFigures } from "@/lib/pax/dyeing/figures";
 import { usageOf, type StepTrace } from "@/lib/pax/trace";
@@ -62,7 +62,7 @@ async function runOne(o: Orchestra, agent: AgentId, question: string, shown: rea
       let raw: unknown = null;
       try { raw = JSON.parse(c.function.arguments || "{}"); } catch { /* refused below */ }
       const p = REPORT_REQUEST.safeParse(raw);
-      const bad = p.success === false ? p.error.issues[0]?.message ?? "That request cannot be read." : datasetOf(p.data.dataset).agent !== agent ? "That is another agent's work." : null;
+      const bad = p.success === false ? p.error.issues[0]?.message ?? "That request cannot be read." : !datasetsOf(agent).includes(p.data.dataset) ? "That is another agent's work." : null;
       const got = bad ? { ok: false as const, error: bad } : await o.ask(agent, (p as { data: ReportRequest }).data);
       t.tools.push({ name: `report:${agent}`, ok: got.ok, ms: Date.now() - began, chars: 0 });
       return got;

@@ -190,6 +190,7 @@ describe("no figure without a source", () => {
     expect(got.text).toContain(LEFT_OUT);
     expect(got.text).not.toMatch(/40 %/);
   });
+  it("takes the name of an ageing band for a name", () => expect(unknownFigures("| 61-90 | 90+ | 61-95 |", "5")).toEqual(["61", "95"]));
   it("does not let 13 pass for 12.345", () => expect(unknownFigures("about 13", "12.345")).toEqual(["13"]));
 });
 

@@ -7496,11 +7496,13 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 ## PAX Intelligence for the dye house (2026-12-31, migration `0198`)
 
-- Design, formulas and phases: `docs/prd-pax-intelligence-dyeing.md`. The PAX conversation is the orchestrator; `ask_dyeing_agents` runs Production, Dyes & Chemicals and Quality side by side, each with one tool, `report`, over its own datasets (`lib/pax/dyeing/catalog.ts`).
+- Design, formulas and phases: `docs/prd-pax-intelligence-dyeing.md`. The PAX conversation is the orchestrator; `ask_dyeing_agents` runs seven agents side by side, each with one tool, `report`, over its own datasets (`lib/pax/dyeing/catalog.ts`, `catalog-more.ts`).
 - **The model never works out a figure.** The engine (`engine.ts`) does, also "highest" and "lowest"; `keepTraceable` cuts a sentence with a number that is in no report. Never pass a model raw rows to add up.
 - **A dataset is open to whoever may open its `screen`** (`datasetRefusal`), and must agree with that screen: share its loader, then run `scripts/pax-dyeing-parity.ts`. A new dataset needs `screen`, and money measures marked as money.
 - Conversations and saved reports keep report REQUESTS (role `report`, saved definition v2), never figures; they are worked out again under today's access.
-- **Read-only by code**: `isDyeHouseWork` refuses a proposed change to dye house routes. Phase 2 must open it on purpose, route by route.
+- **Agents only read. Changes are a closed list** (`lib/pax/dyeing/changes.ts`: move a batch, save a job, plan a dye lot, record a check, order from Reorder). The model gives names; `prepare` finds the records and writes the request AND the card's words; the person applies it through the screen's own route. `isDyeHouseWork` still refuses any request a model words itself. A new change needs: its route and duty in `CHANGES`, its card in `describeChange`, a stale-card check, and a unit test per job.
+- A `PO` in a dyeing question is the CUSTOMER's order, never a purchase order. Margin is `adminOnly`, as on its screen.
+- Run a one-off with a script FILE and `</dev/null`: `npx tsx -e` hangs in this shell.
 - `null` is "not on record" and shows as a dash; never let it become 0. A note about missing cost counts only the records in that report.
-- After changing a prompt, a dataset or the model: `npx tsx scripts/pax-dyeing-eval.ts` (55 questions, about a minute; `--id x --repeat 4` for one). A question that failed for a user is added there.
-- Not built: actions, scheduled reports, alerts, and the Planning, Lab, Costing and Dispatch agents.
+- After changing a prompt, a dataset or the model: `npx tsx scripts/pax-dyeing-eval.ts` (89 questions, about two minutes; `--id x --repeat 4` for one). A question that failed for a user is added there.
+- Check: `scripts/_e2e_pax_changes.ts` (dev database; applies each change and reads it back). Not built: scheduled reports, alerts, and changes to deliveries, invoices and lab dips.

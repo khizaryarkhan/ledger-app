@@ -9,9 +9,10 @@
 // The keys are pure and tested. The database half only asks "does this exact thing exist?"
 // and never decides what to do with the answer beyond refusing it, in words.
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accounts, apSuppliers, apTaxRates, customers, journalEntries } from "@/db/schema";
+import { accounts, apSuppliers, apTaxRates, customers, journalEntries, tradeDocumentLines, tradeDocuments } from "@/db/schema";
+import { isPreparedRoute } from "@/lib/pax/dyeing/changes";
 
 export const norm = (s: unknown): string => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -50,6 +51,9 @@ export function proposalKey(method: string, path: string, body: unknown): string
     return null;
   }
   if (p === JOURNAL_PATH) return journalKey(b);
+  if (p === PO_PATH) { const items = poItems(b); return b.partyId && items ? `po:${String(b.partyId)}:${String(b.issueDate)}:${items}` : null; }
+  // A change to dye house work: the very same request twice is one request.
+  if (isPreparedRoute("POST", p)) return `dyeing:${p}:${JSON.stringify(b)}`;
   const kind = NAME_PATHS[p];
   if (kind) {
     const name = norm(b.name ?? b.displayName);
@@ -65,6 +69,13 @@ export function allocationsKey(a: unknown): string {
 }
 
 const JOURNAL_PATH = "/api/ledger/journal";
+const PO_PATH = "/api/trade-documents/purchase-orders";
+
+/** What an order asks for: each item and how much of it in base units, in any sequence. Empty when a line has no item. */
+function poItems(b: Record<string, unknown>): string {
+  const lines = Array.isArray(b.lines) ? (b.lines as Record<string, unknown>[]) : [];
+  return lines.every((l) => l?.itemId) ? lines.map((l) => `${String(l.itemId)}=${((Number(l.qty) || 0) * (Number(l.unitsPerOrderUnit) || 1)).toFixed(4)}`).sort().join(",") : "";
+}
 
 /** A journal is the same by its number, else by date + memo + total debits. */
 function journalKey(b: Record<string, unknown>): string | null {
@@ -130,6 +141,19 @@ export async function duplicateRefusal(orgId: string, method: string, path: stri
       .where(and(live, eq(journalEntries.entryDate, String(b.entryDate)), sql`lower(${journalEntries.memo}) = ${memo.toLowerCase()}`)).limit(1);
     return hit ? `A journal dated ${String(b.entryDate)} with that description already exists, so it was not posted again.` : null;
   }
+
+  if (p === PO_PATH) {
+    const day = String(b.issueDate ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    const rows = await db.select({ id: tradeDocuments.id, no: tradeDocuments.docNumber, itemId: tradeDocumentLines.itemId, qty: tradeDocumentLines.qty, unitsPerOrderUnit: tradeDocumentLines.unitsPerOrderUnit }).from(tradeDocuments)
+      .innerJoin(tradeDocumentLines, eq(tradeDocumentLines.documentId, tradeDocuments.id))
+      .where(and(eq(tradeDocuments.orgId, orgId), eq(tradeDocuments.kind, "PurchaseOrder"), eq(tradeDocuments.issueDate, day), eq(tradeDocuments.partyId, String(b.partyId)),
+        // One the supplier rejected, or that is over with, does not stand in the way of ordering again.
+        isNull(tradeDocuments.rejectedAt), notInArray(tradeDocuments.status, ["Closed", "Cancelled", "Converted"])));
+    const same = [...new Set(rows.map((r) => r.id))].find((id) => poItems({ lines: rows.filter((r) => r.id === id) }) === poItems(b));
+    return same ? `The same order, ${rows.find((r) => r.id === same)!.no ?? "to that supplier"}, dated ${day}, already exists, so it was not made again.` : null;
+  }
+  if (!NAME_PATHS[p]) return null;
 
   const wanted = norm(b.name ?? b.displayName);
   const names = await namesFor(orgId, p);

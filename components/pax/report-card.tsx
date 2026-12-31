@@ -70,7 +70,7 @@ export function PaxReport({ request, report, onSaved }: { request: ReportRequest
   return (
     <section aria-label={r.title} className="w-full rounded-lg border border-stone-700 bg-card">
       <header className="flex flex-wrap items-start gap-3 border-b border-stone-800 px-4 py-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-72">
           <h3 className="text-[15px] font-semibold text-stone-100">{r.title}</h3>
           <p className="text-[12px] text-stone-400">
             {r.from && r.to ? `${formatDateShort(r.from)} to ${formatDateShort(r.to)}` : r.from ? `Due from ${formatDateShort(r.from)}` : r.to ? `Due by ${formatDateShort(r.to)}` : "As it stands now"}

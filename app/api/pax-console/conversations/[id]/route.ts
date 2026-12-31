@@ -41,7 +41,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       .where(and(inArray(paxPendingActions.id, stale.map((a) => a.id)), eq(paxPendingActions.status, "running"))).catch(() => {});
     actions = actions.map((a) => (stale.includes(a) ? { ...a, status: "failed", result } : a));
   }
-  const names = await nameMap(orgId!, collectIds(actions.map((a) => a.body)));
+  const names = await nameMap(orgId!, collectIds(actions.map((a) => [a.path, a.body])));
   return ok({
     id: c.id, title: c.title,
     blocks: toUiBlocks(rows, actions.map((a) => ({

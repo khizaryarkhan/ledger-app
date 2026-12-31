@@ -19,6 +19,7 @@ import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 import { ASK_TOOL_NAME, askTool, isDyeHouseWork } from "./dyeing/agents";
+import { CHANGE_TOOL_NAME, changeTool, isPreparedRoute, type Outcome } from "./dyeing/changes";
 import { runBibleTool } from "./bible";
 import { resolvePayment, type OpenDocRecord, type PaymentRequest } from "./payment-resolve";
 import { resolveJournal, type AccountRecord, type JournalRequest } from "./journal-resolve";
@@ -142,6 +143,8 @@ export interface PaxToolEnv {
   propose?: (p: Proposal) => Promise<ToolOutcome>;
   /** The dye house agents, in an organisation with the Dyeing Suite (lib/pax/dyeing). Read-only. */
   askDyeing?: (args: Record<string, unknown>) => Promise<ToolOutcome>;
+  /** Works out a change to dye house work from names (lib/pax/dyeing/changes.ts). Writes nothing. */
+  prepareDyeing?: (args: Record<string, unknown>) => Promise<Outcome>;
   /** Last look at an answer before it is shown: takes out figures that are not in the data, and names what is missing. */
   checkAnswer?: (text: string, material: string) => string;
 }
@@ -456,13 +459,15 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
   if (env.askDyeing) out.unshift(askTool);
+  if (mayPrepare(env)) out.push(changeTool);
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
   if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PREPARE_PROJECT_TOOL, PREPARE_PAYMENT_TOOL, PREPARE_JOURNAL_TOOL, PROPOSE_TOOL);
   return out;
 }
 
+const mayPrepare = (env: PaxToolEnv) => env.canPropose === true && !!env.propose && !!env.prepareDyeing;
 const isOffered = (name: unknown, env: PaxToolEnv): boolean =>
-  isPaxReadTool(name) || (name === ASK_TOOL_NAME && !!env.askDyeing) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
+  (name === CHANGE_TOOL_NAME && mayPrepare(env)) ||   isPaxReadTool(name) || (name === ASK_TOOL_NAME && !!env.askDyeing) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
 
 const cut = (text: string): string =>
   text.length > MAX_TOOL_CHARS
@@ -477,11 +482,27 @@ async function runAnalyze(ctx: McpContext, args: Record<string, unknown>): Promi
   return { ok: !formatted.isError, text: cut(formatted.content.map((c) => c.text).join("\n")) };
 }
 
-async function proposeChecked(p: Proposal, env: PaxToolEnv): Promise<ToolOutcome> {
-  if (env.askDyeing && isDyeHouseWork(p.path)) return { ok: false, text: "Nothing proposed. Dye house work can only be read from here for now: tell the user it cannot be changed here, and name the screen." };
+/** `prepared`: worked out by our own code from names (runDyeingChange). A model's own request to a dye house route is never proposed. */
+async function proposeChecked(p: Proposal, env: PaxToolEnv, prepared = false): Promise<ToolOutcome> {
+  if (env.askDyeing && isDyeHouseWork(p.path) && !(prepared && isPreparedRoute(p.method, p.path))) return { ok: false, text: `Nothing proposed. ${mayPrepare(env) ? `Dye house work is changed only with ${CHANGE_TOOL_NAME}. If that tool does not have this change` : "Dye house work can only be read in this conversation"}: tell the user it cannot be changed here, and name the screen.` };
   const refused = env.refusal?.(p);
   if (refused) return { ok: false, text: `Refused: ${refused}` };
   return env.propose!(p);
+}
+
+async function runDyeingChange(args: Record<string, unknown>, env: PaxToolEnv): Promise<ToolOutcome> {
+  const got = await env.prepareDyeing!(args);
+  if (got.ok === false) return { ok: false, text: `Nothing prepared. Tell the user, in these words: ${got.error}` };
+  const said: string[] = [], failed: string[] = [];
+  for (const c of got.changes) {
+    const checked = checkProposal({ method: c.method, path: c.path, body: c.body, summary: c.summary });
+    const out = checked.ok === false ? { ok: false, text: `Refused: ${checked.reason}` } : await proposeChecked(checked.proposal, env, true);
+    if (out.ok) said.push([c.summary, ...c.notes].join(" ")); else failed.push(`${c.summary} ${out.text}`);
+  }
+  return { ok: said.length > 0, text: [
+    said.length ? `Prepared, and waiting for the user on ${said.length === 1 ? "a card" : `${said.length} cards`}. NOTHING HAS CHANGED YET. ${said.join(" ")} Say in one or two sentences what is on the card and what to watch for, and ask them to press Apply. Never say it is done.` : "",
+    failed.length ? `Not prepared: ${failed.join(" ")}` : "", got.left.length ? `Left out, tell the user: ${got.left.join(" ")}` : "",
+  ].filter(Boolean).join(" ") };
 }
 
 export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string | undefined | null, env: PaxToolEnv = {}): Promise<ToolOutcome> {
@@ -496,6 +517,7 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
   }
 
   if (name === ASK_TOOL_NAME) { const out = await env.askDyeing!(args); return { ...out, text: cut(out.text) }; }
+  if (name === CHANGE_TOOL_NAME) return runDyeingChange(args, env);
   if (name === "bible") return runBibleTool(args);
   if (name === "analyze") return runAnalyze(ctx, args);
 

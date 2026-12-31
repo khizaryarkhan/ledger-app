@@ -44,6 +44,8 @@ import { hasModule } from "@/lib/modules";
 import { REPORT_REQUEST, type ReportRequest } from "@/lib/pax/dyeing/catalog";
 import type { Report } from "@/lib/pax/dyeing/engine";
 import { keepTraceable } from "@/lib/pax/dyeing/figures";
+import type { Outcome } from "@/lib/pax/dyeing/changes";
+import { isPreparedRoute } from "@/lib/pax/dyeing/changes";
 import { askAgents, missingParts, type AgentAnswer } from "@/lib/pax/dyeing/orchestrate";
 import { plausibleToday } from "@/lib/pax/saved-reports";
 
@@ -249,10 +251,12 @@ export async function POST(req: NextRequest) {
           }).returning({ id: paxPendingActions.id });
           await logEvent({
             orgId: orgId!, eventType: "pax_proposal", actorId: userId, actorName: null,
-            meta: { id: row.id, method: p.method, path: p.path, kind: p.kind, sends: p.sends, summary: p.summary.slice(0, 200), state: "proposed" },
+            meta: { id: row.id, method: p.method, path: p.path, kind: p.kind, sends: p.sends, summary: p.summary.slice(0, 200), state: "proposed",
+              // A change to the plan or to goods is asked about later: keep the words that led to it.
+              ...(dyeing && isPreparedRoute(p.method, p.path) ? { question: message.slice(0, 300) } : {}) },
           }).catch(() => {});
           // Names for the ids in the request, so the card reads "Design Fees" and not "linked record" on arrival (same lookup as a reload).
-          const names = await nameMap(orgId!, collectIds([p.body])).catch(() => ({} as Record<string, string>));
+          const names = await nameMap(orgId!, collectIds([p.path, p.body])).catch(() => ({} as Record<string, string>));
           proposedThisTurn = true;
           send({ type: "proposal", id: row.id, method: p.method, path: p.path, query: p.query ?? null, body: p.body ?? null, summary: p.summary, kind: p.kind, sends: p.sends, names, status: "pending" });
           return { ok: true, text: "Proposed. The user now sees a card with an Apply button. Nothing has changed yet. Tell them what you proposed and ask them to review and apply it; do not say it has been done." };
@@ -271,6 +275,11 @@ export async function POST(req: NextRequest) {
             const out = await askAgents({ client, model: model.model, today: day, deadline: agentsBy, ask, shown, trace: agentTrace, question: message, signal: req.signal, emit: (e) => { if (e.type === "dyeing_report") made.push(e.report.request); send(e); } }, args);
             answers.push(...out.answers);
             return out;
+          };
+          env.prepareDyeing = async (args) => {
+            const r = await ctx.callApi({ method: "POST", path: "/api/pax-console/dyeing/prepare", body: { request: args, today: day, tz } });
+            const data = r.ok === false ? null : (() => { try { return JSON.parse(r.text); } catch { return null; } })();
+            return data && typeof data.ok === "boolean" ? data as Outcome : { ok: false, error: String(data?.error ?? "The change could not be worked out. Try again.") };
           };
           // Only answers built on the agents' reports are held to their figures.
           env.checkAnswer = (text, material) => (answers.length ? missingParts(answers, keepTraceable(text, `${material}\n${answers.map((a) => a.material).join("\n")}\n${day}`).text) : text);
