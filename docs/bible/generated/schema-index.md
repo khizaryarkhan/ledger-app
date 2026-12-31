@@ -69,7 +69,7 @@
 | dye_order_fabrics | 11 | dye_orders, organisations | dye_order_lines |
 | dye_order_lines | 6 | dye_order_colours, dye_order_fabrics, dye_orders, organisations | lot_receiving |
 | dye_orders | 13 | organisations | customer_messages, dye_order_colours, dye_order_fabrics, dye_order_lines |
-| dye_samples | 27 | organisations, shades | fabric_tests, lab_dip_replies, lab_dips |
+| dye_samples | 48 | dye_samples, organisations, shades | dye_samples, fabric_tests, lab_dip_replies, lab_dips |
 | edi_gateways | 11 | organisations |  |
 | edi_messages | 32 | edi_partners, organisations, parties |  |
 | edi_partners | 25 | organisations, parties | edi_messages |

@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0200` at `when` `1800800000000`;
+  this silently dropped a table in prod once). Latest is `0201` at `when` `1800900000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7529,3 +7529,10 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - **On every dyeing screen, message and print a customer's shade is called "colour"** (product owner). Its plain navy/red/black field is "basic colour". Never put the word shade on a screen again. Code, tables, addresses and PAX dimension keys keep `shade`; the PAX label of `shade` is "Colour" and of `colour` is "Basic colour".
 - The in-bath check is stored as "Colour in the bath" (`WET_SHADE`).
 - **A form that can start with a new customer uses `CustomerField`** (`components/customer-field.tsx`): pick one or add one without leaving the form. The duty `customer` lets store, planner, lab and accounts add; changing a customer stays with whoever keeps the books.
+
+## The sample form (2027-01-01, migration `0201`)
+
+- Lists and wording in `lib/dyeing/sample-request.ts`, rules in `readSample`. Only customer, request type and a colour (swatch, file, listed colour, reference or an earlier sample) or the tests are needed. **Nothing is pre-ticked or assumed**: lights, options and tolerance come only from the customer's own last sample (`sampleStart`), and the form says which.
+- `kind` = dip, repeat or test. A test sample keeps nothing about a colour, is refused a lab dip, and stands at "report" once tested. The buyer's tolerance is shown, never used to pass or fail.
+- Fabric test figures beyond GSM and width live in `figures.measured`, keyed by `SAMPLE_METRICS`. A new test = one line in `SAMPLE_TESTS`.
+- Approval of a bulk lot is not a sample: it starts from the dye lot. Check: `scripts/_e2e_sample_request.ts`.

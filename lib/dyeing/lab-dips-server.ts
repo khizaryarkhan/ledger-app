@@ -80,6 +80,7 @@ async function dipOf(orgId: string, id: string) {
 /** Record a dip as it was dyed. Its amounts are kept with it, so a later round never changes what an earlier one was. */
 export async function addDip(orgId: string, sampleId: string, raw: Raw, actorId: string | null) {
   const s = await openSample(orgId, sampleId);
+  if (s.kind === "test") fail(`${s.sampleNo} is for testing only. Edit it and change the request type first.`);
   const got = readDip(raw);
   if ("error" in got) return fail(got.error);
   const { lines, startId, newRound, grams, ratio, ...rest } = got.dip;

@@ -25,7 +25,8 @@ import { customerJobs } from "@/lib/dyeing/job-flow-server";
 import { letterhead } from "@/lib/dyeing/letterhead";
 import { customerOrders } from "@/lib/dyeing/orders-server";
 import { requireExporter } from "@/lib/dyeing/shades-server";
-import { colourRef, LIGHT_SOURCES } from "@/lib/dyeing/shades";
+import { colourRef } from "@/lib/dyeing/shades";
+import { lightsText } from "@/lib/dyeing/sample-request";
 import { reportById, type ReportHeader, type ReportLine } from "@/lib/dyeing/testing-server";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -146,7 +147,7 @@ const sharedReport = sql`${testReports.result} = 'Pass' and ${testReports.conces
 async function waitingDips(orgId: string, partyId: string) {
   return db.select({
     id: labDips.id, sampleId: dyeSamples.id, sampleNo: dyeSamples.sampleNo, yourRef: dyeSamples.customerRef, round: labDips.round, option: labDips.option, sentDate: labDips.sentDate,
-    shadeId: dyeSamples.shadeId, words: dyeSamples.colour, shade: shades, fabric: apItems.name, reply: labDipReplies,
+    shadeId: dyeSamples.shadeId, words: dyeSamples.colour, shade: shades, fabric: apItems.name, light1: dyeSamples.light1, light2: dyeSamples.light2, reply: labDipReplies,
   }).from(labDips).innerJoin(dyeSamples, eq(dyeSamples.id, labDips.sampleId)).leftJoin(shades, eq(shades.id, dyeSamples.shadeId)).leftJoin(apItems, eq(apItems.id, dyeSamples.itemId)).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
     .where(and(eq(labDips.orgId, orgId), eq(dyeSamples.partyId, partyId), eq(dyeSamples.status, "Open"), eq(labDips.decision, "Pending"), isNotNull(labDips.sentDate)))
     .orderBy(asc(labDips.sentDate), asc(labDips.round), asc(labDips.option));
@@ -156,7 +157,7 @@ function groupDips(rows: Awaited<ReturnType<typeof waitingDips>>) {
     const mine = rows.filter(r => r.sampleId === id), r = mine[0];
     return {
       id, sampleNo: r.sampleNo, yourRef: r.yourRef, shade: r.shade?.name ?? r.words ?? "", colour: r.shade?.colour ?? null, depth: r.shade?.depth ?? null, colourRef: r.shade ? colourRef(r.shade) : null,
-      light: LIGHT_SOURCES.find(l => l.value === r.shade?.lightSource)?.label ?? null, fabric: r.fabric,
+      light: lightsText(r.light1 ?? r.shade?.lightSource, r.light2), fabric: r.fabric,
       options: mine.map(o => ({ id: o.id, round: o.round, option: o.option, sentOn: o.sentDate!, reply: o.reply ? { decision: o.reply.decision, reason: o.reply.reason, saidBy: o.reply.saidBy, note: o.reply.note } : null })),
     };
   });

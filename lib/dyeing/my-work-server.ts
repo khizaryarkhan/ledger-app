@@ -32,7 +32,7 @@ export async function myWorkFacts(orgId: string, today: unknown, tz: unknown) {
   const lotOf = new Map(loads.map(l => [l.id, l.dyeLotId]));
   const facts: Omit<WorkFacts, "waiting"> = {
     today: dash.today, messages, jobs: board.jobs, ordered: board.ordered,
-    samples: samples.map(s => ({ id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName: s.partyName, shadeId: s.shadeId, answered: s.answered, sentOn: s.sentOn, colour: s.colour, stage: s.stage, statedFabric: s.statedFabric, fabric: s.itemName, neededBy: s.neededBy, tone: { colour: s.colourFamily, depth: s.depth }, customerSaid: s.customerSaid })),
+    samples: samples.map(s => ({ id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName: s.partyName, shadeId: s.shadeId, answered: s.answered, sentOn: s.sentOn, colour: s.colour, stage: s.stage, rush: s.rush, statedFabric: s.statedFabric, fabric: s.itemName, neededBy: s.neededBy, tone: { colour: s.colourFamily, depth: s.depth }, customerSaid: s.customerSaid })),
     batches: loads.filter(l => l.status === "Planned" || l.status === "Running" || (l.status === "Done" && (l.left ?? 0) > 0)).map(l => ({
       id: l.id, batchNo: l.batchNo, status: l.status, dyeLotId: l.dyeLotId, dyeLotNo: l.dyeLotNo, drainedAt: l.drainedAt, consumed: l.consumed, weighed: l.weighed, quality: l.quality, left: l.left,
       machine: l.machine, plannedQty: l.plannedQty, plannedStart: l.plannedStart, ownerName: l.ownerName, shade: l.shade, colour: l.colour, depth: l.depth, promisedDate: l.promisedDate, formula: l.formula ? l.formula.code : null,

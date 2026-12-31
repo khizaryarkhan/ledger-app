@@ -13,11 +13,12 @@ import { TestHistory } from "@/components/samples/test-history";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, localToday } from "@/lib/format";
 import { BUILT_IN, parseFibres, type MaterialSpec } from "@/lib/dyeing/material-spec";
+import { SAMPLE_METRICS, metricsOf, testLabel, type Metric } from "@/lib/dyeing/sample-request";
 import { fibreMismatch, readFabricTest } from "@/lib/dyeing/samples";
 import type { LotTestState, TestRow } from "@/lib/dyeing/samples-server";
 
 type Item = { id: string; name: string; status?: string; materialSpec?: MaterialSpec | null };
-type Subject = { kind: "sample"; id: string; title: string; itemId: string | null; itemName: string | null; stated: string | null; history: TestRow[] } | { kind: "lot"; id: string };
+type Subject = { kind: "sample"; id: string; title: string; itemId: string | null; itemName: string | null; stated: string | null; asked?: string[] | null; history: TestRow[] } | { kind: "lot"; id: string };
 const OFF = "off";
 const link = "text-[12px] text-sky-400 hover:underline";
 
@@ -27,6 +28,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
   const [fibreList, setFibreList] = useState(BUILT_IN.fibre);
   const [fibres, setFibres] = useState<FibreRow[]>([{ fibre: "", pct: "" }]);
   const [f, setF] = useState({ testDate: localToday(), testedBy: "", method: "", gsm: "", width: "", widthForm: "open", construction: "", note: "", itemId: subject.kind === "sample" ? subject.itemId ?? "" : "", order: "" });
+  const [measured, setMeasured] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
   const doubt = fibreMismatch(tested, chosen?.materialSpec?.fibres);
 
   async function save() {
-    const body = { ...f, fibres, ...(asksOrder ? (f.order === OFF ? { offOrder: true } : { orderLineId: f.order }) : {}) };
+    const body = { ...f, fibres, measured, ...(asksOrder ? (f.order === OFF ? { offOrder: true } : { orderLineId: f.order }) : {}) };
     const read = readFabricTest(body, fibreList);
     if ("error" in read) return setErr(read.error);
     if (asksOrder && !f.order) return setErr("Say where these goods belong on the customer's order now.");
@@ -73,6 +75,10 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
       onDone(d.changed && now.name ? `Test saved. The fabric is now ${d.fabric}, not ${now.name}.` : `Test saved: ${d.fabric}.`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
+
+  // What the customer asked for is in front; the rest is there when the lab measured more.
+  const asked = subject.kind === "sample" ? subject.asked ?? [] : [], wanted = metricsOf(asked), more = SAMPLE_METRICS.filter(m => !wanted.includes(m));
+  const figures = (ms: Metric[]) => <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{ms.map(m => <Field key={m.key} label={m.label}><input inputMode="decimal" className={controlInset} value={measured[m.key] ?? ""} onChange={e => setMeasured(x => ({ ...x, [m.key]: e.target.value }))} /></Field>)}</div>;
 
   return (
     <>
@@ -99,6 +105,9 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
                 </Field>
                 <Field label="Construction and yarn" hint="For example single jersey, 30/1 combed"><input className={controlInset} value={f.construction} onChange={e => set({ construction: e.target.value })} /></Field>
               </div>
+              {asked.length > 0 && <p className={t.secondary}>The customer asked for: {asked.map(testLabel).join(", ")}.</p>}
+              {wanted.length > 0 && figures(wanted)}
+              {more.length > 0 && <details><summary className={`${link} cursor-pointer`}>{wanted.length ? "Other results" : "Shrinkage, fastness and other results"}</summary><div className="mt-3">{figures(more)}</div></details>}
             </div>
           </Section>
 

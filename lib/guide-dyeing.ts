@@ -14,7 +14,7 @@ export const DYEING_GUIDE: GuideContent = {
       intro: "A small piece the customer sends before the bulk fabric. It is never counted as stock.",
       blocks: [
         { type: "steps", items: [
-          `Open ${at(`${S}/samples`, "Samples")} and press <b>Receive a sample</b>. Give the customer and the colour wanted. If you are not sure what the fabric is, leave Fabric as <b>Not known yet</b>.`,
+          `Open ${at(`${S}/samples`, "Samples")} and press <b>Receive a sample</b>. Give the customer, the request type (New lab dip, Repeat or Testing only) and the colour wanted. Their lights and number of options are filled in from last time. Press <b>Record and print tag</b> to label the piece. If you are not sure what the fabric is, leave Fabric as <b>Not known yet</b>.`,
           "The lab opens the sample and presses <b>Test the fabric</b>: fibres, GSM, width.",
           "At the end of the test, confirm the fabric or choose the right one. What the store first chose stays visible.",
         ] },

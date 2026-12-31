@@ -1198,6 +1198,27 @@ What a customer wants dyed, before the fabric arrives (0185): fabrics across, co
 - photo_url: text
 - photo_name: varchar(255)
 - photo_type: varchar(128)
+- kind: varchar(8) NN =dip — 0201: what the customer asked for (lib/dyeing/sample-request.ts). dip | repeat | test
+- repeat_of_id: uuid
+- light1: varchar(4)
+- light2: varchar(4)
+- options_wanted: integer
+- tolerance: numeric(4, 2) — the buyer's, dE CMC 2:1; shown, never judged by the app
+- return_swatch: boolean NN =false
+- return_fabric: boolean NN =false
+- incoming_state: varchar(12)
+- processes: text[]
+- finishes: text[]
+- brand: varchar(120) — whose goods they become: the customer's own buyer
+- order_ref: varchar(64)
+- style_no: varchar(64)
+- season: varchar(32)
+- end_use: varchar(12)
+- contact: varchar(120)
+- rush: boolean NN =false
+- tests: text[]
+- test_standard: varchar(120)
+- wash_temp: integer
 - status: varchar(12) NN =Open — Open | Closed | Cancelled
 - status_reason: varchar(255)
 - created_by: uuid
@@ -1205,6 +1226,7 @@ What a customer wants dyed, before the fabric arrives (0185): fabrics across, co
 - updated_at: timestamp NN
 - fk org_id → organisations.id
 - fk shade_id → shades.id
+- fk repeat_of_id → dye_samples.id
 - unique indexes: dye_samples_no_unique
 
 ### edi_gateways

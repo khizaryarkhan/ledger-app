@@ -1,0 +1,23 @@
+-- What a customer asks for when they send a sample: why it came, how the colour is judged, what the goods are for, and which tests they want.
+ALTER TABLE "dye_samples"
+  ADD COLUMN IF NOT EXISTS "kind" varchar(8) DEFAULT 'dip' NOT NULL,
+  ADD COLUMN IF NOT EXISTS "repeat_of_id" uuid REFERENCES "dye_samples"("id") ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS "light1" varchar(4),
+  ADD COLUMN IF NOT EXISTS "light2" varchar(4),
+  ADD COLUMN IF NOT EXISTS "options_wanted" integer,
+  ADD COLUMN IF NOT EXISTS "tolerance" numeric(4, 2),
+  ADD COLUMN IF NOT EXISTS "return_swatch" boolean DEFAULT false NOT NULL,
+  ADD COLUMN IF NOT EXISTS "return_fabric" boolean DEFAULT false NOT NULL,
+  ADD COLUMN IF NOT EXISTS "incoming_state" varchar(12),
+  ADD COLUMN IF NOT EXISTS "processes" text[],
+  ADD COLUMN IF NOT EXISTS "finishes" text[],
+  ADD COLUMN IF NOT EXISTS "brand" varchar(120),
+  ADD COLUMN IF NOT EXISTS "order_ref" varchar(64),
+  ADD COLUMN IF NOT EXISTS "style_no" varchar(64),
+  ADD COLUMN IF NOT EXISTS "season" varchar(32),
+  ADD COLUMN IF NOT EXISTS "end_use" varchar(12),
+  ADD COLUMN IF NOT EXISTS "contact" varchar(120),
+  ADD COLUMN IF NOT EXISTS "rush" boolean DEFAULT false NOT NULL,
+  ADD COLUMN IF NOT EXISTS "tests" text[],
+  ADD COLUMN IF NOT EXISTS "test_standard" varchar(120),
+  ADD COLUMN IF NOT EXISTS "wash_temp" integer;

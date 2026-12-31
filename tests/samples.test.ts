@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findingsText, fibreMismatch, readFabricTest, readSample, sampleStage } from "@/lib/dyeing/samples";
+import { limitsText, lightsText, readMeasured, resultRows, testsMissing } from "@/lib/dyeing/sample-request";
+import { NO_LIMITS } from "@/lib/dyeing/testing";
 import { BUILT_IN, parseFibres, parseSpec } from "@/lib/dyeing/material-spec";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -63,5 +65,54 @@ describe("a fabric test", () => {
     const rows = [{ fibre: "Polyester", pct: 40 }, { fibre: "Cotton", pct: 60 }];
     const spec = parseSpec({ type: "fabric", structure: "Interlock", lycra: false, fibres: rows }, BUILT_IN), own = parseFibres(rows, FIBRES);
     expect("spec" in spec && spec.spec.fibres).toEqual("fibres" in own && own.fibres);
+  });
+});
+
+describe("what the customer asks for", () => {
+  const ok = (p: object = {}) => { const r = sample(p); if ("error" in r) throw new Error(r.error); return r.sample; };
+  it("a swatch or a colour file is enough: no number has to be invented", () => {
+    expect(ok({ colour: "", hasStandard: true }).colour).toBeNull();
+    expect(errorOf(sample({ colour: "", hasReading: true }))).toBe("");
+    expect(errorOf(sample({ colour: "" }))).toMatch(/swatch came/);
+  });
+  it("testing only needs tests and a piece of fabric, and keeps nothing about a colour", () => {
+    expect(errorOf(sample({ kind: "test" }))).toMatch(/Tick the tests/);
+    expect(ok({ kind: "test", tests: ["ph", "gsm"], hasFabric: false, shadeId: "junk", light1: "D65", optionsWanted: 3, hasStandard: true, returnSwatch: true }))
+      .toMatchObject({ tests: ["gsm", "ph"], hasFabric: true, shadeId: null, colour: null, light1: null, optionsWanted: null, hasStandard: false, returnSwatch: false });
+  });
+  it("fills in nothing that was not said", () => {
+    expect(ok()).toMatchObject({ kind: "dip", light1: null, light2: null, optionsWanted: null, tolerance: null, rush: false, processes: null, tests: null, endUse: null, incomingState: null });
+  });
+  it("refuses what is not on a list or cannot be right", () => {
+    for (const [p, why] of [[{ kind: "bulk" }, /request type/], [{ light1: "SUN" }, /from its list/], [{ light2: "TL84" }, /first light/], [{ light1: "D65", light2: "D65" }, /same as the first/], [{ optionsWanted: 7 }, /1 to 6/], [{ optionsWanted: "2.5" }, /1 to 6/],
+      [{ tolerance: "0" }, /tolerance/], [{ processes: ["Magic"] }, /from their lists/], [{ tests: "ph" }, /from their lists/], [{ washTemp: 41 }, /wash temperature/], [{ brand: "x".repeat(121) }, /under 120/]] as [object, RegExp][]) expect(errorOf(sample(p)), JSON.stringify(p)).toMatch(why);
+  });
+  it("keeps an earlier sample only for a repeat, and a return only for what came", () => {
+    expect(ok({ repeatOfId: ID }).repeatOfId).toBeNull();
+    expect(ok({ kind: "repeat", repeatOfId: ID }).repeatOfId).toBe(ID);
+    expect(ok({ kind: "repeat", repeatOfId: ID, colour: "" }).colour).toBeNull();
+    expect(errorOf(sample({ kind: "repeat", colour: "" }))).toMatch(/which colour/);
+    expect(ok({ returnSwatch: true, returnFabric: true, hasFabric: false })).toMatchObject({ returnSwatch: false, returnFabric: false });
+  });
+  it("a tested piece that is testing only waits for its results to be sent, never for a lab dip", () => {
+    const at = (kind: string, tests: number) => sampleStage({ kind, status: "Open", hasFabric: true, tests, dips: [] });
+    expect([at("test", 0), at("test", 1), at("repeat", 1), at("dip", 1)]).toEqual(["test", "report", "formula", "formula"]);
+  });
+  it("figures are kept with the test, and what is missing is named", () => {
+    const r = test({ gsm: "", measured: { washChange: "4.5", rubDry: "", light: 6, junk: 3 } });
+    expect("test" in r && r.test.figures.measured).toEqual({ washChange: 4.5, light: 6 });
+    expect("test" in r && findingsText(r.test.figures)).toMatch(/Wash: colour change 4.5/);
+    expect(readMeasured({ rubWet: 6 })).toEqual({ error: "Rubbing: wet must be between 1 and 5." });
+    expect(errorOf(test({ measured: { rubWet: 3.2 } }))).toMatch(/half grades/);
+    expect(testsMissing(["washing", "gsm", "light"], [{ measured: { washChange: 4 } }, { gsm: 180, measured: { light: 5 } }])).toEqual(["Fastness to washing"]);
+  });
+  it("prints the newest figure of each test", () => {
+    const rows = resultRows([{ figures: { measured: { ph: 6.5 } }, testDate: "2027-01-02", method: null }, { figures: { gsm: 180, measured: { ph: 8 } }, testDate: "2027-01-01", method: "ISO" }], () => "");
+    expect(rows.map(x => `${x.label} ${x.value}`)).toEqual(["GSM 180", "Core pH 6.5"]);
+  });
+  it("says the lights and the saved limits in words", () => {
+    expect(lightsText("D65", "TL84")).toBe("D65, daylight, then TL84, store light"); expect(lightsText(null)).toBeNull();
+    expect(limitsText(NO_LIMITS)).toEqual([]);
+    expect(limitsText({ ...NO_LIMITS, minFastness: 4, phMin: 4, phMax: 7.5 })).toEqual(["fastness at least grade 4", "pH 4 to 7.5"]);
   });
 });

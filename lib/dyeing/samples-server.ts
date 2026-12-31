@@ -23,6 +23,8 @@ import { colourRef } from "@/lib/dyeing/shades";
 import { QTX_MAX, readQtx, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
+import { limitsFor } from "@/lib/dyeing/testing-server";
+import { limitsText, type SampleStart } from "@/lib/dyeing/sample-request";
 import { readFabricTest, readSample, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -52,11 +54,13 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     const said = mine.filter(d => d.decision === "Pending" && d.r).sort((a, b) => Number(b.r!.decision === "Approved") - Number(a.r!.decision === "Approved") || +b.r!.createdAt - +a.r!.createdAt)[0];
     return {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
-    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? "", colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, lightSource: shade?.lightSource ?? null, statedFabric: s.statedFabric,
+    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? (s.kind === "test" ? "Testing only" : s.repeatOfId && !s.hasStandard ? "As before" : "As the swatch"), colourText: s.colour, colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, light1: s.light1 ?? shade?.lightSource ?? null, light2: s.light2,
+    kind: s.kind, repeatOfId: s.repeatOfId, optionsWanted: s.optionsWanted, tolerance: s.tolerance === null ? null : Number(s.tolerance), returnSwatch: s.returnSwatch, returnFabric: s.returnFabric, incomingState: s.incomingState,
+    processes: s.processes, finishes: s.finishes, brand: s.brand, orderRef: s.orderRef, styleNo: s.styleNo, season: s.season, endUse: s.endUse, contact: s.contact, rush: s.rush, askedTests: s.tests, testStandard: s.testStandard, washTemp: s.washTemp,  statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
     grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace, swatchReading: swatchFigures(s.reading),
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
-    tests: tests.get(s.id) ?? 0, stage: sampleStage({ status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
+    tests: tests.get(s.id) ?? 0, stage: sampleStage({ kind: s.kind, status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
     dips: mine.length, answered: mine.filter(d => d.decision === "Adjust" || d.decision === "Rejected").length, sentOn: out[0] ?? null,   // the longest wait
     customerSaid: said ? { text: replyText(said.r!, said.option), dipId: said.id } : null,
   }; });
@@ -82,7 +86,8 @@ export async function sampleDetail(orgId: string, id: string) {
   const [row] = isUuid(id) ? await read(orgId, { id }) : [];
   if (!row) return fail("Sample not found.");
   const [history, labDipRows] = await Promise.all([testsOf(orgId, eq(fabricTests.sampleId, id)), dipsOf(orgId, eq(labDips.sampleId, id))]);
-  return { ...row, history, labDips: labDipRows };
+  const [again] = row.repeatOfId ? await db.select({ no: dyeSamples.sampleNo }).from(dyeSamples).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, row.repeatOfId))).limit(1) : [];
+  return { ...row, repeatOfNo: again?.no ?? null, history, labDips: labDipRows };
 }
 
 // ── samples ──
@@ -96,6 +101,35 @@ async function checkLinks(orgId: string, partyId: string, shadeId: string | null
   if (itemId) await customerFabric(orgId, itemId);
 }
 
+/** What the form starts from once the customer is known: what they asked for last time, their earlier samples and buyers, and their saved test limits. */
+export async function sampleStart(orgId: string, rawParty: unknown): Promise<SampleStart> {
+  const partyId = await requireExporter(orgId, rawParty);
+  const [rows, { limits }] = await Promise.all([
+    db.select({ s: dyeSamples, shade: shades.name }).from(dyeSamples).leftJoin(shades, eq(shades.id, dyeSamples.shadeId))
+      .where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.partyId, partyId), sql`${dyeSamples.status} <> 'Cancelled'`)).orderBy(desc(dyeSamples.createdAt)).limit(100),
+    limitsFor(orgId, partyId),
+  ]);
+  const last = rows.find(r => r.s.light1 || r.s.optionsWanted || r.s.tolerance || r.s.testStandard || r.s.washTemp)?.s;
+  return {
+    defaults: last ? { sampleNo: last.sampleNo, light1: last.light1, light2: last.light2, optionsWanted: last.optionsWanted, tolerance: last.tolerance === null ? null : Number(last.tolerance), testStandard: last.testStandard, washTemp: last.washTemp } : null,
+    earlier: rows.filter(r => r.s.kind !== "test").map(({ s, shade }) => ({ id: s.id, sampleNo: s.sampleNo, colour: shade ?? s.colour ?? "As the swatch", receivedDate: s.receivedDate, shadeId: s.shadeId, colourText: s.colour, itemId: s.itemId, statedFabric: s.statedFabric, brand: s.brand, endUse: s.endUse, processes: s.processes, finishes: s.finishes })),
+    brands: [...new Set(rows.map(r => r.s.brand).filter((b): b is string => !!b))].slice(0, 30), limits: limitsText(limits),
+  };
+}
+async function checkRepeat(orgId: string, partyId: string, repeatOfId: string | null, self?: string) {
+  if (!repeatOfId) return;
+  const [r] = await db.select({ id: dyeSamples.id }).from(dyeSamples).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, repeatOfId), eq(dyeSamples.partyId, partyId))).limit(1);
+  if (!r || r.id === self) fail("Choose the earlier sample from this customer's list.");
+}
+/** A spectrophotometer file that came with the sample, read here so that what is kept is what the file says. */
+function readingOf(raw: SampleInput): SwatchReading | null {
+  const q = raw?.qtx as { text?: unknown; reading?: unknown } | null | undefined;
+  if (!q || raw?.kind === "test") return null;
+  if (typeof q.text !== "string" || q.text.length > QTX_MAX) return fail("The colour file could not be read. Export only the reading you need.");
+  return swatchOf(readQtx(q.text).readings, Number(q.reading)) ?? fail("Choose which reading in the file is the colour wanted.");
+}
+const kept = (s: { grams: number | null; tolerance: number | null }) => ({ grams: s.grams === null ? null : String(s.grams), tolerance: s.tolerance === null ? null : String(s.tolerance) });
+
 /** `same`: the fabric is not being changed, so one since switched off may still be named. */
 async function customerFabric(orgId: string, itemId: string, same = false) {
   const [item] = await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), eq(apItems.id, itemId))).limit(1);
@@ -105,13 +139,13 @@ async function customerFabric(orgId: string, itemId: string, same = false) {
 }
 
 export async function createSample(orgId: string, raw: SampleInput, actorId: string | null) {
-  const got = readSample(raw);
+  const reading = readingOf(raw), got = readSample({ ...raw, hasReading: !!reading });
   if ("error" in got) return fail(got.error);
   const s = got.sample;
   const partyId = await requireExporter(orgId, raw?.partyId);
-  await checkLinks(orgId, partyId, s.shadeId, s.itemId);
+  await Promise.all([checkLinks(orgId, partyId, s.shadeId, s.itemId), checkRepeat(orgId, partyId, s.repeatOfId)]);
   const sampleNo = await nextDocNumber(orgId, "DyeSample");
-  const [row] = await db.insert(dyeSamples).values({ orgId, sampleNo, partyId, ...s, grams: s.grams === null ? null : String(s.grams), receivedItemId: s.itemId, createdBy: actorId })
+  const [row] = await db.insert(dyeSamples).values({ orgId, sampleNo, partyId, ...s, ...kept(s), reading, receivedItemId: s.itemId, createdBy: actorId })
     .returning({ id: dyeSamples.id });
   return { id: row.id, sampleNo };
 }
@@ -120,16 +154,18 @@ export async function createSample(orgId: string, raw: SampleInput, actorId: str
 export async function updateSample(orgId: string, id: string, raw: SampleInput) {
   const was = await sampleDetail(orgId, id);
   if (was.status !== "Open") fail(`${was.sampleNo} is ${was.status.toLowerCase()}. Reopen it to change it.`);
-  const got = readSample(raw);
+  const reading = readingOf(raw), got = readSample({ ...raw, hasReading: !!reading || !!was.swatchReading });
   if ("error" in got) return fail(got.error);
   const s = got.sample;
+  if (s.kind === "test" && was.dips) fail("A lab dip has been made for this sample, so it cannot become testing only.");
+  await checkRepeat(orgId, was.partyId, s.repeatOfId, id);
   if (was.tests && !s.hasFabric) fail("This sample's fabric has been tested, so it cannot become a colour reference only.");
   await checkLinks(orgId, was.partyId, s.shadeId, was.tests || s.itemId === was.itemId ? null : s.itemId);
   const { itemId, ...rest } = s;
   // The fabric is written only while no test exists, checked in the statement itself: a test saved meanwhile is never overwritten.
   const untested = sql`not exists (select 1 from fabric_tests t where t.sample_id = ${id})`;
   const done = await db.update(dyeSamples).set({
-    ...rest, grams: s.grams === null ? null : String(s.grams), updatedAt: new Date(),
+    ...rest, ...kept(s), ...(reading ? { reading } : {}), updatedAt: new Date(),
     itemId: sql`case when ${untested} then ${itemId}::uuid else ${dyeSamples.itemId} end`,
     receivedItemId: sql`case when ${untested} then ${itemId}::uuid else ${dyeSamples.receivedItemId} end`,
   }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"))).returning({ id: dyeSamples.id });

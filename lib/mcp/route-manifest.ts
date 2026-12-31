@@ -255,6 +255,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/samples/[id]/photo/token", methods: ["POST"] },
   { path: "/api/customer-stock/samples/[id]/reading", methods: ["PUT"] },
   { path: "/api/customer-stock/samples/[id]/tests", methods: ["POST"] },
+  { path: "/api/customer-stock/samples/start", methods: ["GET"], params: ["partyId"] },
   { path: "/api/customer-stock/setup", methods: ["GET"] },
   { path: "/api/customer-stock/shades", methods: ["GET","POST"], params: ["partyId"] },
   { path: "/api/customer-stock/shades/[id]", methods: ["PATCH"] },

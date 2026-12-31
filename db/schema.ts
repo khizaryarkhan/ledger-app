@@ -2571,6 +2571,28 @@ export const dyeSamples = pgTable("dye_samples", {
   photoUrl:       text("photo_url"),
   photoName:      varchar("photo_name", { length: 255 }),
   photoType:      varchar("photo_type", { length: 128 }),
+  // 0201: what the customer asked for (lib/dyeing/sample-request.ts).
+  kind:           varchar("kind", { length: 8 }).notNull().default("dip"),          // dip | repeat | test
+  repeatOfId:     uuid("repeat_of_id").references((): AnyPgColumn => dyeSamples.id, { onDelete: "set null" }),
+  light1:         varchar("light1", { length: 4 }),
+  light2:         varchar("light2", { length: 4 }),
+  optionsWanted:  integer("options_wanted"),
+  tolerance:      numeric("tolerance", { precision: 4, scale: 2 }),                 // the buyer's, dE CMC 2:1; shown, never judged by the app
+  returnSwatch:   boolean("return_swatch").notNull().default(false),
+  returnFabric:   boolean("return_fabric").notNull().default(false),
+  incomingState:  varchar("incoming_state", { length: 12 }),
+  processes:      text("processes").array(),
+  finishes:       text("finishes").array(),
+  brand:          varchar("brand", { length: 120 }),                                // whose goods they become: the customer's own buyer
+  orderRef:       varchar("order_ref", { length: 64 }),
+  styleNo:        varchar("style_no", { length: 64 }),
+  season:         varchar("season", { length: 32 }),
+  endUse:         varchar("end_use", { length: 12 }),
+  contact:        varchar("contact", { length: 120 }),
+  rush:           boolean("rush").notNull().default(false),
+  tests:          text("tests").array(),
+  testStandard:   varchar("test_standard", { length: 120 }),
+  washTemp:       integer("wash_temp"),
   status:         varchar("status", { length: 12 }).notNull().default("Open"),   // Open | Closed | Cancelled
   statusReason:   varchar("status_reason", { length: 255 }),
   createdBy:      uuid("created_by"),

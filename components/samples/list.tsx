@@ -16,6 +16,7 @@ import { SampleDetail } from "@/components/samples/detail-drawer";
 import { formatDateShort, localToday } from "@/lib/format";
 import { matches } from "@/lib/dyeing/batch-list";
 import { dueState } from "@/lib/dyeing/job-card";
+import { kindLabel } from "@/lib/dyeing/sample-request";
 import { SAMPLE_STAGE, type SampleStage } from "@/lib/dyeing/samples";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
@@ -54,8 +55,8 @@ export function Samples() {
   const said = (message: string) => { setToast({ message, type: "success" }); load(); };
 
   const today = localToday();
-  const found = useMemo(() => (rows ?? []).filter(s => matches(q, [s.sampleNo, s.partyName, s.colour, s.itemName, s.statedFabric, s.customerRef])), [rows, q]);
-  const tab: Tab = chosen ?? (["test", "formula", "send", "answer"] as const).find(k => rows?.some(s => s.stage === k)) ?? "all";
+  const found = useMemo(() => (rows ?? []).filter(s => matches(q, [s.sampleNo, s.partyName, s.colour, s.itemName, s.statedFabric, s.customerRef, s.brand, s.orderRef, s.styleNo])), [rows, q]);
+  const tab: Tab = chosen ?? (["test", "formula", "send", "answer", "report"] as const).find(k => rows?.some(s => s.stage === k)) ?? "all";
   const shown = useMemo(() => found.filter(s => tab === "all" || s.stage === tab), [found, tab]);
   const COLS = useMemo<ListColumn<SampleRow>[]>(() => [
     { key: "no", label: "Sample", sort: r => r.sampleNo, filter: { kind: "text", value: r => `${r.sampleNo} ${r.customerRef ?? ""}` } },
@@ -63,7 +64,7 @@ export function Samples() {
     { key: "colour", label: "Colour wanted", sort: r => r.colour, filter: { kind: "text", value: r => r.colour } },
     { key: "fabric", label: "Fabric", sort: fabricOf, filter: { kind: "multi", value: fabricOf } },
     { key: "received", label: "Received", sort: r => r.receivedDate, descFirst: true },
-    { key: "due", label: "Needed by", sort: r => r.neededBy ?? "9999" },
+    { key: "due", label: "Needed by", sort: r => `${r.rush && r.status === "Open" ? 0 : 1}${r.neededBy ?? "9999"}` },
     { key: "stage", label: "Where it stands", sort: r => SAMPLE_STAGE[r.stage] },
   ], []);
   const view = useListView(shown, COLS, { storageKey: "samples", defaultSort: "due" });
@@ -91,12 +92,12 @@ export function Samples() {
               <tbody>
                 {view.rows.map(s => (
                   <tr key={s.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, () => show(s.id))}>
-                    <td className="px-2 py-2"><RowOpen onOpen={() => show(s.id)}>{s.sampleNo}</RowOpen>{s.customerRef && <div className="text-[11px] text-stone-500">{s.customerRef}</div>}</td>
-                    <td className="px-2 py-2 text-stone-200">{s.partyName}</td>
+                    <td className="px-2 py-2"><RowOpen onOpen={() => show(s.id)}>{s.sampleNo}</RowOpen>{s.customerRef && <div className="text-[11px] text-stone-500">{s.customerRef}</div>}{s.kind !== "dip" && <div className="text-[11px] text-stone-400">{kindLabel(s.kind)}</div>}</td>
+                    <td className="px-2 py-2 text-stone-200">{s.partyName}{s.brand && <div className="text-[11px] text-stone-500">{s.brand}</div>}</td>
                     <td className="px-2 py-2 text-stone-300"><ShadeName name={s.colour} colour={s.colourFamily} depth={s.depth} />{s.colourRef && <div className="text-[11px] text-stone-500">{s.colourRef}</div>}</td>
                     <td className="px-2 py-2 text-stone-300">{fabricOf(s)}{!s.itemName && s.statedFabric && <div className="text-[11px] text-stone-500">&quot;{s.statedFabric}&quot;</div>}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(s.receivedDate)}</td>
-                    <td className={`px-2 py-2 whitespace-nowrap ${s.status === "Open" ? DUE[dueState(s.neededBy, today)] : "text-stone-500"}`}>{s.neededBy ? formatDateShort(s.neededBy) : "—"}</td>
+                    <td className={`px-2 py-2 whitespace-nowrap ${s.status === "Open" ? DUE[dueState(s.neededBy, today)] : "text-stone-500"}`}>{s.neededBy ? formatDateShort(s.neededBy) : "—"}{s.rush && s.status === "Open" && <div className="text-[11px] font-semibold text-amber-400">Rush</div>}</td>
                     <td className="px-2 py-2 text-stone-300">{SAMPLE_STAGE[s.stage]}{s.stage === "answer" && s.customerSaid && <div className="text-[12px] font-semibold text-sky-400">{s.customerSaid.text}</div>}{s.stage === "answer" && s.sentOn && <div className="text-[11px] text-stone-500">sent {formatDateShort(s.sentOn)}</div>}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">

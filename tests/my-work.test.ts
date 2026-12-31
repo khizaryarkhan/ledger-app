@@ -117,3 +117,13 @@ describe("a customer's message", () => {
   });
   it("reaches the manager after a day without an answer", () => expect(who({ hours: 24 })).toEqual(["manager:late", "planner:late"]));
 });
+
+describe("a sample asked for in a hurry, or only to be tested", () => {
+  const s = { id: "s", sampleNo: "SMP-1", partyId: "p", partyName: "Ali", shadeId: null, colour: "Navy", answered: 0, sentOn: null, stage: "formula" as const, statedFabric: null, fabric: null, neededBy: "2099-01-01" };
+  it("a rush comes forward and says so", () => {
+    const [t] = workTasks(facts({ samples: [{ ...s, rush: true }] }));
+    expect([t.state, t.detail.startsWith("Rush. ")]).toEqual(["soon", true]);
+    expect(workTasks(facts({ samples: [s] }))[0].state).toBe("ok");
+  });
+  it("a tested piece asks for its results to be sent", () => expect(workTasks(facts({ samples: [{ ...s, stage: "report" }] }))[0].button).toBe("Send the results"));
+});
