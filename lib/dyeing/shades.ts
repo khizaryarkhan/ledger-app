@@ -56,8 +56,8 @@ export function readShade(input: Record<string, unknown> | null | undefined): Sh
 }
 
 export function shadeError(s: Shade): string | null {
-  if (!s.name) return "Give the shade a name.";
-  if (s.name.length > 80) return "Keep the shade name under 80 characters.";
+  if (!s.name) return "Give the colour a name.";
+  if (s.name.length > 80) return "Keep the colour name under 80 characters.";
   if (!DEPTHS.includes(s.depth as Depth)) return "Choose the depth: Light, Medium or Dark.";
   if (s.colour && !(COLOURS as readonly string[]).includes(s.colour)) return `Choose the colour from the list: ${COLOURS.join(", ")}.`;
   if (s.pantoneCode && !/^\d{2}-\d{4}$/.test(s.pantoneCode)) return "Write the Pantone code as NN-NNNN, for example 19-4024.";
@@ -84,7 +84,7 @@ export function shadeFromForm(f: { name: string; colour: string; depth: string; 
   const pantone = f.standard === "pantone";
   const shade = readShade({ name: f.name, colour: f.colour, depth: f.depth, matchAgainst: f.standard, lightSource: f.lightSource,
     pantoneCode: pantone ? typed?.[1] ?? number : null, pantoneSuffix: pantone ? typed?.[2] ?? f.suffix : null, colorRef: pantone ? null : number });
-  if (!shade.name) return { error: "Give the shade a name." };
+  if (!shade.name) return { error: "Give the colour a name." };
   if (!shade.colour) return { error: "Choose the colour." };
   const why = shadeError(shade);
   return why ? { error: why } : { shade };

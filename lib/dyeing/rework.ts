@@ -10,7 +10,7 @@ import { roundQty } from "@/lib/inventory/round";
 import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { DIFF_REASONS, gatePassKey, lineFigures, weightDifference } from "@/lib/dyeing/receiving";
 
-export const REWORK_REASONS = ["Shade re-matching", "Laser problem", "GSM or width", "Stain or spot", "Damage"] as const;
+export const REWORK_REASONS = ["Colour re-matching", "Laser problem", "GSM or width", "Stain or spot", "Damage"] as const;
 export const REWORK_FAULTS: { value: string; label: string }[] = [
   { value: "review", label: "Under review" }, { value: "dyer", label: "Dyer" }, { value: "exporter", label: "Customer" },
 ];
@@ -66,7 +66,7 @@ export function chargeError(fault: string, charge: boolean): string | null {
   return charge && fault !== "exporter" ? "Only a return that is the customer's fault can be charged." : null;
 }
 
-const CODES: Record<string, string> = { "shade re-matching": "off_target", "stain or spot": "contamination", "damage": "damaged" };
+const CODES: Record<string, string> = { "colour re-matching": "off_target", "shade re-matching": "off_target", "stain or spot": "contamination", "damage": "damaged" };
 /** The re-run cause a return's reason reads as, on the batch that does the rework. */
 export const rerunCodeFor = (reason: string) => CODES[reason.trim().toLowerCase()] ?? "other";
 
@@ -96,7 +96,7 @@ export function reworkError(input: ReworkInput, weightLimitPct: number): string 
       if (!typed) return `${n}: choose the original lot, or type the lot number of goods delivered before the app.`;
       if (typed.length > 64) return `${n}: the lot number is longer than 64 characters.`;
       if (!l.itemId) return `${n}: choose the material.`;
-      if (!l.shadeId) return `${n}: choose the shade.`;
+      if (!l.shadeId) return `${n}: choose the colour.`;
     }
     const reason = String(l.reason ?? "").trim();
     if (!reason) return `${n}: choose the reason it came back.`;

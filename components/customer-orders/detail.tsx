@@ -114,7 +114,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
             <table className={listTable}>
               <thead>
                 <tr>
-                  <th className={th}>Shade</th><th className={th}>Lab dip</th><th className={th}>Due</th>
+                  <th className={th}>Colour</th><th className={th}>Lab dip</th><th className={th}>Due</th>
                   {order.fabrics.map(f => <th key={f.id} className={`${th} text-right max-w-[200px]`}>{f.itemName}{spec(f) && <span className="block font-normal text-[11px] text-stone-500">{spec(f)}</span>}</th>)}
                   {many && <th className={`${th} text-right`}>Total</th>}
                   <th className={`${th} text-right`}>Delivered</th><th className={th}>Where it stands</th><th className={th} />

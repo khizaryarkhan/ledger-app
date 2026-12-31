@@ -10,7 +10,7 @@
  *  - A load's quality status is DERIVED from its recorded checks (latest result per check name), never stored.
  */
 
-export const WET_SHADE = "Wet shade";
+export const WET_SHADE = "Colour in the bath";
 import { roundQty } from "@/lib/inventory/round";
 
 // Why a load had to be run again. The first four are the original codes (stored on existing re-runs, so they keep their meaning); the
@@ -47,7 +47,7 @@ const nameKey = (s: string) => s.trim().toLowerCase();
 export function qualityStatus(all: { name: string; result: string; checkedAt: string | Date }[]): QualityStatus {
   // The wet shade is judged in the bath. Once the goods have any other check, that check speaks for them; alone, its
   // hold or fail still counts but a match is not an inspection.
-  const others = all.filter(c => c.name !== "Wet shade");
+  const others = all.filter(c => c.name !== "Colour in the bath");
   const checks = others.length ? others : all;
   const latest = new Map<string, { result: string; at: number; i: number }>();
   checks.forEach((c, i) => {

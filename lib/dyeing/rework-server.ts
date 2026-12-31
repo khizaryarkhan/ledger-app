@@ -123,7 +123,7 @@ async function planLines(orgId: string, partyId: string, lines: ReworkLine[]): P
       if (!item?.customerMaterial) fail(`${n}: choose the fabric or trim.`);
       if (item!.status === "Inactive") fail(`${n}: ${item!.name} is switched off.`);
       if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`${n}: ${item!.name} is not kept in kilograms.`);
-      if (!shadeIds.has(String(line.shadeId))) fail(`${n}: that shade does not belong to this customer.`);
+      if (!shadeIds.has(String(line.shadeId))) fail(`${n}: that colour does not belong to this customer.`);
       out.push({ line, lotId: null, deliveryLineId: null, batchId: null, itemId: item!.id, productType: item!.productType, shadeId: String(line.shadeId), over: 0 });
       continue;
     }

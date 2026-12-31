@@ -38,7 +38,7 @@ export const DYEING_GUIDE: GuideContent = {
           "<b>Colour reading</b>: choose the QTX file from your spectrophotometer to see how far the lab dip is from the standard. Zero is the same colour. Decide on the swatch, not on the number alone.",
           "<b>Approval card</b>: open the approval and print its card. Keep it with the swatch, or send it to the customer to come back with the fabric.",
         ] },
-        { type: "callout", tone: "warn", text: "Tick rib, collar or cuff under Also good for only if the customer approved the shade on them too. An order colour waits until all its fabrics are covered." },
+        { type: "callout", tone: "warn", text: "Tick rib, collar or cuff under Also good for only if the customer approved the colour on them too. An order colour waits until all its fabrics are covered." },
       ],
     },
     {
@@ -70,7 +70,7 @@ export const DYEING_GUIDE: GuideContent = {
     },
     {
       id: "dye-lot", title: "Make a dye lot and split it onto machines", icon: "Kanban",
-      intro: "A dye lot is one customer and one shade. It may take part of a receipt, or several receipts together.",
+      intro: "A dye lot is one customer and one colour. It may take part of a receipt, or several receipts together.",
       blocks: [
         { type: "steps", items: [
           `On the ${at(`${S}/jobs`, "Job Board")}, under goods waiting, press <b>Make the dye lot</b>. Take fewer rolls if the rest should wait.`,
@@ -96,14 +96,14 @@ export const DYEING_GUIDE: GuideContent = {
       ],
     },
     {
-      id: "dye", title: "Weigh, dye and check the shade", icon: "Flame",
+      id: "dye", title: "Weigh, dye and check the colour", icon: "Flame",
       intro: `The Floor Station has one screen for each place on the floor.`,
       blocks: [
         { type: "steps", items: [
           `<b>Dye kitchen</b>: open the ${at(`${S}/station?station=kitchen`, "station")}, choose the batch and enter what was weighed from each lot. On a computer you can connect a scale and press <b>Take</b>.`,
           "<b>Machine</b>: press Start. The lab dip, the chemicals and the cleaning of the machine are checked first.",
-          "<b>Shade</b>: record each shade check. If it is off, enter what you added to the bath and check again.",
-          "When the shade matches, press <b>Drain the bath</b>. The dyes and chemicals are now taken out of stock.",
+          "<b>Colour</b>: record each colour check. If it is off, enter what you added to the bath and check again.",
+          "When the colour matches, press <b>Drain the bath</b>. The dyes and chemicals are now taken out of stock.",
           "<b>Finishing</b>: record each step. The last step asks for the finished weight of each line.",
         ] },
         { type: "callout", tone: "warn", text: "Weigh the finished goods carefully. This weight decides the loss, the delivery and the bill." },
@@ -140,7 +140,7 @@ export const DYEING_GUIDE: GuideContent = {
         { type: "steps", items: [
           "Open the dye lot and record the testing report, if this customer needs one.",
           `Press <b>Deliver to the customer</b>, or <b>New delivery</b> in ${at(`${S}/customer-deliveries`, "Customer Deliveries")}. Print the challan.`,
-          "Press <b>Invoice</b> on the delivery. The price comes from <b>Prices</b>, which can differ by customer, fabric, dye method, colour and depth.",
+          "Press <b>Invoice</b> on the delivery. The price comes from <b>Prices</b>, which can differ by customer, fabric, dye method, basic colour and depth.",
           "Choose the tax: as set on the service, no tax, or another tax rate. The tax and the total are shown before you create the invoice.",
         ] },
         { type: "callout", tone: "info", text: "You bill the work, not the fabric. The fabric belongs to the customer and is never in your books." },
@@ -151,8 +151,8 @@ export const DYEING_GUIDE: GuideContent = {
       blocks: [
         { type: "p", text: `Open ${at(`${S}/load-reports`, "Batch Reports")} and choose the days. <b>Right first time</b> is the share of batches that needed no re-dye and never failed a check.` },
         { type: "bullets", items: [
-          "See it by cause, machine, formula, customer, shade, colour and depth, or operator.",
-          "A low figure on one shade usually means its formula needs work. A low figure on one machine points to the machine.",
+          "See it by cause, machine, formula, customer, colour, basic colour and depth, or operator.",
+          "A low figure on one colour usually means its formula needs work. A low figure on one machine points to the machine.",
           "The figure of a past month can still fall, because a batch may be re-dyed later.",
           "A fault in the goods you received is listed apart from your own.",
         ] },

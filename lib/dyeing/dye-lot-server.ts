@@ -171,11 +171,11 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
   let { partyId = null, shadeId = null } = lot;
   let chosen: string | null = null;
   if (input.shadeId) {
-    if (!isUuid(input.shadeId)) fail("Choose a shade.");
+    if (!isUuid(input.shadeId)) fail("Choose a colour.");
     const [s] = await db.select().from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, input.shadeId!))).limit(1);
-    if (!s) fail("That shade was not found.");
+    if (!s) fail("That colour was not found.");
     chosen = s!.id; shadeId ??= s!.id; partyId ??= s!.partyId;
-    if (shadeId !== s!.id || partyId !== s!.partyId) fail("One dye lot is one customer and one shade.");
+    if (shadeId !== s!.id || partyId !== s!.partyId) fail("One dye lot is one customer and one colour.");
   }
   shadeId ??= takes.map(t => found.get(t.lotId)?.shadeId).find(Boolean) ?? null;
   const [open] = await db.select({ lotId: processBatchLots.lotId, batchNo: processBatches.batchNo }).from(processBatchLots)
@@ -188,10 +188,10 @@ async function checkTakes(orgId: string, input: DyeLotInput, lot: LotHead) {
     const line = found.get(t.lotId) ?? fail("One of the lines was not found, or is not kept in kg.");
     const label = `${line.itemName} (${line.lotNo ?? ""})`;
     const lineShade = line.shadeId ?? shadeId;
-    if (!lineShade) fail(`${label}: this line has no shade. Choose one for the dye lot.`);
+    if (!lineShade) fail(`${label}: this line has no colour. Choose one for the dye lot.`);
     partyId ??= line.partyId; shadeId ??= lineShade;
     if (line.partyId !== partyId) fail("One dye lot is one customer.");
-    if (lineShade !== shadeId) fail("One dye lot is one shade.");
+    if (lineShade !== shadeId) fail("One dye lot is one colour.");
     if (!line.shadeId) needShade.push(line.lotId);
 
     let rolls = t.rolls == null ? null : Number(t.rolls), kg = kg2(Number(t.kg)), rollIds: string[] = [];

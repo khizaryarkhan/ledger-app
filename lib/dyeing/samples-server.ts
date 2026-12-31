@@ -91,7 +91,7 @@ export async function sampleDetail(orgId: string, id: string) {
 async function checkLinks(orgId: string, partyId: string, shadeId: string | null, itemId: string | null) {
   if (shadeId) {
     const [s] = await db.select({ id: shades.id }).from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, shadeId), eq(shades.partyId, partyId))).limit(1);
-    if (!s) fail("That shade does not belong to this customer.");
+    if (!s) fail("That colour does not belong to this customer.");
   }
   if (itemId) await customerFabric(orgId, itemId);
 }

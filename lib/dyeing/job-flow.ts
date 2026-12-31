@@ -101,7 +101,7 @@ export function jobFlow(f: JobFacts): JobFlow {
   function nextStep(): JobNext | null {
     // A stopped batch comes first whatever else is moving: nothing after it can be trusted until someone decides.
     // While the bath is still full, the shade is put right on the batch itself.
-    if (stopped[0]?.status === "Running") return { action: "work", batchId: stopped[0].id, label: `Recheck the shade of ${stopped[0].label}`, detail: "It is held in the bath: top up and check again, or reject it." };
+    if (stopped[0]?.status === "Running") return { action: "work", batchId: stopped[0].id, label: `Recheck the colour of ${stopped[0].label}`, detail: "It is held in the bath: top up and check again, or reject it." };
     const other = stopped.find(b => b.heldBy !== "report");
     if (stopped.length && !other) return { action: "report", label: "Record a re-test", detail: "The testing report did not pass. Test again, or re-dye the batch." };
     if (other) return { action: "resolve", batchId: other.id, label: `Decide on ${other.label}`, detail: "Release it with a passing check, or re-dye it." };
@@ -114,7 +114,7 @@ export function jobFlow(f: JobFacts): JobFlow {
       const b = [...inStage].sort((x, y) => (x.plannedStart ?? "9999").localeCompare(y.plannedStart ?? "9999"))[0];
       return { action: "start", batchId: b.id, label: `Start ${b.label}`, detail: "Checks the lab dip, chemicals and the machine first." };
     }
-    if (stage === "dyeing") return { action: "work", batchId: inStage[0].id, label: `Check the shade of ${inStage[0].label}`, detail: "Record the wet shade and any top-up, then drain the bath." };
+    if (stage === "dyeing") return { action: "work", batchId: inStage[0].id, label: `Check the colour of ${inStage[0].label}`, detail: "Check the colour in the bath, record any top-up, then drain." };
     if (stage === "finishing") return { action: "work", batchId: inStage[0].id, label: `Finish ${inStage[0].label}`, detail: "Record each finishing step; the last one weighs the goods." };
     if (stage === "check") return { action: "report", label: "Record the testing report", detail: f.reportRequired ? "This customer needs it before delivery." : "Finished, and nobody has passed it yet." };
     if (stage === "ready") return { action: "deliver", label: "Deliver to the customer", detail: "Makes the delivery challan." };

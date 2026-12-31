@@ -143,7 +143,7 @@ function OrderCard({ o, talk }: { o: Order; talk: Talk }) {
 
 function Dot({ colour, depth }: { colour: string | null; depth: string | null }) {
   const tone = shadeTone(colour, depth);
-  return <span aria-hidden className="cw-dot" title="The plain colour, not the exact shade" style={tone ? { background: tone } : { borderStyle: "dashed" }} />;
+  return <span aria-hidden className="cw-dot" title="The basic colour, not the exact one" style={tone ? { background: tone } : { borderStyle: "dashed" }} />;
 }
 function Due({ date, step }: { date: string | null; step: WindowStep }) {
   const e = expected(date, step, localToday());

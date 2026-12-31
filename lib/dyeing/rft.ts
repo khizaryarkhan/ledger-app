@@ -79,8 +79,8 @@ const keyOf: Record<Dimension, (l: RftLoad) => { key: string; label: string; sub
   machine: l => ({ key: l.workCentreId, label: l.machine, sub: null }),
   formula: l => (l.formulaCode ? { key: l.formulaCode, label: l.formulaCode, sub: l.formulaLabel } : { key: "", label: "No formula", sub: null }),
   customer: l => (l.customerId ? { key: l.customerId, label: l.customerName ?? "Customer", sub: null } : { key: "", label: "Our own stock", sub: null }),
-  shade: l => (l.shadeId ? { key: l.shadeId, label: l.shade ?? "Shade", sub: [l.customerName, l.depth].filter(Boolean).join(" · ") || null } : { key: "", label: "No shade on record", sub: null }),
-  colour: l => (l.colour || l.depth ? { key: `${l.depth ?? ""}|${l.colour ?? ""}`, label: cap([l.depth, l.colour ?? "colour not set"].filter(Boolean).join(" ")), sub: null } : { key: "", label: "No shade on record", sub: null }),
+  shade: l => (l.shadeId ? { key: l.shadeId, label: l.shade ?? "Colour", sub: [l.customerName, l.depth].filter(Boolean).join(" · ") || null } : { key: "", label: "No colour on record", sub: null }),
+  colour: l => (l.colour || l.depth ? { key: `${l.depth ?? ""}|${l.colour ?? ""}`, label: cap([l.depth, l.colour ?? "colour not set"].filter(Boolean).join(" ")), sub: null } : { key: "", label: "No colour on record", sub: null }),
   operator: l => { const who = l.operator?.trim().replace(/\s+/g, " "); return who ? { key: who.toLowerCase(), label: who, sub: null } : { key: "", label: "Nobody recorded", sub: null }; },
 };
 

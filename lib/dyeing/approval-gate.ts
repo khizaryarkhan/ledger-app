@@ -23,7 +23,7 @@ export type GateLine = {
 export type LabNeed = "looks_different" | "no_approval";
 export const LAB_NEED_TEXT: Record<LabNeed, string> = {
   looks_different: "The store says it does not look like the approved fabric. The lab should test it.",
-  no_approval: "No approved shade for this fabric yet.",
+  no_approval: "No approved colour for this fabric yet.",
 };
 
 /** Why a line must go to the lab before it is dyed; null = it is ready for the planner. A store's "no" always counts, whatever the setting. */

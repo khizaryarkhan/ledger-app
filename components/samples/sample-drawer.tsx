@@ -4,6 +4,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
+import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { uploadSamplePhoto } from "@/components/customer-stock/gate-pass-photo";
 import { tell } from "@/lib/dialogs";
@@ -42,7 +43,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
   useEffect(() => {
     let live = true;
     if (!f.partyId) { setShades([]); return; }
-    list<Named>(`/api/customer-stock/shades?partyId=${f.partyId}`).then(d => { if (live) setShades(d); }).catch(() => { if (live) setErr("Could not load the customer's shades."); });
+    list<Named>(`/api/customer-stock/shades?partyId=${f.partyId}`).then(d => { if (live) setShades(d); }).catch(() => { if (live) setErr("Could not load the customer's colours."); });
     return () => { live = false; };
   }, [f.partyId, again]);
 
@@ -71,18 +72,13 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
         <div className="space-y-6">
           {top}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Customer" required>
-              <SelectField inset value={f.partyId} disabled={!!sample} onChange={e => set({ partyId: e.target.value, shadeId: "" })}>
-                <option value="">Choose…</option>
-                {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </SelectField>
-            </Field>
+            <CustomerField required parties={parties} value={f.partyId} disabled={!!sample} onChange={partyId => set({ partyId, shadeId: "" })} onAdded={p => setParties(ps => withCustomer(ps, p))} />
             <Field label="Received on" required><input type="date" className={controlInset} value={f.receivedDate} onChange={e => set({ receivedDate: e.target.value })} /></Field>
           </div>
 
           <Section title="Colour wanted">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Shade" hint={f.partyId ? <button type="button" className={link} onClick={() => setNewShade(true)}>New shade</button> : "Choose the customer first"}>
+              <Field label="Colour" hint={f.partyId ? <button type="button" className={link} onClick={() => setNewShade(true)}>New colour</button> : "Choose the customer first"}>
                 <SelectField inset value={f.shadeId} disabled={!f.partyId} onChange={e => set({ shadeId: e.target.value })}>
                   <option value="">Not on the list yet</option>
                   {shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}

@@ -189,8 +189,8 @@ function WorkCentreDrawer({ wc, machine, onClose, onSaved }: { wc: WC | null; ma
                 <option value="">Not set</option><option value="tube">Tube</option><option value="open">Open width</option><option value="both">Both</option>
               </SelectField>
             </Field>
-            <Field label="Cleaning before a lighter shade (minutes)" hint="The boil-out"><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
-            <Field label="Shades it may run" hint="None chosen means all">
+            <Field label="Cleaning before a lighter colour (minutes)" hint="The boil-out"><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
+            <Field label="Depths it may run" hint="None chosen means all">
               <div className="flex gap-1.5">
                 {["light", "medium", "dark"].map(d => (
                   <button key={d} type="button" aria-pressed={depths.includes(d)} onClick={() => setDepths(x => (x.includes(d) ? x.filter(y => y !== d) : [...x, d]))}

@@ -99,7 +99,7 @@ describe("the emails", () => {
 describe("asked in the chat", () => {
   const shown = [{ dataset: "redyes", groupBy: ["shade"] } as any], go = (a: object, may: any[] = [...ALERT_KINDS], list = shown) => readOffer(a, list, "2027-01-20", may);
   it("fills in the form, and says it is not set up yet", () => {
-    const r = go({ what: "report", days: ["Monday"], hour: 8 }); expect(r.ok && r.offer).toEqual({ what: "report", title: "Re-dyeing by shade", report: shown[0], on: "2027-01-20", when: { days: [1], hour: 8 } }); expect(r.text).toMatch(/NOT set up yet/);
+    const r = go({ what: "report", days: ["Monday"], hour: 8 }); expect(r.ok && r.offer).toEqual({ what: "report", title: "Re-dyeing by colour", report: shown[0], on: "2027-01-20", when: { days: [1], hour: 8 } }); expect(r.text).toMatch(/NOT set up yet/);
     const a = go({ what: "alert", alert: "over_standard", threshold: 10 }); expect(a.ok && a.offer).toEqual({ what: "alert", kind: "over_standard", threshold: 10 });
     expect(go({ what: "report" }).text).toMatch(/filled in with Monday.*filled in with 8:00/);
   });

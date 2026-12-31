@@ -38,18 +38,18 @@ export async function createShade(orgId: string, body: Record<string, unknown>, 
   if (why) fail(why);
   const all = await listShades(orgId, partyId);
   const same = all.find(x => x.nameKey === shadeKey(s.name));
-  if (same) fail(`This customer already has a shade called ${same.name}.`);
+  if (same) fail(`This customer already has a colour called ${same.name}.`);
   const similar = nearShades(s.name, all);
   if (similar.length && body.confirmSimilar !== true) return { shade: null, similar: similar.map(x => x.name) };
   const [row] = await insert(orgId, partyId, s, actorId);
-  if (!row) fail(`This customer already has a shade called ${s.name}.`);
+  if (!row) fail(`This customer already has a colour called ${s.name}.`);
   return { shade: row, similar: [] as string[] };
 }
 
 /** Correct a shade's colour, depth or light. Its name is its identity and stays. Invoices already made keep what they charged. */
 export async function updateShade(orgId: string, id: string, body: Record<string, unknown>) {
   const [cur] = isUuid(id) ? await db.select().from(shades).where(and(eq(shades.id, id), eq(shades.orgId, orgId))).limit(1) : [];
-  if (!cur) return fail("That shade was not found.");
+  if (!cur) return fail("That colour was not found.");
   const s = readShade({ ...cur, ...("colour" in body ? { colour: body.colour } : {}), ...("depth" in body ? { depth: body.depth } : {}), ...("lightSource" in body ? { lightSource: body.lightSource } : {}) });
   const why = shadeError(s);
   if (why) fail(why);

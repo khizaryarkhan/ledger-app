@@ -93,7 +93,7 @@ export function CustomerOrders() {
         <>
           {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
           <ListFilterBar label="Orders to show" tabs={TABS.map(t => ({ ...t, count: found.filter(o => t.key === "all" || o.tab === t.key).length }))}
-            value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search order, customer, shade…" />
+            value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search order, customer, colour…" />
           <ListToolbar lv={view} noun="order" filtered={!!q.trim()} />
           <ListChips lv={view} />
           <ListScroll lv={view} empty="No orders here. Try another tab, or clear the search and filters.">

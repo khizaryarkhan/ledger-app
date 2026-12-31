@@ -38,7 +38,7 @@ export function ColourApprovals() {
   const COLS = useMemo<ListColumn<ApprovalRow>[]>(() => [
     { key: "no", label: "Approval", sort: a => a.approvalNo, filter: { kind: "text", value: a => a.approvalNo } },
     { key: "customer", label: "Customer", sort: a => a.partyName, filter: { kind: "multi", value: a => a.partyName } },
-    { key: "shade", label: "Shade", sort: a => a.shade, filter: { kind: "text", value: a => `${a.shade} ${a.colourRef ?? ""}` } },
+    { key: "shade", label: "Colour", sort: a => a.shade, filter: { kind: "text", value: a => `${a.shade} ${a.colourRef ?? ""}` } },
     { key: "fabric", label: "Fabric", sort: a => a.fabric, filter: { kind: "multi", value: a => a.fabric } },
     { key: "formula", label: "Formula", sort: a => a.formula },
     { key: "on", label: "Approved on", sort: a => a.approvedOn, descFirst: true },
@@ -48,7 +48,7 @@ export function ColourApprovals() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Colour approvals" subtitle="Every shade a customer has approved, the fabrics it holds for, and the formula behind it." />
+      <ListPageHeader title="Colour approvals" subtitle="Every colour a customer has approved, the fabrics it holds for, and the formula behind it." />
       {!rows ? (err ? <p className="px-6 py-4 text-[13px] text-rose-400">{err}</p>
         : <div className="flex items-center gap-2 text-[13px] text-stone-500 py-10 justify-center"><Loader2 size={15} className="animate-spin" /> Loading…</div>
       ) : !rows.length ? (
@@ -56,7 +56,7 @@ export function ColourApprovals() {
       ) : (
         <>
           {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
-          <ListFilterBar label="Approvals to show" tabs={TABS.map(x => ({ ...x, count: found.filter(a => tabOf(a) === x.key).length }))} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search approval, customer, shade…" />
+          <ListFilterBar label="Approvals to show" tabs={TABS.map(x => ({ ...x, count: found.filter(a => tabOf(a) === x.key).length }))} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search approval, customer, colour…" />
           <ListToolbar lv={view} noun="approval" filtered={!!q.trim()} />
           <ListChips lv={view} />
           <ListScroll lv={view} empty="No approvals here. Try the other tab, or clear the search and filters.">

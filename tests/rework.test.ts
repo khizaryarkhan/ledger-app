@@ -19,7 +19,7 @@ describe("rework return rules", () => {
     const none = { lotId: "", typedLotNo: "", itemId: "", shadeId: "" };
     expect(reworkError(input([line(none)]), 1)).toMatch(/lot number/);
     expect(reworkError(input([line({ ...none, typedLotNo: "OLD-1" })]), 1)).toMatch(/material/);
-    expect(reworkError(input([line({ ...none, typedLotNo: "OLD-1", itemId: "i" })]), 1)).toMatch(/shade/);
+    expect(reworkError(input([line({ ...none, typedLotNo: "OLD-1", itemId: "i" })]), 1)).toMatch(/colour/);
     expect(reworkError(input([line({ ...none, typedLotNo: "OLD-1", itemId: "i", shadeId: "s" })]), 1)).toBeNull();
   });
   it("needs a reason for a weight difference above the limit", () => {

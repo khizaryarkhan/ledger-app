@@ -67,7 +67,7 @@ async function main() {
     const dLine = found[0].deliveryLines[0].id;
 
     const ret = (no: string, more: object = {}, head: object = {}) => ({ partyId, gatePassNo: no, gatePassDate: "2026-12-22", receivedDate: "2026-12-22", expectedDate: "2026-12-28", ...head,
-      lines: [{ lotId: lot, deliveryLineId: dLine, reason: "Shade re-matching", fault: "review", work: "redye", rollsGate: 1, weightGate: 20, method: "total", rollsReceived: 1, weightReceived: 20, ...more }] });
+      lines: [{ lotId: lot, deliveryLineId: dLine, reason: "Colour re-matching", fault: "review", work: "redye", rollsGate: 1, weightGate: 20, method: "total", rollsReceived: 1, weightReceived: 20, ...more }] });
     const dup = await refused(W.receiveReturn(orgId, ret(`in${stamp}`), null));
     check("a gate pass used for receiving cannot be used for a return", !!dup && /already received/.test(dup), dup ?? "");
 

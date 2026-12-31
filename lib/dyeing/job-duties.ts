@@ -18,8 +18,9 @@ export const DUTIES = {
   buy: { jobs: ["buyer"], what: "order from suppliers" },
   sample_in: { jobs: ["store", "lab"], what: "take in a sample" },
   lab: { jobs: ["lab"], what: "test fabric and settle lab dips" },
-  shade: { jobs: ["store", "planner", "lab"], what: "add a shade" },
-  shade_edit: { jobs: ["planner", "lab"], what: "change a shade" },
+  shade: { jobs: ["store", "planner", "lab"], what: "add a colour" },
+  shade_edit: { jobs: ["planner", "lab"], what: "change a colour" },
+  customer: { jobs: ["store", "planner", "lab", "accounts"], what: "add a customer" },
   material: { jobs: ["store", "planner", "lab"], what: "add a fabric or trim" },
   job_card: { jobs: ["store", "planner"], what: "change a job card" },
   order: { jobs: ["planner"], what: "change customer orders" },
@@ -27,7 +28,7 @@ export const DUTIES = {
   redye: { jobs: ["planner", "quality"], what: "plan a re-dye" },
   weigh: { jobs: ["kitchen", "dyemaster"], what: "weigh dyes and chemicals" },
   start: { jobs: ["machine"], what: "start and finish batches on the machine" },
-  bath: { jobs: ["dyemaster"], what: "check the shade in the bath and drain" },
+  bath: { jobs: ["dyemaster"], what: "check the colour in the bath and drain" },
   finish: { jobs: ["finishing"], what: "record finishing steps" },
   stoppage: { jobs: ["planner", "machine", "kitchen", "dyemaster", "finishing"], what: "log a machine stoppage" },
   check: { jobs: ["quality"], what: "check and test finished goods" },
@@ -175,6 +176,7 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   // The buyer only for an order, never an invoice: the route decides.
   ["GET transactions/links", "buy", "bill"],
   ["GET documents/audit", "buy", "bill"],
+  ["POST parties/customers", "customer"],                          // adding only: changing one is for whoever keeps the books
   ["POST,PATCH,DELETE parties/suppliers/**", "buy", "bill"],
   ["GET print/document", "buy", "bill"],
   ["GET print/pdf", "buy", "bill"],

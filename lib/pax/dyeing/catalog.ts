@@ -35,14 +35,14 @@ export const DATASETS = {
   progress: {
     label: "Work in progress", agent: "production", screen: "/api/customer-stock/jobs", time: "now",
     what: "Open dye lots and the stage each is at now: the same as the Job Board.",
-    dims: { stage: "Stage", customer: "Customer", shade: "Shade", colour: "Colour", depth: "Depth", machine: "Machine", order: "Order", dye_lot: "Dye lot" },
+    dims: { stage: "Stage", customer: "Customer", shade: "Colour", colour: "Basic colour", depth: "Depth", machine: "Machine", order: "Order", dye_lot: "Dye lot" },
     measures: { lots: n("Dye lots", "lots", "open dye lots"), kg: kg("Weight", "kg", "weight in them"), delivered: kg("Delivered", "delivered", "already sent"), stopped: n("Held up", "stopped", "dye lots something stops") },
     defaults: ["lots", "kg", "stopped"], record: [{ key: "due", label: "Expected", kind: "date" }, { key: "next", label: "Next step", kind: "text" }, { key: "why", label: "Held up by", kind: "text" }],
   },
   at_risk: {
     label: "Dates at risk", agent: "production", also: ["planning"], screen: "/api/production/late", time: "due",
     what: "Every open job with a date, played forward on today's plan: the same as Dates at Risk. from and to filter by the DUE date.",
-    dims: { status: "Status", customer: "Customer", shade: "Shade", colour: "Colour", depth: "Depth", what: "What it is" },
+    dims: { status: "Status", customer: "Customer", shade: "Colour", colour: "Basic colour", depth: "Depth", what: "What it is" },
     measures: { jobs: n("Jobs", "jobs", "open jobs with a date"), kg: kg("Weight", "kg", "weight in them"), late_days: n("Days late", "daysLate", "days past the date, added up") },
     defaults: ["jobs", "kg"], record: [{ key: "due", label: "Due", kind: "date" }, { key: "ready", label: "Will be ready", kind: "date" }, { key: "why", label: "Why", kind: "text" }, { key: "fix", label: "What helps", kind: "text" }],
   },
@@ -100,7 +100,7 @@ export const DATASETS = {
   checks: {
     label: "Inspection results", agent: "quality", screen: "/api/production/load-reports", time: "period",
     what: "Every check recorded on a batch in the period, whatever came after it.",
-    dims: { check: "Check", result: "Result", machine: "Machine", shade: "Shade", customer: "Customer", operator: "Operator", batch: "Batch", ...TIME },
+    dims: { check: "Check", result: "Result", machine: "Machine", shade: "Colour", customer: "Customer", operator: "Operator", batch: "Batch", ...TIME },
     measures: { checks: n("Checks", "checks", "checks recorded"), passed: n("Passed", "passed", "Pass"), failed: n("Failed", "failed", "Fail"), held: n("Held", "held", "Hold"), fail_pct: pct("Fail %", "failed", "checks", "failed / checks") },
     defaults: ["checks", "passed", "failed", "held"], record: [{ key: "value", label: "Reading", kind: "text" }],
   },

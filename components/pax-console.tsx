@@ -30,10 +30,10 @@ type Shown = UiBlock | { kind: "error"; text: string } | ({ kind: "report" } & R
 
 const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
   { area: "Dyeing: production", module: "customer_stock", prompts: ["Which lots are at risk of missing delivery this week, and why?", "Which machines have room this week?", "What is ready to deliver, and what is held back?"] },
-  { area: "Dyeing: quality and lab", module: "customer_stock", prompts: ["Show this month's re-dyeing by shade and machine, with cost impact", "Right first time by month this year, as a trend", "Which samples are waiting for the customer?"] },
+  { area: "Dyeing: quality and lab", module: "customer_stock", prompts: ["Show this month's re-dyeing by colour and machine, with cost impact", "Right first time by month this year, as a trend", "Which samples are waiting for the customer?"] },
   { area: "Dyeing: chemicals and costs", module: "customer_stock", prompts: ["What dyes and chemicals do we need to reorder?", "Compare standard and actual chemical use this month", "What did each customer order cost this month?"] },
   { area: "Dyeing: make a change", module: "customer_stock", prompts: ["Save the job that will miss its date", "Order the chemicals that are below their minimum"] },
-  { area: "Dyeing: send it to me", module: "customer_stock", prompts: ["Email me re-dyeing by shade every Monday at 8", "Tell me when a dye goes more than 10 % over standard"] },
+  { area: "Dyeing: send it to me", module: "customer_stock", prompts: ["Email me re-dyeing by colour every Monday at 8", "Tell me when a dye goes more than 10 % over standard"] },
   { area: "Receivables", module: "receivables", prompts: ["Which invoices are overdue by more than 60 days?", "Which customers owe us the most right now?"] },
   { area: "Payables", module: "payables", prompts: ["Which bills are due this week?", "Show supplier balances that are over 30 days old"] },
   { area: "Accounting", module: "accounting", prompts: ["What was net profit this financial year to date?", "Show the trial balance as at last month end"] },
@@ -473,7 +473,7 @@ export function PaxConsole() {
                 <textarea
                   aria-label="Message" rows={2} value={draft} onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-                  placeholder={notConnected ? "Connect your model first" : hasModule(orgSettings?.enabledModules, "customer_stock") ? "Ask about batches, shades, dyes, late jobs or your books" : "Ask about invoices, customers, or your books"}
+                  placeholder={notConnected ? "Connect your model first" : hasModule(orgSettings?.enabledModules, "customer_stock") ? "Ask about batches, colours, dyes, late jobs or your books" : "Ask about invoices, customers, or your books"}
                   className="flex-1 resize-none bg-transparent outline-none text-[13px] text-stone-100 placeholder:text-stone-600 px-1 py-1" />
                 <button type="submit" aria-label="Send" disabled={busy || notConnected || needsConsent || !draft.trim()}
                   className="h-8 w-8 flex-shrink-0 rounded-lg bg-primary hover:bg-primary-hover text-white inline-flex items-center justify-center disabled:opacity-40">

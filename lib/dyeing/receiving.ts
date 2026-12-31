@@ -147,7 +147,7 @@ export function receivingError(input: GatePassInput, weightLimitPct: number): st
     const l = lines[i];
     const n = `Line ${i + 1}`;
     if (!l.itemId) return `${n}: choose the fabric or trim.`;
-    if (!l.shadeId) return `${n}: choose the shade.`;
+    if (!l.shadeId) return `${n}: choose the colour.`;
     const badProcess = processesError(l.processes);
     if (badProcess) return `${n}: ${badProcess}`;
     if ((l.finishes ?? []).some(f => !(FINISHES as readonly string[]).includes(f))) return `${n}: choose each finish from the list.`;

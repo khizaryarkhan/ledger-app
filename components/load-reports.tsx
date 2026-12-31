@@ -25,7 +25,7 @@ type Rft = {
   trend: { month: string; judged: number; right: number; misses: number; rftPct: number | null }[];
   machines: RftRow[]; formulas: RftRow[]; customers: RftRow[]; shades: RftRow[]; colours: RftRow[]; operators: RftRow[];
 };
-const RFT_BY = { machines: "Machine", formulas: "Formula", customers: "Customer", shades: "Shade", colours: "Colour and depth", operators: "Operator" } as const;
+const RFT_BY = { machines: "Machine", formulas: "Formula", customers: "Customer", shades: "Colour", colours: "Basic colour and depth", operators: "Operator" } as const;
 type Report = {
   from: string; to: string; loads: number; withoutFigures: number; truncated: boolean; limit: number;
   overall: { loads: number; firstTime: number; reruns: number; rerunPct: number | null; perUnit: Row[] };

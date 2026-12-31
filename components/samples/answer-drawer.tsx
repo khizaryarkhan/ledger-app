@@ -59,7 +59,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
   const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!partyId || !needsShade) return;
-    fetch(`/api/customer-stock/shades?partyId=${partyId}`).then(r => (r.ok ? r.json() : Promise.reject())).then(d => setShades(Array.isArray(d) ? d : [])).catch(() => setErr("Could not load the customer's shades."));
+    fetch(`/api/customer-stock/shades?partyId=${partyId}`).then(r => (r.ok ? r.json() : Promise.reject())).then(d => setShades(Array.isArray(d) ? d : [])).catch(() => setErr("Could not load the customer's colours."));
   }, [partyId, needsShade, again]);
 
   const yes = f.decision === "Approved";
@@ -75,7 +75,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
     const body = { ...f, replyAt: reply?.at ?? null, covers: covers.filter(c => c !== f.itemId) };
     const read = readAnswer(body);
     if ("error" in read) return setErr(read.error);
-    if (yes && !f.shadeId) return setErr("Put this colour on file as a shade first.");
+    if (yes && !f.shadeId) return setErr("Put this colour on the customer's list first.");
     if (yes && !f.itemId) return setErr("Choose the fabric this colour is approved on.");
     setSaving(true); setErr(null);
     try {
@@ -111,11 +111,11 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
           </div>
 
           {yes && state && (
-            <Section title="What is approved" desc="One approval for this shade on this fabric. The amounts of this lab dip become its approved formula.">
+            <Section title="What is approved" desc="One approval for this colour on this fabric. The amounts of this lab dip become its approved formula.">
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   {needsShade && (
-                    <Field label="Shade" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setNewShade(true)}>New shade</button>}>
+                    <Field label="Colour" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setNewShade(true)}>New colour</button>}>
                       <SelectField inset value={f.shadeId} onChange={e => set({ shadeId: e.target.value })}><option value="">Choose…</option>{shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</SelectField>
                     </Field>
                   )}
@@ -125,7 +125,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
                   </Field>
                   <Field label="Liquor ratio for bulk, 1 to" hint="A machine's own ratio still wins on its batch"><input inputMode="decimal" className={controlInset} value={f.bulkRatio} onChange={e => set({ bulkRatio: e.target.value })} /></Field>
                 </div>
-                <Field label="Also good for" hint="Tick the rib, collar or cuff only if this shade was approved for them too">
+                <Field label="Also good for" hint="Tick the rib, collar or cuff only if this colour was approved for them too">
                   <div className="space-y-1.5">
                     {offered.map(id => (
                       <label key={id} className="flex items-center gap-2 text-[13px] text-stone-300"><input type="checkbox" checked={covers.includes(id)} disabled={!!own(id)} onChange={() => toggle(id)} /> {nameOf(id)}{own(id) && <span className="text-stone-400">has its own approval, {own(id)}</span>}</label>
@@ -136,7 +136,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
                     </SelectField>
                   </div>
                 </Field>
-                {left.length > 0 && <p className="text-[12px] text-amber-400">This shade is also ordered on {left.map(o => o.name).join(", ")}. That colour keeps waiting until every fabric in it is approved.</p>}
+                {left.length > 0 && <p className="text-[12px] text-amber-400">This colour is also ordered on {left.map(o => o.name).join(", ")}. That colour keeps waiting until every fabric in it is approved.</p>}
               </div>
             </Section>
           )}

@@ -18,7 +18,7 @@ describe("job card input", () => {
     expect(jobCardError(card({ promisedDate: "2026-01-05" }), "2026-01-05")).toBeNull();
   });
   it("refuses a shade longer than the column", () => {
-    expect(jobCardError(card({ shade: "x".repeat(81) }))).toMatch(/shade/);
+    expect(jobCardError(card({ shade: "x".repeat(81) }))).toMatch(/colour/);
   });
   it("is not part of the receipt's own rules, so a receipt with no card is still valid", () => {
     expect(clientReceiptError({ partyId: "p", receivedDate: "2026-01-05", lines: [{ itemId: "i", qty: 10, sourceLotNo: "A1" }] })).toBeNull();

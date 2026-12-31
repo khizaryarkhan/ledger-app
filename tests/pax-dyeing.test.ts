@@ -42,7 +42,7 @@ describe("the figures", () => {
     expect(part.notes.join()).toMatch(/"navy" matches 2: Dark Navy, Navy/);
     expect(cells(make({ groupBy: ["shade"], measures: ["redyes"], filters: { shade: ["Navy"] }, exact: ["shade"] }))).toEqual([["Navy", 1]]);
   });
-  it("says what there is when a name is not there", () => expect(make({ filters: { shade: ["Teal"] } }).notes.join()).toMatch(/Nothing matches shade "Teal"\. There is: Dark Navy, Navy, Red/));
+  it("says what there is when a name is not there", () => expect(make({ filters: { shade: ["Teal"] } }).notes.join()).toMatch(/Nothing matches colour "Teal"\. There is: Dark Navy, Navy, Red/));
   it("lists only the records it is about, with a way to open each", () => {
     const r = make({ filters: { machine: ["Winch 1"] } });
     expect(r.rows.map(x => [x.cells[0], x.href])).toEqual([["B4", "/x/B4"], ["B5", "/x/B5"]]);

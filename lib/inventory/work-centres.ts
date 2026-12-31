@@ -53,9 +53,9 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
     f.changeoverMinutes = n;
   }
   if (b?.shadeDepths !== undefined) {
-    if (b.shadeDepths !== null && !Array.isArray(b.shadeDepths)) return { error: "Choose the shade depths." };
+    if (b.shadeDepths !== null && !Array.isArray(b.shadeDepths)) return { error: "Choose the depths." };
     const d = [...new Set((b.shadeDepths ?? []).map(String))] as string[];
-    if (d.some(x => !["light", "medium", "dark"].includes(x))) return { error: "Unknown shade depth." };
+    if (d.some(x => !["light", "medium", "dark"].includes(x))) return { error: "Unknown depth." };
     f.shadeDepths = d.length && d.length < 3 ? d : null;
   }
   if (b?.hoursPerDay !== undefined) {

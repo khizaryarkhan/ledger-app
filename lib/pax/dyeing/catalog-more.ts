@@ -2,14 +2,14 @@
 
 import { TIME, WHERE, kg, money, n, pct, type Dataset } from "@/lib/pax/dyeing/catalog-parts";
 
-const GOODS = { customer: "Customer", shade: "Shade", colour: "Colour", depth: "Depth" };
+const GOODS = { customer: "Customer", shade: "Colour", colour: "Basic colour", depth: "Depth" };
 
 export const MORE_DATASETS = {
   // ── planning ──
   plan: {
     label: "The dyeing plan", agent: "planning", screen: "/api/production/schedule", time: "due",
     what: "Every batch planned or on a machine now: the same as the Batch Schedule. from and to filter by the PLANNED day.",
-    dims: { machine: "Machine", state: "State", customer: "Customer", shade: "Shade", dye_lot: "Dye lot", order: "Order", colour: "Colour", depth: "Depth", batch: "Batch", ...TIME },
+    dims: { machine: "Machine", state: "State", customer: "Customer", shade: "Colour", dye_lot: "Dye lot", order: "Order", colour: "Basic colour", depth: "Depth", batch: "Batch", ...TIME },
     measures: {
       batches: n("Batches", "batches", "planned or running"), kg: kg("Weight", "kg", "weight in them"), hours: { label: "Machine hours", kind: "hours", sum: "hours", what: "the machine's hours per batch" },
       no_formula: n("No formula", "noFormula", "planned with no formula chosen"), short: n("Short of chemicals", "short", "not enough dyes or chemicals in stock for it"),
@@ -46,20 +46,20 @@ export const MORE_DATASETS = {
   },
   approvals: {
     label: "Colour approvals", agent: "lab", screen: "/api/customer-stock/colour-approvals", time: "due",
-    what: "Shades customers have said yes to, and the formula each uses. from and to filter by the day APPROVED.",
+    what: "Colours customers have said yes to, and the formula each uses. from and to filter by the day APPROVED.",
     dims: { ...GOODS, state: "State", fabric: "Fabric", formula: "Formula" }, measures: { approvals: n("Approvals", "approvals", "colour approvals") },
     defaults: ["approvals"], record: [{ key: "on", label: "Approved on", kind: "date" }, { key: "withdrawn", label: "Withdrawn because", kind: "text" }],
   },
   formulas: {
     label: "Formulas", agent: "lab", screen: "/api/production/formulas", time: "now",
     what: "Every formula and version on file, with how often it was used.",
-    dims: { state: "Status", customer: "Customer", shade: "Approved for shade", formula: "Formula" }, measures: { formulas: n("Formulas", "formulas", "formulas, each version counted"), used: n("Batches", "used", "batches it was used on") },
+    dims: { state: "Status", customer: "Customer", shade: "Approved for colour", formula: "Formula" }, measures: { formulas: n("Formulas", "formulas", "formulas, each version counted"), used: n("Batches", "used", "batches it was used on") },
     defaults: ["formulas", "used"],
   },
   recipes: {
     label: "What is in a formula", agent: "lab", screen: "/api/production/formulas", time: "now",
     what: "The dyes and chemicals of each formula not retired, one line each. An amount is a percentage of the batch weight or per litre of bath, never a stock quantity.",
-    dims: { formula: "Formula", item: "Dye or chemical", step: "Step", shade: "Approved for shade", customer: "Customer", state: "Status" }, measures: { amount: { ...kg("Amount", "amount", "as the formula says it, in the unit shown"), single: true } },
+    dims: { formula: "Formula", item: "Dye or chemical", step: "Step", shade: "Approved for colour", customer: "Customer", state: "Status" }, measures: { amount: { ...kg("Amount", "amount", "as the formula says it, in the unit shown"), single: true } },
     defaults: ["amount"],
   },
   // ── costing ──
@@ -88,7 +88,7 @@ export const MORE_DATASETS = {
   ready: {
     label: "Goods ready to go", agent: "dispatch", screen: "/api/customer-stock/deliveries/available", time: "now",
     what: "Finished goods still here: what may be delivered now, and what is held and why. The same as a new delivery on Customer Deliveries.",
-    dims: { state: "State", customer: "Customer", shade: "Shade", order: "Order", dye_lot: "Dye lot", lot: "Lot", batch: "Batch", colour: "Colour", depth: "Depth" },
+    dims: { state: "State", customer: "Customer", shade: "Colour", order: "Order", dye_lot: "Dye lot", lot: "Lot", batch: "Batch", colour: "Basic colour", depth: "Depth" },
     measures: { ready: kg("Ready", "ready", "may be delivered now"), held: kg("Held back", "held", "finished, but on hold, failed or waiting for its report"), lines: n("Lines", "lines", "one lot out of one batch") },
     defaults: ["ready", "held"], record: [{ key: "finished", label: "Finished", kind: "date" }],
   },
@@ -101,7 +101,7 @@ export const MORE_DATASETS = {
   on_time: {
     label: "On-time delivery", agent: "dispatch", also: ["planning"], screen: "/api/customer-stock/on-time", time: "due",
     what: "Per dye lot: last delivery on or before its Expected Completion Date. Lots waiting for the customer's lab dip answer are not judged. from and to filter by that expected date.",
-    dims: { customer: "Customer", shade: "Shade", result: "Result", month: "Month", week: "Week" },
+    dims: { customer: "Customer", shade: "Colour", result: "Result", month: "Month", week: "Week" },
     measures: { judged: n("Judged", "judged", "on time, late or overdue"), on_time: n("On time", "onTime", "delivered in full by the date"), on_time_pct: pct("On time %", "onTime", "judged", "on time / judged"), lots: n("Dye lots", "lots", "all dye lots, also those not due yet") },
     defaults: ["judged", "on_time", "on_time_pct"], headline: "on_time_pct", record: [{ key: "due", label: "Expected", kind: "date" }, { key: "final", label: "Last delivery", kind: "date" }, { key: "late", label: "Days late", kind: "text" }],
   },

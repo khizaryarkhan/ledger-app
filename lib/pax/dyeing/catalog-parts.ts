@@ -22,7 +22,7 @@ export type Dataset = {
 export type AgentId = "planning" | "lab" | "inventory" | "production" | "quality" | "costing" | "dispatch";
 
 export const TIME = { day: "Day", week: "Week", month: "Month" };
-export const WHERE = { machine: "Machine", shade: "Shade", colour: "Colour", depth: "Depth", customer: "Customer", order: "Order", dye_lot: "Dye lot", operator: "Operator", formula: "Formula" };
+export const WHERE = { machine: "Machine", shade: "Colour", colour: "Basic colour", depth: "Depth", customer: "Customer", order: "Order", dye_lot: "Dye lot", operator: "Operator", formula: "Formula" };
 export const n = (label: string, sum: string, what: string): Measure => ({ label, kind: "int", sum, what });
 export const kg = (label: string, sum: string, what: string): Measure => ({ label, kind: "qty", sum, what });
 export const pct = (label: string, top: string, bottom: string, what: string): Measure => ({ label, kind: "percent", ratio: [top, bottom], what });

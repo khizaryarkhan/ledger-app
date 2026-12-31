@@ -44,7 +44,7 @@ async function draw(c: PrintCard) {
     g.fillStyle = "#000"; g.font = `bold ${size}px Arial`;
     for (const l of lines(g, text, most)) { y += size * 1.2; g.fillText(l, LEFT, y); }
   };
-  put("Shade", c.shade, 64, 2);
+  put("Colour", c.shade, 64, 2);
   if (c.colourRef) put("Standard", c.colourRef, 38, 1);
   put("Fabric", c.fabric, 38, 2);
   if (c.covers.length) put("Also good for", c.covers.join(", "), 30, 2);

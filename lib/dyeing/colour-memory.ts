@@ -90,13 +90,13 @@ export function matchColours<E extends Remembered>(wanted: Wanted, memory: E[], 
 
 /** The reason a colour is in the list, in the words of the lab. */
 export function whyMatched(m: Pick<ColourMatch, "kind" | "de">): string {
-  if (readsOtherwise(m)) return m.kind === "number" ? "Same colour number, but it reads differently: check the swatch" : "The same shade, but it reads differently: check the swatch";
+  if (readsOtherwise(m)) return m.kind === "number" ? "Same colour number, but it reads differently: check the swatch" : "The same colour, but it reads differently: check the swatch";
   switch (m.kind) {
-    case "done": return "You did this before: same shade, same fabric";
+    case "done": return "You did this before: same colour, same fabric";
     case "reading": return m.de! <= VERY_CLOSE ? "Reads as the same colour" : m.de! <= CLOSE ? "Reads very near" : "Reads near enough to start from";
     case "number": return "Same colour number";
-    case "shade": return "The same shade on another fabric";
-    case "family": return "Same colour and depth. Nothing was measured";
+    case "shade": return "The same colour on another fabric";
+    case "family": return "Same basic colour and depth. Nothing was measured";
     case "guide": return "A guide only: this was a different fibre";
   }
 }

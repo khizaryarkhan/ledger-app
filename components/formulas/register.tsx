@@ -96,7 +96,7 @@ export function FormulaRegister() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Formulas" subtitle="The dyes and chemicals for each shade, as a % of the fabric weight or an amount per litre of bath. A customer approves a trial sample first; only an approved formula can go on a machine batch.">
+      <ListPageHeader title="Formulas" subtitle="The dyes and chemicals for each colour, as a % of the fabric weight or an amount per litre of bath. A customer approves a trial sample first; only an approved formula can go on a machine batch.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
         {isAdmin && <Button icon={Plus} onClick={() => { setAtTrials(false); setOpen("new"); }}>New formula</Button>}
       </ListPageHeader>

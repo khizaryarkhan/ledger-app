@@ -225,10 +225,10 @@ export async function answerDip(orgId: string, id: string, raw: Raw, actorId: st
 async function approve(orgId: string, dip: DipRow, s: typeof dyeSamples.$inferSelect, a: DipAnswer, actorId: string | null, seen: SQL) {
   // What was asked for in words has to become a shade on file: an approval is for a shade.
   const shadeId = s.shadeId ?? a.shadeId, itemId = s.itemId ?? a.itemId;
-  if (!shadeId) return fail("Put this colour on file as a shade first, then approve it.");
+  if (!shadeId) return fail("Put this colour on the customer's list first, then approve it.");
   if (!itemId) return fail("Choose the fabric this colour is approved on.");
   const [shade] = await db.select().from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, shadeId), eq(shades.partyId, s.partyId))).limit(1);
-  if (!shade) return fail("That shade does not belong to this customer.");
+  if (!shade) return fail("That colour does not belong to this customer.");
   const items = [itemId, ...a.covers.filter(c => c !== itemId)];
   const names = await fabricNames(orgId, items), live = await fabricsOf(orgId, shadeId);
   const mine = live.find(f => f.mainId === itemId && f.itemId === itemId);

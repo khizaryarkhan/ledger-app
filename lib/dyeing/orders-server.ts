@@ -203,7 +203,7 @@ async function checkOrder(orgId: string, input: OrderInput) {
     if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`Fabric ${i + 1}: ${item!.name} is not kept in kg.`);
   });
   const known = new Set((await listShades(orgId, partyId)).map(s => s.id));
-  input.colours!.forEach((c, i) => { if (!known.has(String(c.shadeId))) fail(`Colour ${i + 1}: that shade does not belong to this customer.`); });
+  input.colours!.forEach((c, i) => { if (!known.has(String(c.shadeId))) fail(`Colour ${i + 1}: that colour does not belong to this customer.`); });
   return { partyId };
 }
 
@@ -256,7 +256,7 @@ export async function updateOrder(orgId: string, id: string, input: OrderInput) 
     const ci = colourIds.indexOf(c.id), fi = fabricIds.indexOf(l.fabricId), fabric = was.fabrics.find(f => f.id === l.fabricId)!;
     const name = `${c.shade}, ${fabric.itemName}`;
     if (ci < 0 || fi < 0 || !(cellKg(input.colours![ci].kg?.[fi]) > 0)) fail(`${name}: ${l.received} kg has arrived, so it cannot be taken off the order.`);
-    if (input.colours![ci].shadeId !== c.shadeId) fail(`${name}: fabric has arrived, so its shade is fixed.`);
+    if (input.colours![ci].shadeId !== c.shadeId) fail(`${name}: fabric has arrived, so its colour is fixed.`);
     if (input.fabrics![fi].itemId !== fabric.itemId) fail(`${name}: fabric has arrived, so its material is fixed.`);
   }
 

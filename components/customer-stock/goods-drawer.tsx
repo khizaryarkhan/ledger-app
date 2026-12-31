@@ -35,7 +35,7 @@ export function GoodsDrawer({ lot, primary, actions, onClose }: { lot: GoodsLot;
             <Fact label="Received on">{lot.receivedDate ? formatDateShort(lot.receivedDate) : "—"}</Fact>
             <Fact label="Customer's lot">{lot.sourceLotNo ?? "—"}</Fact>
             <Fact label="Expected Completion Date">{lot.card?.promisedDate ? formatDateShort(lot.card.promisedDate) : "Not set"}</Fact>
-            <Fact label="Shade">{lot.card?.shade ?? "Not set"}</Fact>
+            <Fact label="Colour">{lot.card?.shade ?? "Not set"}</Fact>
             <Fact label="Wash">{lot.card?.wash ?? "—"}</Fact>
             <Fact label="Dye lot">
               {dyeLots.length ? dyeLots.map((d, i) => <span key={d.id}>{i ? ", " : ""}<Link href={`/supply-chain/dye-lots/${d.id}`} className="text-sky-400 hover:underline">{d.no}</Link></span>) : "Not in one yet"}

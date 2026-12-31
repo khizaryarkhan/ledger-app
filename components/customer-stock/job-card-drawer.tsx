@@ -36,8 +36,8 @@ export function JobCardDrawer({ lot, onClose, onDone }: { lot: JobCardLot; onClo
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save job card" err={err} />}>
       <div className="space-y-4">
         {settled
-          ? <Field label="Shade" hint="Set when the goods were received"><p className="text-[13px] text-stone-100">{shade}</p></Field>
-          : <Field label="Shade" hint={record ? `The goods were received as ${record}. This is what the job card prints.` : "Name and number, for example Dress Blues 19-4024 TCX"}><input className={controlInset} value={shade} onChange={e => setShade(e.target.value)} /></Field>}
+          ? <Field label="Colour" hint="Set when the goods were received"><p className="text-[13px] text-stone-100">{shade}</p></Field>
+          : <Field label="Colour" hint={record ? `The goods were received as ${record}. This is what the job card prints.` : "Name and number, for example Dress Blues 19-4024 TCX"}><input className={controlInset} value={shade} onChange={e => setShade(e.target.value)} /></Field>}
         {/* Finishes are chosen on the dye lot now. Only a card that already has one still shows it. */}
         {lot.card?.wash && <Field label="Wash"><input className={controlInset} value={wash} onChange={e => setWash(e.target.value)} /></Field>}
         <Field label="Expected Completion Date" hint="When the customer expects the goods back"><input type="date" className={controlInset} value={promisedDate} onChange={e => setPromised(e.target.value)} /></Field>

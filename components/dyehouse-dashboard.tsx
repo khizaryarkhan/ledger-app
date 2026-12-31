@@ -90,7 +90,7 @@ export function DyehouseDashboard() {
 
               <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Can still be put right</h2>
               <Section title="Expected Completion Date: late or at risk" href="/supply-chain/customer-stock" link="Job cards" count={data.promises.length}
-                head={["Customer", "Lot", "Shade", "Still here", "Expected Completion Date", "Where it stands", "Risk"]}
+                head={["Customer", "Lot", "Colour", "Still here", "Expected Completion Date", "Where it stands", "Risk"]}
                 rows={data.promises.map(p => [p.customer, p.lot, p.shade ?? "—", q(p.qty, p.uom), formatDateShort(p.promisedDate), p.stands,
                   <span key="r" className={RISK[p.risk][0]}>{RISK[p.risk][1]}</span>])} />
               <Section title="Machine capacity, next 7 days" href="/supply-chain/schedule" link="Open schedule" head={["Machine", "Hours planned", "Hours available", "Taken", "Over-booked days"]}

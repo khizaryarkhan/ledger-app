@@ -7,6 +7,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CalcInput, Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
+import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
 import { fmt, localToday } from "@/lib/format";
@@ -115,12 +116,8 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={order ? "Save changes" : "Save order"} err={err} />}>
         <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <Field label="Customer" required className="col-span-2">
-              <SelectField inset value={head.partyId} disabled={customerFixed} onChange={e => { setH({ partyId: e.target.value }); setColours(cs => cs.map(c => ({ ...c, shadeId: "" }))); }}>
-                <option value="">Choose…</option>
-                {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </SelectField>
-            </Field>
+            <CustomerField required className="col-span-2" parties={parties} value={head.partyId} disabled={customerFixed} onAdded={p => setParties(ps => withCustomer(ps, p))}
+              onChange={partyId => { setH({ partyId }); setColours(cs => cs.map(c => ({ ...c, shadeId: "" }))); }} />
             <Field label="Customer's order no." className="col-span-2" hint="Their PDO or purchase order number"><input className={controlInset} value={head.customerRef} onChange={e => setH({ customerRef: e.target.value })} /></Field>
             <Field label="Order date" required><input type="date" className={controlInset} value={head.orderDate} onChange={e => setH({ orderDate: e.target.value })} /></Field>
             <Field label="Expected Completion Date"><input type="date" className={controlInset} value={head.expectedDate} onChange={e => setH({ expectedDate: e.target.value })} /></Field>
@@ -192,7 +189,7 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
               <table className="w-full text-[13px]">
                 <thead>
                   <tr className="border-b border-stone-800 text-left text-[12px] text-stone-300">
-                    <th className="px-2 py-2 font-semibold min-w-[170px]">Shade</th>
+                    <th className="px-2 py-2 font-semibold min-w-[170px]">Colour</th>
                     <th className="px-2 py-2 font-semibold min-w-[130px]">Lab dip</th>
                     <th className="px-2 py-2 font-semibold">Due, if different</th>
                     {fabrics.map((f, i) => <th key={f.key} className="px-2 py-2 font-semibold text-right min-w-[96px] max-w-[160px]"><span className="block truncate" title={nameOf(f, i)}>{nameOf(f, i)}</span></th>)}
@@ -205,11 +202,11 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
                     return (
                       <tr key={c.key} className="border-b border-stone-800/60">
                         <td className="px-2 py-1.5">
-                          <SelectField inset aria-label={`Shade of colour ${ci + 1}`} disabled={!head.partyId || here} value={c.shadeId}
+                          <SelectField inset aria-label={`Colour ${ci + 1}`} disabled={!head.partyId || here} value={c.shadeId}
                             onChange={e => (e.target.value === "+" ? setShadeFor(c.key) : setC(c.key, { shadeId: e.target.value, ...(c.id ? { labDip: "pending" } : {}) }))}>
                             <option value="">{head.partyId ? "Choose…" : "Customer first"}</option>
                             {shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            {head.partyId && <option value="+">+ New shade…</option>}
+                            {head.partyId && <option value="+">+ New colour…</option>}
                           </SelectField>
                         </td>
                         <td className="px-2 py-1.5">

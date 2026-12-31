@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "customer_stock");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to add shades", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to add colours", 403);
   const body = await readJson(req);
-  return run("shade import", () => importShades(orgId!, body, (session?.user as any)?.id ?? null));
+  return run("colour import", () => importShades(orgId!, body, (session?.user as any)?.id ?? null));
 }

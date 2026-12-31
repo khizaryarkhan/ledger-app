@@ -15,6 +15,7 @@ export const AGENTS: Record<AgentId, Agent> = {
     rules: [
       "Late, at risk or delayed jobs: at_risk. Ready-made reasons and fixes come with it; repeat them, do not invent others. For \"this week\" filter by the due date, and include jobs that are late already by leaving `from` out.",
       "Held up, on hold, stuck or stopped work is NOT the same as late. For it, always make the report progress with groupBy left out and measures [stopped, kg]: it names what holds each lot. Add at_risk as a second report only if late jobs were asked for too. Where work stands now: progress. What was finished in a period: batches. Machine downtime: stoppages.",
+      "Kg finished, dyed or come out for one order or PO: batches, filtered by order, with the measure out. Delivered is a different thing: never answer finished with delivered.",
     ],
   },
   inventory: {
@@ -28,7 +29,7 @@ export const AGENTS: Record<AgentId, Agent> = {
   quality: {
     name: "Quality", live: true, does: "re-dyeing and its cost and causes, right first time, inspection results, and rework of goods customers sent back",
     rules: [
-      "Re-dyed or re-dyeing: redyes. \"With cost\" or \"cost impact\" means add the measure cost. Right first time: rft. Shade checks, test results, failed or held checks: checks. Goods a customer sent back: returns.",
+      "Re-dyed or re-dyeing: redyes. \"With cost\" or \"cost impact\" means add the measure cost. Right first time: rft. Colour (shade) checks, test results, failed or held checks: checks. Goods a customer sent back: returns.",
       "Re-dyeing done inside the dye house and rework of returned goods are different things; do not add them together.",
     ],
   },
@@ -105,6 +106,7 @@ export function agentPrompt(a: AgentId, today: string, shown: readonly ReportReq
     ...g.rules.map(r => `- ${r}`),
     "- Always call report before you answer. One report usually answers the question; make two only when it really asks for two things.",
     "- \"By\", \"per\", \"each\" or \"group by\" something always goes into groupBy. \"By shade and machine\" is ONE report with groupBy [shade, machine], not two.",
+    "- The screens call a customer's shade its \"colour\". \"Colour\", \"by colour\", \"which colour\" and a named colour all mean the dimension shade. The dimension colour is only the basic colour (navy, red, black, ...): use it only when the user says basic colour, colour group or colour family. In your answer write colour, never shade.",
     "- Put every filter, split, date and measure the user named into the request. Do not add ones they did not name.",
     `- When a word could mean two different things and the answer would change, do not guess: reply with one short question, starting with "${ASK}".`,
     `- When the question is outside your datasets, reply "${NO_SUCH}" and say in one sentence what is missing.`,
@@ -157,7 +159,7 @@ export const orchestratorRules = (canChange: boolean): readonly string[] => [
   `"Send me", "email me", "every Monday" or "tell me when" about dye house work: ${MESSAGE_TOOL_NAME}. A report must be on the screen first; an alert needs no report. It can only go to the user themselves.`,
   "Late, at risk or held up is production; what is planned, free machines and what to dye first is planning; ready to deliver, sent or an order's progress is dispatch; what work cost or earned is costing, but the cost of re-dyeing alone is quality.",
   "A PO number in a question about dyeing, its cost, chemicals, progress or delivery is the CUSTOMER's order: give it to the agent as it is, and do not look for a supplier's purchase order.",
-  "Anything about re-dyes, right first time, checks or returned goods is quality alone, whatever it is split by (machine, shade, operator) and including its cost.",
+  "Kg finished or dyed, also for one PO or order, is production alone. Kg ordered, received or delivered for an order is about the order. Anything about re-dyes, right first time, checks or returned goods is quality alone, whatever it is split by (machine, shade, operator) and including its cost.",
   "Pass the user's own words on (\"held up\", \"on hold\", \"late\" mean different things): do not reword them.",
   "When several agents answered, join their answers into one short reply: the main point first, then one sentence each. The user already sees their tables and charts, so do not repeat them.",
   "Use only figures the agents gave. Never add, subtract, average or work out a percentage yourself. If the user needs a figure nobody gave, ask the agent for it.",

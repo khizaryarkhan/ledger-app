@@ -46,7 +46,7 @@ export function ColourMemoryPage() {
               <Field label="Matched to"><SelectField value={f.standard} onChange={e => set({ standard: e.target.value })}>{COLOUR_STANDARDS.filter(s => isNumbered(s.value)).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField></Field>
               <Field label="Number"><input className={control} value={f.number} onChange={e => set({ number: e.target.value })} placeholder={f.standard === "pantone" ? "19-4024" : ""} /></Field>
             </div>
-            <Field label="Colour"><div className="flex flex-wrap gap-1.5">{COLOURS.map(c => <button key={c} type="button" aria-pressed={f.colour === c} className={chip(f.colour === c)} onClick={() => set({ colour: f.colour === c ? "" : c })}><ShadeDot colour={c} depth={f.depth || "medium"} size={14} />{title(c)}</button>)}</div></Field>
+            <Field label="Basic colour"><div className="flex flex-wrap gap-1.5">{COLOURS.map(c => <button key={c} type="button" aria-pressed={f.colour === c} className={chip(f.colour === c)} onClick={() => set({ colour: f.colour === c ? "" : c })}><ShadeDot colour={c} depth={f.depth || "medium"} size={14} />{title(c)}</button>)}</div></Field>
             <Field label="Depth"><div className="flex gap-1.5">{DEPTHS.map(d => <button key={d} type="button" aria-pressed={f.depth === d} className={chip(f.depth === d)} onClick={() => set({ depth: f.depth === d ? "" : d })}>{title(d)}</button>)}</div></Field>
             <Button type="submit" icon={Search}>Find colours</Button>
             {err && <p role="alert" className="text-[12px] text-rose-400">{err}</p>}

@@ -79,7 +79,7 @@ export function JobBoard() {
   return (
     <ListPage>
       <ListPageHeader title="Job board" subtitle="Every job from the customer's order to the invoice. Each card shows the next thing to do.">
-        <ListSearch value={search} onChange={setSearch} placeholder="Search lot, order, shade…" />
+        <ListSearch value={search} onChange={setSearch} placeholder="Search lot, order, colour…" />
         <button type="button" aria-pressed={only === "late"} className={pill(only === "late")} onClick={() => setOnly(o => (o === "late" ? null : "late"))}>Late ({late})</button>
         <button type="button" aria-pressed={only === "stopped"} className={pill(only === "stopped")} onClick={() => setOnly(o => (o === "stopped" ? null : "stopped"))}>Stopped ({stopped})</button>
         <button type="button" aria-pressed={closed} className={pill(closed)} onClick={() => setClosed(c => !c)}>Closed ({data?.closed ?? 0})</button>
@@ -126,7 +126,7 @@ export function JobBoard() {
                       }) : stage === "waiting" ? waiting.map(g => (
                         <li key={g.key} className="rounded-lg border border-stone-800 bg-card p-3 text-[12px]">
                           <p className="text-[13px] font-semibold text-stone-100">{g.partyName}</p>
-                          <p className="text-stone-300">{g.shade ? <ShadeName name={g.shade} colour={g.colour} depth={g.depth} size={14} /> : <span className="text-amber-400">No shade given</span>}</p>
+                          <p className="text-stone-300">{g.shade ? <ShadeName name={g.shade} colour={g.colour} depth={g.depth} size={14} /> : <span className="text-amber-400">No colour given</span>}</p>
                           <p className="text-stone-500 tabular-nums">{g.rolls ? `${g.rolls} rolls · ` : ""}{fmt.weight(g.kg)} kg</p>
                           {g.orders.length > 0 && <p className="text-stone-500">Order {g.orders.join(", ")}</p>}
                           <p className="text-stone-500">{g.gatePasses.length ? `Gate pass ${g.gatePasses.join(", ")}` : `${g.lines.length} line${g.lines.length === 1 ? "" : "s"}`}</p>

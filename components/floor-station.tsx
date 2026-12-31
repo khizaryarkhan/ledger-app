@@ -35,7 +35,7 @@ type Batch = {
 const STATIONS: { id: Station; label: string; hint: string }[] = [
   { id: "kitchen", label: "Dye kitchen", hint: "Weigh the dyes and chemicals for the next batches." },
   { id: "machine", label: "Machine", hint: "Start the next batch once its checks pass." },
-  { id: "shade", label: "Dye master", hint: "Check the shade in the bath, top up, then drain." },
+  { id: "shade", label: "Dye master", hint: "Check the colour in the bath, top up, then drain." },
   { id: "finishing", label: "Finishing", hint: "Record each finishing step and the finished weight." },
   { id: "inspection", label: "Inspection", hint: "Record a check on finished batches." },
 ];
@@ -154,7 +154,7 @@ export function FloorStation() {
                     <span><span className="font-mono text-[20px] font-semibold text-stone-100">{b.batchNo}</span>{b.dyeLotNo && <span className="ml-2 text-[15px] text-stone-300">Dye lot {b.dyeLotNo}</span>}</span>
                     <span className={`text-[13px] font-semibold ${b.status === "Running" ? "text-sky-400" : b.quality === "Hold" ? "text-amber-400" : "text-stone-500"}`}>{b.quality === "Hold" ? "On hold" : b.status === "Running" ? (b.drainedAt ? "Drained" : "In the bath") : b.status}</span>
                   </div>
-                  <div className="text-[20px] font-semibold text-stone-100 leading-tight">{b.shade ? <ShadeName name={b.shade} colour={b.colour} depth={b.depth} size={22} /> : <span className="text-stone-500">No shade recorded</span>}</div>
+                  <div className="text-[20px] font-semibold text-stone-100 leading-tight">{b.shade ? <ShadeName name={b.shade} colour={b.colour} depth={b.depth} size={22} /> : <span className="text-stone-500">No colour recorded</span>}</div>
                   <div className="text-[13px] text-stone-400">
                     {b.ownerName ?? "Our own stock"} · {b.sources.map(s => s.itemName).filter((v, i, a) => a.indexOf(v) === i).join(", ")}
                     <br />{fmt.weight(b.plannedQty)} {b.loadUom ?? ""}{b.rollCount ? ` · ${b.rollCount} roll${b.rollCount === 1 ? "" : "s"}` : ""} · {b.machine}
@@ -178,7 +178,7 @@ export function FloorStation() {
 
                   {station === "machine" && (
                     b.status === "Running" && b.dyeLotId
-                      ? <p className="text-[13px] text-stone-400">The dye master checks the shade next. The machine is free once the bath is drained.</p>
+                      ? <p className="text-[13px] text-stone-400">The dye master checks the colour next. The machine is free once the bath is drained.</p>
                       : <button disabled={busy === b.id} onClick={() => (b.status === "Running" ? setFinishing(b) : start(b))}
                           className={`${big} w-full text-white ${b.status === "Running" ? "bg-sky-600 hover:bg-sky-500" : "bg-emerald-600 hover:bg-emerald-500"}`}>
                           {b.status === "Running" ? "Finish batch" : "Start batch"}
@@ -187,7 +187,7 @@ export function FloorStation() {
 
                   {(station === "shade" || station === "finishing") && (
                     <button onClick={() => (b.dyeLotId ? setWorking(b.id) : setFinishing(b))} className={`${big} w-full text-white bg-emerald-600 hover:bg-emerald-500`}>
-                      {station === "shade" ? "Check the shade" : "Record finishing steps"}
+                      {station === "shade" ? "Check the colour" : "Record finishing steps"}
                     </button>
                   )}
 

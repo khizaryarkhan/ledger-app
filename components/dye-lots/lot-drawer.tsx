@@ -105,7 +105,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
             </Field>
             <label className="flex items-center gap-2 text-[13px] text-stone-300 self-end pb-2"><input type="checkbox" checked={isSample} onChange={e => setIsSample(e.target.checked)} /> Sample run</label>
             {!lineShade && (
-              <Field label="Shade" required hint="These lines were received without one.">
+              <Field label="Colour" required hint="These lines were received without one.">
                 <SelectField inset value={shadeId} onChange={e => setShadeId(e.target.value)}>
                   <option value="">Choose…</option>
                   {shades.filter(s => s.partyId === partyId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -124,7 +124,7 @@ export function LotDrawer({ lines, free, shades, lot, onClose, onDone }: {
                   {t.line.order ? `Order ${t.line.order.customerRef ?? t.line.order.no} · ` : ""}Gate pass {t.line.gatePassNo ?? "—"} · lot {t.line.lotNo} · free {t.line.freeRolls != null ? `${t.line.freeRolls} rolls, ` : ""}{fmt.qty(t.line.freeKg)} kg
                 </p>
                 {t.line.labNeed ? <p className="text-[12px] text-amber-400">{LAB_NEED_TEXT[t.line.labNeed]}{t.line.fabricCheckNote ? ` "${t.line.fabricCheckNote}"` : ""}</p>
-                  : t.line.approvalNo && <p className="text-[12px] text-stone-400">Shade approved, {t.line.approvalNo}{t.line.gate.fabricCheck ? "" : ". Fabric not checked at the gate"}</p>}
+                  : t.line.approvalNo && <p className="text-[12px] text-stone-400">Colour approved, {t.line.approvalNo}{t.line.gate.fabricCheck ? "" : ". Fabric not checked at the gate"}</p>}
               </div>
               <button type="button" title="Leave this line out" aria-label="Leave this line out" onClick={() => setTakes(ts => ts.filter((_, k) => k !== i))}
                 className="p-1.5 rounded-md text-stone-500 hover:text-rose-400 hover:bg-stone-800"><Trash2 size={14} /></button>

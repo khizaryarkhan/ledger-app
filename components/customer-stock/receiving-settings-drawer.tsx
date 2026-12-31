@@ -65,7 +65,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
             ))}
           </div>
         </Field>
-        <Field label="Bulk fabric with no approved shade" hint="For the processes above. A shade counts as approved when a colour approval covers the fabric, or the customer order says so.">
+        <Field label="Bulk fabric with no approved colour" hint="For the processes above. A colour counts as approved when a colour approval covers the fabric, or the customer order says so.">
           <SelectField inset value={rule} onChange={e => setRule(ruleOf(e.target.value))}>{APPROVAL_RULES.map(r => <option key={r} value={r}>{APPROVAL_RULE_LABELS[r]}</option>)}</SelectField>
         </Field>
         <Field label="Check dyes and chemicals this many days ahead" className="max-w-xs"><input inputMode="numeric" className={controlInset} value={leadDays} onChange={e => setLeadDays(e.target.value)} /></Field>

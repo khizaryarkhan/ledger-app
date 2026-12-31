@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } from "@/components/form-kit";
+import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ServiceDrawer } from "@/components/customer-stock/service-drawer";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt } from "@/lib/format";
@@ -78,7 +79,7 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
 
   return (
     <Drawer title="Prices" size="2xl" onClose={onClose}
-      subtitle="Your price per kg. When two prices fit a job, the one made for that customer wins, then fabric, dye method, colour and depth."
+      subtitle="Your price per kg. When two prices fit a job, the one made for that customer wins, then fabric, dye method, basic colour and depth."
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       <div className="space-y-6">
         <Section title="Your prices">
@@ -110,12 +111,12 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
 
         <Section title="Add a price" desc="One price for everyone is enough to start. Fill in the rest only where a price is different.">
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Customer"><SelectField inset value={f.partyId} onChange={e => setF(p => ({ ...p, partyId: e.target.value }))}><option value="">Everyone</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
+            <CustomerField empty="Everyone" parties={parties} value={f.partyId} onChange={partyId => setF(p => ({ ...p, partyId }))} onAdded={p => setParties(ps => withCustomer(ps, p))} />
             <Field label="Fabric"><SelectField inset value={f.goodsItemId} onChange={e => setF(p => ({ ...p, goodsItemId: e.target.value }))}><option value="">Any fabric</option>{goods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
             <Field label="Dye method"><SelectField inset value={f.process} onChange={e => setF(p => ({ ...p, process: e.target.value }))}><option value="">Any method</option>{PROCESSES.map(p => <option key={p} value={p}>{p}</option>)}</SelectField></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Depth"><SelectField inset value={f.depth} onChange={e => setF(p => ({ ...p, depth: e.target.value }))}><option value="">Any</option>{DEPTHS.map(d => <option key={d} value={d}>{title(d)}</option>)}</SelectField></Field>
-              <Field label="Colour"><SelectField inset value={f.colour} onChange={e => setF(p => ({ ...p, colour: e.target.value }))}><option value="">Any</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}</SelectField></Field>
+              <Field label="Basic colour"><SelectField inset value={f.colour} onChange={e => setF(p => ({ ...p, colour: e.target.value }))}><option value="">Any</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}</SelectField></Field>
             </div>
             <Field label="Shown on the invoice as" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setNewService(true)}>New service, such as Dyeing charges</button>}>
               <SelectField inset value={f.serviceItemId} onChange={e => setF(p => ({ ...p, serviceItemId: e.target.value }))}><option value="">{services.length ? "Choose…" : "Make a new service first"}</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>

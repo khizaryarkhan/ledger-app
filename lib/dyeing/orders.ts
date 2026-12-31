@@ -71,8 +71,8 @@ export function orderError(o: OrderInput): string | null {
   const shades = new Set<string>();
   for (let i = 0; i < colours.length; i++) {
     const c = colours[i], n = `Colour ${i + 1}`;
-    if (!c.shadeId) return `${n}: choose the shade.`;
-    if (shades.has(c.shadeId)) return `${n}: that shade is already in this order. Put its kg on one row.`;
+    if (!c.shadeId) return `${n}: choose the colour.`;
+    if (shades.has(c.shadeId)) return `${n}: that colour is already in this order. Put its kg on one row.`;
     shades.add(c.shadeId);
     if (c.labDip && !(LAB_DIPS as readonly string[]).includes(c.labDip)) return `${n}: choose the lab dip from the list.`;
     if (!blank(c.expectedDate) && !isCalendarDay(c.expectedDate)) return `${n}: the completion date is not a valid date.`;

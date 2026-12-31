@@ -38,9 +38,9 @@ export type JourneyStep = { title: string; text: string; href: string; button: s
 export function firstJob(f: SetupFacts): JourneyStep[] {
   return [
     { title: "Receive fabric", text: "Copy the gate pass: rolls and kilos.", href: "/supply-chain/customer-stock?new=1", button: "Receive goods", done: f.receipts > 0 },
-    { title: "Make a dye lot", text: "One customer, one shade.", href: "/supply-chain/jobs", button: "Open the job board", done: f.dyeLots > 0 },
+    { title: "Make a dye lot", text: "One customer, one colour.", href: "/supply-chain/jobs", button: "Open the job board", done: f.dyeLots > 0 },
     { title: "Plan the batches", text: "Choose a machine and a day.", href: "/supply-chain/jobs", button: "Open the job board", done: f.batches > 0 },
-    { title: "Dye and finish", text: "Start, match the shade, weigh.", href: "/supply-chain/station", button: "Open the floor station", done: f.finished > 0 },
+    { title: "Dye and finish", text: "Start, match the colour, weigh.", href: "/supply-chain/station", button: "Open the floor station", done: f.finished > 0 },
     { title: "Deliver", text: "Print the challan.", href: "/supply-chain/customer-deliveries", button: "Open deliveries", done: f.deliveries > 0 },
     { title: "Invoice", text: "The price is filled in.", href: "/supply-chain/customer-deliveries", button: "Open deliveries", done: f.invoiced > 0 },
   ];

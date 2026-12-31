@@ -7523,3 +7523,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - **Never read `session.user.role` in a screen: use `useRole()` / `useIsAdmin()`.** The session keeps the GLOBAL role from signing in, so a person just made an admin (or with another role in this organisation) saw the wrong buttons. `tests/shown-role.test.ts` guards it. Only platform-staff checks may use the session. The server was always right (`requireOrg`).
 - An admin starts with the whole Dyeing menu, whatever jobs they hold; the job menu is one click away.
 - The Dyeing Suite shows three tabs: Dyeing, Accounting, PAX Intelligence (`EDITION_WORKSPACES`). Up to three tabs all show their names.
+
+## Say colour, not shade (2027-01-01)
+
+- **On every dyeing screen, message and print a customer's shade is called "colour"** (product owner). Its plain navy/red/black field is "basic colour". Never put the word shade on a screen again. Code, tables, addresses and PAX dimension keys keep `shade`; the PAX label of `shade` is "Colour" and of `colour` is "Basic colour".
+- The in-bath check is stored as "Colour in the bath" (`WET_SHADE`).
+- **A form that can start with a new customer uses `CustomerField`** (`components/customer-field.tsx`): pick one or add one without leaving the form. The duty `customer` lets store, planner, lab and accounts add; changing a customer stays with whoever keeps the books.

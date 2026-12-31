@@ -63,7 +63,7 @@ export default function PrintDyeLotPage() {
         <h1>Dye lot {lot.dyeLotNo}</h1>
         <div>{lot.partyName}</div>
         <div className="big">
-          <div><b className="k">Shade</b><span className="v">{lot.shade}</span>{lot.colourRef && <div style={{ fontSize: "9pt" }}>{lot.colourRef}</div>}</div>
+          <div><b className="k">Colour</b><span className="v">{lot.shade}</span>{lot.colourRef && <div style={{ fontSize: "9pt" }}>{lot.colourRef}</div>}</div>
           <div><b className="k">Process</b><span className="v">{lot.processes?.join(" + ") ?? "—"}</span></div>
           <div><b className="k">Expected Completion Date</b><span className="v">{lot.expectedDate ? formatDate(lot.expectedDate) : "—"}</span></div>
         </div>
@@ -118,7 +118,7 @@ export default function PrintDyeLotPage() {
             ) : null}
             {(b.shadeChecks.length > 0 || b.additions.length > 0) && (
               <p style={{ fontSize: "8.5pt", margin: "2mm 0 0" }}>
-                Dye bath record (internal): {[b.shadeChecks.length ? `shade ${b.shadeChecks.join(", ")}` : null,
+                Dye bath record (internal): {[b.shadeChecks.length ? `colour ${b.shadeChecks.join(", ")}` : null,
                   ...b.additions.map(a => `added ${fmt.qty(a.qty)} ${a.baseUom ?? ""} ${a.itemName}`)].filter(Boolean).join("; ")}
               </p>
             )}
@@ -132,7 +132,7 @@ export default function PrintDyeLotPage() {
 
         <h2>Result</h2>
         <table className="write">
-          <thead><tr><th>Material</th><th>Finished rolls</th><th>Finished kg</th><th>GSM</th><th>Width</th><th>Shrinkage L × W</th><th>Shade check</th></tr></thead>
+          <thead><tr><th>Material</th><th>Finished rolls</th><th>Finished kg</th><th>GSM</th><th>Width</th><th>Shrinkage L × W</th><th>Colour check</th></tr></thead>
           <tbody>{lot.lines.map(l => <tr key={l.lotId}><td>{l.label}</td><td /><td /><td /><td /><td /><td /></tr>)}</tbody>
         </table>
       </div>

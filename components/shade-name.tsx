@@ -22,7 +22,7 @@ export function shadeTone(colour: string | null | undefined, depth: string | nul
 export function ShadeDot({ colour, depth, size = 12 }: { colour?: string | null; depth?: string | null; size?: number }) {
   const tone = shadeTone(colour, depth);
   return (
-    <span aria-hidden title={tone ? `${depth ?? ""} ${colour}. The plain colour, not the exact shade.`.trim() : "No colour set for this shade"}
+    <span aria-hidden title={tone ? `${depth ?? ""} ${colour}. The basic colour, not the exact one.`.trim() : "No basic colour set"}
       className={`inline-block shrink-0 rounded-full border ${tone ? "border-stone-600" : "border-dashed border-stone-500"}`}
       style={{ width: size, height: size, backgroundColor: tone ?? "transparent" }} />
   );

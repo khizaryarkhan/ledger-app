@@ -79,7 +79,7 @@ export function DyeLotList() {
     { key: "pass", label: "Gate pass", sort: r => r.gatePassNo, filter: { kind: "text", value: r => r.gatePassNo } },
     { key: "customer", label: "Customer", sort: r => r.partyName, filter: { kind: "multi", value: r => r.partyName } },
     { key: "item", label: "Material", sort: r => r.itemName, filter: { kind: "multi", value: r => r.itemName } },
-    { key: "shade", label: "Shade", sort: r => r.shade, filter: { kind: "multi", value: r => r.shade ?? "Not set" } },
+    { key: "shade", label: "Colour", sort: r => r.shade, filter: { kind: "multi", value: r => r.shade ?? "Not set" } },
     { key: "process", label: "Process", sort: r => processName(r.processes), filter: { kind: "multi", value: r => processName(r.processes) } },
     { key: "rolls", label: "Rolls free", align: "right", sort: r => r.freeRolls ?? 0 },
     { key: "kg", label: "Kg free", align: "right", sort: r => r.freeKg, descFirst: true, sum: r => r.freeKg, sumFormat: n => fmt.weight(n) },
@@ -88,7 +88,7 @@ export function DyeLotList() {
   const LOT_COLS = useMemo<ListColumn<Job>[]>(() => [
     { key: "no", label: "Dye lot", sort: r => r.dyeLotNo, filter: { kind: "text", value: r => r.dyeLotNo } },
     { key: "customer", label: "Customer", sort: r => r.partyName, filter: { kind: "multi", value: r => r.partyName } },
-    { key: "shade", label: "Shade", sort: r => r.shade, filter: { kind: "text", value: r => `${r.shade} ${r.colourCode ?? ""}` } },
+    { key: "shade", label: "Colour", sort: r => r.shade, filter: { kind: "text", value: r => `${r.shade} ${r.colourCode ?? ""}` } },
     { key: "process", label: "Process", sort: r => processName(r.processes), filter: { kind: "multi", value: r => processName(r.processes) } },
     { key: "rolls", label: "Rolls", align: "right", sort: r => r.rolls },
     { key: "kg", label: "Kg", align: "right", sort: r => r.kg, descFirst: true, sum: r => r.kg, sumFormat: n => fmt.weight(n) },
@@ -104,7 +104,7 @@ export function DyeLotList() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Dye lots" subtitle="One customer, one shade. Take received goods into a lot, then plan its batches.">
+      <ListPageHeader title="Dye lots" subtitle="One customer, one colour. Take received goods into a lot, then plan its batches.">
         {may("check") && <button type="button" onClick={() => setLimits(true)} className={plainButton}>Test limits</button>}
         {may("plan") && <button type="button" onClick={() => setRoutes(true)} className={plainButton}>Process routes</button>}
       </ListPageHeader>
@@ -116,12 +116,12 @@ export function DyeLotList() {
       ) : (
         <>
           {err && <p className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
-          <ListFilterBar label="Dye lots to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder={tab === "waiting" ? "Search gate pass, customer…" : "Search lot, customer, shade…"} />
+          <ListFilterBar label="Dye lots to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder={tab === "waiting" ? "Search gate pass, customer…" : "Search lot, customer, colour…"} />
           {tab === "waiting" ? (
             <>
               {sel.count > 0 && may("plan") && (
                 <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} line{sel.count === 1 ? "" : "s"} selected · {fmt.weight(chosen.reduce((s, l) => s + l.freeKg, 0))} kg</>}>
-                  <Button icon={Layers} disabled={!oneJob} onClick={() => setCreating(chosen)} title={oneJob ? undefined : "Tick lines of one customer and one shade"}>Make one dye lot</Button>
+                  <Button icon={Layers} disabled={!oneJob} onClick={() => setCreating(chosen)} title={oneJob ? undefined : "Tick lines of one customer and one colour"}>Make one dye lot</Button>
                 </ListSelectionBar>
               )}
               <ListToolbar lv={lineView} noun="line" filtered={filtered} />

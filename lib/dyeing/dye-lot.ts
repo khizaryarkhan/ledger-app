@@ -180,7 +180,7 @@ export function batchPlanError(lines: PlanLine[], batches: BatchPlan[]): string 
 /** Shade risks worth saying out loud. Never a block. */
 export function shadeWarnings(lines: { key: string }[], batches: (BatchPlan & { machine?: string | null; ratio?: number | null })[]): string[] {
   if (batches.length < 2) return [];
-  const out = [`This lot runs in ${batches.length} batches: check the shade across them.`];
+  const out = [`This lot runs in ${batches.length} batches: check the colour across them.`];
   if (new Set(batches.map(b => b.machine).filter(Boolean)).size > 1) out.push("The batches use different machines.");
   if (new Set(batches.map(b => b.ratio).filter(v => v != null)).size > 1) out.push("The batches use different liquor ratios.");
   if (lines.length > 1 && batches.some(b => new Set(b.shares.map(s => s.key)).size < lines.length)) {

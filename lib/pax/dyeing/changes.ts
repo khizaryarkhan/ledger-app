@@ -87,7 +87,7 @@ export function moveBatch(r: Of<"move_batch">, w: { batches: WorldBatch[]; machi
   }
   const notes = [
     ...(to.down ? [`${to.name} is stopped now, and nobody has said until when.`] : []), ...(to.minLoad != null && b.qty < to.minLoad - 1e-6 ? [`${b.no} is smaller than ${to.name} likes (${kg(to.minLoad)}).`] : []),
-    ...(to.depths?.length && b.depth && !to.depths.includes(b.depth) ? [`${to.name} is kept for ${to.depths.join(" and ")} shades, and this one is ${b.depth}.`] : []),
+    ...(to.depths?.length && b.depth && !to.depths.includes(b.depth) ? [`${to.name} is kept for ${to.depths.join(" and ")} colours, and this one is ${b.depth}.`] : []),
   ];
   return one({
     method: "POST", path: "/api/production/schedule", body: { moves: [{ id: b.id, day: when, workCentreId: to.id, was: { day: b.day, workCentreId: b.machineId } }] }, notes,
@@ -128,7 +128,7 @@ export function planBatches(r: Of<"plan_batches">, w: { lot: WorldLot; machines:
     method: "POST", path: `/api/customer-stock/dye-lots/${lot.id}/batches`,
     body: { batches: plan.batches.map((b, i) => ({ workCentreId: m.id, plannedStart: days[i], formulaId: lot.formula?.id ?? null, shares: b.shares.map(s => ({ lotId: s.key, rolls: s.rolls, kg: s.kg })) })) },
     notes: [
-      ...(lot.formula ? [`Formula: ${lot.formula.from}.`] : ["No approved formula is on file for this shade, so it must be chosen before dyeing."]), ...(lot.labDipPending ? ["The lab dip is not approved yet, so dyeing cannot start."] : []),
+      ...(lot.formula ? [`Formula: ${lot.formula.from}.`] : ["No approved formula is on file for this colour, so it must be chosen before dyeing."]), ...(lot.labDipPending ? ["The lab dip is not approved yet, so dyeing cannot start."] : []),
       ...full.map(d => `${m.name} is over-booked on ${sayDay(d)}.`), ...(late.length ? [`That is after its date, ${sayDay(lot.due!)}.`] : []), ...(small ? [`A batch is smaller than ${m.name} likes (${kg(m.minLoad!)}).`] : []), ...(m.down ? [`${m.name} is stopped now.`] : []), ...(days.includes(null) ? ["No free day was found, so a batch has no day yet."] : []),
     ],
     summary: `Plan ${plan.batches.length === 1 ? "one batch" : `${plan.batches.length} batches`} for dye lot ${lot.no} on ${m.name}: ${size.map((q, i) => `${kg(q)}${days[i] ? ` on ${sayDay(days[i]!)}` : ""}`).join(", ")}.`,
@@ -219,7 +219,7 @@ export const changeTool = {
       type: "object", additionalProperties: false, required: ["change"],
       properties: {
         change: { type: "string", enum: [...CHANGE_KINDS] }, batch: { type: "string" }, day: { type: "string", description: "YYYY-MM-DD" }, machine: { type: "string" }, job: { type: "string", description: "The dye lot or job name, as on Dates at Risk." }, dyeLot: { type: "string" },
-        check: { type: "string", description: "What was checked, e.g. Shade." }, result: { type: "string", enum: ["Pass", "Fail", "Hold"] }, value: { type: "string", description: "The reading, when one was given." }, note: { type: "string" },
+        check: { type: "string", description: "What was checked, e.g. Colour." }, result: { type: "string", enum: ["Pass", "Fail", "Hold"] }, value: { type: "string", description: "The reading, when one was given." }, note: { type: "string" },
         supplier: { type: "string" }, items: { type: "array", items: { type: "string" } },
       },
     },

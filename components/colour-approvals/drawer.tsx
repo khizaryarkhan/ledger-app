@@ -40,7 +40,7 @@ export function ApprovalDrawer({ approval: a, canWithdraw, onClose, onDone }: { 
       <div className="space-y-6">
         {!live && <p className="rounded-lg border border-stone-800 px-3 py-2 text-[13px] text-amber-400">Withdrawn on {formatDateShort(a.withdrawnOn!)}: {a.withdrawnReason}</p>}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[13px]">
-          <Fact label="Shade">{a.shade}{a.colourRef && <span className="block text-stone-400">{a.colourRef}</span>}</Fact>
+          <Fact label="Colour">{a.shade}{a.colourRef && <span className="block text-stone-400">{a.colourRef}</span>}</Fact>
           <Fact label="Approved on">{formatDateShort(a.approvedOn)}{a.saidBy && <span className="block text-stone-400">by {a.saidBy}</span>}</Fact>
           <Fact label="Fabric">{a.fabric}</Fact>
           <Fact label="Formula"><a className="text-sky-400 hover:underline" href={`/supply-chain/formulas?open=${a.formulaId}`}>{a.formula}</a></Fact>

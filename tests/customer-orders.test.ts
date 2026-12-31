@@ -24,7 +24,7 @@ describe("what is typed on a customer order", () => {
     ["a colour with no kg", { colours: [{ shadeId: "s1", kg: ["", ""] }] }, /Colour 1: enter the kg/],
     ["negative kg", { colours: [{ shadeId: "s1", kg: [-5, 10] }] }, /in kg/],
     ["words as kg", { colours: [{ shadeId: "s1", kg: ["ten", 10] }] }, /in kg/],
-    ["one shade twice", { colours: [{ shadeId: "s1", kg: [1, 1] }, { shadeId: "s1", kg: [1, 1] }] }, /Colour 2: that shade is already/],
+    ["one shade twice", { colours: [{ shadeId: "s1", kg: [1, 1] }, { shadeId: "s1", kg: [1, 1] }] }, /Colour 2: that colour is already/],
     ["a fabric nobody uses", { colours: [{ shadeId: "s1", kg: [10, null] }] }, /Fabric 2: no colour/],
     ["an unknown lab dip", { colours: [{ shadeId: "s1", labDip: "maybe", kg: [1, 1] }] }, /lab dip/],
     ["wash only with a dye", { fabrics: [{ itemId: "i1", processes: ["Wash only", "Reactive"] }, { itemId: "i2" }] }, /Wash only/],

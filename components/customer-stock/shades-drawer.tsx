@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { CustomerField, withCustomer } from "@/components/customer-field";
 import { useJob } from "@/components/use-job";
 import { CellSelect, Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { askConfirm } from "@/lib/dialogs";
@@ -48,7 +49,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
     if (!partyId) return setShades([]);
     const res = await fetch(`/api/customer-stock/shades?partyId=${partyId}`);
     const d = await res.json().catch(() => null);
-    if (Array.isArray(d)) setShades(d); else setErr(d?.error || "Could not load the shades.");
+    if (Array.isArray(d)) setShades(d); else setErr(d?.error || "Could not load the colours.");
   }, [partyId]);
   useEffect(() => { load(); }, [load]);
 
@@ -60,7 +61,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
       const d = await post("/api/customer-stock/shades", { partyId, ...read.shade, confirmSimilar });
       if (!d.shade) {
         setSaving(false);
-        if (await askConfirm(`Did you mean ${d.similar.join(" or ")}?\n\nSave "${form.name}" as a different shade anyway?`)) return add(true);
+        if (await askConfirm(`Did you mean ${d.similar.join(" or ")}?\n\nSave "${form.name}" as a different colour anyway?`)) return add(true);
         return;
       }
       if (onCreated) return onCreated(d.shade.id);
@@ -78,7 +79,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
     setSaving(true); setErr(null); setDone("");
     try {
       const d = await post("/api/customer-stock/shades/import", { partyId, text: paste, commit });
-      if (commit) { setDone(`${d.added} shade${d.added === 1 ? "" : "s"} added.`); setPaste(""); setPreview(null); await load(); }
+      if (commit) { setDone(`${d.added} colour${d.added === 1 ? "" : "s"} added.`); setPaste(""); setPreview(null); await load(); }
       else setPreview(d);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
@@ -88,16 +89,11 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
   const set = (patch: Partial<typeof blank>) => setForm(f => ({ ...f, ...patch }));
 
   return (
-    <Drawer title={onCreated ? "New shade" : "Shades"} size="xl" onClose={onClose} subtitle="The colour a customer wants: what it is matched to, its number and its name."
-      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={() => add()} saveLabel="Add shade" saveDisabled={!partyId} err={err} />}>
+    <Drawer title={onCreated ? "New colour" : "Colours"} size="xl" onClose={onClose} subtitle="The colour a customer wants: what it is matched to, its number and its name."
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={() => add()} saveLabel="Add colour" saveDisabled={!partyId} err={err} />}>
       <div className="space-y-5">
         {!given && (
-          <Field label="Customer" required>
-            <SelectField inset value={partyId} onChange={e => { setPartyId(e.target.value); setPreview(null); }}>
-              <option value="">Choose…</option>
-              {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </SelectField>
-          </Field>
+          <CustomerField required parties={parties} value={partyId} onChange={id => { setPartyId(id); setPreview(null); }} onAdded={p => setParties(ps => withCustomer(ps, p))} />
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Matched to" required className="col-span-2">
@@ -115,14 +111,14 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
               </SelectField>
             </Field>
           ) : <span />}
-          <Field label="Shade name" required hint={pantone ? "The name printed on the Pantone card, e.g. Dress Blues" : "The name on the order or swatch, e.g. Midnight Navy"}><input className={controlInset} value={form.name} onChange={e => set({ name: e.target.value })} /></Field>
+          <Field label="Colour name" required hint={pantone ? "The name printed on the Pantone card, e.g. Dress Blues" : "The name on the order or swatch, e.g. Midnight Navy"}><input className={controlInset} value={form.name} onChange={e => set({ name: e.target.value })} /></Field>
           <Field label="Judge under" hint="The light the buyer asks for">
             <SelectField inset value={form.lightSource} onChange={e => set({ lightSource: e.target.value })}>
               <option value="">Not stated</option>{LIGHT_SOURCES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
             </SelectField>
           </Field>
-          <Field label="Colour" required className="col-span-2" hint="The nearest plain colour. Prices and reports are grouped by it">
-            <div role="group" aria-label="Colour" className="flex flex-wrap gap-1.5">
+          <Field label="Basic colour" required className="col-span-2" hint="The nearest one. Prices and reports are grouped by it">
+            <div role="group" aria-label="Basic colour" className="flex flex-wrap gap-1.5">
               {COLOURS.map(c => <button key={c} type="button" aria-pressed={form.colour === c} className={chip(form.colour === c)} onClick={() => set({ colour: c })}><ShadeDot colour={c} depth={form.depth || "medium"} size={14} />{title(c)}</button>)}
             </div>
           </Field>
@@ -136,12 +132,12 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
 
         {!onCreated && partyId && (
           <>
-            {may("shade_edit") && <><Field label="Import from Excel" hint="One row per shade, in this order: shade name, depth, Pantone number, Pantone letters, other standard, its number, colour. Preview before saving.">
+            {may("shade_edit") && <><Field label="Import from Excel" hint="One row per colour, in this order: colour name, depth, Pantone number, Pantone letters, other standard, its number, basic colour. Preview before saving.">
               <textarea className={`${controlInset} h-28 font-mono`} value={paste} onChange={e => { setPaste(e.target.value); setPreview(null); }} />
             </Field>
             <div className="flex gap-3 text-[13px]">
               <button type="button" disabled={!paste.trim() || saving} onClick={() => runImport(false)} className="text-sky-400 hover:underline disabled:opacity-40">Preview</button>
-              {preview && <button type="button" disabled={!toAdd || saving} onClick={() => runImport(true)} className="text-emerald-400 hover:underline disabled:opacity-40">Add {toAdd} shade{toAdd === 1 ? "" : "s"}</button>}
+              {preview && <button type="button" disabled={!toAdd || saving} onClick={() => runImport(true)} className="text-emerald-400 hover:underline disabled:opacity-40">Add {toAdd} colour{toAdd === 1 ? "" : "s"}</button>}
             </div></>}
             {preview && (
               <ul className="text-[12px] space-y-0.5">
@@ -160,7 +156,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
                 <li key={s.id} className="flex flex-wrap items-center gap-3 py-1.5 text-stone-300">
                   <ShadeDot colour={s.colour} depth={s.depth} />
                   <span className="min-w-[9rem] flex-1">{s.name}<span className="block text-[12px] text-stone-500">{colourRef(s) ?? "No number"}</span></span>
-                  <span className="w-28"><CellSelect aria-label={`Colour of ${s.name}`} value={s.colour ?? ""} disabled={!may("shade_edit")} onChange={e => correct(s, { colour: e.target.value })}>
+                  <span className="w-28"><CellSelect aria-label={`Basic colour of ${s.name}`} value={s.colour ?? ""} disabled={!may("shade_edit")} onChange={e => correct(s, { colour: e.target.value })}>
                     <option value="">Not set</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}
                   </CellSelect></span>
                   <span className="w-24"><CellSelect aria-label={`Depth of ${s.name}`} value={s.depth} disabled={!may("shade_edit")} onChange={e => correct(s, { depth: e.target.value })}>
@@ -171,7 +167,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
                   </CellSelect></span>
                 </li>
               ))}
-              {!shades.length && <li className="py-2 text-stone-500">No shades yet.</li>}
+              {!shades.length && <li className="py-2 text-stone-500">No colours yet.</li>}
             </ul>
           </>
         )}

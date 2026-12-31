@@ -55,7 +55,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
   useEffect(() => {
     if (!head.partyId) return setShades([]);
     fetch(`/api/customer-stock/receiving-options?partyId=${head.partyId}`).then(r => r.json())
-      .then(d => { setShades(d?.shades ?? []); if (d?.weightLimitPct != null) setLimit(d.weightLimitPct); }).catch(() => setErr("Could not load shades."));
+      .then(d => { setShades(d?.shades ?? []); if (d?.weightLimitPct != null) setLimit(d.weightLimitPct); }).catch(() => setErr("Could not load colours."));
   }, [head.partyId]);
 
   const set = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
@@ -138,7 +138,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                       <option value="">Choose…</option>{items.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </SelectField>
                   </Field>
-                  <Field label="Shade" required>
+                  <Field label="Colour" required>
                     <SelectField inset value={l.shadeId} onChange={e => set(i, { shadeId: e.target.value })}>
                       <option value="">Choose…</option>{shades.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </SelectField>
@@ -166,7 +166,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                   {l.lot && (
                     <div className="grid grid-cols-2 gap-3">
                       <div className="text-[13px] text-stone-200">
-                        <span className="font-mono">{l.lot.lotNo}</span> · {l.lot.itemName} · {l.lot.shade ?? "no shade recorded"}
+                        <span className="font-mono">{l.lot.lotNo}</span> · {l.lot.itemName} · {l.lot.shade ?? "no colour recorded"}
                         <div className="text-[12px] text-stone-500">Delivered {fmt.qty(l.lot.delivered)} kg, returned earlier {fmt.qty(l.lot.returned)} kg. <button type="button" className={link} onClick={() => set(i, { lot: null, deliveryLineId: "" })}>Change</button></div>
                       </div>
                       <Field label="Delivery it came back from">

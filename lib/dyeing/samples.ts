@@ -45,9 +45,9 @@ export function readSample(raw: SampleInput): { sample: Sample } | { error: stri
     customerRef: text(raw?.customerRef), neededBy: text(raw?.neededBy), note: text(raw?.note),
   };
   if (!isCalendarDay(s.receivedDate)) return { error: "Give the day it was received." };
-  if (given(raw?.shadeId) && !s.shadeId) return { error: "Choose the shade from the list." };
+  if (given(raw?.shadeId) && !s.shadeId) return { error: "Choose the colour from the list." };
   if (hasFabric && given(raw?.itemId) && !s.itemId) return { error: "Choose the fabric from the list." };
-  if (!s.shadeId && !s.colour) return { error: "Say which colour the customer wants: choose a shade, or describe it." };
+  if (!s.shadeId && !s.colour) return { error: "Say which colour the customer wants: choose one, or describe it." };
   if (s.shadeId) s.colour = null;   // the shade record says it
   if (s.neededBy && !isCalendarDay(s.neededBy)) return { error: "Needed by is not a real day." };
   if (s.neededBy && s.neededBy < s.receivedDate) return { error: "Needed by is before the day it was received." };

@@ -90,11 +90,11 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
           {busy && <p role="status" className="text-[13px] text-stone-300">{busy}</p>}
           {state.status !== "Done" && <Field label="Operator" hint="Kept on this device"><input className={controlInset} value={operator} onChange={e => nameOperator(e.target.value)} /></Field>}
 
-          {state.status === "Running" && !state.drainedAt && !may("bath") && <p className="text-[13px] text-stone-400">In the bath: the dye master checks the shade and drains it.</p>}
+          {state.status === "Running" && !state.drainedAt && !may("bath") && <p className="text-[13px] text-stone-400">In the bath: the dye master checks the colour and drains it.</p>}
           {state.status === "Running" && !state.drainedAt && may("bath") && (
             <section className="rounded-lg border border-stone-800 p-3 space-y-3">
               <p className="text-[13px] text-stone-300"><ShadeName name={state.shadeWanted.name} colour={state.shadeWanted.colour} depth={state.shadeWanted.depth} size={16} />{state.shadeWanted.ref && ` · ${state.shadeWanted.ref}`}{state.shadeWanted.light && ` · judge under ${state.shadeWanted.light}`}</p>
-              <h3 className="text-[13px] font-semibold text-stone-100">In the bath {state.needsShade ? "· the shade must match before draining" : ""}</h3>
+              <h3 className="text-[13px] font-semibold text-stone-100">In the bath {state.needsShade ? "· the colour must match before draining" : ""}</h3>
               <div className="flex flex-wrap gap-2">
                 {RESULTS.map(([k, label]) => <button key={k} type="button" disabled={!!busy} onClick={() => act({ action: "shade", result: k })}
                   className="h-9 px-4 rounded-md text-[13px] ring-1 ring-stone-700 bg-stone-800 text-stone-200 hover:ring-stone-500">{label}</button>)}
@@ -118,7 +118,7 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
           {state.drainedAt && (state.shade.length > 0 || state.additions.length > 0 || state.overrideReason) && (
             <section className="rounded-lg border border-stone-800 p-3 space-y-1">
               <h3 className="text-[13px] font-semibold text-stone-100">Dye bath record <span className="font-normal text-stone-500">· internal, not on the customer's report</span></h3>
-              {state.shade.length > 0 && <p className="text-[12px] text-stone-400">Shade checks: {state.shade.map(c => c.note || c.result).join(", ")}</p>}
+              {state.shade.length > 0 && <p className="text-[12px] text-stone-400">Colour checks: {state.shade.map(c => c.note || c.result).join(", ")}</p>}
               {state.additions.map((a, i) => <p key={i} className="text-[12px] text-stone-300">Added {fmt.qty(a.qty)} {a.baseUom} {a.itemName}</p>)}
               {state.overrideReason && <p className="text-[12px] text-amber-400">Drained without a match: {state.overrideReason}</p>}
             </section>

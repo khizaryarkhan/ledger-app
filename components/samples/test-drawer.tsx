@@ -113,7 +113,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
               {doubt && <p className="text-[12px] text-amber-400">{doubt}</p>}
               {changing && <p className={t.secondary}>This changes the fabric from {now.name}. What it was received as stays on record.</p>}
               {asksOrder && (
-                <Field label={`Order ${lot!.order!.orderNo} was for ${now.name}`} required hint={lines.length ? undefined : "No open order of this customer asks for this fabric in this shade"}>
+                <Field label={`Order ${lot!.order!.orderNo} was for ${now.name}`} required hint={lines.length ? undefined : "No open order of this customer asks for this fabric in this colour"}>
                   <SelectField inset value={f.order} onChange={e => set({ order: e.target.value })}>
                     <option value="">Where do they belong now?</option>
                     {lines.map(l => <option key={l.id} value={l.id}>Order {l.customerRef ?? l.orderNo}, {fmt.weight(l.toCome)} kg to come</option>)}

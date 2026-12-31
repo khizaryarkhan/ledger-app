@@ -164,7 +164,7 @@ async function main() {
       check("Warn: the lab is told, and dyeing may go on", (await lotIn(w)).labNeed === "no_approval" && (await mk(w)).labDip === null);
       await rule("hold");
       const h = await bulk(plain);
-      check("Hold: it cannot be called approved in passing", /No approved shade/.test(await refused(mk(h, { labDip: "approved" }))));
+      check("Hold: it cannot be called approved in passing", /No approved colour/.test(await refused(mk(h, { labDip: "approved" }))));
       const waits = await mk(h);
       check("Hold: the dye lot waits", waits.labDip === "pending");
       const cut = await sample({ colour: undefined, shadeId: plain }), cd = await L.addDip(orgId, cut.id, dip(7), null);

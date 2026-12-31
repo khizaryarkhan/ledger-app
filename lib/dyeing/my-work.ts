@@ -99,11 +99,11 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   }
   for (const g of f.waiting) {
     tone = toneOf(g);
-    add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.${g.lab ? ` ${LAB_NEED_TEXT[g.lab.need]}` : ""}`, "Make the dye lot", { kind: "lot", group: g.key });
+    add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No colour given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.${g.lab ? ` ${LAB_NEED_TEXT[g.lab.need]}` : ""}`, "Make the dye lot", { kind: "lot", group: g.key });
     // Bulk fabric that is already here holds up a delivery. A sample of the same shade already with the lab is its one line there.
     const x = g.lab;
     if (!x || (x.need === "no_approval" && f.samples.some(s => s.partyId === x.partyId && !!s.shadeId && s.shadeId === x.shadeId && ["test", "formula", "send", "answer"].includes(s.stage)))) continue;
-    const title = `${g.shade ?? "No shade given"} for ${g.partyName}`, said = `${x.itemName}, already received. ${LAB_NEED_TEXT[x.need]}${x.note ? ` "${x.note}"` : ""}`;
+    const title = `${g.shade ?? "No colour given"} for ${g.partyName}`, said = `${x.itemName}, already received. ${LAB_NEED_TEXT[x.need]}${x.note ? ` "${x.note}"` : ""}`;
     if (x.need === "looks_different") add("lab", `fabric:${x.lotId}`, g.expectedDate, title, said, "Test the fabric", { kind: "go", href: `/supply-chain/customer-stock?test=${x.lotId}` });
     else add("lab", `fabric:${x.lotId}`, g.expectedDate, title, said, "Take a cutting", { kind: "go", href: `/supply-chain/samples?new=1&party=${x.partyId}&shade=${x.shadeId ?? ""}&fabric=${x.itemId}` });
   }
@@ -139,7 +139,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
       add("machine", b.id, b.plannedStart, name, `${who} ${b.formula ? (b.weighed ? "Weighed." : "Not weighed yet.") : "No formula yet."}`, "Start", { kind: "start", batchId: b.id });
     }
     if (b.status === "Running" && !b.dyeLotId) add("machine", b.id, b.promisedDate ?? null, name, `${who} Running.`, "Finish", { kind: "go", href: station("machine", b) });
-    if (atStation(b, "shade")) add("dyemaster", b.id, b.promisedDate ?? null, name, `${who} In the bath: check the shade, then drain.`, "Check the shade", { kind: "work", batchId: b.id }, b.quality === "Hold" || b.quality === "Failed" ? "stopped" : undefined);
+    if (atStation(b, "shade")) add("dyemaster", b.id, b.promisedDate ?? null, name, `${who} In the bath: check the colour, then drain.`, "Check the colour", { kind: "work", batchId: b.id }, b.quality === "Hold" || b.quality === "Failed" ? "stopped" : undefined);
     if (atStation(b, "finishing")) add("finishing", b.id, b.promisedDate ?? null, name, `${who} Drained: record the finishing steps.`, "Record steps", { kind: "work", batchId: b.id });
     // A dye lot is checked once for all its batches, through its testing report (above).
     if (atStation(b, "inspection") && !b.dyeLotId) add("quality", b.id, b.promisedDate ?? null, name, `${who} Finished and not checked.`, "Check", { kind: "go", href: station("inspection", b) }, b.quality === "Hold" ? "stopped" : undefined);

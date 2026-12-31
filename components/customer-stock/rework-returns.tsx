@@ -69,7 +69,7 @@ export function ReworkReturnsPage() {
     { key: "customer", label: "Customer", sort: r => r.ret.partyName, filter: { kind: "multi", value: r => r.ret.partyName } },
     { key: "received", label: "Received", sort: r => r.ret.receivedDate, descFirst: true },
     { key: "lot", label: "Lot", sort: r => r.lotNo, filter: { kind: "text", value: r => `${r.lotNo ?? ""} ${r.sourceLotNo ?? ""}` } },
-    { key: "item", label: "Material and shade", sort: r => r.itemName, filter: { kind: "text", value: r => `${r.itemName} ${r.shade ?? ""}` } },
+    { key: "item", label: "Material and colour", sort: r => r.itemName, filter: { kind: "text", value: r => `${r.itemName} ${r.shade ?? ""}` } },
     { key: "kg", label: "Returned kg", align: "right", sort: r => r.weight, descFirst: true, sum: r => (r.at === "void" ? 0 : r.weight), sumFormat: n => fmt.weight(n) },
     { key: "reason", label: "Reason", sort: r => r.reason, filter: { kind: "multi", value: r => r.reason } },
     { key: "fault", label: "Fault", sort: r => faultLabel(r.fault), filter: { kind: "multi", value: r => faultLabel(r.fault) } },

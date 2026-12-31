@@ -52,7 +52,7 @@ describe("My Work", () => {
   const lab = (f: WorkFacts) => workTasks(f).filter(t => t.role === "lab");
   it("the lab is asked for a cutting, and the planner is told", () => {
     expect(lab(facts())[0].button).toBe("Take a cutting");
-    expect(workTasks(facts()).find(t => t.role === "planner")!.detail).toContain("No approved shade");
+    expect(workTasks(facts()).find(t => t.role === "planner")!.detail).toContain("No approved colour");
   });
   it("once its sample is with the lab, that is the only line", () => {
     const s = { id: "s", sampleNo: "SMP-1", partyId: "P", partyName: "MSQ", shadeId: "S", colour: "Navy", answered: 0, sentOn: null, stage: "formula" as const, statedFabric: null, fabric: null, neededBy: null };

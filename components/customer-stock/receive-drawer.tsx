@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Plus, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
+import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo";
 import { fmt, localToday } from "@/lib/format";
@@ -98,7 +99,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
   const loadOptions = useCallback(async (partyId: string) => {
     const res = await fetch(`/api/customer-stock/receiving-options?partyId=${partyId}`);
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.shades) { setErr(data?.error || "Could not load shades and limits."); return null; }
+    if (!res.ok || !data?.shades) { setErr(data?.error || "Could not load colours and limits."); return null; }
     setOpts({ ...data, orderLines: data.orderLines ?? [], approved: data.approved ?? [] });
     return (data.orderLines ?? []) as OpenOrderLine[];
   }, []);
@@ -116,7 +117,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
       filled.current = true;
       const mine = all.filter(o => o.orderId === against.orderId && (!against.colourId || o.colourId === against.colourId) && o.toCome > 0);
       if (mine.length) setLines(mine.map(o => fromOrder(o, localToday()))); else setErr("All the fabric of this order has already arrived.");
-    }).catch(() => setErr("Could not load shades and limits."));
+    }).catch(() => setErr("Could not load colours and limits."));
   }, [head.partyId, loadOptions, against]);
 
   const set = (idx: number, patch: Partial<Line>) => setLines(ls => ls.map((l, i) => i === idx ? { ...l, ...patch } : l));
@@ -215,12 +216,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
             <input className={controlInset} value={scan} disabled={scanning} placeholder="CA-…" onChange={e => setScan(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addCard(scan); } }} />
           </Field>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <Field label="Customer" required>
-              <SelectField inset value={head.partyId} onChange={e => chooseExporter(e.target.value)}>
-                <option value="">Choose…</option>
-                {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </SelectField>
-            </Field>
+            <CustomerField required parties={parties} value={head.partyId} onChange={chooseExporter} onAdded={p => setParties(ps => withCustomer(ps, p))} />
             <Field label="Customer order" hint={!head.partyId || orders.length ? "Fills the lines below" : "No order of this customer is waiting for fabric"}>
               <SelectField inset value="" disabled={!orders.length} onChange={e => { if (e.target.value) fillFrom(e.target.value); }}>
                 <option value="">{orders.length ? "Fill from an order…" : "None open"}</option>
@@ -262,7 +258,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                   {!l.more && (
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[13px] font-medium text-stone-100">{itemById.get(l.itemId)?.name ?? "Fabric"} <span className="text-stone-300">· {opts.shades.find(s => s.id === l.shadeId)?.name ?? "shade"}</span></p>
+                        <p className="text-[13px] font-medium text-stone-100">{itemById.get(l.itemId)?.name ?? "Fabric"} <span className="text-stone-300">· {opts.shades.find(s => s.id === l.shadeId)?.name ?? "colour"}</span></p>
                         <p className="text-[12px] text-stone-400">{[...l.processes, ...l.finishes, l.reqGsm && `${l.reqGsm} gsm`, l.reqWidth && `${l.reqWidth}" ${l.reqWidthForm}`, l.styleNo && `style ${l.styleNo}`].filter(Boolean).join(" · ")}</p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
@@ -279,7 +275,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                         {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
                       </SelectField>
                     </Field>
-                    <Field label="Shade" required hint={head.partyId ? <button type="button" className={link} onClick={() => setNewShadeFor(idx)}>New shade</button> : "Choose the customer first"}>
+                    <Field label="Colour" required hint={head.partyId ? <button type="button" className={link} onClick={() => setNewShadeFor(idx)}>New colour</button> : "Choose the customer first"}>
                       <SelectField inset value={l.shadeId} onChange={e => choose(idx, { shadeId: e.target.value, dyeLotNo: "" })}>
                         <option value="">Choose…</option>
                         {opts.shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}

@@ -121,7 +121,7 @@ export function DyeLotDetail({ id }: { id: string }) {
     if (!res.ok || !lot) { say(d?.error || "Could not load received lines", "error"); return; }
     const fit = (d.waiting as ReceivedLine[]).filter(l => l.partyId === lot.partyId && (!l.shadeId || l.shadeId === lot.shadeId)
       && !lot.lines.some(x => x.lotId === l.lotId));
-    if (!fit.length) { say("Nothing else of this customer and shade is waiting for a lot.", "error"); return; }
+    if (!fit.length) { say("Nothing else of this customer and colour is waiting for a lot.", "error"); return; }
     setAdding(fit);
   }
 
@@ -260,7 +260,7 @@ export function DyeLotDetail({ id }: { id: string }) {
                         </>}
                       </>}
                       {b.formula && <a href={`/print/weigh-out/${b.id}`} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">Weigh-out sheet</a>}
-                      {b.status !== "Planned" && <button type="button" onClick={() => setWorking(b.id)} className="text-sky-400 hover:underline">{b.status === "Done" ? "Steps" : b.drainedAt ? "Finishing" : "Shade and steps"}</button>}
+                      {b.status !== "Planned" && <button type="button" onClick={() => setWorking(b.id)} className="text-sky-400 hover:underline">{b.status === "Done" ? "Steps" : b.drainedAt ? "Finishing" : "Colour and steps"}</button>}
                     </div>
                   )}
                 </div>

@@ -108,7 +108,7 @@ export function CustomerStockRegister() {
     { key: "recv", label: "Received qty", align: "right", sort: r => r.received, descFirst: true },
     { key: "rem", label: "On hand", align: "right", sort: r => r.remaining, descFirst: true, sum: r => r.remaining, sumFormat: n => fmt.weight(n) },
     { key: "pk", label: "Packages", align: "right", sort: r => r.packageCount ?? 0 },
-    { key: "shade", label: "Shade", sort: r => r.card?.shade ?? "", filter: { kind: "text", value: r => [r.card?.shade, r.card?.wash].filter(Boolean).join(" ") } },
+    { key: "shade", label: "Colour", sort: r => r.card?.shade ?? "", filter: { kind: "text", value: r => [r.card?.shade, r.card?.wash].filter(Boolean).join(" ") } },
     { key: "dye", label: "Dye lot", sort: r => r.receiving?.dyeLot ?? "", filter: { kind: "text", value: r => r.receiving?.dyeLot ?? "" } },
     { key: "due", label: "Expected Completion Date", sort: r => r.card?.promisedDate ?? "9999" },
   ], []);
@@ -169,7 +169,7 @@ export function CustomerStockRegister() {
   return (
     <ListPage>
       <ListPageHeader title="Receive goods" subtitle="Goods your customers sent you, by lot. They stay the customer's and never appear on your books.">
-        {may("shade") && <button type="button" onClick={() => setShadesOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Shades</button>}
+        {may("shade") && <button type="button" onClick={() => setShadesOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Colours</button>}
         {may("setup") && <button type="button" onClick={() => setSettingsOpen(true)} className="h-8 px-3 rounded-md text-[12px] ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100">Receiving settings</button>}
         {may("receive") && <Button icon={PackagePlus} onClick={() => setReceiving(true)}>Receive goods</Button>}
       </ListPageHeader>
@@ -186,7 +186,7 @@ export function CustomerStockRegister() {
         <>
           <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-stone-800 bg-stone-950 shrink-0 flex-wrap">
             <StatusTabs label="Goods to show" tabs={tabs} value={view} onChange={setView} />
-            <ListSearch value={q} onChange={setQ} placeholder={view === "receipts" ? "Search receipt, customer…" : "Search lot, customer, shade…"} />
+            <ListSearch value={q} onChange={setQ} placeholder={view === "receipts" ? "Search receipt, customer…" : "Search lot, customer, colour…"} />
           </div>
           {view === "receipts" ? (
             <ReceiptsTable receipts={receiptsFound} lotsOn={id => lots.filter(l => receiptOf(l) === id).length} onOpen={showReceipt} onPhoto={addPhoto} onVoid={voidReceipt} />
@@ -202,7 +202,7 @@ export function CustomerStockRegister() {
           {sel.count > 0 && (
             <ListSelectionBar onClear={sel.clear} summary={<>{sel.count} lot{sel.count === 1 ? "" : "s"} selected</>}>
               {may("plan") && <Button icon={Palette} disabled={!lotOk} onClick={() => setMaking(pickedLines)}
-                title={lotOk ? undefined : "Choose goods of one customer and one shade that still need a dye lot"}>Make dye lot</Button>}
+                title={lotOk ? undefined : "Choose goods of one customer and one colour that still need a dye lot"}>Make dye lot</Button>}
               {may("plan") && <Button variant="secondary" icon={Cog} disabled={!pickedOk || !pickedFree} onClick={() => setPlanning(toPlan(picked))}
                 title={!pickedFree ? "Goods in a dye lot are planned from the dye lot" : pickedOk ? undefined : "Choose open lots of one item for one customer"}>Plan without a dye lot</Button>}
               <Button variant="secondary" icon={Tag} onClick={() => window.open(`/print/lot-labels?lotIds=${picked.map(p => p.id).join(",")}`, "_blank", "noopener")}

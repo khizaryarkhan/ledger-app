@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, DrawerFooter, Field, Section, SelectField, cell, controlInset, th, t } from "@/components/form-kit";
+import { CustomerField, withCustomer } from "@/components/customer-field";
 import { askConfirm } from "@/lib/dialogs";
 import { formatDate, localToday } from "@/lib/format";
 import { BASIS_LABEL, TRIAL_DECISIONS, canEditFormula } from "@/lib/formulas/formula";
@@ -41,6 +42,9 @@ export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged
   const [loading, setLoading] = useState(!!id);
   const [f, setF] = useState({ code: "", name: "", partyId: "", baseMaterial: "", reference: "", mediumRatio: "", processNotes: "" });
   const [lines, setLines] = useState<Line[]>([blank()]);
+  // Customers added from here, until the list behind is loaded again.
+  const [added, setAdded] = useState<Party[]>([]);
+  const shown = added.reduce(withCustomer, parties);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [trial, setTrial] = useState({ sampleRef: "", sentDate: localToday(), notes: "" });
@@ -130,12 +134,7 @@ export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged
               <Field label="Name" required><input className={controlInset} value={f.name} disabled={!editable} onChange={e => set("name", e.target.value)} autoFocus={!full} /></Field>
               {!full ? <Field label="Code" hint="Leave empty for the next number."><input className={controlInset} value={f.code} onChange={e => set("code", e.target.value)} /></Field>
                 : <Field label="Code"><input className={controlInset} value={f.code} disabled /></Field>}
-              <Field label="Customer" hint="Empty = usable for anyone.">
-                <SelectField inset value={f.partyId} disabled={!editable} onChange={e => set("partyId", e.target.value)}>
-                  <option value="">Any customer</option>
-                  {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </SelectField>
-              </Field>
+              <CustomerField empty="Any customer" hint="Empty = usable for anyone." parties={shown} value={f.partyId} disabled={!editable} onChange={id => set("partyId", id)} onAdded={p => setAdded(a => [...a, p])} />
               <Field label="Colour reference" hint="Such as 19-4024 TCX"><input className={controlInset} value={f.reference} disabled={!editable} onChange={e => set("reference", e.target.value)} /></Field>
               <Field label="Fabric" hint="The fabric it was made for"><input className={controlInset} value={f.baseMaterial} disabled={!editable} onChange={e => set("baseMaterial", e.target.value)} /></Field>
               <Field label="Liquor ratio, 1 to" hint="Litres of bath for 1 kg of fabric. Needed for amounts per litre."><input inputMode="decimal" className={controlInset} value={f.mediumRatio} disabled={!editable} onChange={e => set("mediumRatio", e.target.value)} placeholder="e.g. 10" /></Field>

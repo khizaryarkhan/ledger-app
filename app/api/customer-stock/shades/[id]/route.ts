@@ -10,7 +10,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "customer_stock");
   if (modErr) return modErr;
-  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change a shade", 403);
+  if (!canPostInventoryTxn(role)) return bad("You don't have permission to change a colour", 403);
   const body = await readJson(req);
   return run("shade", () => updateShade(orgId!, params.id, body));
 }

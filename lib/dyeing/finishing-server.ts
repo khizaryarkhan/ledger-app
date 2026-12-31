@@ -168,7 +168,7 @@ export async function correctFinished(orgId: string, batchId: string, input: { l
 
 export async function recordShade(orgId: string, batchId: string, input: { result?: unknown; note?: unknown }, actorId: string | null) {
   const b = await batchOf(orgId, batchId);
-  if (b.status !== "Running" || b.drainedAt) fail("The shade is checked while the batch is in the bath.");
+  if (b.status !== "Running" || b.drainedAt) fail("The colour is checked while the batch is in the bath.");
   const kind = String(input.result);
   const map: Record<string, string> = { match: "Pass", topup: "Fail", hold: "Hold", reject: "Fail" };
   if (!map[kind]) fail("Choose Match, Top-up, Hold or Reject.");
@@ -203,8 +203,8 @@ export async function drain(orgId: string, batchId: string, isAdmin: boolean, ov
   let reason: string | null = null;
   if (state.needsShade && !state.matched) {
     reason = text(overrideReason, 255);
-    if (!isAdmin) fail("The wet shade has not been passed. Record a Match first, or ask a supervisor.");
-    if (!reason) fail("The wet shade has not been passed. Give a reason to drain anyway.");
+    if (!isAdmin) fail("The colour in the bath has not been passed. Record a Match first, or ask a supervisor.");
+    if (!reason) fail("The colour in the bath has not been passed. Give a reason to drain anyway.");
   }
   // The route each line was on is kept, so a later change to the rules cannot move the finishing steps.
   const state2 = await dyeLotDetail(orgId, (await batchOf(orgId, batchId)).dyeLotId);

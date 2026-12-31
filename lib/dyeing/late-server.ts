@@ -85,7 +85,7 @@ export async function lateForecast(orgId: string, today: unknown, tzRaw: unknown
     }];
   });
   const goods = groupWaiting(board.waiting).map((g): LateJob => ({
-    key: `goods:${g.key}`, kind: "goods", href: "/supply-chain/my-work?role=planner", name: g.orders[0] ? `Order ${g.orders[0]}` : g.gatePasses[0] ? `Gate pass ${g.gatePasses[0]}` : "Received goods", customer: g.partyName, shade: g.shade ?? "No shade given",
+    key: `goods:${g.key}`, kind: "goods", href: "/supply-chain/my-work?role=planner", name: g.orders[0] ? `Order ${g.orders[0]}` : g.gatePasses[0] ? `Gate pass ${g.gatePasses[0]}` : "Received goods", customer: g.partyName, shade: g.shade ?? "No colour given",
     colour: g.colour, depth: g.depth, form: null, kg: g.kg, due: g.expectedDate, labDipPending: g.lines.some(l => l.order?.labDip === "pending" || (!!l.labNeed && l.approvalRule === "hold")), undyedKg: g.kg, parts: [],
   }));
   const orders = board.ordered.map((o): LateJob => ({

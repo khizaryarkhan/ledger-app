@@ -39,7 +39,7 @@ const css = `
   @media print{html,body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}
 `;
 
-const STAGES = ["Weigh-out", "Dyeing", "Shade check", "Wash", "Dry", "Inspection"];
+const STAGES = ["Weigh-out", "Dyeing", "Colour check", "Wash", "Dry", "Inspection"];
 
 export function JobCardSheet({ data }: { data: JobCardData }) {
   const bc = lotBarcode(data.lotNo);
@@ -59,7 +59,7 @@ export function JobCardSheet({ data }: { data: JobCardData }) {
           ) : <div className="hr">{data.lotNo}</div>}
         </div>
         <div className="big">
-          <div><b className="k">Shade</b><span className="v">{data.card.shade ?? "—"}</span></div>
+          <div><b className="k">Colour</b><span className="v">{data.card.shade ?? "—"}</span></div>
           <div><b className="k">Wash</b><span className="v">{data.card.wash ?? "—"}</span></div>
           <div><b className="k">Expected Completion Date</b><span className="v">{data.card.promisedDate ? formatDate(data.card.promisedDate) : "—"}</span></div>
         </div>
