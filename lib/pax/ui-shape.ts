@@ -4,6 +4,9 @@
 
 /** A change the model proposed, as the screen draws it. `body` is what will actually be sent. */
 import { isAccountingSystemWrite, isSensitiveRoute } from "@/lib/mcp/policy";
+import { AGENTS } from "@/lib/pax/dyeing/agents";
+import { REPORT_REQUEST, type AgentId, type ReportRequest } from "@/lib/pax/dyeing/catalog";
+import type { Report } from "@/lib/pax/dyeing/engine";
 import { describeRequest, lookupLabel, titleFor } from "@/lib/pax/plain-request";
 
 export interface UiAction {
@@ -24,7 +27,9 @@ export type UiBlock =
   | { kind: "user"; text: string }
   | { kind: "tool"; label: string }
   | { kind: "assistant"; text: string }
-  | ({ kind: "action" } & UiAction);
+  | ({ kind: "action" } & UiAction)
+  /** A dye house report: the request, never the figures. The screen works it out again, under today's access. */
+  | { kind: "dyeing"; request: ReportRequest; report?: Report };
 
 const MAX_LABEL = 90;
 
@@ -60,6 +65,7 @@ export function toolLabel(name: string, rawArgs: unknown): string {
   if (name === "prepare_journal") return "Prepared: journal";
   if (name === "prepare_project") return "Prepared: projects";
   if (name === "prepare_document") return `Prepared: ${typeof args.type === "string" ? args.type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase() : "document"}`.slice(0, MAX_LABEL);
+  if (name === "ask_dyeing_agents") return `Asked ${(Array.isArray(args.tasks) ? args.tasks : []).map((t) => AGENTS[(t as { agent: AgentId })?.agent]?.name).filter(Boolean).join(" and ") || "the dye house agents"}`.slice(0, MAX_LABEL);
   if (name === "bible") return "Checked how the app works";
   if (name === "whoami") return "Checked who you are";
   return name.slice(0, MAX_LABEL);
@@ -83,7 +89,8 @@ export function toUiBlocks(rows: { message: unknown; createdAt?: Date | string }
     if (r.createdAt !== undefined) flush(+new Date(r.createdAt));
     const m = r.message as { role?: string; content?: unknown; tool_calls?: { function?: { name?: string; arguments?: unknown } }[] } | null;
     if (!m) continue;
-    if (m.role === "user" && typeof m.content === "string") out.push({ kind: "user", text: m.content });
+    if (m.role === "report") { const p = REPORT_REQUEST.safeParse(m.content); if (p.success) out.push({ kind: "dyeing", request: p.data }); }
+    else if (m.role === "user" && typeof m.content === "string") out.push({ kind: "user", text: m.content });
     else if (m.role === "assistant") {
       for (const c of m.tool_calls ?? []) if (c.function?.name) out.push({ kind: "tool", label: toolLabel(c.function.name, c.function.arguments) });
       if (typeof m.content === "string" && m.content.trim()) out.push({ kind: "assistant", text: m.content });

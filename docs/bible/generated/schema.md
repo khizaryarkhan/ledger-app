@@ -2906,6 +2906,21 @@ Customer delivery addresses (0141): where a customer takes delivery (stores, dis
 - fk org_id → organisations.id
 - fk user_id → users.id
 
+### pax_feedback
+- id: uuid pk NN
+- org_id: uuid NN
+- user_id: uuid NN
+- conversation_id: uuid
+- verdict: varchar(8) NN — right | wrong
+- note: varchar(1000)
+- question: text NN
+- answer: text NN
+- requests: jsonb — the reports behind it: requests, never figures
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk user_id → users.id
+- fk conversation_id → pax_conversations.id
+
 ### pax_messages
 - id: uuid pk NN
 - conversation_id: uuid NN

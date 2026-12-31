@@ -11,6 +11,7 @@ import { checkApiPath } from "@/lib/mcp/policy";
 import { hasModule, moduleForApi, MODULES, MODULE_KEYS } from "@/lib/modules";
 import { createAskLines } from "./create-profiles";
 import { CREATE_ASK_INTRO, CHANGE_RECIPES, CHANGE_RULES, EMAIL_RECIPE_PREFIX, ENTRY_RULES, EXPLORE_RULES, GLOSSARY, PRESENTATION_RULES, RECIPES, REPORTING_RULES } from "./knowledge";
+import { ORCHESTRATOR_RULES } from "./dyeing/agents";
 import { IDENTITY_RULE } from "./identity";
 
 type Route = { path: string; methods: readonly string[]; params?: readonly string[]; body?: readonly string[] };
@@ -88,6 +89,8 @@ export interface PromptInput {
   canEmail?: boolean;
   /** Where the organisation's books are kept: the provider is the book of record when it is not "native". */
   booksIn?: "quickbooks" | "xero" | "sage" | "native";
+  /** The organisation has the Dyeing Suite: dyeing questions go to its agents. */
+  dyeing?: boolean;
   /** True when the platform's built-in model answers: it is told its brand and not to name what is underneath. */
   builtIn?: boolean;
   /** One line per lookup made earlier in this conversation (the data itself is never kept). */
@@ -149,6 +152,7 @@ export function buildSystemPrompt(i: PromptInput): string {
     "You answer questions about the user's own organisation by reading its data through your tools. Everything you read is read as the signed-in user, so you can only see what their role allows.",
     ...(i.builtIn ? [IDENTITY_RULE] : []),
     abilities(i),
+    ...(i.dyeing ? ["", "Dye house questions:", ...ORCHESTRATOR_RULES.map((r) => `- ${r}`)] : []),
     "",
     "About this conversation:",
     `- User: ${i.userName || "unknown"} (role: ${i.role})`,

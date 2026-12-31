@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ANALYZE_BODY } from "@/lib/pax/analyze-schema";
 import { bandLabels, crosstabReceivables } from "@/lib/pax/analysis-grid";
 import type { ArRow } from "@/lib/pax/analysis";
-import { describeDefinition, pickSaveable, type SavedDefinition } from "@/lib/pax/saved-reports";
+import { describeDefinition, pickSaveable, type AnalyzeDefinition, type SavedDefinition } from "@/lib/pax/saved-reports";
 
 const row = (customer: string, days: number, amount: number, currency = "USD"): ArRow => ({
   txnId: `${customer}-${days}-${amount}`, customerId: customer, customer, project: null, txnType: "Invoice", txnNumber: "X", txnDate: "2026-01-01", dueDate: "2026-01-01",
@@ -99,7 +99,7 @@ describe("the definition may ask for the grid, and nothing odd", () => {
     ]) expect(ok(b), JSON.stringify(b)).toBe(false);
   });
   it("is described in words", () => {
-    const d = (body: Record<string, unknown>): SavedDefinition => ({ v: 1, body: body as SavedDefinition["body"], dates: "rolling" });
+    const d = (body: Record<string, unknown>): AnalyzeDefinition => ({ v: 1, body: body as AnalyzeDefinition["body"], dates: "rolling" });
     expect(describeDefinition(d({ dataset: "receivables", groupBy: "customer", across: "age" }))).toBe("Receivables by customer, by age band");
     expect(describeDefinition(d({ dataset: "receivables", groupBy: "customer" }))).toBe("Receivables by customer");
   });
@@ -116,7 +116,7 @@ describe("a Save offer is made only when the whole answer is ONE analyze lookup"
   it("one successful analyze: offered, exactly as it ran", () => {
     const r = pickSaveable([call("whoami"), call("analyze", grid)]);
     expect(r).toHaveLength(1);
-    expect(r[0].definition.body).toEqual(grid);
+    expect((r[0].definition as AnalyzeDefinition).body).toEqual(grid);
     expect(r[0].about).toBe("Receivables by customer, by age band");
   });
   it("two analyze lookups for one answer: no offer (the saved recipe would not be the answer)", () => {

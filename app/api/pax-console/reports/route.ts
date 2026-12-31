@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
     const [row] = await db.insert(paxSavedReports).values({
       orgId: orgId!, ownerUserId: userId, title: parsed.value.title, definition: parsed.value.definition as any,
     }).returning({ id: paxSavedReports.id });
-    await logEvent({ orgId: orgId!, eventType: "pax_report_saved", actorId: userId, meta: { reportId: row.id, dataset: parsed.value.definition.body.dataset, dates: parsed.value.definition.dates } });
+    await logEvent({ orgId: orgId!, eventType: "pax_report_saved", actorId: userId, meta: { reportId: row.id, dataset: parsed.value.definition.v === 2 ? parsed.value.definition.report.dataset : parsed.value.definition.body.dataset, dates: parsed.value.definition.dates } });
     return ok({ id: row.id, title: parsed.value.title });
   } catch (e) {
     if (isUniqueViolation(e)) return bad("You already have a report with that name. Choose another name.", 409);

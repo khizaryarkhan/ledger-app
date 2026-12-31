@@ -26,7 +26,8 @@ const isDay = (v: unknown): v is string => {
 };
 const MAX_LOADS = 5000;
 
-export async function loadReports(orgId: string, from: unknown, to: unknown) {
+/** The finished batches of a period, one by one: what Batch Reports adds up, and what PAX Intelligence reports from. */
+export async function finishedBatches(orgId: string, from: unknown, to: unknown) {
   const bad = periodError(from, to, isDay);
   if (bad) fail(bad);
   const f = String(from), t = String(to);
@@ -39,7 +40,8 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
     .where(and(inPeriod, sql`${processBatches.actualOutQty} is null`));
 
   const rows = await db.select({
-    id: processBatches.id, workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, uom: workCentres.loadUom,
+    id: processBatches.id, batchNo: processBatches.batchNo, dyeLotId: processBatches.dyeLotId, operator: processBatches.operator, consumedAt: processBatches.consumedAt, snapshot: processBatches.formulaSnapshot,
+    workCentreId: processBatches.workCentreId, machine: workCentres.name, maxLoad: workCentres.maxLoad, uom: workCentres.loadUom,
     customerId: processBatches.ownerPartyId, customerName: parties.name, formulaSnapshot: processBatches.formulaSnapshot,
     formulaCode: formulas.code, formulaReference: formulas.reference, formulaName: formulas.name,
     rerunReason: processBatches.rerunReason, rerunOfId: processBatches.rerunOfId, reworkLineId: processBatches.reworkLineId, inQty: processBatches.actualInQty, outQty: processBatches.actualOutQty,
@@ -71,6 +73,12 @@ export async function loadReports(orgId: string, from: unknown, to: unknown) {
       serviceCost: r.serviceCost == null ? null : num(r.serviceCost),
     };
   });
+
+  return { from: f, to: t, rows: used, facts: all, withoutFigures, truncated, limit: MAX_LOADS };
+}
+
+export async function loadReports(orgId: string, from: unknown, to: unknown) {
+  const { from: f, to: t, rows: used, facts: all, withoutFigures, truncated } = await finishedBatches(orgId, from, to);
 
   // What was added at the bath is priced from what each batch actually issued.
   const added = (v: unknown) => (Array.isArray(v) ? v as { itemId: string; qty: number }[] : []);

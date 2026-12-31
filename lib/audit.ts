@@ -40,6 +40,8 @@ export type EventType =
   | "mo_expired_lot_used"       // a manufacturing order completion consumed an expired lot (allocated with a reason)
   | "pax_proposal"            // a PAX Console model proposed a change, or the user rejected one (nothing ran)
   | "pax_consent"            // a user acknowledged that PAX Console sends data to their chosen provider
+  | "pax_agent_read"         // a dye house agent asked for a report: which agent, the exact request and the outcome (never the figures)
+  | "pax_feedback"           // a user marked an answer as right or wrong
   | "pax_turn"               // one PAX Console answer: tokens, timings, tool names and outcome (numbers only, never text)
   | "pax_report_saved"       // a user saved a PAX Console report (ids, dataset, date mode only)
   | "pax_report_run"         // a saved report was refreshed (ids, dataset, row counts only, never figures)

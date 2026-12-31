@@ -405,6 +405,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       { href: "/supply-chain/jobs", label: "Job Board", icon: Kanban },
       { href: "/supply-chain/late", label: "Dates at Risk", icon: AlarmClock },
       { href: "/supply-chain/dyehouse", label: "Dyehouse Dashboard", icon: LayoutDashboard },
+      ...(on("pax_console") ? [{ href: "/pax-console", label: "Ask PAX", icon: Sparkles }] : []),
     ) },
     {
       label: "1. Order and receive",

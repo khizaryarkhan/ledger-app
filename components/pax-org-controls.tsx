@@ -5,6 +5,7 @@
 // needs the user's click), and the notice every user accepts before chatting.
 // The rules are enforced on the server (settings and chat routes), not only here.
 
+import { PaxUsage } from "@/components/pax/usage";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Field, Section, control } from "@/components/form-kit";
@@ -105,6 +106,8 @@ export function PaxOrgControls({ onSaved }: { onSaved?: () => void }) {
           </label>
           <p className="text-[12px] text-stone-500">Also requires the organisation's AI write switch in Settings → AI connections to be on.</p>
         </Section>
+
+        <PaxUsage />
 
         <Section title="Data notice" desc="Shown once to each person before they can chat.">
           <Field label="Notice text" htmlFor="pax-consent" hint="Leave blank to use the standard wording.">

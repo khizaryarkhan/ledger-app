@@ -39,7 +39,13 @@ import { collectIds, nameMap } from "@/lib/pax/names";
 import { canPropose, isQboAdminRole, policyRefusal, PROPOSAL_TTL_MS, providerRefusal } from "@/lib/pax/policy";
 import { aiWritesEnabled, hasConsented, loadOrgPolicy } from "@/lib/pax/policy-server";
 import type { PaxToolEnv } from "@/lib/pax/tools";
-import { auditMeta, summariseTrace } from "@/lib/pax/trace";
+import { auditMeta, summariseTrace, type StepTrace } from "@/lib/pax/trace";
+import { hasModule } from "@/lib/modules";
+import { REPORT_REQUEST, type ReportRequest } from "@/lib/pax/dyeing/catalog";
+import type { Report } from "@/lib/pax/dyeing/engine";
+import { keepTraceable } from "@/lib/pax/dyeing/figures";
+import { askAgents, missingParts, type AgentAnswer } from "@/lib/pax/dyeing/orchestrate";
+import { plausibleToday } from "@/lib/pax/saved-reports";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +58,8 @@ const MAX_MESSAGES = 400;
 const MAX_PENDING = 10;
 const Body = z.object({
   conversationId: z.string().uuid().optional(),
+  /** The viewer's own day and clock, believed only within a day of ours. */
+  today: z.string().max(10).optional(), tz: z.number().int().min(-840).max(840).optional(),
   message: z.string().trim().min(1, "Type a message first.").max(4000, "That message is too long."),
 });
 
@@ -71,6 +79,7 @@ export async function POST(req: NextRequest) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return bad(parsed.error.issues[0]?.message ?? "Check the message and try again.");
   const { message } = parsed.data;
+  const day = parsed.data.today && plausibleToday(parsed.data.today) ? parsed.data.today : today(), tz = parsed.data.tz ?? 0;
 
   // The user's own model if they saved one, otherwise the platform's built-in model.
   const picked = await getEffectiveModel(userId);
@@ -117,6 +126,8 @@ export async function POST(req: NextRequest) {
   let convId: string;
   let history: ChatMessage[];
   let system: string;
+  let dyeing = false;
+  const shown: ReportRequest[] = [];
   const userMessage: ChatMessage = { role: "user", content: message };
   const base = Date.now();
   let releaseConv: (() => void) | null = null;
@@ -145,6 +156,8 @@ export async function POST(req: NextRequest) {
       name: organisations.name, displayName: organisations.displayName, currency: organisations.currency,
       enabledModules: organisations.enabledModules, fiscalYearStartMonth: organisations.fiscalYearStartMonth,
     }).from(organisations).where(eq(organisations.id, orgId!)).limit(1);
+
+    dyeing = hasModule(org?.enabledModules, "customer_stock") && hasModule(org?.enabledModules, "manufacturing");
 
     // One line per lookup made earlier in this conversation: what was looked up, never what came back.
     const noteRows = await db.select({ message: paxMessages.message }).from(paxMessages)
@@ -186,7 +199,10 @@ export async function POST(req: NextRequest) {
       canQboWrite: mayPropose && mayReadQbo && policy.qboWritesEnabled,
       canEmail: mayPropose && policy.emailEnabled,
       builtIn: source === "default",
+      dyeing,
     });
+    // The reports already on screen, so "group it by machine" has something to change. Requests only: the figures are never kept.
+    if (dyeing) for (const r of rows.slice(-40)) { const m = r.message as { role?: string; content?: unknown }, p = m?.role === "report" ? REPORT_REQUEST.safeParse(m.content) : null; if (p?.success) shown.push(p.data); }
   } catch (e) {
     releaseAll();
     throw e;
@@ -203,7 +219,9 @@ export async function POST(req: NextRequest) {
       })));
       send({ type: "conversation", id });
       let proposedThisTurn = false;
+      const agentsBy = Date.now() + 75_000;   // the route is cut off at 120 s
       // A proposal is stored and shown as a card; nothing runs until the user presses Apply.
+      const answers: AgentAnswer[] = [], agentTrace: StepTrace[] = [], made: ReportRequest[] = [];
       const env: PaxToolEnv = {
         canPropose: mayPropose,
         canQbo: mayReadQbo,
@@ -242,12 +260,29 @@ export async function POST(req: NextRequest) {
       };
       try {
         const client = await makeClient({ provider: model.provider, baseUrl: model.baseUrl, apiKey: model.apiKey });
+        if (dyeing) {
+          const ask = async (agent: string, report: ReportRequest) => {
+            const r = await ctx.callApi({ method: "POST", path: "/api/pax-console/dyeing", body: { agent, report, today: day, tz } });
+            if (r.ok === false) return { ok: false as const, error: "The report could not be worked out." };
+            const data = (() => { try { return JSON.parse(r.text); } catch { return null; } })();
+            return r.status === 200 && data?.columns ? { ok: true as const, report: data as Report } : { ok: false as const, error: String(data?.error ?? "The report could not be worked out.") };
+          };
+          env.askDyeing = async (args) => {
+            const out = await askAgents({ client, model: model.model, today: day, deadline: agentsBy, ask, shown, trace: agentTrace, question: message, signal: req.signal, emit: (e) => { if (e.type === "dyeing_report") made.push(e.report.request); send(e); } }, args);
+            answers.push(...out.answers);
+            return out;
+          };
+          // Only answers built on the agents' reports are held to their figures.
+          env.checkAnswer = (text, material) => (answers.length ? missingParts(answers, keepTraceable(text, `${material}\n${answers.map((a) => a.material).join("\n")}\n${day}`).text) : text);
+        }
         const result = await runAgent({ client, model: model.model, system, history: [...history, userMessage], ctx, emit: (e) => send(e), signal: req.signal, env, hideModel: source === "default" });
         // A Save button only for a read-only turn: one that proposed a change is not a report. The definition
         // is checked again by the save route, so this event is an offer, never an authority.
         if (!proposedThisTurn) for (const r of result.reports) send({ type: "report", definition: r.definition, about: r.about });
         // The words and the lookups, not what the lookups returned.
         const words: ChatMessage[] = result.produced.filter((m) => m.role !== "tool");
+        // Kept before the answer, where they were shown: the request only, so opening the conversation again reads today's figures under today's access.
+        if (made.length) words.splice(Math.max(words.length - 1, 0), 0, ...made.map((r) => ({ role: "report" as never, content: r as never })));
         // Lookup labels ride along as a `note` row after the words; history and the screen ignore that role.
         if (result.notes.length) words.push({ role: "note" as never, content: result.notes.join("\n").slice(0, 1200) });
         await store(words);
@@ -255,7 +290,7 @@ export async function POST(req: NextRequest) {
         const outcome = /^I (reached my step limit|ran out of time)/.test(result.finalText) ? "limit" : "answered";
         await logEvent({
           orgId: orgId!, eventType: "pax_turn", actorId: userId, actorName: null,
-          meta: auditMeta(summariseTrace(result.trace, model.model), { model: model.model, provider: model.provider, source, outcome }),
+          meta: auditMeta(summariseTrace([...result.trace, ...agentTrace], model.model), { model: model.model, provider: model.provider, source, outcome }),
         }).catch(() => {});
         send({ type: "done" });
       } catch (e) {

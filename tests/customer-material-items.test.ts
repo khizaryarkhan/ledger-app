@@ -38,7 +38,7 @@ describe("customer materials stay out of ordinary item lists", () => {
   });
 
   it("stock reports, reorder suggestions and the inventory dashboard leave them out", () => {
-    for (const f of ["app/api/inventory/reports/route.ts", "app/api/inventory/reorder-suggestions/route.ts", "app/api/inventory/dashboard/route.ts"]) {
+    for (const f of ["app/api/inventory/reports/route.ts", "lib/inventory/reorder-server.ts", "app/api/inventory/dashboard/route.ts"]) {
       expect(read(f), f).toMatch(/customerMaterial, false/);
     }
   });

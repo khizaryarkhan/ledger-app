@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0197` at `when` `1800500000000`;
+  this silently dropped a table in prod once). Latest is `0198` at `when` `1800600000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7493,3 +7493,14 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Morning message: opt-in per person (`morning_messages`), at their own hour and time zone, sent hourly by Inngest. Claimed before sending; access is checked again each time.
 - Not included: rework returns, samples, and batches with no dye lot (they still take machine time).
 - Check: `scripts/_e2e_late.ts` (`keep` / `clean`).
+
+## PAX Intelligence for the dye house (2026-12-31, migration `0198`)
+
+- Design, formulas and phases: `docs/prd-pax-intelligence-dyeing.md`. The PAX conversation is the orchestrator; `ask_dyeing_agents` runs Production, Dyes & Chemicals and Quality side by side, each with one tool, `report`, over its own datasets (`lib/pax/dyeing/catalog.ts`).
+- **The model never works out a figure.** The engine (`engine.ts`) does, also "highest" and "lowest"; `keepTraceable` cuts a sentence with a number that is in no report. Never pass a model raw rows to add up.
+- **A dataset is open to whoever may open its `screen`** (`datasetRefusal`), and must agree with that screen: share its loader, then run `scripts/pax-dyeing-parity.ts`. A new dataset needs `screen`, and money measures marked as money.
+- Conversations and saved reports keep report REQUESTS (role `report`, saved definition v2), never figures; they are worked out again under today's access.
+- **Read-only by code**: `isDyeHouseWork` refuses a proposed change to dye house routes. Phase 2 must open it on purpose, route by route.
+- `null` is "not on record" and shows as a dash; never let it become 0. A note about missing cost counts only the records in that report.
+- After changing a prompt, a dataset or the model: `npx tsx scripts/pax-dyeing-eval.ts` (55 questions, about a minute; `--id x --repeat 4` for one). A question that failed for a user is added there.
+- Not built: actions, scheduled reports, alerts, and the Planning, Lab, Costing and Dispatch agents.

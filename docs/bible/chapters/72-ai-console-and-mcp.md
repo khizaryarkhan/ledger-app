@@ -72,6 +72,10 @@ Stored: the user's messages, the model's answers, and one short label per lookup
 Never stored or replayed: tool results (the data itself). Earlier turns are replayed to the model as words only, so the model reads again under today's access. The key is never returned to a browser or written to an audit row or error.
 Sent to the model provider on every message: the conversation words, the system prompt (org name, user name, role) and every tool result. Users must accept this in the data notice.
 
+### Dye house questions (Dyeing Suite)
+
+With the Dyeing and Manufacturing modules on, questions about dyeing go to three agents through `ask_dyeing_agents`: Production (output, loss, stoppages, work in progress, late jobs), Dyes & Chemicals (stock, expiry, reorder, standard against actual) and Quality (re-dyeing, right first time, checks, returned goods). Reports appear as a table, bars, trend, shares or key figures, can be opened down to the batches behind them, exported and saved. Figures are worked out by code and match the screens. Each person sees only what their screens show; costs are left out for anyone who may not see money. It only reads: dye house records cannot be changed from here. Planning, lab, costing and dispatch questions are not covered yet. The menu entry is Ask PAX, under Today.
+
 ### The built-in model
 The platform's model is configured by server environment (`PAX_DEFAULT_API_KEY`, `PAX_DEFAULT_MODEL`, `PAX_DEFAULT_TIER`, `PAX_DEFAULT_DAILY_MESSAGES`). With no key there is no built-in model. It runs on Fireworks; users are told only "PAX Intelligence", the model is told to give that name and every answer is scrubbed of known model names (a net, not a security boundary). A user's own model always wins over it.
 

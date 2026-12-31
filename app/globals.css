@@ -22,6 +22,8 @@
 [data-theme="dark"] {
   /* Brand action colour (dark theme): a brighter navy that holds on near-black. */
   --primary: 37 76 160; --primary-hover: 52 96 189; --primary-ink: 147 176 240;
+  /* Chart colours, in this fixed order: validated for colour-blind readers on each surface. */
+  --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05; --viz-5: #e24d8b; --viz-6: #0aac23;
   --nav-bg: 12 10 9; --card-bg: 28 25 23;
   /* Tells the browser which palette to use for NATIVE form chrome (select
      dropdown popups, date/time pickers, checkboxes, scrollbars) — these are
@@ -74,6 +76,8 @@
   color-scheme: light;
   /* Brand action colour (light theme): the logo navy, #092759. */
   --primary: 9 39 89; --primary-hover: 22 58 122; --primary-ink: 9 39 89;
+  /* Chart colours, in this fixed order: validated for colour-blind readers on each surface. */
+  --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894; --viz-4: #f2a600; --viz-5: #ee7fac; --viz-6: #008a17;
   --nav-bg: 255 255 255; --card-bg: 255 255 255;
   /* stone ramp inverted — bg-stone-950 becomes near-white, text-stone-300
      becomes dark ink, stone-500 is the pivot and stays put */

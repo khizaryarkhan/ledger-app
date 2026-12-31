@@ -44,7 +44,7 @@ describe("source guards", () => {
   it("audit events carry ids, dataset and counts only", () => {
     const src = read(RUN) + read(LIST) + read(ONE);
     const metas = src.match(/eventType: "pax_report_\w+"[^\n]*/g) ?? [];
-    expect(metas.length).toBe(3);
+    expect(metas.length).toBe(4);
     // Keys of what is logged (the part after `meta:`): ids, dataset, date mode and counts. Never the name, the lookup or any figure.
     for (const m of metas) expect(m.split("meta:")[1] ?? "").not.toMatch(/\b(title|definition|result|body|totals|filters)\s*:/);
   });
@@ -57,6 +57,7 @@ const mocks = vi.hoisted(() => ({
   requireOrg: vi.fn(),
   rows: [] as any[],
   runAnalyzeQuery: vi.fn(),
+  runReport: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -68,6 +69,9 @@ vi.mock("@/lib/audit", () => ({ logEvent: vi.fn(async () => {}) }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn(async () => ({ ok: true })) }));
 vi.mock("@/lib/format", () => ({ localToday: () => "2026-12-17" }));
 vi.mock("@/lib/pax/analyze-run", () => ({ runAnalyzeQuery: mocks.runAnalyzeQuery }));
+vi.mock("@/lib/pax/dyeing/run-server", () => ({ runReport: mocks.runReport }));
+vi.mock("@/lib/roles-server", () => ({ memberRole: vi.fn(async () => null) }));
+vi.mock("@/lib/ledger", () => ({ LedgerValidationError: class LedgerValidationError extends Error {} }));
 vi.mock("@/db/schema", () => ({ paxSavedReports: { id: "id", orgId: "orgId", ownerUserId: "ownerUserId", lastRunAt: "lastRunAt" } }));
 vi.mock("drizzle-orm", () => ({ and: (...a: unknown[]) => a, eq: (c: string, v: unknown) => ({ c, v }) }));
 vi.mock("@/db", () => ({
@@ -121,6 +125,20 @@ describe("refresh", () => {
     expect((await get("?today=2026-12-17", "not-a-uuid")).status).toBe(404);
     await get("?today=1999-01-01");
     expect(mocks.runAnalyzeQuery).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ asOf: "2026-12-17" }));
+  });
+  it("a dye house report runs as the viewer too: their job, never anything stored, and a refusal is told", async () => {
+    const report = { dataset: "redyes", groupBy: ["shade"], from: "2026-12-01", to: "2026-12-17" };
+    mocks.requireOrg.mockResolvedValue({ ...session("u1"), job: ["quality"] });
+    mocks.rows[0].definition = { v: 2, report, dates: "fixed" };
+    mocks.runReport.mockResolvedValue({ dataset: "redyes", rows: [] });
+    expect((await get()).status).toBe(200);
+    expect(mocks.runReport).toHaveBeenCalledWith({ orgId: "org-1", role: "rep", job: ["quality"], custom: null }, report, "2026-12-17", 0);
+    const { LedgerValidationError } = await import("@/lib/ledger");
+    mocks.runReport.mockRejectedValue(new LedgerValidationError("Your job does not cover this."));
+    const no = await get();
+    expect([no.status, (await no.json()).error]).toEqual([403, "Your job does not cover this."]);
+    mocks.rows[0].definition = { v: 2, report: { ...report, orgId: "org-2" }, dates: "fixed" };
+    expect((await get()).status).toBe(422);
   });
   it("the sign-in failure from requireOrg is returned untouched", async () => {
     const denied = { status: 401, json: async () => ({}) };

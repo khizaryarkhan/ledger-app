@@ -13,6 +13,10 @@ import { PaxModelSettings } from "@/components/pax-model-settings";
 import { PaxOrgControls } from "@/components/pax-org-controls";
 import { SaveReportCard, SavedReportsPanel, type ReportOffer } from "@/components/pax-saved-reports";
 import { hasModule, type ModuleKey } from "@/lib/modules";
+import { AnswerFeedback } from "@/components/pax/feedback";
+import { PaxReport } from "@/components/pax/report-card";
+import { describeReport } from "@/lib/pax/dyeing/catalog";
+import { localToday } from "@/lib/format";
 import { toolLabel, type UiBlock } from "@/lib/pax/ui-shape";
 import { providerById } from "@/lib/pax/providers";
 import type { PublicModel } from "@/lib/pax/keys";
@@ -23,6 +27,9 @@ type Convo = { id: string; title: string; updatedAt: string };
 type Shown = UiBlock | { kind: "error"; text: string } | ({ kind: "report" } & ReportOffer);
 
 const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
+  { area: "Dyeing: production", module: "customer_stock", prompts: ["Which lots are at risk of missing delivery this week, and why?", "Show output and loss by machine this month"] },
+  { area: "Dyeing: quality", module: "customer_stock", prompts: ["Show this month's re-dyeing by shade and machine, with cost impact", "Right first time by month this year, as a trend"] },
+  { area: "Dyeing: dyes and chemicals", module: "customer_stock", prompts: ["What dyes and chemicals do we need to reorder?", "Compare standard and actual chemical use this month"] },
   { area: "Receivables", module: "receivables", prompts: ["Which invoices are overdue by more than 60 days?", "Which customers owe us the most right now?"] },
   { area: "Payables", module: "payables", prompts: ["Which bills are due this week?", "Show supplier balances that are over 30 days old"] },
   { area: "Accounting", module: "accounting", prompts: ["What was net profit this financial year to date?", "Show the trial balance as at last month end"] },
@@ -43,6 +50,7 @@ function Bubble({ block, locked = false, onReportSaved }: { block: Shown; locked
     );
   }
   if (block.kind === "error") return <p className="text-[13px] text-red-400 max-w-[68ch]">{block.text}</p>;
+  if (block.kind === "dyeing") return <PaxReport request={block.request} report={block.report} onSaved={onReportSaved} />;
   if (block.kind === "action") return <PaxActionCard action={block} locked={locked} />;
   return <PaxMarkdown text={block.text} />;
 }
@@ -116,6 +124,7 @@ function exportMarkdown(blocks: Shown[]): string {
     if (b.kind === "tool") return `_${b.label}_`;
     if (b.kind === "assistant") return b.text;
     if (b.kind === "action") return `> Proposed change (${b.status}): ${b.summary}`;
+    if (b.kind === "dyeing") return `> Report: ${describeReport(b.request)}`;
     if (b.kind === "report") return `> Report offered: ${b.about}`;
     return `> ${b.text}`;
   }).join("\n\n");
@@ -259,6 +268,9 @@ export function PaxConsole() {
       });
     }
     else if (ev.type === "proposal") setBlocks((b) => [...b, { kind: "action", id: ev.id, method: ev.method, path: ev.path, query: ev.query, body: ev.body, summary: ev.summary, names: ev.names, status: "pending", result: null }]);
+    else if (ev.type === "agent") setBlocks((b) => [...b, { kind: "tool", label: `${ev.name} agent: ${ev.question}` }]);
+    else if (ev.type === "agent_failed") setBlocks((b) => [...b, { kind: "tool", label: `${ev.name} agent could not answer (refused or failed)` }]);
+    else if (ev.type === "dyeing_report" && ev.report?.request) setBlocks((b) => [...b, { kind: "dyeing", request: ev.report.request, report: ev.report }]);
     else if (ev.type === "report" && ev.definition && typeof ev.about === "string") setBlocks((b) => [...b, { kind: "report", definition: ev.definition, about: ev.about }]);
     else if (ev.type === "text" && ev.text) setBlocks((b) => [...b, { kind: "assistant", text: ev.text }]);
     else if (ev.type === "error") setBlocks((b) => [...b, { kind: "error", text: ev.message }]);
@@ -275,7 +287,7 @@ export function PaxConsole() {
       const res = await fetch("/api/pax-console/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ conversationId: activeId ?? undefined, message }),
+        body: JSON.stringify({ conversationId: activeId ?? undefined, message, today: localToday(), tz: new Date().getTimezoneOffset() }),
       });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => null);
@@ -304,6 +316,13 @@ export function PaxConsole() {
     }
   }
 
+  // The newest answer, with the question and the reports it belongs to.
+  const last = (() => {
+    const end = blocks[blocks.length - 1];
+    if (end?.kind !== "assistant") return null;
+    const from = blocks.map((b) => b.kind).lastIndexOf("user"), q = blocks[from];
+    return q?.kind === "user" ? { question: q.text, answer: end.text, requests: blocks.slice(from).flatMap((b) => (b.kind === "dyeing" ? [b.request] : [])) } : null;
+  })();
   const ideas = IDEAS.filter((i) => hasModule(orgSettings?.enabledModules, i.module));
   // Nothing to chat with only when the user has no model of their own AND the platform has no built-in one.
   const notConnected = model === null && builtIn === null;
@@ -320,7 +339,7 @@ export function PaxConsole() {
       <div className="px-6 py-4 border-b border-stone-800 bg-stone-950 flex-shrink-0 flex flex-wrap items-center gap-4">
         <div>
           <h1 className="text-[20px] font-semibold text-white tracking-tight">PAX Intelligence</h1>
-          <p className="text-[13px] text-stone-400 mt-0.5">Ask about your books in plain words. You see only what your role allows.</p>
+          <p className="text-[13px] text-stone-400 mt-0.5">Ask about your work and your books in plain words. You see only what your role allows.</p>
         </div>
         <div className="flex items-center gap-1 ml-2">
           <button type="button" aria-pressed={tab === "chat"} className={tabBtn(tab === "chat")} onClick={() => setTab("chat")}>Chat</button>
@@ -408,6 +427,7 @@ export function PaxConsole() {
                     ? <Activity key={i} labels={g.labels} live={busy && i === all.length - 1} seconds={elapsed} />
                     : <Bubble key={i} block={g} locked={applyingAll} onReportSaved={() => setReportsKey((k) => k + 1)} />)
                 )}
+                {!busy && last && <AnswerFeedback key={`${activeId}:${blocks.length}`} conversationId={activeId} question={last.question} answer={last.answer} requests={last.requests} />}
                 {busy && blocks[blocks.length - 1]?.kind !== "tool" && <div className="self-start inline-flex items-center gap-2 text-[12px] text-stone-500"><Loader2 size={12} className="animate-spin" />Working on it{elapsed > 0 ? ` ${elapsed}s` : ""}</div>}
                 {(() => {
                   const n = blocks.filter((b) => b.kind === "action" && b.status === "pending").length;
@@ -440,7 +460,7 @@ export function PaxConsole() {
                 <textarea
                   aria-label="Message" rows={2} value={draft} onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-                  placeholder={notConnected ? "Connect your model first" : "Ask about invoices, customers, or your books"}
+                  placeholder={notConnected ? "Connect your model first" : hasModule(orgSettings?.enabledModules, "customer_stock") ? "Ask about batches, shades, dyes, late jobs or your books" : "Ask about invoices, customers, or your books"}
                   className="flex-1 resize-none bg-transparent outline-none text-[13px] text-stone-100 placeholder:text-stone-600 px-1 py-1" />
                 <button type="submit" aria-label="Send" disabled={busy || notConnected || needsConsent || !draft.trim()}
                   className="h-8 w-8 flex-shrink-0 rounded-lg bg-primary hover:bg-primary-hover text-white inline-flex items-center justify-center disabled:opacity-40">

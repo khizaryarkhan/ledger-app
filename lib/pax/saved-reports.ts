@@ -5,20 +5,27 @@
 // when it is read back, so it is parsed again with the live schema on every run; anything that no longer
 // fits is refused whole and never partly run.
 
+import { bucket } from "@/lib/pax/dyeing/engine";
 import { z } from "zod";
+import { REPORT_REQUEST, datasetOf, describeReport, type ReportRequest } from "@/lib/pax/dyeing/catalog";
 import { ANALYZE_BODY, type AnalyzeBody } from "@/lib/pax/analyze-schema";
 
 export const MAX_REPORTS_PER_USER = 50;
 export const MAX_TITLE = 80;
 const DAY_MS = 86_400_000;
 
-const DEFINITION = z.object({
+const ANALYZE_DEFINITION = z.object({
   v: z.literal(1),
   body: ANALYZE_BODY,
   dates: z.enum(["fixed", "rolling"]),
 }).strict();
+/** A dye house report: its request, checked by the same strict schema as in the chat. */
+const DYEING_DEFINITION = z.object({ v: z.literal(2), report: REPORT_REQUEST, dates: z.enum(["fixed", "rolling"]), /** The day it was saved: tells "so far" from a period that was over. */ on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict();
+const DEFINITION = z.union([ANALYZE_DEFINITION, DYEING_DEFINITION]);
 
 export type SavedDefinition = z.infer<typeof DEFINITION>;
+export type AnalyzeDefinition = z.infer<typeof ANALYZE_DEFINITION>;
+export type DyeingDefinition = z.infer<typeof DYEING_DEFINITION>;
 
 const SAVE_INPUT = z.object({ title: z.string(), definition: DEFINITION }).strict();
 
@@ -54,7 +61,7 @@ const toMs = (ymd: string): number => { const [y, m, d] = parts(ymd); return Dat
 const fromMs = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /** The body to run today. Fixed: as saved. Rolling: as at today, or the same-length window ending today. */
-export function resolveBody(def: SavedDefinition, today: string): AnalyzeBody {
+export function resolveBody(def: AnalyzeDefinition, today: string): AnalyzeBody {
   const b = def.body;
   if (def.dates === "fixed" || b.dataset === "bank") return { ...b };
   if (b.dataset === "payments") {
@@ -64,6 +71,18 @@ export function resolveBody(def: SavedDefinition, today: string): AnalyzeBody {
   }
   const { from: _f, to: _t, ...rest } = b;
   return { ...rest, asOf: today };
+}
+
+/** The request to run today. Rolling: this month stays this month, a whole month becomes the last whole month, any other stretch keeps its length and ends today. */
+export function resolveReport(def: DyeingDefinition, today: string): ReportRequest {
+  const { from, to, ...rest } = def.report;
+  if (def.dates === "fixed" || !from || !to || datasetOf(rest.dataset).time !== "period") return { ...def.report };
+  // It ran up to the day it was saved, so it means "so far": this year, this month or this week.
+  if (def.on === to) for (const begin of [(d: string) => `${d.slice(0, 4)}-01-01`, (d: string) => `${d.slice(0, 7)}-01`, (d: string) => bucket(d, "week")]) if (begin(to) === from) return { ...rest, from: begin(today), to: today };
+  const start = `${today.slice(0, 7)}-01`, next = fromMs(toMs(to) + DAY_MS);
+  if (from.endsWith("-01") && next.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) { const end = fromMs(toMs(start) - DAY_MS); return { ...rest, from: `${end.slice(0, 7)}-01`, to: end }; }
+  if (from.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) return { ...rest, from: start, to: today };
+  return { ...rest, from: fromMs(toMs(today) - (toMs(to) - toMs(from))), to: today };
 }
 
 /** The viewer's own date is believed only within a day of the server's (every timezone). */
@@ -88,6 +107,7 @@ const DATASET_LABEL: Record<AnalyzeBody["dataset"], string> = {
 
 /** A lookup in words. Never field names and never the text of a filter. */
 export function describeDefinition(def: SavedDefinition): string {
+  if (def.v === 2) return describeReport(def.report);
   const b = def.body;
   let out = DATASET_LABEL[b.dataset];
   if (b.dataset !== "bank" && b.groupBy) out += ` by ${b.groupBy.replace(/_/g, " ")}`;
@@ -111,7 +131,7 @@ export function pickSaveable(lookups: readonly LookupRecord[]): SaveableReport[]
   const data = lookups.filter((l) => l.ok && !NOT_DATA.has(l.name));
   if (data.length !== 1 || data[0].name !== "analyze") return [];
   const def = parseStoredDefinition({ v: 1, body: data[0].args, dates: "rolling" });
-  if (def.ok === false) return [];
+  if (def.ok === false || def.value.v !== 1) return [];
   const value: SavedDefinition = { ...def.value, dates: suggestDates(def.value.body) };
   return [{ definition: value, about: describeDefinition(value) }];
 }

@@ -18,6 +18,7 @@ import { callTool, formatResult, toolsFor, type McpContext } from "@/lib/mcp/ser
 import { MAX_LIMIT, PAYMENT_GROUPS, RECEIVABLE_GROUPS } from "./analysis";
 import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
+import { ASK_TOOL_NAME, askTool, isDyeHouseWork } from "./dyeing/agents";
 import { runBibleTool } from "./bible";
 import { resolvePayment, type OpenDocRecord, type PaymentRequest } from "./payment-resolve";
 import { resolveJournal, type AccountRecord, type JournalRequest } from "./journal-resolve";
@@ -122,7 +123,8 @@ const BIBLE_TOOL: OpenAiTool = {
   },
 };
 
-export type ToolOutcome = { ok: boolean; text: string };
+/** `final` is an answer that goes to the user as it is, with no further pass by the model. */
+export type ToolOutcome = { ok: boolean; text: string; final?: string };
 
 /**
  * What THIS conversation may use beyond the four read tools. Decided by the server per
@@ -138,6 +140,10 @@ export interface PaxToolEnv {
   /** The organisation's switches for a proposal that passed the route rules (email, QuickBooks). null = allowed. */
   refusal?: (p: Proposal) => string | null;
   propose?: (p: Proposal) => Promise<ToolOutcome>;
+  /** The dye house agents, in an organisation with the Dyeing Suite (lib/pax/dyeing). Read-only. */
+  askDyeing?: (args: Record<string, unknown>) => Promise<ToolOutcome>;
+  /** Last look at an answer before it is shown: takes out figures that are not in the data, and names what is missing. */
+  checkAnswer?: (text: string, material: string) => string;
 }
 
 const PROPOSE_TOOL: OpenAiTool = {
@@ -449,13 +455,14 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
     .filter((t) => isPaxReadTool(t.name))
     .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
+  if (env.askDyeing) out.unshift(askTool);
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
   if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PREPARE_PROJECT_TOOL, PREPARE_PAYMENT_TOOL, PREPARE_JOURNAL_TOOL, PROPOSE_TOOL);
   return out;
 }
 
 const isOffered = (name: unknown, env: PaxToolEnv): boolean =>
-  isPaxReadTool(name) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
+  isPaxReadTool(name) || (name === ASK_TOOL_NAME && !!env.askDyeing) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
 
 const cut = (text: string): string =>
   text.length > MAX_TOOL_CHARS
@@ -471,6 +478,7 @@ async function runAnalyze(ctx: McpContext, args: Record<string, unknown>): Promi
 }
 
 async function proposeChecked(p: Proposal, env: PaxToolEnv): Promise<ToolOutcome> {
+  if (env.askDyeing && isDyeHouseWork(p.path)) return { ok: false, text: "Nothing proposed. Dye house work can only be read from here for now: tell the user it cannot be changed here, and name the screen." };
   const refused = env.refusal?.(p);
   if (refused) return { ok: false, text: `Refused: ${refused}` };
   return env.propose!(p);
@@ -487,6 +495,7 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
     args = parsed as Record<string, unknown>;
   }
 
+  if (name === ASK_TOOL_NAME) { const out = await env.askDyeing!(args); return { ...out, text: cut(out.text) }; }
   if (name === "bible") return runBibleTool(args);
   if (name === "analyze") return runAnalyze(ctx, args);
 

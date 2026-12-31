@@ -26,7 +26,7 @@ export const DEFAULT_POLICY: OrgPolicy = {
 
 /** Shown when an admin has not written their own. */
 export const DEFAULT_CONSENT =
-  "PAX Console sends what it reads from your organisation's records (invoices, customers, amounts) to an AI provider, so the model can answer. " +
+  "PAX Console sends what it reads from your organisation's records (invoices, customers, dye house batches, amounts) to an AI provider, so the model can answer. " +
   "Unless you connect your own model, that is the built-in model, which Fireworks runs on Prime Accountax's account; if you connect your own, it is the provider you chose. " +
   "The provider handles it under its own terms. Only use a provider your organisation is comfortable sharing this data with.";
 

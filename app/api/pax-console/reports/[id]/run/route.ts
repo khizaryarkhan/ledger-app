@@ -11,8 +11,11 @@ import { bad, ok, requireOrg } from "@/lib/api";
 import { logEvent } from "@/lib/audit";
 import { runAnalyzeQuery } from "@/lib/pax/analyze-run";
 import { isAiCall, userIdOf } from "@/lib/pax/http";
-import { describeDefinition, parseStoredDefinition, plausibleToday, resolveBody } from "@/lib/pax/saved-reports";
+import { describeDefinition, parseStoredDefinition, plausibleToday, resolveBody, resolveReport } from "@/lib/pax/saved-reports";
 import { localToday } from "@/lib/format";
+import { LedgerValidationError } from "@/lib/ledger";
+import { runReport } from "@/lib/pax/dyeing/run-server";
+import { memberRole } from "@/lib/roles-server";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -22,7 +25,7 @@ export const maxDuration = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  const { error, orgId, role, repId, session } = await requireOrg();
+  const { error, orgId, role, repId, job, session } = await requireOrg();
   if (error) return error;
   if (isAiCall(session)) return bad("PAX Console cannot be driven by an AI connection.", 403);
   if (!UUID.test(params.id)) return bad("Report not found.", 404);
@@ -40,6 +43,18 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // "Today" is the viewer's own date, believed only within a day of the server's.
   const asked = req.nextUrl.searchParams.get("today") ?? "";
   const today = plausibleToday(asked) ? asked : localToday();
+  if (def.value.v === 2) {
+    // Refused, trimmed and worked out exactly as in the chat, for whoever is asking now.
+    try {
+      const report = await runReport({ orgId: orgId!, role, job: job ?? null, custom: await memberRole(orgId!, userId) }, resolveReport(def.value, today), today, Number(req.nextUrl.searchParams.get("tz")) || 0);
+      await db.update(paxSavedReports).set({ lastRunAt: new Date() }).where(and(eq(paxSavedReports.id, row.id), eq(paxSavedReports.orgId, orgId!), eq(paxSavedReports.ownerUserId, userId))).catch(() => {});
+      await logEvent({ orgId: orgId!, eventType: "pax_report_run", actorId: userId, meta: { reportId: row.id, dataset: report.dataset, groups: report.rows.length } }).catch(() => {});
+      return ok({ title: row.title, about: describeDefinition(def.value), dates: def.value.dates, ranOn: today, dyeing: report });
+    } catch (e) {
+      if (e instanceof LedgerValidationError) return bad(e.message, 403);
+      throw e;
+    }
+  }
   const body = resolveBody(def.value, today);
 
   const out = await runAnalyzeQuery({ orgId: orgId!, role, repId }, body);

@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 import { ANALYZE_BODY } from "@/lib/pax/analyze-schema";
 import {
   MAX_REPORTS_PER_USER, MAX_TITLE, describeDefinition, parseSaveInput, parseStoredDefinition, plausibleToday, resolveBody, suggestDates,
-  type SavedDefinition,
+  type AnalyzeDefinition,
 } from "@/lib/pax/saved-reports";
 
-const def = (body: Record<string, unknown>, dates: "fixed" | "rolling" = "rolling"): SavedDefinition => ({ v: 1, body: body as SavedDefinition["body"], dates });
+const def = (body: Record<string, unknown>, dates: "fixed" | "rolling" = "rolling"): AnalyzeDefinition => ({ v: 1, body: body as AnalyzeDefinition["body"], dates });
 const save = (over: Record<string, unknown> = {}) => parseSaveInput({ title: "Overdue by customer", definition: def({ dataset: "receivables", groupBy: "customer" }), ...over });
 
 describe("saving: what is accepted", () => {
@@ -26,7 +26,7 @@ describe("saving: what is accepted", () => {
   it("a saved body is exactly what ANALYZE_BODY accepts (one schema, never a second description)", () => {
     const r = save({ definition: def({ dataset: "receivables", filters: { minDaysPastDue: 60, type: "Invoice" }, withRows: true, limit: 20 }) });
     expect(r.ok).toBe(true);
-    if (r.ok) expect(ANALYZE_BODY.safeParse(r.value.definition.body).success).toBe(true);
+    if (r.ok) expect(ANALYZE_BODY.safeParse((r.value.definition as AnalyzeDefinition).body).success).toBe(true);
   });
 });
 

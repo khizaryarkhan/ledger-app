@@ -5,12 +5,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw, Save, Trash2 } from "lucide-react";
+import { PaxReport } from "@/components/pax/report-card";
+import type { Report } from "@/lib/pax/dyeing/engine";
 import { fmt, localToday } from "@/lib/format";
 import { MAX_TITLE, type SavedDefinition } from "@/lib/pax/saved-reports";
 
 export type ReportOffer = { definition: SavedDefinition; about: string };
 type Listed = { id: string; title: string; about: string | null; needsAttention: boolean; lastRunAt: string | null; dates: "fixed" | "rolling" | null };
-type RunResult = { title: string; about: string; dates: string; ranOn: string; result: Record<string, unknown> };
+type RunResult = { title: string; about: string; dates: string; ranOn: string; result: Record<string, unknown>; dyeing?: Report };
 
 async function call<T>(url: string, init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   try {
@@ -26,7 +28,7 @@ export function SaveReportCard({ offer, onSaved }: { offer: ReportOffer; onSaved
   const [dates, setDates] = useState<"fixed" | "rolling">(offer.definition.dates);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [err, setErr] = useState("");
-  const hasDates = offer.definition.body.dataset !== "bank";
+  const hasDates = offer.definition.v === 2 ? !!offer.definition.report.from : offer.definition.body.dataset !== "bank";
 
   async function save() {
     setState("saving"); setErr("");
@@ -131,7 +133,7 @@ export function SavedReportsPanel({ reloadKey }: { reloadKey: number }) {
 
   async function run(id: string) {
     setBusyId(id); setErr("");
-    const r = await call<RunResult>(`/api/pax-console/reports/${id}/run?today=${localToday()}`);
+    const r = await call<RunResult>(`/api/pax-console/reports/${id}/run?today=${localToday()}&tz=${new Date().getTimezoneOffset()}`);
     setBusyId(null);
     if (r.ok === false) { setErr(r.error); return; }
     setShown({ ...r.data, id });
@@ -175,7 +177,8 @@ export function SavedReportsPanel({ reloadKey }: { reloadKey: number }) {
             </li>
           ))}
         </ul>
-        {shown && (
+        {shown?.dyeing && <div className="space-y-2"><p className="text-[15px] font-medium text-white">{shown.title}</p><PaxReport key={`${shown.id}:${shown.dyeing.refreshedAt}`} request={shown.dyeing.request} report={shown.dyeing} /></div>}
+        {shown && !shown.dyeing && (
           <div className="rounded-lg border border-stone-700 bg-stone-900 p-4 space-y-3">
             <div>
               <p className="text-[15px] font-medium text-white">{shown.title}</p>

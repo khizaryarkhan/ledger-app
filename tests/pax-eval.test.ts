@@ -196,7 +196,7 @@ describe("the live route logs a turn without any text", () => {
   it("writes a pax_turn event on success and on error, from the trace", () => {
     expect(route).toContain('eventType: "pax_turn"');
     expect(route.match(/eventType: "pax_turn"/g)!.length).toBe(2);
-    expect(route).toContain("auditMeta(summariseTrace(result.trace");
+    expect(route).toContain("auditMeta(summariseTrace([...result.trace, ...agentTrace]");
   });
   it("keeps the trace module free of message text", () => {
     const trace = readFileSync("lib/pax/trace.ts", "utf8");

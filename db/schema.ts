@@ -5754,3 +5754,17 @@ export const morningMessages = pgTable("morning_messages", {
   lastSentOn: date("last_sent_on"),
   createdAt:  timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ oneEach: uniqueIndex("morning_messages_unique").on(t.orgId, t.userId) }));
+
+/** 0198: what people said about an answer. The question and answer are kept only when somebody presses the button. */
+export const paxFeedback = pgTable("pax_feedback", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  orgId:          uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id").references(() => paxConversations.id, { onDelete: "set null" }),
+  verdict:        varchar("verdict", { length: 8 }).notNull(),   // right | wrong
+  note:           varchar("note", { length: 1000 }),
+  question:       text("question").notNull(),
+  answer:         text("answer").notNull(),
+  requests:       jsonb("requests"),                             // the reports behind it: requests, never figures
+  createdAt:      timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ byOrg: index("pax_feedback_org_idx").on(t.orgId, t.createdAt) }));
