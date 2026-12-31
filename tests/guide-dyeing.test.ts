@@ -19,7 +19,7 @@ describe("dyehouse guide", () => {
   });
   it("names buttons that are really on screen", () => {
     const code = [...files(join(ROOT, "components")), join(ROOT, "lib/dyeing/job-flow.ts")].map(f => readFileSync(f, "utf8")).join("\n");
-    for (const b of ["Receive a sample", "Test the fabric", "Not known yet", "Record a lab dip", "Read the swatch", "Start from this", "Weighing sheet", "Record the answer", "Colour reading", "New order", "Receive goods", "Does it look like the approved fabric?", "Make the dye lot", "Plan batches", "Drain the bath", "Record return", "Who caused it", "Plan batch", "Loss tolerance", "Raise a claim", "Deliver to the customer", "New delivery", "Prices", "Also good for"]) {
+    for (const b of ["Receive a sample", "Test the fabric", "Not known yet", "Record a lab dip", "Read the swatch", "Start from this", "Customer window", "Copy the link", "Weighing sheet", "Record the answer", "Colour reading", "New order", "Receive goods", "Does it look like the approved fabric?", "Make the dye lot", "Plan batches", "Drain the bath", "Record return", "Who caused it", "Plan batch", "Loss tolerance", "Raise a claim", "Deliver to the customer", "New delivery", "Prices", "Also good for"]) {
       expect(text, b).toContain(b); expect(code, b).toContain(b);
     }
   });

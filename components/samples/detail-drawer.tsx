@@ -87,7 +87,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
               <label className="flex items-center gap-2 text-[12px] text-stone-400">Sent on <input type="date" max={localToday()} className={`${controlInset} !w-36`} value={sentOn} onChange={e => setSentOn(e.target.value)} /></label>
               <Button icon={Send} disabled={busy} onClick={() => dipCall(`/api/customer-stock/samples/${id}/dips`, "PATCH", { sentDate: sentOn }, `${s!.sampleNo}: lab dip marked as sent.`)}>Mark as sent</Button>
             </>}
-            {live && s!.stage === "answer" && waiting.length === 1 && may("lab") && <Button onClick={() => setAnswering(waiting[0].id)}>Record the answer</Button>}
+            {live && s!.stage === "answer" && (waiting.length === 1 || !!s!.customerSaid) && may("lab") && <Button onClick={() => setAnswering(s!.customerSaid?.dipId ?? waiting[0].id)}>Record the answer</Button>}
             {s && !live && <Button variant="secondary" icon={RotateCcw} disabled={busy} onClick={() => status("Open")}>Reopen</Button>}
           </div>}>
         {!s ? <p className={t.secondary}>{err || "Loading…"}</p> : (

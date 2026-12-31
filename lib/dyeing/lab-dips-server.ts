@@ -10,7 +10,7 @@ import { db } from "@/db";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
   apItems, colourApprovalFabrics, colourApprovals, dyeLotLines, dyeLots, dyeOrderColours, dyeOrderFabrics, dyeOrderLines, dyeOrders, dyeSamples,
-  formulaLines, formulas, inventoryLots, labDips, parties, shades,
+  formulaLines, formulas, inventoryLots, labDipReplies, labDips, parties, shades,
 } from "@/db/schema";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { LedgerValidationError } from "@/lib/ledger";
@@ -48,13 +48,15 @@ function readingOf(raw: unknown) {
 }
 
 export async function dipsOf(orgId: string, where: SQL | undefined) {
-  const rows = await db.select({ d: labDips, formulaCode: formulas.code, formulaVersion: formulas.version, approvalNo: colourApprovals.approvalNo }).from(labDips)
-    .leftJoin(formulas, eq(formulas.id, labDips.formulaId)).leftJoin(colourApprovals, eq(colourApprovals.id, labDips.approvalId))
+  const rows = await db.select({ d: labDips, formulaCode: formulas.code, formulaVersion: formulas.version, approvalNo: colourApprovals.approvalNo, r: labDipReplies }).from(labDips)
+    .leftJoin(formulas, eq(formulas.id, labDips.formulaId)).leftJoin(colourApprovals, eq(colourApprovals.id, labDips.approvalId)).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
     .where(and(eq(labDips.orgId, orgId), where)).orderBy(desc(labDips.round), asc(labDips.option));
-  return rows.map(({ d, formulaCode, formulaVersion, approvalNo }) => ({
+  return rows.map(({ d, formulaCode, formulaVersion, approvalNo, r }) => ({
     id: d.id, sampleId: d.sampleId, round: d.round, option: d.option, recipe: d.recipe as LabRecipe, swatchPlace: d.swatchPlace, note: d.note, sentDate: d.sentDate,
     decision: d.decision, decidedOn: d.decidedOn, saidBy: d.saidBy, reason: d.reason, answerNote: d.answerNote, reading: readingOf(d.reading), photoName: d.photoName,
     formula: formulaCode ? `${formulaCode} v${formulaVersion}` : null, approvalNo,
+    // What the customer said on their own page, until the lab records it.
+    reply: r && d.decision === "Pending" ? { decision: r.decision, reason: r.reason, saidBy: r.saidBy, note: r.note, at: r.createdAt.toISOString() } : null,
   }));
 }
 export type DipRow = Awaited<ReturnType<typeof dipsOf>>[number];
@@ -194,6 +196,7 @@ async function fabricNames(orgId: string, ids: string[]) {
   return new Map(rows.map(r => [r.id, r.name]));
 }
 
+const CHANGED = "The customer has changed their answer since you opened this. Close it and open it again.";
 const CAN_ANSWER = ["Pending", "Adjust", "Rejected", "NotChosen"];
 
 export async function answerDip(orgId: string, id: string, raw: Raw, actorId: string | null) {
@@ -203,14 +206,17 @@ export async function answerDip(orgId: string, id: string, raw: Raw, actorId: st
   if (dip.decision === "Approved") fail(`${dipName(dip)} was already approved${dip.approvalNo ? ` as ${dip.approvalNo}` : ""}. For a new answer, record a new lab dip that starts from it.`);
   notFuture(a.decidedOn);
   if (a.decidedOn < (dip.sentDate ?? s.receivedDate)) fail("The answer cannot be older than the lab dip.");
-  if (a.decision === "Approved") return approve(orgId, dip, s, a, actorId);
+  // The form says which reply from the customer's own page it was filled from. If they have changed their mind since, it is read again first.
+  const seen = raw && "replyAt" in raw ? sql`(select date_trunc('milliseconds', r.created_at) from lab_dip_replies r where r.dip_id = ${id}::uuid) is not distinct from ${raw.replyAt ? String(raw.replyAt).replace("T", " ").replace("Z", "") : null}::timestamp` : sql`true`;
+  if ((dip.reply?.at ?? null) !== (raw?.replyAt ?? null) && raw && "replyAt" in raw) fail(CHANGED);
+  if (a.decision === "Approved") return approve(orgId, dip, s, a, actorId, seen);
   const done = await db.update(labDips).set({ decision: a.decision, decidedOn: a.decidedOn, saidBy: a.saidBy, reason: a.reason, answerNote: a.note, sentDate: dip.sentDate ?? a.decidedOn })
-    .where(and(eq(labDips.orgId, orgId), eq(labDips.id, id), inArray(labDips.decision, CAN_ANSWER))).returning({ id: labDips.id });
+    .where(and(eq(labDips.orgId, orgId), eq(labDips.id, id), inArray(labDips.decision, CAN_ANSWER), seen)).returning({ id: labDips.id });
   if (!done.length) fail(LATER);
   return { id, approvalNo: null, orders: 0, dyeLots: 0, formula: null };
 }
 
-async function approve(orgId: string, dip: DipRow, s: typeof dyeSamples.$inferSelect, a: DipAnswer, actorId: string | null) {
+async function approve(orgId: string, dip: DipRow, s: typeof dyeSamples.$inferSelect, a: DipAnswer, actorId: string | null, seen: SQL) {
   // What was asked for in words has to become a shade on file: an approval is for a shade.
   const shadeId = s.shadeId ?? a.shadeId, itemId = s.itemId ?? a.itemId;
   if (!shadeId) return fail("Put this colour on file as a shade first, then approve it.");
@@ -236,7 +242,7 @@ async function approve(orgId: string, dip: DipRow, s: typeof dyeSamples.$inferSe
           and date_trunc('milliseconds', updated_at) = ${mine.seen.toISOString().replace("T", " ").replace("Z", "")}::timestamp`)
       : db.insert(colourApprovals).values({ id: approvalId, orgId, approvalNo, partyId: s.partyId, shadeId, itemId, formulaId: formula.id, dipId: dip.id, approvedOn: a.decidedOn, createdBy: actorId }),
     must(sql`update lab_dips set decision = 'Approved', decided_on = ${a.decidedOn}, said_by = ${a.saidBy}, reason = null, answer_note = ${a.note}, sent_date = coalesce(sent_date, ${a.decidedOn}::date), formula_id = ${formula.id}, approval_id = ${approvalId}
-      where id = ${dip.id} and org_id = ${orgId} and decision <> 'Approved'`),
+      where id = ${dip.id} and org_id = ${orgId} and decision <> 'Approved' and ${seen}`),
     db.update(labDips).set({ decision: "NotChosen", decidedOn: a.decidedOn }).where(and(eq(labDips.orgId, orgId), eq(labDips.sampleId, s.id), ne(labDips.id, dip.id), eq(labDips.decision, "Pending"))),
     // A fabric another approval only covered now belongs here: the lab ticked it knowingly. Only approvals seen above are touched, so one
     // made at this same moment meets the unique index instead of silently losing its fabric.

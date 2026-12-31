@@ -40,6 +40,7 @@ const WRITES: [string, string, (typeof JOBS)[number][]][] = [
 ];
 /** Lists that belong to some jobs only, also to read. */
 const OWN_LISTS: [string, Job[]][] = [
+  [`${S}/windows`, ["planner", "lab", "dispatch"]],
   [`${S}/colour-memory?colour=navy&depth=dark`, ["lab"]],
   [`${S}/setup`, []], [`${P}/dyehouse`, []], [`${P}/margin`, ["accounts"]], [`${S}/deliveries`, ["dispatch", "accounts"]], [`${S}/deliveries/available`, ["dispatch", "accounts"]], [`${S}/statement`, ["dispatch", "accounts"]], [`${S}/wip`, ["dispatch", "accounts"]],
   [`${S}/on-time`, ["planner", "dispatch"]], [`${S}/test-limits`, ["quality"]], [`${P}/load-reports`, ["quality"]], [`${P}/batches/loss`, ["planner", "dyemaster", "quality"]],

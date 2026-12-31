@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardList, ExternalLink, Loader2, Plus } from "lucide-react";
+import { ClipboardList, ExternalLink, Loader2, Plus, Share2 } from "lucide-react";
 import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
@@ -13,6 +13,7 @@ import {
 } from "@/components/list-view";
 import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
 import { OrderDrawer } from "@/components/customer-orders/order-drawer";
+import { CustomerWindowDrawer } from "@/components/customer-window/share-drawer";
 import { useOrderActions } from "@/components/customer-orders/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
 import { dueState } from "@/lib/dyeing/job-card";
@@ -38,6 +39,7 @@ export function CustomerOrders() {
   const [chosen, setTab] = useState<Tab | null>(null);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
+  const [sharing, setSharing] = useState<string | null>(null);   // a customer, or "" to choose one
   const [err, setErr] = useState("");
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
 
@@ -77,6 +79,7 @@ export function CustomerOrders() {
   return (
     <ListPage>
       <ListPageHeader title="Customer orders" subtitle="What each customer wants dyed, colour by colour. Receive the fabric against it when it arrives.">
+        {may("window") && <Button variant="secondary" icon={Share2} onClick={() => setSharing("")}>Customer window</Button>}
         {may("order") && <Button icon={Plus} onClick={() => setCreating(true)}>New order</Button>}
       </ListPageHeader>
       {!orders ? (err ? <p className="px-6 py-4 text-[13px] text-rose-400">{err}</p>
@@ -110,7 +113,7 @@ export function CustomerOrders() {
                       <td className="px-2 py-2">
                         <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                           {o.toCome > 0 && may("receive") && <Button size="sm" variant="secondary" title={`${fmt.weight(o.toCome)} kg still to come`} onClick={() => act({ orderId: o.id, partyId: o.partyId }, "receive")}>Receive the fabric</Button>}
-                          <RowMenu label={o.orderNo} items={[{ label: "Open order", icon: ExternalLink, onClick: open }]} />
+                          <RowMenu label={o.orderNo} items={[{ label: "Open order", icon: ExternalLink, onClick: open }, may("window") && { label: "Customer window", icon: Share2, onClick: () => setSharing(o.partyId) }]} />
                         </div>
                       </td>
                     </tr>
@@ -124,6 +127,7 @@ export function CustomerOrders() {
       )}
       {creating && <OrderDrawer onClose={() => setCreating(false)} onDone={id => { setCreating(false); router.push(`/supply-chain/customer-orders/${id}`); }} />}
       {drawer}
+      {sharing !== null && <CustomerWindowDrawer partyId={sharing || undefined} onClose={() => setSharing(null)} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );

@@ -1,0 +1,57 @@
+/**
+ * Customer window (pure): what a customer is told about their work, in their words, and how their answer to a lab dip is read.
+ * Everything here is written for somebody outside the dye house: no machine, formula, price or internal reason ever passes through.
+ */
+
+import { DIP_DECISIONS, DIP_REASONS, type DipDecision } from "@/lib/dyeing/lab-dips";
+import type { JobStage } from "@/lib/dyeing/job-flow";
+
+export const WINDOW_STEPS = ["ordered", "received", "dyeing", "finishing", "ready", "delivered"] as const;
+export type WindowStep = (typeof WINDOW_STEPS)[number];
+export const STEP_TEXT: Record<WindowStep, string> = {
+  ordered: "Waiting for your fabric", received: "Fabric received", dyeing: "Dyeing", finishing: "Finishing and checks", ready: "Ready to deliver", delivered: "Delivered",
+};
+/** Our own stages, folded into the steps a customer can follow. Invoicing is ours, so for them the goods are simply delivered. */
+const OF_STAGE: Record<JobStage, WindowStep> = {
+  ordered: "ordered", waiting: "received", plan: "received", planned: "received", dyeing: "dyeing", finishing: "finishing", check: "finishing", ready: "ready", invoice: "delivered", closed: "delivered",
+};
+export const stepOf = (stage: JobStage): WindowStep => OF_STAGE[stage];
+
+const SMALL_KG = 0.01;
+/** Where a colour stands: at the step of its goods that are furthest behind, so "Delivered" always means all of it. */
+export function colourStep(c: { toCome: number; received: number; delivered: number; inLots: number; stages: JobStage[] }): WindowStep {
+  const at: WindowStep[] = c.stages.map(stepOf);
+  if (c.toCome > SMALL_KG && c.received <= SMALL_KG) return "ordered";
+  if (c.received - c.inLots > SMALL_KG && c.delivered < c.received - SMALL_KG) at.push("received");
+  if (!at.length) return c.received > SMALL_KG && c.delivered >= c.received - SMALL_KG ? "delivered" : c.received > SMALL_KG ? "received" : "ordered";
+  const behind = at.reduce((a, b) => (WINDOW_STEPS.indexOf(b) < WINDOW_STEPS.indexOf(a) ? b : a));
+  // What is here may all be finished while more fabric is still to come.
+  return behind === "delivered" && c.toCome > SMALL_KG ? "ordered" : behind;
+}
+
+export type WindowReply = { dipId: string; decision: DipDecision; reason: string | null; saidBy: string; note: string | null };
+const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const clean = (v: unknown) => (typeof v === "string" ? v.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim() : "");
+
+/** The answer as typed by somebody we cannot see: only what is on the form is read, and it must say who is answering. */
+export function readReply(raw: any): { reply: WindowReply } | { error: string } {
+  if (!isUuid(raw?.dipId)) return { error: "Choose the lab dip you are answering." };
+  if (!DIP_DECISIONS.includes(raw?.decision)) return { error: "Choose your answer." };
+  const saidBy = clean(raw?.saidBy), note = clean(raw?.note), decision = raw.decision as DipDecision;
+  if (!saidBy) return { error: "Please give your name." };
+  if (saidBy.length > 80) return { error: "Keep the name under 80 characters." };
+  if (note.length > 500) return { error: "Keep the note under 500 characters." };
+  const reason = decision === "Approved" ? null : clean(raw?.reason);
+  if (reason !== null && !Object.prototype.hasOwnProperty.call(DIP_REASONS, reason)) return { error: "Say what is wrong with the colour." };
+  return { reply: { dipId: raw.dipId, decision, reason, saidBy, note: note || null } };
+}
+
+/** How the lab reads it: "Ali approved option B". */
+export function replyText(r: { decision: string; saidBy: string; reason: string | null }, option?: string): string {
+  const what = option ? ` option ${option}` : " it";
+  if (r.decision === "Approved") return `${r.saidBy} approved${what}`;
+  const why = r.reason ? `: ${(DIP_REASONS[r.reason] ?? r.reason).toLowerCase()}` : "";
+  return r.decision === "Adjust" ? `${r.saidBy} asked to change${what}${why}` : `${r.saidBy} rejected${what}${why}`;
+}
+
+export const WINDOW_DAYS = 180;

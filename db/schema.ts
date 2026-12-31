@@ -5714,3 +5714,31 @@ export const testLimits = pgTable("test_limits", {
   limits:         jsonb("limits").notNull().default({}),
   reportRequired: boolean("report_required").notNull().default(false),
 });
+
+/** 0196: a customer's private page (lib/dyeing/customer-window-server.ts). One link per customer, looked up by its hash. */
+export const customerWindows = pgTable("customer_windows", {
+  id:           uuid("id").defaultRandom().primaryKey(),
+  orgId:        uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  partyId:      uuid("party_id").notNull(),
+  tokenHash:    varchar("token_hash", { length: 64 }).notNull(),
+  tokenEnc:     text("token_enc").notNull(),               // encrypted, so our own staff can copy the link again
+  expiresAt:    timestamp("expires_at").notNull(),
+  lastOpenedAt: timestamp("last_opened_at"),
+  createdBy:    uuid("created_by"),
+  createdAt:    timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  tokenUnique: uniqueIndex("customer_windows_token_unique").on(t.tokenHash),
+  partyUnique: uniqueIndex("customer_windows_party_unique").on(t.orgId, t.partyId),
+}));
+
+/** 0196: what the customer said about a lab dip on that page. It changes nothing until the lab records it on the dip. */
+export const labDipReplies = pgTable("lab_dip_replies", {
+  dipId:     uuid("dip_id").primaryKey().references(() => labDips.id, { onDelete: "cascade" }),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  sampleId:  uuid("sample_id").notNull().references(() => dyeSamples.id, { onDelete: "cascade" }),
+  decision:  varchar("decision", { length: 12 }).notNull(),
+  reason:    varchar("reason", { length: 20 }),
+  saidBy:    varchar("said_by", { length: 80 }).notNull(),
+  note:      varchar("note", { length: 500 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ sampleIdx: index("lab_dip_replies_sample_idx").on(t.orgId, t.sampleId) }));

@@ -218,11 +218,13 @@ export async function createLoads(orgId: string, input: CreateLoadsInput, actorI
   return { loads: batches.map((b, i) => ({ id: b.id, batchNo: b.batchNo, qty: qtys[i], sources: filled![i] })) };
 }
 
-export interface LoadFilter { status?: string | null; workCentreId?: string | null; lotId?: string | null }
+export interface LoadFilter { status?: string | null; workCentreId?: string | null; lotId?: string | null; ownerPartyId?: string | null; noDyeLot?: boolean }
 
 /** Loads with their machine, owner and the lots each draws from. */
 export async function listLoads(orgId: string, f: LoadFilter = {}) {
   const conds = [eq(processBatches.orgId, orgId)];
+  if (f.ownerPartyId) conds.push(eq(processBatches.ownerPartyId, f.ownerPartyId));
+  if (f.noDyeLot) conds.push(sql`${processBatches.dyeLotId} is null`);
   if (f.status) conds.push(eq(processBatches.status, f.status));
   if (f.workCentreId) { if (!isUuid(f.workCentreId)) fail("That machine is not valid."); conds.push(eq(processBatches.workCentreId, f.workCentreId)); }
   // Filtered in SQL, before the cap, so a lot's loads are never lost behind the newest 1,000 of others.

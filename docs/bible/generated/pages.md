@@ -2,7 +2,7 @@
 
 # Screens (pages)
 
-262 screens, grouped by the module that owns them.
+264 screens, grouped by the module that owns them.
 
 ## accounting (19)
 
@@ -146,7 +146,7 @@
 - `/resources/timesheets`
 - `/resources/utilization`
 
-## shared / unowned (136)
+## shared / unowned (138)
 
 - `/`
 - `/accounting/[list]`
@@ -217,6 +217,8 @@
 - `/chaser-alternative`
 - `/credit-control-software`
 - `/customer-payment-portal`
+- `/customer-window/[token]`
+- `/customer-window/[token]/paper/[kind]/[id]`
 - `/customers`
 - `/customers/[id]`
 - `/estimates`

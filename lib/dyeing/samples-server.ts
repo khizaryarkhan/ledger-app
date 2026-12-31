@@ -9,7 +9,7 @@
 import { db } from "@/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { apItems, dyeSamples, fabricTests, inventoryLots, inventoryMovements, labDips, lotReceiving, lotRelots, parties, reworkLines, shades } from "@/db/schema";
+import { apItems, dyeSamples, fabricTests, inventoryLots, inventoryMovements, labDipReplies, labDips, lotReceiving, lotRelots, parties, reworkLines, shades } from "@/db/schema";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
@@ -22,6 +22,7 @@ import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
 import { QTX_MAX, readQtx, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
 import { requireExporter } from "@/lib/dyeing/shades-server";
+import { replyText } from "@/lib/dyeing/customer-window";
 import { readFabricTest, readSample, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -40,13 +41,15 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     .innerJoin(parties, and(eq(parties.id, dyeSamples.partyId), eq(parties.orgId, orgId)))
     .leftJoin(shades, eq(shades.id, dyeSamples.shadeId)).leftJoin(apItems, eq(apItems.id, dyeSamples.itemId)).leftJoin(received, eq(received.id, dyeSamples.receivedItemId))
     .where(and(eq(dyeSamples.orgId, orgId), by.id ? eq(dyeSamples.id, by.id) : undefined, by.open ? eq(dyeSamples.status, "Open") : undefined)).orderBy(desc(dyeSamples.createdAt)).limit(SAMPLE_LIMIT);
-  const dips = rows.length ? await db.select({ sampleId: labDips.sampleId, decision: labDips.decision, sentDate: labDips.sentDate }).from(labDips)
+  const dips = rows.length ? await db.select({ id: labDips.id, sampleId: labDips.sampleId, decision: labDips.decision, sentDate: labDips.sentDate, option: labDips.option, r: labDipReplies }).from(labDips).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
     .where(and(eq(labDips.orgId, orgId), inArray(labDips.sampleId, rows.map(r => r.s.id)))) : [];
   const counted = rows.length ? await db.select({ id: fabricTests.sampleId, n: sql<number>`count(*)::int` }).from(fabricTests)
     .where(and(eq(fabricTests.orgId, orgId), inArray(fabricTests.sampleId, rows.map(r => r.s.id)))).groupBy(fabricTests.sampleId) : [];
   const tests = new Map(counted.map(c => [c.id, Number(c.n)]));
   return rows.map(({ s, partyName, shade, itemName, receivedName }) => {
     const mine = dips.filter(d => d.sampleId === s.id), out = mine.filter(d => d.decision === "Pending" && d.sentDate).map(d => d.sentDate!).sort();
+    // Their yes is what matters when they said something about more than one option.
+    const said = mine.filter(d => d.decision === "Pending" && d.r).sort((a, b) => Number(b.r!.decision === "Approved") - Number(a.r!.decision === "Approved") || +b.r!.createdAt - +a.r!.createdAt)[0];
     return {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
     shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? "", colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, lightSource: shade?.lightSource ?? null, statedFabric: s.statedFabric,
@@ -55,6 +58,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
     tests: tests.get(s.id) ?? 0, stage: sampleStage({ status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
     dips: mine.length, answered: mine.filter(d => d.decision === "Adjust" || d.decision === "Rejected").length, sentOn: out[0] ?? null,   // the longest wait
+    customerSaid: said ? { text: replyText(said.r!, said.option), dipId: said.id } : null,
   }; });
 }
 export type SampleRow = Awaited<ReturnType<typeof read>>[number];

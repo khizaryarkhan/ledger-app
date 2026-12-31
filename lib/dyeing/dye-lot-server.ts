@@ -60,7 +60,7 @@ export type ReceivedLine = {
 };
 
 /** Customer lots with their receiving details and what is still free for a dye lot. */
-async function receivedLines(orgId: string, lotIds: string[] | null): Promise<ReceivedLine[]> {
+async function receivedLines(orgId: string, lotIds: string[] | null, partyId?: string): Promise<ReceivedLine[]> {
   if (lotIds && !lotIds.length) return [];
   const rows = await db.select({
     lot: inventoryLots, r: lotReceiving, itemName: apItems.name, partyName: parties.name,
@@ -74,7 +74,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     .leftJoin(lotJobCards, eq(lotJobCards.lotId, inventoryLots.id))
     .leftJoin(clientReceipts, eq(clientReceipts.id, lotReceiving.receiptId))
     .where(and(eq(inventoryLots.orgId, orgId), sql`${inventoryLots.ownerPartyId} is not null`, sql`lower(coalesce(${apItems.baseUom}, '')) = 'kg'`,
-      lotIds ? inArray(inventoryLots.id, lotIds) : eq(inventoryLots.status, "Open")))
+      lotIds ? inArray(inventoryLots.id, lotIds) : eq(inventoryLots.status, "Open"), partyId ? eq(inventoryLots.ownerPartyId, partyId) : undefined))
     .orderBy(asc(inventoryLots.receivedDate), asc(inventoryLots.createdAt)).limit(lotIds ? lotIds.length : 2000);   // lots asked for by name are never cut off
   if (!rows.length) return [];
   const ids = rows.map(r => r.lot.id);
@@ -126,8 +126,8 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
   });
 }
 
-export async function waitingLines(orgId: string) {
-  return (await receivedLines(orgId, null)).filter(l => l.freeKg >= KG_TOLERANCE);
+export async function waitingLines(orgId: string, partyId?: string) {
+  return (await receivedLines(orgId, null, partyId)).filter(l => l.freeKg >= KG_TOLERANCE);
 }
 
 /** Kg of each lot that no dye lot, batch or delivery has taken yet. */

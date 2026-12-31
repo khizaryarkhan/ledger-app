@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-674 routes.
+679 routes.
 
 ## accounting (29)
 
@@ -38,7 +38,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
-## customer_stock (59)
+## customer_stock (62)
 
 - `GET,POST /api/customer-stock` — query: includeEmpty, partyId
 - `DELETE /api/customer-stock/[id]`
@@ -97,6 +97,9 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/customer-stock/statement` — query: from, partyId, to
 - `GET,PUT /api/customer-stock/test-limits` — query: partyId
 - `GET,POST /api/customer-stock/testing-reports` — query: dyeLotId, history, id
+- `GET /api/customer-stock/windows` — query: partyId
+- `DELETE,POST /api/customer-stock/windows/[partyId]`
+- `POST /api/customer-stock/windows/[partyId]/send` — body: note, to
 - `GET /api/customer-stock/wip` — query: partyId
 - `GET /api/production/margin` — query: from, to
 
@@ -322,7 +325,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/resources/timesheets/suggested-period`
 - `GET /api/resources/utilization` — query: from, resourceId, to
 
-## shared / unowned (355)
+## shared / unowned (357)
 
 - `GET,POST /api/accounting/[entity]` — body: code, currency, description, dimensionType, expenseAccountId, incomeAccountId, itemType, name, parentId, rate, subtype, taxRateId, taxType, type, unitCost, unitPrice
 - `PATCH /api/accounting/[entity]/[id]` — body: code, currency, description, dimensionType, expenseAccountId, incomeAccountId, itemType, name, parentId, rate, subtype, taxRateId, taxType, type, unitCost, unitPrice
@@ -481,6 +484,8 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/cron/sync-inbound-ar`
 - `POST /api/cron/trigger` — body: dryRun, dueDate
 - `GET /api/cron/xero-sync`
+- `GET,POST /api/customer-window/[token]`
+- `GET /api/customer-window/[token]/paper` — query: id, kind
 - `GET /api/customers`
 - `DELETE,GET,PATCH /api/customers/[id]` — body: autoReminders, chaseByProject
 - `GET /api/customers/[id]/balance`

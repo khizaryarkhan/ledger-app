@@ -97,7 +97,7 @@ export function Samples() {
                     <td className="px-2 py-2 text-stone-300">{fabricOf(s)}{!s.itemName && s.statedFabric && <div className="text-[11px] text-stone-500">&quot;{s.statedFabric}&quot;</div>}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(s.receivedDate)}</td>
                     <td className={`px-2 py-2 whitespace-nowrap ${s.status === "Open" ? DUE[dueState(s.neededBy, today)] : "text-stone-500"}`}>{s.neededBy ? formatDateShort(s.neededBy) : "—"}</td>
-                    <td className="px-2 py-2 text-stone-300">{SAMPLE_STAGE[s.stage]}{s.stage === "answer" && s.sentOn && <div className="text-[11px] text-stone-500">sent {formatDateShort(s.sentOn)}</div>}</td>
+                    <td className="px-2 py-2 text-stone-300">{SAMPLE_STAGE[s.stage]}{s.stage === "answer" && s.customerSaid && <div className="text-[12px] font-semibold text-sky-400">{s.customerSaid.text}</div>}{s.stage === "answer" && s.sentOn && <div className="text-[11px] text-stone-500">sent {formatDateShort(s.sentOn)}</div>}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
                         {s.stage === "test" && may("lab") && <Button size="sm" variant="secondary" onClick={() => show(s.id, true)}>Test the fabric</Button>}

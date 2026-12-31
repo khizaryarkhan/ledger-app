@@ -917,6 +917,19 @@ CUSTOMER RESPONSE PORTAL A tokenised, no-login portal sent to customers by email
 - fk customer_id → customers.id
 - fk created_by → users.id
 
+### customer_windows
+- id: uuid pk NN
+- org_id: uuid NN
+- party_id: uuid NN
+- token_hash: varchar(64) NN
+- token_enc: text NN — encrypted, so our own staff can copy the link again
+- expires_at: timestamp NN
+- last_opened_at: timestamp
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- unique indexes: customer_windows_token_unique, customer_windows_party_unique
+
 ### customers
 CUSTOMERS
 - id: uuid pk NN
@@ -2052,6 +2065,19 @@ JOURNAL ENTRY AR LINES One row per Journal Entry LINE that posts to the Accounts
 - fk account_id → accounts.id
 - fk customer_id → customers.id
 - fk project_id → projects.id
+
+### lab_dip_replies
+- dip_id: uuid pk NN
+- org_id: uuid NN
+- sample_id: uuid NN
+- decision: varchar(12) NN
+- reason: varchar(20)
+- said_by: varchar(80) NN
+- note: varchar(500)
+- created_at: timestamp NN
+- fk dip_id → lab_dips.id
+- fk org_id → organisations.id
+- fk sample_id → dye_samples.id
 
 ### lab_dips
 One small dyed piece sent for a sample, with the amounts it was dyed with frozen in `recipe` (LabRecipe, lib/dyeing/lab-dips.ts).

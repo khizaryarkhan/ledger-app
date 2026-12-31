@@ -32,6 +32,7 @@ export const DUTIES = {
   stoppage: { jobs: ["planner", "machine", "kitchen", "dyemaster", "finishing"], what: "log a machine stoppage" },
   check: { jobs: ["quality"], what: "check and test finished goods" },
   deliver: { jobs: ["dispatch"], what: "deliver goods" },
+  window: { jobs: ["planner", "lab", "dispatch"], what: "share a customer's page with them" },
   bill: { jobs: ["accounts"], what: "bill work and see its money" },
   /** Set-up that is done by an admin. */
   setup: { jobs: [], what: "change the set-up" },
@@ -90,6 +91,8 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["GET production/batches/loss", "plan", "bath", "check"],
   ["GET production/dyehouse", "setup"],
   ["GET production/performance", "bill"],
+
+  ["GET,POST,DELETE customer-stock/windows/**", "window"],            // whoever holds the address sees that customer's work
 
   // Customers' goods
   ["POST customer-stock", "receive"],

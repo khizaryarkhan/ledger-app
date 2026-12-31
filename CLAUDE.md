@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0195` at `when` `1800300000000`;
+  this silently dropped a table in prod once). Latest is `0196` at `when` `1800400000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7474,3 +7474,13 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Another customer's name and photo go to admins only: the server leaves them out, never the screen.
 - `rftLoads` (rft-server) is the one loader of right-first-time loads; use it, never a second count.
 - Check: `scripts/_e2e_colour_memory.ts` (`keep` / `clean`). Not built from the design: a formula version made from bath additions, and renewing old approvals with a confirming dip.
+
+## Customer window (2026-12-31, migration `0196`)
+
+- A private page per dyeing customer at `/customer-window/[token]`, no login. Rules pure in `lib/dyeing/customer-window.ts`, everything else in `customer-window-server.ts`.
+- **Every field that leaves is listed by hand** in `windowView` / `windowPaper`, and every query takes the organisation AND customer from the window, never from the request. Never spread a row or reuse a staff response there. Never shown: formulas, prices, machines, notes, failed or conceded reports, other customers.
+- **A customer's answer (`lab_dip_replies`) changes nothing until the lab saves it.** The answer form sends `replyAt`; a reply changed since is refused. A pre-filled form takes the customer's name only when it records the same decision.
+- The token is looked up by SHA-256 and kept encrypted. GET about a window never returns the address; only opening it (POST) does, because rep, view-only and "Sign in as" logins can GET. An expired window always gets a new address. AI connections are blocked from both route trees.
+- Private links are scrubbed from Sentry (`lib/sentry-scrub.ts`): add a new keyed path there.
+- The step shown is that of the goods furthest behind, so "Delivered" means all of it.
+- Check: `scripts/_e2e_customer_window.ts` (`keep` / `clean`). Not built: a message to the customer when something changes, and a photo of the lab dip (it may show the formula).

@@ -2,10 +2,12 @@
 
 /** What the customer said about one lab dip. A yes becomes the colour approval, its formula, and lets the waiting work go ahead. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset, t } from "@/components/form-kit";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
-import { localToday } from "@/lib/format";
+import { formatDateShort, localToday, ymd } from "@/lib/format";
+import { replyText } from "@/lib/dyeing/customer-window";
+import { askConfirm } from "@/lib/dialogs";
 import { DIP_REASONS, dipName, readAnswer, type DipDecision } from "@/lib/dyeing/lab-dips";
 import type { AnswerState } from "@/lib/dyeing/lab-dips-server";
 
@@ -26,6 +28,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
   const [shades, setShades] = useState<Named[]>([]);
   const [f, setF] = useState({ decision: choice as DipDecision | "", decidedOn: localToday(), saidBy: "", reason: "", note: "", shadeId: asked ?? "", itemId: "", bulkRatio: "" });
   const [covers, setCovers] = useState<string[]>([]);
+  const filled = useRef(false);
   const [newShade, setNewShade] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -37,6 +40,10 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
       .then(d => {
         if (!live) return;
         setState(d);
+        // What the customer said on their page is filled in once; the lab checks it and may change it.
+        const r = d.dip.reply;
+        // Only when it is the same answer: a no must never lend its name to a yes.
+        if (r && !filled.current) { filled.current = true; if (!choice || choice === r.decision) setF(x => ({ ...x, decision: r.decision as DipDecision, decidedOn: ymd(new Date(r.at)), saidBy: x.saidBy || r.saidBy, reason: r.reason ?? "", note: r.note ?? "" })); }
         setF(x => ({ ...x, shadeId: d.shadeId ?? x.shadeId, itemId: d.itemId ?? x.itemId, bulkRatio: x.bulkRatio || (d.bulkRatio == null ? "" : String(d.bulkRatio)) }));
       }).catch(e => { if (live) setErr(e.message); });
     return () => { live = false; };
@@ -63,7 +70,9 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
   const left = state?.ordered.filter(o => o.itemId !== f.itemId && !covers.includes(o.itemId) && !state.approved.some(a => a.itemId === o.itemId)) ?? [];
 
   async function save() {
-    const body = { ...f, covers: covers.filter(c => c !== f.itemId) };
+    const reply = state?.dip.reply;
+    if (reply && reply.decision !== f.decision && !(await askConfirm(`${replyText(reply)} on their page. You are saving a different answer. Save it anyway?`))) return;
+    const body = { ...f, replyAt: reply?.at ?? null, covers: covers.filter(c => c !== f.itemId) };
     const read = readAnswer(body);
     if ("error" in read) return setErr(read.error);
     if (yes && !f.shadeId) return setErr("Put this colour on file as a shade first.");
@@ -83,6 +92,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
       <Drawer title="The customer's answer" size="xl" onClose={onClose} subtitle={state ? `${dipName(state.dip)}${state.dip.sentDate ? "" : ", not marked as sent"}` : undefined}
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={yes ? "Approve the colour" : "Save the answer"} saveDisabled={!state || !f.decision} err={err} />}>
         <div className="space-y-6">
+          {state?.dip.reply && <p className="rounded-lg border border-sky-500 px-3 py-2.5 text-[13px] text-stone-200">{replyText(state.dip.reply)} on their page, {formatDateShort(new Date(state.dip.reply.at))}. Check it, then save it: nothing goes ahead until you do.</p>}
           <div role="group" aria-label="What the customer said" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {CHOICES.map(c => (
               <button key={c.key} type="button" aria-pressed={f.decision === c.key} onClick={() => set({ decision: c.key })}

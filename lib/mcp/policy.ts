@@ -31,6 +31,8 @@ export const BLOCKED_PREFIXES: readonly { prefix: string; why: string }[] = [
   { prefix: "/api/portal",          why: "customer-portal token endpoints" },
   { prefix: "/api/owner-portal",    why: "owner-portal token endpoints" },
   { prefix: "/api/supplier-portal", why: "supplier-portal token endpoints" },
+  { prefix: "/api/customer-window", why: "customer-window token endpoints" },
+  { prefix: "/api/customer-stock/windows", why: "gives somebody outside the organisation a private link to its records" },
   { prefix: "/api/approver",        why: "external-approver token endpoints" },
   { prefix: "/api/health",          why: "health check" },
   { prefix: "/api/org/smtp",        why: "mailbox credentials" },

@@ -4,9 +4,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Ban, Loader2, PackageCheck, PackagePlus, Pencil, RotateCcw } from "lucide-react";
+import { ArrowLeft, Ban, Loader2, PackageCheck, PackagePlus, Pencil, RotateCcw, Share2 } from "lucide-react";
 import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
+import { CustomerWindowDrawer } from "@/components/customer-window/share-drawer";
 import { Button, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader, listNumCell, listRow, listTable } from "@/components/list-view";
 import { RowMenu } from "@/components/row-actions";
@@ -48,6 +49,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
   const [order, setOrder] = useState<Data | null>(null);
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -83,6 +85,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
         order.partyName, order.customerRef ? `their order ${order.customerRef}` : null, `ordered ${formatDateShort(order.orderDate)}`, order.expectedDate ? `due ${formatDateShort(order.expectedDate)}` : null,
       ].filter(Boolean).join(" · ")}>
         <Link href="/supply-chain/customer-orders" className="inline-flex items-center gap-1.5 px-2 text-[13px] text-stone-400 hover:text-stone-100"><ArrowLeft size={14} /> Customer orders</Link>
+        {may("window") && <Button variant="secondary" icon={Share2} onClick={() => setSharing(true)}>Customer window</Button>}
         {live && may("order") && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Change order</Button>}
         {order.toCome > 0 && may("receive") && <Button icon={PackagePlus} onClick={() => act({ orderId: order.id, partyId: order.partyId }, "receive")}>Receive the fabric</Button>}
         {may("order") && <RowMenu label={`order ${order.orderNo}`} items={[
@@ -179,6 +182,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
         </section>
       </div>
       {editing && <OrderDrawer order={order} onClose={() => setEditing(false)} onDone={(_, message) => { setEditing(false); setToast({ message, type: "success" }); load(); }} />}
+      {sharing && order && <CustomerWindowDrawer partyId={order.partyId} onClose={() => setSharing(false)} />}
       {drawer}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>

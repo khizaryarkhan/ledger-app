@@ -86,9 +86,9 @@ async function goodsByLine(orgId: string, lineIds: string[]) {
   return { lots, by };
 }
 
-async function read(orgId: string, where: { id?: string; openOnly?: boolean }): Promise<CustomerOrder[]> {
+async function read(orgId: string, where: { id?: string; openOnly?: boolean; partyId?: string }): Promise<CustomerOrder[]> {
   const heads = await db.select({ o: dyeOrders, partyName: parties.name }).from(dyeOrders).innerJoin(parties, eq(parties.id, dyeOrders.partyId))
-    .where(and(eq(dyeOrders.orgId, orgId), where.id ? eq(dyeOrders.id, where.id) : undefined, where.openOnly ? eq(dyeOrders.status, "Open") : undefined))
+    .where(and(eq(dyeOrders.orgId, orgId), where.id ? eq(dyeOrders.id, where.id) : undefined, where.openOnly ? eq(dyeOrders.status, "Open") : undefined, where.partyId ? eq(dyeOrders.partyId, where.partyId) : undefined))
     .orderBy(desc(dyeOrders.createdAt)).limit(1000);
   const ids = heads.map(h => h.o.id);
   if (!ids.length) return [];
@@ -136,6 +136,7 @@ async function read(orgId: string, where: { id?: string; openOnly?: boolean }): 
 }
 
 export const listOrders = (orgId: string) => read(orgId, {});
+export const customerOrders = (orgId: string, partyId: string) => read(orgId, { partyId });
 
 export async function orderDetail(orgId: string, id: string): Promise<CustomerOrder> {
   if (!isUuid(id)) fail("Order not found.");

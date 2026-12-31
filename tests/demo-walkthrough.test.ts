@@ -16,7 +16,7 @@ describe("the colour standard on a printed paper", () => {
 });
 
 describe("papers and links", () => {
-  it.each(["components/dye-lots/challan-sheet.tsx", "components/customer-delivery-note.tsx", "components/customer-statement-sheet.tsx", "app/print/testing-report/[id]/page.tsx"])(
+  it.each(["components/dye-lots/challan-sheet.tsx", "components/customer-delivery-note.tsx", "components/customer-statement-sheet.tsx", "components/dye-lots/report-sheet.tsx"])(
     "%s carries the sender's name", f => expect(src(f)).toContain("<PrintLetterhead"));
   it("paying from a bill or an invoice names that document", () => {
     expect(src("app/(app)/payables/bills/page.tsx").match(/&doc=/g)?.length).toBe(2);

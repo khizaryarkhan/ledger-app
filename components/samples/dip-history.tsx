@@ -9,6 +9,7 @@ import { ReadingDrawer } from "@/components/samples/reading-drawer";
 import { diffWords } from "@/lib/dyeing/colour-reading";
 import { formatDateShort } from "@/lib/format";
 import { DECISION_LABEL, DIP_REASONS, dipName, labFigure } from "@/lib/dyeing/lab-dips";
+import { replyText } from "@/lib/dyeing/customer-window";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
 
 const link = "inline-flex items-center gap-1 text-[12px] text-sky-400 hover:underline";
@@ -35,6 +36,7 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged 
               {[`on ${labFigure(d.recipe.grams)} g${d.recipe.ratio ? `, 1 to ${labFigure(d.recipe.ratio)}` : ""}`, d.sentDate && `sent ${formatDateShort(d.sentDate)}`, d.decidedOn && `answered ${formatDateShort(d.decidedOn)}${d.saidBy ? ` by ${d.saidBy}` : ""}`,
                 d.recipe.startName && `from ${d.recipe.startName}`, d.formula && `formula ${d.formula}`, d.swatchPlace && `swatch in ${d.swatchPlace}`].filter(Boolean).join(" · ")}
             </p>
+            {d.reply && <p className="text-[13px] font-semibold text-sky-400">{replyText(d.reply)} on their page, {formatDateShort(new Date(d.reply.at))}{d.reply.note ? `: "${d.reply.note}"` : ""}</p>}
             {d.reading && <p className="text-[12px] text-stone-300 tabular-nums">Colour difference {d.reading.diff.de.toFixed(2)} from {d.reading.standard}: {diffWords(d.reading.diff)}</p>}
             {[d.note, d.answerNote].filter(Boolean).map((n, i) => <p key={i} className="text-[12px] text-stone-400">{n}</p>)}
             <div className="flex items-center gap-4">

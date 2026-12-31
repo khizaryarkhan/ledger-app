@@ -59,10 +59,10 @@ async function unbilled(orgId: string, batchIds: string[]) {
   return rows.filter(r => isBillable(r) && !billed.has(r.lineId));
 }
 
-async function jobs(orgId: string, only: string[] | null): Promise<Job[]> {
+async function jobs(orgId: string, only: string[] | null, partyId?: string): Promise<Job[]> {
   const lots = await db.select({ d: dyeLots, partyName: parties.name, shade: shades.name, code: shades.pantoneCode, depth: shades.depth, colour: shades.colour }).from(dyeLots)
     .innerJoin(parties, eq(parties.id, dyeLots.partyId)).innerJoin(shades, eq(shades.id, dyeLots.shadeId))
-    .where(and(eq(dyeLots.orgId, orgId), only ? inArray(dyeLots.id, only) : undefined)).orderBy(desc(dyeLots.createdAt)).limit(1000);
+    .where(and(eq(dyeLots.orgId, orgId), only ? inArray(dyeLots.id, only) : undefined, partyId ? eq(dyeLots.partyId, partyId) : undefined)).orderBy(desc(dyeLots.createdAt)).limit(1000);
   if (!lots.length) return [];
   const ids = lots.map(l => l.d.id);
   const [lines, { batches, waitingFor }, settings] = await Promise.all([
@@ -132,6 +132,8 @@ export async function jobBoard(orgId: string, withClosed: boolean, preloaded?: A
   const open = all.filter(j => j.flow.stage !== "closed");
   return { jobs: byUrgency(withClosed ? all : open), closed: all.length - open.length, waiting, ordered, loose };
 }
+
+export const customerJobs = (orgId: string, partyId: string) => jobs(orgId, null, partyId);
 
 /** The stage each of these dye lots is at, for the order they came from. */
 export async function stagesOf(orgId: string, dyeLotIds: string[]) {

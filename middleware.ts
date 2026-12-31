@@ -66,6 +66,7 @@ export default auth((req) => {
   const isPortal = path.startsWith("/portal/") || path.startsWith("/api/portal/")
     || path.startsWith("/owner-portal/") || path.startsWith("/api/owner-portal/")
     || path.startsWith("/supplier-portal/") || path.startsWith("/api/supplier-portal/")
+    || path.startsWith("/customer-window/") || path.startsWith("/api/customer-window/")
     || path.startsWith("/approver/") || path.startsWith("/api/approver/");
   const isLegal = path === "/privacy" || path === "/terms";
   // MCP server (AI clients). Each of these authenticates itself: /api/mcp checks

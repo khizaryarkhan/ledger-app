@@ -57,6 +57,10 @@ const nextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      // The address of a customer window is its key: never sent on to another site (a logo's host, say), and never listed by a search engine.
+      ...["/customer-window/:path*", "/api/customer-window/:path*"].map(source => ({
+        source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
     ];
   },
   // Phase 1a module IA restructure (see CLAUDE.md): Production renamed to
