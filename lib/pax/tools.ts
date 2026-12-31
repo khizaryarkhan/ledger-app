@@ -20,6 +20,7 @@ import { redactText } from "@/lib/mcp/policy";
 import { checkProposal, checkQboProposal, MAX_PROPOSAL_ROWS, MAX_SUMMARY_CHARS, type Proposal } from "./policy";
 import { ASK_TOOL_NAME, askTool, isDyeHouseWork } from "./dyeing/agents";
 import { CHANGE_TOOL_NAME, changeTool, isPreparedRoute, type Outcome } from "./dyeing/changes";
+import { MESSAGE_TOOL_NAME, messageTool } from "./dyeing/message-tool";
 import { runBibleTool } from "./bible";
 import { resolvePayment, type OpenDocRecord, type PaymentRequest } from "./payment-resolve";
 import { resolveJournal, type AccountRecord, type JournalRequest } from "./journal-resolve";
@@ -143,6 +144,8 @@ export interface PaxToolEnv {
   propose?: (p: Proposal) => Promise<ToolOutcome>;
   /** The dye house agents, in an organisation with the Dyeing Suite (lib/pax/dyeing). Read-only. */
   askDyeing?: (args: Record<string, unknown>) => Promise<ToolOutcome>;
+  /** Fills in the form for a report by email or an alert (lib/pax/dyeing/message-tool.ts). Sets nothing up. */
+  offerMessage?: (args: Record<string, unknown>) => Promise<ToolOutcome>;
   /** Works out a change to dye house work from names (lib/pax/dyeing/changes.ts). Writes nothing. */
   prepareDyeing?: (args: Record<string, unknown>) => Promise<Outcome>;
   /** Last look at an answer before it is shown: takes out figures that are not in the data, and names what is missing. */
@@ -460,6 +463,7 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
   const out: OpenAiTool[] = [...shared, ANALYZE_TOOL, BIBLE_TOOL];
   if (env.askDyeing) out.unshift(askTool);
   if (mayPrepare(env)) out.push(changeTool);
+  if (env.offerMessage) out.push(messageTool);
   if (env.canQbo) { const q = qboTool(env.canQboWrite === true && !!env.propose); if (q) out.push(q); }
   if (env.canPropose && env.propose) out.push(PREPARE_DOCUMENT_TOOL, PREPARE_PROJECT_TOOL, PREPARE_PAYMENT_TOOL, PREPARE_JOURNAL_TOOL, PROPOSE_TOOL);
   return out;
@@ -467,7 +471,7 @@ export function paxToolDefs(env: PaxToolEnv = {}): OpenAiTool[] {
 
 const mayPrepare = (env: PaxToolEnv) => env.canPropose === true && !!env.propose && !!env.prepareDyeing;
 const isOffered = (name: unknown, env: PaxToolEnv): boolean =>
-  (name === CHANGE_TOOL_NAME && mayPrepare(env)) ||   isPaxReadTool(name) || (name === ASK_TOOL_NAME && !!env.askDyeing) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
+  (name === CHANGE_TOOL_NAME && mayPrepare(env)) || (name === MESSAGE_TOOL_NAME && !!env.offerMessage) ||   isPaxReadTool(name) || (name === ASK_TOOL_NAME && !!env.askDyeing) || (name === "qbo_api" && env.canQbo === true) || ((name === "api_write" || name === "prepare_document" || name === "prepare_project" || name === "prepare_payment" || name === "prepare_journal") && env.canPropose === true && !!env.propose);
 
 const cut = (text: string): string =>
   text.length > MAX_TOOL_CHARS
@@ -518,6 +522,7 @@ export async function runPaxTool(ctx: McpContext, name: unknown, rawArgs: string
 
   if (name === ASK_TOOL_NAME) { const out = await env.askDyeing!(args); return { ...out, text: cut(out.text) }; }
   if (name === CHANGE_TOOL_NAME) return runDyeingChange(args, env);
+  if (name === MESSAGE_TOOL_NAME) return env.offerMessage!(args);
   if (name === "bible") return runBibleTool(args);
   if (name === "analyze") return runAnalyze(ctx, args);
 

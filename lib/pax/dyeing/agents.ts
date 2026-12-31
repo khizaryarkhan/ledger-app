@@ -5,6 +5,7 @@
 
 import { DATASETS, DATASET_IDS, VIEWS, datasetOf, type AgentId, type DatasetId, type ReportRequest } from "@/lib/pax/dyeing/catalog";
 import { CHANGE_TOOL_NAME } from "@/lib/pax/dyeing/changes";
+import { MESSAGE_TOOL_NAME } from "@/lib/pax/dyeing/message-tool";
 
 export type Agent = { name: string; does: string; live: boolean; rules: string[] };
 
@@ -132,7 +133,7 @@ export const askTool = {
       "The reports they make are shown to the user directly. ",
     parameters: {
       type: "object", additionalProperties: false, required: ["tasks", "complete"],
-      properties: { complete: { type: "boolean", description: "true when these tasks cover everything the user asked. false when something else must be looked up as well, such as invoices, payments, customers or purchase orders." }, tasks: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", additionalProperties: false, required: ["agent", "question"], properties: { agent: { type: "string", enum: [...LIVE_AGENTS] }, question: { type: "string" } } } } },
+      properties: { complete: { type: "boolean", description: "true when these tasks cover everything the user asked. false when something else is needed as well: another lookup such as invoices or payments, a change, or having the report sent by email." }, tasks: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", additionalProperties: false, required: ["agent", "question"], properties: { agent: { type: "string", enum: [...LIVE_AGENTS] }, question: { type: "string" } } } } },
     },
   },
 };
@@ -153,6 +154,7 @@ export const orchestratorRules = (canChange: boolean): readonly string[] => [
   `This organisation runs a dye house. Send every question about dyeing work to ${ASK_TOOL_NAME}; do not look those things up any other way.`,
   "Do not answer a dyeing question from memory or from an earlier answer: ask again, the figures move.",
   "\"Save\", \"rescue\" or \"help\" a job or dye lot means making its delivery date. As a question it is for the production agent; ask the agents before you ask the user back.",
+  `"Send me", "email me", "every Monday" or "tell me when" about dye house work: ${MESSAGE_TOOL_NAME}. A report must be on the screen first; an alert needs no report. It can only go to the user themselves.`,
   "Late, at risk or held up is production; what is planned, free machines and what to dye first is planning; ready to deliver, sent or an order's progress is dispatch; what work cost or earned is costing, but the cost of re-dyeing alone is quality.",
   "A PO number in a question about dyeing, its cost, chemicals, progress or delivery is the CUSTOMER's order: give it to the agent as it is, and do not look for a supplier's purchase order.",
   "Anything about re-dyes, right first time, checks or returned goods is quality alone, whatever it is split by (machine, shade, operator) and including its cost.",

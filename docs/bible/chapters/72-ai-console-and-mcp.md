@@ -78,6 +78,8 @@ With the Dyeing and Manufacturing modules on, questions about dyeing go to seven
 
 Agents only read. Five changes can be prepared with `prepare_dyeing_change`, by whoever may make them on the screen: move a planned batch, make the change that saves a late job, plan the batches of a dye lot, record a check on a batch, and order what Reorder suggests. The person names things; the app finds the records, words the card and runs it only when they press Apply. Two records that fit are asked about. A card is refused if the batch was moved meanwhile, and the same order is not made twice in a day. Everything else in the dye house (starting or finishing a batch, lab dips, formulas, orders, deliveries, invoices, deleting) is done on its own screen.
 
+Any saved report can be emailed to its owner: on days of the week or one day of the month, at an hour from 5:00 to 20:00 where they are (Saved reports, or asked in the chat). Four alerts can be switched on under Alerts: a job will miss its date, right first time falls below a figure, a dye or chemical is used too far over standard, and one will run out. Both go only to the person themselves, at the address they sign in with, and are worked out with the access they have at that moment; no AI model has a part in them. A problem is told when it starts, not again while it lasts. The hourly job is `inngest/functions/pax-messages.ts`; the rules are in `lib/pax/messages.ts`.
+
 ### The built-in model
 The platform's model is configured by server environment (`PAX_DEFAULT_API_KEY`, `PAX_DEFAULT_MODEL`, `PAX_DEFAULT_TIER`, `PAX_DEFAULT_DAILY_MESSAGES`). With no key there is no built-in model. It runs on Fireworks; users are told only "PAX Intelligence", the model is told to give that name and every answer is scrubbed of known model names (a net, not a security boundary). A user's own model always wins over it.
 
@@ -107,7 +109,7 @@ The platform's model is configured by server environment (`PAX_DEFAULT_API_KEY`,
 - Employee logins, rep scope and the module gate all apply to AI calls exactly as to the person (lib/api.ts).
 
 ## What it reads and writes
-`pax_conversations`, `pax_messages`, `pax_pending_actions`, `pax_consents`, `pax_org_settings`, `user_ai_models`, `mcp_clients`, `mcp_auth_codes`, `mcp_tokens`, `audit_events`, `rate_limits`, `organisations` (`ai_writes_enabled`, `ai_deletes_enabled`). Everything else is read or written through the app's normal routes under the user's access.
+`pax_conversations`, `pax_messages`, `pax_pending_actions`, `pax_consents`, `pax_org_settings`, `user_ai_models`, `pax_saved_reports`, `pax_alerts`, `mcp_clients`, `mcp_auth_codes`, `mcp_tokens`, `audit_events`, `rate_limits`, `organisations` (`ai_writes_enabled`, `ai_deletes_enabled`). Everything else is read or written through the app's normal routes under the user's access.
 
 ## Screens and routes
 `/pax-console` (chat, Your model, admin controls). `/settings/ai-connections` (connection address, setup steps, switches, active connections). Routes: `/api/pax-console/{chat,conversations,settings,policy,analyze,actions/[id]}`, `/api/mcp`, `/api/mcp/{oauth/*,connections,settings}`, `/api/qbo/api`. The older `/api/chat` and `components/chat-widget.tsx` are a separate, earlier collections assistant built on OpenAI with its own tools (including sending chase emails); it is not PAX Console.

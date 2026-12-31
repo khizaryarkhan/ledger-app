@@ -43,6 +43,9 @@ export type EventType =
   | "pax_agent_read"         // a dye house agent asked for a report: which agent, the exact request and the outcome (never the figures)
   | "pax_feedback"           // a user marked an answer as right or wrong
   | "pax_turn"               // one PAX Console answer: tokens, timings, tool names and outcome (numbers only, never text)
+  | "pax_report_schedule"    // a user put a saved report on an email schedule, or took it off (ids and hour only)
+  | "pax_alert"              // a user switched an alert on or off (kind only)
+  | "pax_message_sent"       // a scheduled report or an alert was emailed to its owner (ids and kinds, never figures)
   | "pax_report_saved"       // a user saved a PAX Console report (ids, dataset, date mode only)
   | "pax_report_run"         // a saved report was refreshed (ids, dataset, row counts only, never figures)
   | "pax_report_deleted"     // a user deleted a saved report

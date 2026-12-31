@@ -73,16 +73,47 @@ export function resolveBody(def: AnalyzeDefinition, today: string): AnalyzeBody 
   return { ...rest, asOf: today };
 }
 
-/** The request to run today. Rolling: this month stays this month, a whole month becomes the last whole month, any other stretch keeps its length and ends today. */
-export function resolveReport(def: DyeingDefinition, today: string): ReportRequest {
-  const { from, to, ...rest } = def.report;
-  if (def.dates === "fixed" || !from || !to || datasetOf(rest.dataset).time !== "period") return { ...def.report };
+const monthEnd = (d: string) => { const [y, m] = parts(d); return fromMs(Date.UTC(y, m, 0)); }, plus = (d: string, n: number) => fromMs(toMs(d) + n * DAY_MS);
+const apart = (a: string, b: string) => Math.round((toMs(b) - toMs(a)) / DAY_MS);
+/** This week, next week, this month and next month, as they are on a day. */
+const spansOf = (day: string) => { const w = bucket(day, "week"), m = `${day.slice(0, 7)}-01`, n = plus(monthEnd(day), 1); return [[w, plus(w, 6)], [plus(w, 7), plus(w, 13)], [m, monthEnd(day)], [n, monthEnd(n)]]; };
+/** Furthest ahead that "in the next so many days" is believed; a later date was meant as that date. */
+const MAX_AHEAD = 31;
+
+type Span = { from?: string; to?: string };
+/**
+ * Dates that look ahead ("due this week") on another day. This or next week or month stays that; one counted from the day it was asked on
+ * ("the next 7 days", "until Sunday") is counted from today; any other date was meant as that date and is kept.
+ */
+function rollAhead({ from, to }: Span, on: string, today: string): Span {
+  const was = spansOf(on), now = spansOf(today), near = (d: string) => Math.abs(apart(on, d)) <= 1, move = (d: string) => plus(d, apart(on, today));
+  if (from && to) {
+    const whole = was.findIndex(([a, b]) => a === from && b === to);
+    if (whole >= 0) return { from: now[whole][0], to: now[whole][1] };
+    if (to <= on) return rollBack(from, to, on, today);
+  }
+  if (from && !near(from)) return { from, to };
+  if (!to) return { from: from && move(from) };
+  const end = to > on ? was.findIndex(([, b]) => b === to) : -1;
+  if (end >= 0) return { ...(from ? { from: move(from) } : {}), to: now[end][1] };
+  return near(to) || (to > on && apart(on, to) <= MAX_AHEAD) ? { ...(from ? { from: move(from) } : {}), to: move(to) } : { from, to };
+}
+/** Dates that look back. This month stays this month, a whole month becomes the last whole month, any other stretch keeps its length and ends today. */
+function rollBack(from: string, to: string, on: string | undefined, today: string): Span {
   // It ran up to the day it was saved, so it means "so far": this year, this month or this week.
-  if (def.on === to) for (const begin of [(d: string) => `${d.slice(0, 4)}-01-01`, (d: string) => `${d.slice(0, 7)}-01`, (d: string) => bucket(d, "week")]) if (begin(to) === from) return { ...rest, from: begin(today), to: today };
-  const start = `${today.slice(0, 7)}-01`, next = fromMs(toMs(to) + DAY_MS);
-  if (from.endsWith("-01") && next.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) { const end = fromMs(toMs(start) - DAY_MS); return { ...rest, from: `${end.slice(0, 7)}-01`, to: end }; }
-  if (from.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) return { ...rest, from: start, to: today };
-  return { ...rest, from: fromMs(toMs(today) - (toMs(to) - toMs(from))), to: today };
+  if (on === to) for (const begin of [(d: string) => `${d.slice(0, 4)}-01-01`, (d: string) => `${d.slice(0, 7)}-01`, (d: string) => bucket(d, "week")]) if (begin(to) === from) return { from: begin(today), to: today };
+  const start = `${today.slice(0, 7)}-01`, next = plus(to, 1);
+  if (from.endsWith("-01") && next.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) { const end = plus(start, -1); return { from: `${end.slice(0, 7)}-01`, to: end }; }
+  if (from.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) return { from: start, to: today };
+  return { from: plus(today, -apart(from, to)), to: today };
+}
+
+/** The request to run today. `on` is the day it was asked: what "this week" and "so far" are read from. */
+export function resolveReport(def: DyeingDefinition, today: string): ReportRequest {
+  const { from, to, ...rest } = def.report, time = datasetOf(rest.dataset).time;
+  if (def.dates === "fixed" || (!from && !to)) return { ...def.report };
+  const at = time === "period" ? (from && to ? rollBack(from, to, def.on, today) : null) : def.on && (time === "due" || time === "ahead") ? rollAhead({ from, to }, def.on, today) : null;
+  return at ? { ...rest, ...(at.from ? { from: at.from } : {}), ...(at.to ? { to: at.to } : {}) } : { ...def.report };
 }
 
 /** The viewer's own date is believed only within a day of the server's (every timezone). */

@@ -10,7 +10,7 @@ import {
   recurringDocScheduler, processOrgRecurring,
   hoursVarianceScheduler, assessOrgVariance,
   ediGatewayWatchdog,
-  morningMessageScheduler, morningMessageRun,
+  morningMessageScheduler, morningMessageRun, paxMessageScheduler, paxMessageRun,
   runDataPointBackfill,
 } from "@/inngest";
 
@@ -37,7 +37,7 @@ export const { GET, POST, PUT } = serve({
     hoursVarianceScheduler,
     assessOrgVariance,
     ediGatewayWatchdog,
-    morningMessageScheduler, morningMessageRun,
+    morningMessageScheduler, morningMessageRun, paxMessageScheduler, paxMessageRun,
     runDataPointBackfill,
   ],
 });

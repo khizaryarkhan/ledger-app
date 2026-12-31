@@ -1,6 +1,6 @@
 # PAX Intelligence for the Dyeing Suite
 
-Status: **Phases 1 (answers and reports) and 2 (all seven agents, and changes a person confirms) are built.** Phase 3 is designed here and not built. 31 December 2026.
+Status: **all three phases are built:** answers and reports, changes a person confirms, and reports by email with alerts. 31 December 2026.
 
 | Still needed from the business | Why |
 |---|---|
@@ -87,7 +87,7 @@ Twenty-four datasets, defined once in `lib/pax/dyeing/catalog.ts` and `catalog-m
 | On-time delivery | On-time Delivery | customer, shade, result, week/month |
 | Customer orders | Customer Orders | order, customer, shade, state |
 
-**Stored:** the words of the conversation, the report *requests*, saved reports and feedback (`pax_feedback`, migration 0198). **Never stored:** the figures. Reopening a conversation or a saved report works them out again, with the access the person has that day.
+**Stored:** the words of the conversation, the report *requests*, saved reports feedback (`pax_feedback`, migration 0198), when to send a saved report, and each person's alerts with the problems they were already told of (`pax_alerts`, migration 0199). **Never stored:** the figures. Reopening a conversation or a saved report works them out again, with the access the person has that day.
 
 **APIs** (all need sign-in; organisation always from the session):
 
@@ -99,6 +99,8 @@ Twenty-four datasets, defined once in `lib/pax/dyeing/catalog.ts` and `catalog-m
 | `POST /api/pax-console/actions/[id]` | The person presses Apply or Reject |
 | `GET /api/pax-console/reports/[id]/run` | Refresh a saved report |
 | `POST /api/pax-console/feedback` | "Was this right?" |
+| `PUT`, `DELETE /api/pax-console/reports/[id]/schedule` | Email me this report then; stop |
+| `GET`, `PUT`, `DELETE /api/pax-console/alerts` | My alerts |
 | `GET /api/pax-console/usage` | Use and cost by person (admins) |
 
 ## 4. Formulas
@@ -195,12 +197,30 @@ Every report shows its period, its filters, when the data was read, how many rec
 | Every change is in the audit trail with its question | Yes |
 | Questions answered right | 89 of 89, then 88 of 89 on the final code (that one answered rightly from another report). Half within 4 s, nine in ten within 10 s, slowest 60 s. **Invented plant, questions written by us** |
 
-### Phase 3: alerts and scheduled reports (not built)
+### Phase 3: reports by email, and alerts (built)
 
-- A saved report sent by email at a chosen day and hour, worked out with the receiver's own access at that moment.
-- Alerts: a job starts to miss its date, right first time falls below a set figure, a variance passes a set limit, a dye will run out before the plan needs it. (The Dates at Risk morning message already exists.)
+**A saved report by email.** Any saved report, on chosen days of the week or one day of the month (1 to 28), at an hour from 5:00 to 20:00 where the person is. Set under Saved reports, or asked for in the chat ("Send me re-dyeing by shade every Monday at 8"). "This week" and "this month" move with the calendar.
 
-*Try:* "Send me re-dyeing by shade every Monday at 8." "Tell me when a dye goes more than 10 % over standard." *Accept when:* it arrives once, at the right local time, stops as soon as access is taken away, and no alert repeats within a day.
+**Alerts.** Under Alerts, or asked for in the chat ("Tell me when a dye goes more than 10 % over standard").
+
+| Alert | Told when | Who may have it |
+|---|---|---|
+| A job will miss its date | Dates at Risk shows it will be late: why, and what would save it | Planner, managers |
+| Right first time falls too low | This month so far is below the figure they set (90 % to begin with), once 5 batches can be judged | Quality, managers |
+| Too much of a dye or chemical is used | An item is over standard this month by more than the figure they set (10 % to begin with) | Everyone in the dye house |
+| A dye or chemical will run out | The planned batches, in order of day, need more than there is in stock | Everyone in the dye house |
+
+- **Only to themselves**, at the email they sign in with. There is no way to send one to somebody else.
+- **No AI has a part in it.** The figures are the report engine's and the words are ours.
+- **Access is checked at the moment of sending.** Taken away, it stops, and the reason stands beside the report or alert.
+- **Told once.** A problem is told when it starts and not again while it lasts. One that comes and goes is the same problem until it has been gone for a whole day. Problems of one hour go in one email, between 6:00 and 21:00.
+- **Sent once.** Each message is worked out, then claimed, then sent. If the mail server fails it is put back and tried again: a report for up to 4 hours, an alert every hour.
+
+| Must be true | Result |
+|---|---|
+| Arrives once, at the right local time | Checked on the test database, two runs at the same moment included |
+| Stops as soon as access is taken away | Checked: role changed, login switched off, module switched off |
+| No alert repeats within a day | Checked hour by hour, also for a problem that comes and goes |
 
 ### Sample questions for the pilot
 
@@ -223,3 +243,6 @@ Every report shows its period, its filters, when the data was read, how many rec
 - PAX orders only from suppliers paid in the currency of the books, and only what has a price on record. The rest is named and left to Reorder.
 - A dye lot whose rolls cannot be shared out within the machine's largest batch is planned on its own page.
 - Deliveries, invoices and lab dips cannot be prepared yet.
+- "Will run out" counts what is in stock, not what is on order; the email says to check that.
+- An item used without being in any formula has no standard, so no alert is given for it.
+- Emails come from the system mailbox. If its settings are wrong, reports and alerts say they could not be sent.

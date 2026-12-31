@@ -16,6 +16,8 @@ import { hasModule, type ModuleKey } from "@/lib/modules";
 import { AnswerFeedback } from "@/components/pax/feedback";
 import { PaxReport } from "@/components/pax/report-card";
 import { describeReport } from "@/lib/pax/dyeing/catalog";
+import type { MessageOffer } from "@/lib/pax/dyeing/message-tool";
+import { AlertsPanel, OfferCard } from "@/components/pax/messages";
 import { localToday } from "@/lib/format";
 import { toolLabel, type UiBlock } from "@/lib/pax/ui-shape";
 import { providerById } from "@/lib/pax/providers";
@@ -24,13 +26,14 @@ import type { PublicBuiltIn } from "@/lib/pax/default-model";
 
 type Convo = { id: string; title: string; updatedAt: string };
 // A report offer is client-only: it is built from the answer just given and is not kept in the conversation.
-type Shown = UiBlock | { kind: "error"; text: string } | ({ kind: "report" } & ReportOffer);
+type Shown = UiBlock | { kind: "error"; text: string } | ({ kind: "report" } & ReportOffer) | { kind: "message"; offer: MessageOffer };
 
 const IDEAS: { area: string; module: ModuleKey; prompts: string[] }[] = [
   { area: "Dyeing: production", module: "customer_stock", prompts: ["Which lots are at risk of missing delivery this week, and why?", "Which machines have room this week?", "What is ready to deliver, and what is held back?"] },
   { area: "Dyeing: quality and lab", module: "customer_stock", prompts: ["Show this month's re-dyeing by shade and machine, with cost impact", "Right first time by month this year, as a trend", "Which samples are waiting for the customer?"] },
   { area: "Dyeing: chemicals and costs", module: "customer_stock", prompts: ["What dyes and chemicals do we need to reorder?", "Compare standard and actual chemical use this month", "What did each customer order cost this month?"] },
   { area: "Dyeing: make a change", module: "customer_stock", prompts: ["Save the job that will miss its date", "Order the chemicals that are below their minimum"] },
+  { area: "Dyeing: send it to me", module: "customer_stock", prompts: ["Email me re-dyeing by shade every Monday at 8", "Tell me when a dye goes more than 10 % over standard"] },
   { area: "Receivables", module: "receivables", prompts: ["Which invoices are overdue by more than 60 days?", "Which customers owe us the most right now?"] },
   { area: "Payables", module: "payables", prompts: ["Which bills are due this week?", "Show supplier balances that are over 30 days old"] },
   { area: "Accounting", module: "accounting", prompts: ["What was net profit this financial year to date?", "Show the trial balance as at last month end"] },
@@ -51,7 +54,8 @@ function Bubble({ block, locked = false, onReportSaved }: { block: Shown; locked
     );
   }
   if (block.kind === "error") return <p className="text-[13px] text-red-400 max-w-[68ch]">{block.text}</p>;
-  if (block.kind === "dyeing") return <PaxReport request={block.request} report={block.report} onSaved={onReportSaved} />;
+  if (block.kind === "message") return <OfferCard offer={block.offer} onSaved={onReportSaved} />;
+  if (block.kind === "dyeing") return <PaxReport request={block.request} report={block.report} askedAt={block.askedAt} onSaved={onReportSaved} />;
   if (block.kind === "action") return <PaxActionCard action={block} locked={locked} />;
   return <PaxMarkdown text={block.text} />;
 }
@@ -126,6 +130,7 @@ function exportMarkdown(blocks: Shown[]): string {
     if (b.kind === "assistant") return b.text;
     if (b.kind === "action") return `> Proposed change (${b.status}): ${b.summary}`;
     if (b.kind === "dyeing") return `> Report: ${describeReport(b.request)}`;
+    if (b.kind === "message") return b.offer.what === "report" ? `> Email offered: ${b.offer.title}` : "> Alert offered";
     if (b.kind === "report") return `> Report offered: ${b.about}`;
     return `> ${b.text}`;
   }).join("\n\n");
@@ -133,7 +138,9 @@ function exportMarkdown(blocks: Shown[]): string {
 
 export function PaxConsole() {
   const { orgSettings } = useData();
-  const [tab, setTab] = useState<"chat" | "reports" | "model" | "admin">("chat");
+  const [tab, setTab] = useState<"chat" | "reports" | "alerts" | "model" | "admin">("chat");
+  // A link in an email opens the right tab.
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t === "reports" || t === "alerts") setTab(t); }, []);
   const [reportsKey, setReportsKey] = useState(0);
   const [model, setModel] = useState<PublicModel | null | undefined>(undefined);
   const [builtIn, setBuiltIn] = useState<PublicBuiltIn | null>(null);
@@ -272,6 +279,7 @@ export function PaxConsole() {
     else if (ev.type === "agent") setBlocks((b) => [...b, { kind: "tool", label: `${ev.name} agent: ${ev.question}` }]);
     else if (ev.type === "agent_failed") setBlocks((b) => [...b, { kind: "tool", label: `${ev.name} agent could not answer (refused or failed)` }]);
     else if (ev.type === "dyeing_report" && ev.report?.request) setBlocks((b) => [...b, { kind: "dyeing", request: ev.report.request, report: ev.report }]);
+    else if (ev.type === "message_offer" && ev.offer?.what) setBlocks((b) => [...b, { kind: "message", offer: ev.offer }]);
     else if (ev.type === "report" && ev.definition && typeof ev.about === "string") setBlocks((b) => [...b, { kind: "report", definition: ev.definition, about: ev.about }]);
     else if (ev.type === "text" && ev.text) setBlocks((b) => [...b, { kind: "assistant", text: ev.text }]);
     else if (ev.type === "error") setBlocks((b) => [...b, { kind: "error", text: ev.message }]);
@@ -324,6 +332,7 @@ export function PaxConsole() {
     const from = blocks.map((b) => b.kind).lastIndexOf("user"), q = blocks[from];
     return q?.kind === "user" ? { question: q.text, answer: end.text, requests: blocks.slice(from).flatMap((b) => (b.kind === "dyeing" ? [b.request] : [])) } : null;
   })();
+  const hasAlerts = hasModule(orgSettings?.enabledModules, "customer_stock") && hasModule(orgSettings?.enabledModules, "manufacturing");
   const ideas = IDEAS.filter((i) => hasModule(orgSettings?.enabledModules, i.module));
   // Nothing to chat with only when the user has no model of their own AND the platform has no built-in one.
   const notConnected = model === null && builtIn === null;
@@ -345,6 +354,7 @@ export function PaxConsole() {
         <div className="flex items-center gap-1 ml-2">
           <button type="button" aria-pressed={tab === "chat"} className={tabBtn(tab === "chat")} onClick={() => setTab("chat")}>Chat</button>
           <button type="button" aria-pressed={tab === "reports"} className={tabBtn(tab === "reports")} onClick={() => setTab("reports")}>Saved reports</button>
+          {hasAlerts && <button type="button" aria-pressed={tab === "alerts"} className={tabBtn(tab === "alerts")} onClick={() => setTab("alerts")}>Alerts</button>}
           <button type="button" aria-pressed={tab === "model"} className={tabBtn(tab === "model")} onClick={() => setTab("model")}>Your model</button>
           {info?.isAdmin && <button type="button" aria-pressed={tab === "admin"} className={tabBtn(tab === "admin")} onClick={() => setTab("admin")}>Admin controls</button>}
         </div>
@@ -360,6 +370,8 @@ export function PaxConsole() {
 
       {tab === "reports" ? (
         <SavedReportsPanel reloadKey={reportsKey} />
+      ) : tab === "alerts" && hasAlerts ? (
+        <AlertsPanel />
       ) : tab === "model" ? (
         <PaxModelSettings model={model ?? null} builtIn={builtIn} onChange={(m) => { setModel(m); loadPolicy(); }} allowedProviders={info?.policy.allowedProviders ?? null} />
       ) : tab === "admin" && info?.isAdmin ? (

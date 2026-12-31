@@ -13,19 +13,21 @@ const state = vi.hoisted(() => ({
   session: { orgId: "org-1", role: "company_admin" as string | null, repId: null as string | null },
   scope: null as null | { invoiceIds: Set<string>; customerIds: Set<string>; projectIds: Set<string> },
   moduleOff: null as null | string,
+  custom: null as null | { modules: Record<string, string> },
   rows: new Map<unknown, unknown[]>(),
   aging: { detail: [] as unknown[] },
   banks: [] as unknown[],
 }));
 
 vi.mock("@/lib/api", () => ({
-  requireOrg: async () => ({ error: null, orgId: state.session.orgId, role: state.session.role, repId: state.session.repId }),
+  requireOrg: async () => ({ error: null, orgId: state.session.orgId, role: state.session.role, repId: state.session.repId, session: { user: { id: "u1" } } }),
   ok: (data: unknown) => NextResponse.json(data),
   bad: (message: string, status = 400) => NextResponse.json({ error: message }, { status }),
 }));
 vi.mock("@/lib/modules-server", () => ({
   requireModule: async () => (state.moduleOff ? { error: NextResponse.json({ error: state.moduleOff }, { status: 403 }) } : {}),
 }));
+vi.mock("@/lib/roles-server", () => ({ memberRole: async () => state.custom ?? null }));
 vi.mock("@/lib/rep-scope", () => ({ getRepScope: async () => state.scope }));
 vi.mock("@/lib/ar-aging", () => ({ computeArAging: async () => state.aging }));
 vi.mock("@/lib/accounting/reconciliation", () => ({ bankAccounts: async () => state.banks }));
@@ -58,7 +60,7 @@ const aging = (o: Partial<Record<string, unknown>>) => ({
 beforeEach(() => {
   state.session = { orgId: "org-1", role: "company_admin", repId: null };
   state.scope = null;
-  state.moduleOff = null;
+  state.moduleOff = null; state.custom = null;
   state.rows = new Map();
   state.banks = [];
   state.aging = { detail: [] };
@@ -108,6 +110,10 @@ describe("analyze route: refusals", () => {
     state.moduleOff = "Payables is not enabled";
     expect(await call({ dataset: "payables" })).toMatchSnapshot();
     expect(await call({ dataset: "bank" })).toMatchSnapshot();
+  });
+  it("a custom role sees only the books it includes", async () => {
+    const sees = async (modules: Record<string, string>) => { state.custom = { modules }; const out: string[] = []; for (const dataset of ["receivables", "payables", "bank"]) if (!/not part of your role/.test(JSON.stringify(await call({ dataset })))) out.push(dataset); return out; };
+    expect(await sees({ customer_stock: "edit", manufacturing: "edit" })).toEqual([]); expect(await sees({ payables: "view" })).toEqual(["payables"]); expect(await sees({ receivables: "edit", accounting: "view" })).toEqual(["receivables", "bank"]);
   });
   it("refuses a bad payment range", async () => {
     expect(await call({ dataset: "payments", from: "2026-12-10", to: "2026-12-01" })).toMatchSnapshot();

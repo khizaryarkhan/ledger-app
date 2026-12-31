@@ -29,7 +29,7 @@ export type UiBlock =
   | { kind: "assistant"; text: string }
   | ({ kind: "action" } & UiAction)
   /** A dye house report: the request, never the figures. The screen works it out again, under today's access. */
-  | { kind: "dyeing"; request: ReportRequest; report?: Report };
+  | { kind: "dyeing"; request: ReportRequest; report?: Report; /** When it was asked, for one read back later. */ askedAt?: string };
 
 const MAX_LABEL = 90;
 
@@ -66,6 +66,7 @@ export function toolLabel(name: string, rawArgs: unknown): string {
   if (name === "prepare_project") return "Prepared: projects";
   if (name === "prepare_document") return `Prepared: ${typeof args.type === "string" ? args.type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase() : "document"}`.slice(0, MAX_LABEL);
   if (name === "ask_dyeing_agents") return `Asked ${(Array.isArray(args.tasks) ? args.tasks : []).map((t) => AGENTS[(t as { agent: AgentId })?.agent]?.name).filter(Boolean).join(" and ") || "the dye house agents"}`.slice(0, MAX_LABEL);
+  if (name === "offer_message") return args.what === "alert" ? "Filled in an alert" : "Filled in an email schedule";
   if (name === "prepare_dyeing_change") return ({ move_batch: "Prepared: move a batch", save_job: "Looked for a way to save a job", plan_batches: "Prepared: plan batches", record_check: "Prepared: a check", order_chemicals: "Prepared: purchase order" } as Record<string, string>)[String(args.change)] ?? "Prepared a change";
   if (name === "bible") return "Checked how the app works";
   if (name === "whoami") return "Checked who you are";
@@ -90,7 +91,7 @@ export function toUiBlocks(rows: { message: unknown; createdAt?: Date | string }
     if (r.createdAt !== undefined) flush(+new Date(r.createdAt));
     const m = r.message as { role?: string; content?: unknown; tool_calls?: { function?: { name?: string; arguments?: unknown } }[] } | null;
     if (!m) continue;
-    if (m.role === "report") { const p = REPORT_REQUEST.safeParse(m.content); if (p.success) out.push({ kind: "dyeing", request: p.data }); }
+    if (m.role === "report") { const p = REPORT_REQUEST.safeParse(m.content); if (p.success) out.push({ kind: "dyeing", request: p.data, ...(r.createdAt !== undefined ? { askedAt: new Date(r.createdAt).toISOString() } : {}) }); }
     else if (m.role === "user" && typeof m.content === "string") out.push({ kind: "user", text: m.content });
     else if (m.role === "assistant") {
       for (const c of m.tool_calls ?? []) if (c.function?.name) out.push({ kind: "tool", label: toolLabel(c.function.name, c.function.arguments) });

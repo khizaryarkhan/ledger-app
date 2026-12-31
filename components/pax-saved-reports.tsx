@@ -4,14 +4,18 @@
 // A saved report is a recipe; every Refresh runs it again under your own access and shows live figures.
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Loader2, Mail, RefreshCw, Save, Trash2 } from "lucide-react";
 import { PaxReport } from "@/components/pax/report-card";
 import type { Report } from "@/lib/pax/dyeing/engine";
-import { fmt, localToday } from "@/lib/format";
+import { fmt, formatDateShort, localToday } from "@/lib/format";
+import { ScheduleDrawer, type Schedule } from "@/components/pax/messages";
+import { nextSend, sayWhen } from "@/lib/pax/messages";
+import { clockIn } from "@/lib/dyeing/morning";
 import { MAX_TITLE, type SavedDefinition } from "@/lib/pax/saved-reports";
 
 export type ReportOffer = { definition: SavedDefinition; about: string };
-type Listed = { id: string; title: string; about: string | null; needsAttention: boolean; lastRunAt: string | null; dates: "fixed" | "rolling" | null };
+type Listed = { id: string; title: string; about: string | null; needsAttention: boolean; lastRunAt: string | null; dates: "fixed" | "rolling" | null; schedule: Schedule | null };
+const upcoming = (s: Schedule) => { const at = clockIn(s.timeZone ?? "UTC", new Date()); return at ? nextSend(s, at) : null; };
 type RunResult = { title: string; about: string; dates: string; ranOn: string; result: Record<string, unknown>; dyeing?: Report };
 
 async function call<T>(url: string, init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
@@ -124,6 +128,7 @@ export function SavedReportsPanel({ reloadKey }: { reloadKey: number }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [shown, setShown] = useState<(RunResult & { id: string }) | null>(null);
   const [err, setErr] = useState("");
+  const [sending, setSending] = useState<Listed | null>(null);
 
   const load = useCallback(async () => {
     const r = await call<{ reports: Listed[] }>("/api/pax-console/reports");
@@ -153,7 +158,7 @@ export function SavedReportsPanel({ reloadKey }: { reloadKey: number }) {
       <div className="max-w-3xl mx-auto space-y-4">
         <div>
           <h2 className="text-[20px] font-semibold text-white tracking-tight">Saved reports</h2>
-          <p className="text-[13px] text-stone-400 mt-1">Only you can see these. Refresh runs the lookup again on today’s books, with your own access.</p>
+          <p className="text-[13px] text-stone-400 mt-1">Only you can see these. Refresh works one out again on today’s records, with your own access. Any of them can be emailed to you at set times.</p>
         </div>
         {err && <p className="text-[13px] text-red-400">{err}</p>}
         {list === null ? <Loader2 size={14} className="animate-spin text-stone-500" /> : list.length === 0 && (
@@ -162,21 +167,26 @@ export function SavedReportsPanel({ reloadKey }: { reloadKey: number }) {
         <ul className="space-y-2">
           {list?.map((r) => (
             <li key={r.id} className="rounded-lg border border-stone-800 bg-stone-900/50 px-3 py-2 flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-64">
                 <p className="text-[13px] text-stone-100 truncate">{r.title}</p>
                 <p className="text-[12px] text-stone-500">
                   {r.needsAttention ? "Needs attention: this report no longer matches what the app can run." : `${r.about}${r.dates === "fixed" ? " · fixed dates" : ""}`}
                 </p>
+                {r.schedule && <p className="text-[12px] text-sky-400">{sayWhen(r.schedule)}{upcoming(r.schedule) && <span className="text-stone-500"> · next on {formatDateShort(upcoming(r.schedule))}</span>}</p>}
+                {r.schedule?.note && <p className="text-[12px] text-amber-400">{r.schedule.note}</p>}
               </div>
               <button type="button" onClick={() => run(r.id)} disabled={busyId === r.id || r.needsAttention}
                 className="h-8 px-3 rounded-lg border border-stone-700 text-[12px] text-stone-200 hover:border-stone-600 disabled:opacity-50 inline-flex items-center gap-2">
                 {busyId === r.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}Refresh
               </button>
+              <button type="button" onClick={() => setSending(r)} disabled={r.needsAttention}
+                className="h-8 px-3 rounded-lg border border-stone-700 text-[12px] text-stone-200 hover:border-stone-600 disabled:opacity-50 inline-flex items-center gap-2"><Mail size={12} />{r.schedule ? "Change email" : "Email it to me"}</button>
               <button type="button" aria-label={`Delete ${r.title}`} onClick={() => remove(r.id)} disabled={busyId === r.id}
                 className="p-1.5 rounded-lg text-stone-500 hover:text-red-400 disabled:opacity-50"><Trash2 size={14} /></button>
             </li>
           ))}
         </ul>
+        {sending && <ScheduleDrawer report={sending} onClose={() => setSending(null)} onSaved={() => { setSending(null); load(); }} />}
         {shown?.dyeing && <div className="space-y-2"><p className="text-[15px] font-medium text-white">{shown.title}</p><PaxReport key={`${shown.id}:${shown.dyeing.refreshedAt}`} request={shown.dyeing.request} report={shown.dyeing} /></div>}
         {shown && !shown.dyeing && (
           <div className="rounded-lg border border-stone-700 bg-stone-900 p-4 space-y-3">

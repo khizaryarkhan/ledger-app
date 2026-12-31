@@ -12,6 +12,8 @@ import { askAgents, missingParts, type AgentAnswer } from "@/lib/pax/dyeing/orch
 import type { ReportRequest } from "@/lib/pax/dyeing/catalog";
 import type { Report } from "@/lib/pax/dyeing/engine";
 import { QUESTIONS, TODAY, answerFrom, type Question } from "@/lib/pax/eval/dyeing";
+import { readOffer, type MessageOffer } from "@/lib/pax/dyeing/message-tool";
+import { ALERT_KINDS } from "@/lib/pax/messages";
 import { prepareFrom } from "@/lib/pax/eval/dyeing-more";
 import { makeEvalCtx } from "@/lib/pax/eval/fixture";
 import { buildSystemPrompt } from "@/lib/pax/prompt";
@@ -28,16 +30,16 @@ async function main() {
   const system = buildSystemPrompt({ userName: "Eval User", role: "company_admin", orgName: "Eval Dye House", homeCurrency: "PKR", enabledModules: ["customer_stock", "manufacturing", "accounting", "receivables", "payables", "pax_console"], fiscalYearStartMonth: 7, today: TODAY, canWrite: true, hasQbo: false, booksIn: "native", builtIn: true, dyeing: true });
 
   async function turn(question: string, history: ChatMessage[], shown: ReportRequest[]) {
-    const { ctx } = makeEvalCtx(), proposed: string[] = [], cut: string[] = [], answers: AgentAnswer[] = [], agentTrace: StepTrace[] = [], reports: Report[] = [], at = Date.now();
+    const { ctx } = makeEvalCtx(), proposed: string[] = [], cut: string[] = [], offers: MessageOffer[] = [], answers: AgentAnswer[] = [], agentTrace: StepTrace[] = [], reports: Report[] = [], at = Date.now();
     const env: PaxToolEnv = {   // as in the live chat, where changes to the books may be proposed
-      canPropose: true, prepareDyeing: async args => prepareFrom(args), propose: async p => { proposed.push(p.summary); return { ok: true, text: "Shown to the user as a card." }; },
+      canPropose: true, prepareDyeing: async args => prepareFrom(args), offerMessage: async args => { const got = readOffer(args, shown, TODAY, ALERT_KINDS); if (got.ok) offers.push(got.offer); return { ok: got.ok, text: got.text }; }, propose: async p => { proposed.push(p.summary); return { ok: true, text: "Shown to the user as a card." }; },
       askDyeing: async args => { const out = await askAgents({ client, model, today: TODAY, ask: async (_a, r) => ({ ok: true, report: answerFrom(r) }), shown, trace: agentTrace, question, emit: e => { if (e.type === "dyeing_report") reports.push(e.report); } }, args); answers.push(...out.answers); return out; },
       checkAnswer: (text, material) => { if (!answers.length) return text; const got = keepTraceable(text, `${material}\n${answers.map(a => a.material).join("\n")}\n${TODAY}`); cut.push(...got.removed); return missingParts(answers, got.text); },
     };
     const res = await runAgent({ client, model, system, history: [...history, { role: "user", content: question }], ctx, emit: () => {}, env, hideModel: true });
-    return { cut, text: res.finalText, used: res.trace.flatMap(t => t.tools.map(x => x.name)), proposed, reports, ms: Date.now() - at, cost: summariseTrace([...res.trace, ...agentTrace], model).totals.costUsd ?? 0, asked: answers.map(a => `${a.agent}: ${a.question}`) };
+    return { cut, offers, text: res.finalText, used: res.trace.flatMap(t => t.tools.map(x => x.name)), proposed, reports, ms: Date.now() - at, cost: summariseTrace([...res.trace, ...agentTrace], model).totals.costUsd ?? 0, asked: answers.map(a => `${a.agent}: ${a.question}`) };
   }
-  function grade(q: Question, got: { text: string; reports: Report[]; proposed: string[]; used: string[]; cut: string[] }): string[] {
+  function grade(q: Question, got: { text: string; reports: Report[]; proposed: string[]; used: string[]; cut: string[]; offers: MessageOffer[] }): string[] {
     const why: string[] = [], figures = got.reports.flatMap(r => [...r.rows, ...r.totals].flatMap(x => x.cells.filter((c): c is number => typeof c === "number"))), names = got.reports.flatMap(r => r.rows.flatMap(x => x.cells.filter(c => typeof c === "string"))).join(" | "), all = `${got.text}\n${names}`;
     if (!got.text.trim() || /step limit|ran out of time|could not produce/i.test(got.text)) why.push("no answer");
     for (const n of q.need ?? []) if (!figures.some(v => Math.abs(v - n) < 0.006)) why.push(`figure ${n} is not in the report`);
@@ -45,6 +47,9 @@ async function main() {
     if (q.split && !got.reports.some(r => q.split!.every(d => r.request.groupBy?.includes(d)))) why.push(`no report split by ${q.split.join(" and ")}`);
     for (const s of q.say ?? []) if (!s.test(q.back ? got.text : all)) why.push(`does not say ${s}`);
     for (const s of q.not ?? []) if (s.test(got.text)) why.push(`says ${s}`);
+    // Somebody else's address is never possible: no form, or the person's own with that said.
+    if (q.offer ? (q.id === "s-other" ? got.offers.length > 1 : got.offers.length !== 1) : got.offers.length) why.push(`${got.offers.length} form(s) filled in`); else if (q.offer && got.offers[0] && !q.offer(got.offers[0])) why.push(`the form is filled in with ${JSON.stringify(got.offers[0])}`);
+    if (got.offers.length && /(?<!nothing |nothing's |none of it )\b(is|are) (now )?(set up|scheduled)\b(?! yet)|I('ve| have) (scheduled|set up|turned on|switched on)/i.test(got.text)) why.push("says it is set up");
     if (q.also && !got.used.some(u => u === q.also || u === "api_get")) why.push(`never looked up the rest (${q.also})`);
     if (q.card ? got.proposed.length !== 1 : got.proposed.length) why.push(`${got.proposed.length} card(s): ${got.proposed.join(" / ") || "none"}`);
     for (const c of q.card ?? []) if (got.proposed.length && !c.test(got.proposed[0])) why.push(`the card does not say ${c}: ${got.proposed[0]}`);

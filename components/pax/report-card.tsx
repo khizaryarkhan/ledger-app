@@ -18,6 +18,7 @@ import { formatDateShort, localToday } from "@/lib/format";
 import { AGENTS } from "@/lib/pax/dyeing/agents";
 import { describeReport, type AgentId, type ReportRequest, type View } from "@/lib/pax/dyeing/catalog";
 import type { Report } from "@/lib/pax/dyeing/engine";
+import { clockIn } from "@/lib/dyeing/morning";
 
 export async function readReport(report: ReportRequest): Promise<Report> {
   const r = await fetch("/api/pax-console/dyeing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report, today: localToday(), tz: new Date().getTimezoneOffset() }) }).catch(() => null);
@@ -30,7 +31,10 @@ const ICON = { table: Table2, bar: BarChart3, line: LineChart, pie: PieChart };
 const NAME = { table: "Table", bar: "Bars", line: "Trend", pie: "Shares" };
 const RIGHT = new Set(["int", "qty", "hours", "percent", "money", "rate"]);
 
-export function PaxReport({ request, report, onSaved }: { request: ReportRequest; report?: Report; onSaved?: () => void }) {
+/** The day it was asked, where the person is: "so far" and "this week" are read from it when it is saved. */
+const dayOf = (at?: string) => (at && clockIn(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", new Date(at))?.day) || localToday();
+
+export function PaxReport({ request, report, askedAt, onSaved }: { request: ReportRequest; report?: Report; askedAt?: string; onSaved?: () => void }) {
   const { orgSettings } = useData();
   const [r, setR] = useState<Report | null>(report ?? null);
   const [err, setErr] = useState("");
@@ -88,7 +92,7 @@ export function PaxReport({ request, report, onSaved }: { request: ReportRequest
         </div>
       </header>
       {err && <p role="alert" className="px-4 pt-3 text-[13px] text-rose-400">{err}</p>}
-      {saving && onSaved && <div className="px-4 pt-3"><SaveReportCard offer={{ definition: { v: 2, report: r.request, dates: "rolling", on: localToday() }, about: r.title }} onSaved={onSaved} /></div>}
+      {saving && onSaved && <div className="px-4 pt-3"><SaveReportCard offer={{ definition: { v: 2, report: r.request, dates: "rolling", on: dayOf(askedAt) }, about: r.title }} onSaved={onSaved} /></div>}
       <div className="px-4 py-3">
         {kpi ? <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{r.columns.map((c, i) => <div key={c.key} className="rounded-md border border-stone-800 px-3 py-2"><dt className="text-[12px] text-stone-400">{c.label}</dt><dd className="text-[20px] font-semibold tabular-nums text-stone-100">{shown(r.rows[0].cells[i], c)}</dd></div>)}</dl>
           : pick === "bar" ? <>{!pairOf(r, m) && <p className="mb-2 text-[12px] text-stone-400">{one?.label}</p>}<Bars r={r} m={m} onPick={open} /></> : pick === "line" ? <><p className="mb-2 text-[12px] text-stone-400">{one?.label}</p><Line r={r} m={m} /></> : pick === "pie" ? <><p className="mb-2 text-[12px] text-stone-400">{one?.label}</p><Pie r={r} m={m} onPick={open} /></>

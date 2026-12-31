@@ -38,6 +38,8 @@ function getSystemTransport() {
     port,
     secure: port === 465,
     auth: { user, pass },
+    // A mail server that does not answer must fail while the caller can still say so, not outlive it.
+    connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
   });
 }
 

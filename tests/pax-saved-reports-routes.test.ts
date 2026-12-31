@@ -24,7 +24,7 @@ describe("source guards", () => {
   });
   it("identity for a run comes from requireOrg, never from the stored report or the request", () => {
     const src = read(RUN);
-    expect(src).toContain("runAnalyzeQuery({ orgId: orgId!, role, repId }");
+    expect(src).toContain("runAnalyzeQuery({ orgId: orgId!, role, repId, custom: await memberRole(orgId!, userId) }");
     expect(src).not.toMatch(/row\.(orgId|ownerUserId)\s*[,}]/);
   });
   it("refresh is a GET (a view-only role is refused every POST) and a stored definition is parsed again", () => {

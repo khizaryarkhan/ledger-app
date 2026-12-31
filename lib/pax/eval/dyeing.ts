@@ -7,6 +7,7 @@
 
 import { datasetOf, type ReportRequest } from "@/lib/pax/dyeing/catalog";
 import { addDays, buildReport, periodOf, previousOf, type Fact, type Report } from "@/lib/pax/dyeing/engine";
+import type { MessageOffer } from "@/lib/pax/dyeing/message-tool";
 import { moreFacts, moreQuestions } from "@/lib/pax/eval/dyeing-more";
 
 export const TODAY = "2027-01-20";
@@ -81,7 +82,7 @@ export function answerFrom(request: ReportRequest, today = TODAY): Report {
 
 export type Got = { reports: Report[]; text: string };
 /** `need`: every figure that must be on the user's screen or in the words. `say`: words the reply must hold. `not`: words it may not. */
-export type Question = { id: string; ask: string; before?: string; need?: number[]; say?: RegExp[]; not?: RegExp[]; asks?: string[]; back?: boolean; /** One report must be split by all of these. */ split?: string[]; /** Another tool that must have been used as well. */ also?: string; /** Exactly one card, saying this. Without it, no card may be made. */ card?: RegExp[] };
+export type Question = { id: string; ask: string; before?: string; need?: number[]; say?: RegExp[]; not?: RegExp[]; asks?: string[]; back?: boolean; /** One report must be split by all of these. */ split?: string[]; /** Another tool that must have been used as well. */ also?: string; /** Exactly one card, saying this. Without it, no card may be made. */ card?: RegExp[]; /** The one form for an email or alert it must fill in. Without it, none may be. */ offer?: (o: MessageOffer) => boolean };
 const sum = (rows: Batch[], k: (b: Batch) => number) => Math.round(rows.reduce((s, b) => s + k(b), 0) * 1e6) / 1e6;
 const jan = BATCHES.filter(b => b.day >= "2027-01-01"), dec = BATCHES.filter(b => b.day.startsWith("2026-12")), nov = BATCHES.filter(b => b.day.startsWith("2026-11"));
 const again = (rows: Batch[]) => rows.filter(b => b.redye), first = (rows: Batch[]) => rows.filter(b => !b.redye), on = (rows: Batch[], m: string) => rows.filter(b => b.machine === m), pc = (a: number, b: number) => Math.round((a / b) * 1e4) / 100;

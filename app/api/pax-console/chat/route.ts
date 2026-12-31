@@ -46,6 +46,8 @@ import type { Report } from "@/lib/pax/dyeing/engine";
 import { keepTraceable } from "@/lib/pax/dyeing/figures";
 import type { Outcome } from "@/lib/pax/dyeing/changes";
 import { isPreparedRoute } from "@/lib/pax/dyeing/changes";
+import { readOffer } from "@/lib/pax/dyeing/message-tool";
+import { myAlerts } from "@/lib/pax/messages-server";
 import { askAgents, missingParts, type AgentAnswer } from "@/lib/pax/dyeing/orchestrate";
 import { plausibleToday } from "@/lib/pax/saved-reports";
 
@@ -129,7 +131,7 @@ export async function POST(req: NextRequest) {
   let history: ChatMessage[];
   let system: string;
   let dyeing = false;
-  const shown: ReportRequest[] = [];
+  const shown: ReportRequest[] = [], askedOn = new Map<ReportRequest, string>();
   const userMessage: ChatMessage = { role: "user", content: message };
   const base = Date.now();
   let releaseConv: (() => void) | null = null;
@@ -145,7 +147,7 @@ export async function POST(req: NextRequest) {
     if (!releaseConv) { releaseUser(); return bad("That conversation is already being answered.", 429); }
 
     // Newest 60, words only, starting at a user message.
-    const rows = await db.select({ message: paxMessages.message }).from(paxMessages)
+    const rows = await db.select({ message: paxMessages.message, createdAt: paxMessages.createdAt }).from(paxMessages)
       .where(eq(paxMessages.conversationId, convId)).orderBy(desc(paxMessages.createdAt)).limit(HISTORY_LIMIT);
     history = textOnlyHistory(rows.reverse().map((r) => r.message as ChatMessage));
     const firstUser = history.findIndex((m) => m.role === "user");
@@ -204,7 +206,7 @@ export async function POST(req: NextRequest) {
       dyeing,
     });
     // The reports already on screen, so "group it by machine" has something to change. Requests only: the figures are never kept.
-    if (dyeing) for (const r of rows.slice(-40)) { const m = r.message as { role?: string; content?: unknown }, p = m?.role === "report" ? REPORT_REQUEST.safeParse(m.content) : null; if (p?.success) shown.push(p.data); }
+    if (dyeing) for (const r of rows.slice(-40)) { const m = r.message as { role?: string; content?: unknown }, p = m?.role === "report" ? REPORT_REQUEST.safeParse(m.content) : null; if (p?.success) { shown.push(p.data); askedOn.set(p.data, new Date(r.createdAt.getTime() - tz * 60_000).toISOString().slice(0, 10)); } }
   } catch (e) {
     releaseAll();
     throw e;
@@ -280,6 +282,12 @@ export async function POST(req: NextRequest) {
             const r = await ctx.callApi({ method: "POST", path: "/api/pax-console/dyeing/prepare", body: { request: args, today: day, tz } });
             const data = r.ok === false ? null : (() => { try { return JSON.parse(r.text); } catch { return null; } })();
             return data && typeof data.ok === "boolean" ? data as Outcome : { ok: false, error: String(data?.error ?? "The change could not be worked out. Try again.") };
+          };
+          env.offerMessage = async (args) => {
+            const may = args.what === "alert" ? (await myAlerts(orgId!, userId)).alerts.filter((a) => a.may).map((a) => a.kind) : [];
+            const got = readOffer(args, shown, askedOn.get(shown[shown.length - 1]) ?? day, may);
+            if (got.ok) send({ type: "message_offer", offer: got.offer });
+            return { ok: got.ok, text: got.text };
           };
           // Only answers built on the agents' reports are held to their figures.
           env.checkAnswer = (text, material) => (answers.length ? missingParts(answers, keepTraceable(text, `${material}\n${answers.map((a) => a.material).join("\n")}\n${day}`).text) : text);

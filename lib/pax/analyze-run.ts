@@ -21,6 +21,7 @@ import { crosstabReceivables } from "@/lib/pax/analysis-grid";
 import { bad } from "@/lib/api";
 import { computeArAging } from "@/lib/ar-aging";
 import { today } from "@/lib/format";
+import { roleAllows, type OrgRole } from "@/lib/roles";
 import { getRepScope } from "@/lib/rep-scope";
 import {
   MAX_RANGE_DAYS, PAYMENT_GROUPS, RECEIVABLE_GROUPS, daysBetween, filterReceivables,
@@ -33,7 +34,11 @@ export interface AnalyzeCaller {
   orgId: string;
   role: string | null;
   repId: string | null;
+  /** Their custom role, if any: these totals come from several modules, so requireOrg cannot judge them by the route. */
+  custom: Pick<OrgRole, "modules"> | null;
 }
+const MODULE_OF = { receivables: "receivables", payments: "receivables", payables: "payables", bank: "accounting" } as const;
+const WHAT_OF = { receivables: "Receivables", payments: "Payments received", payables: "Supplier bills", bank: "Bank balances" } as const;
 
 export type AnalyzeOutcome =
   | { ok: true; data: Record<string, unknown> }
@@ -46,6 +51,7 @@ export async function runAnalyzeQuery(who: AnalyzeCaller, b: AnalyzeBody): Promi
   const { orgId, role, repId } = who;
   // Refused before any data is read: the age-band grid is a receivables lookup.
   if ((b.across || b.bands) && b.dataset !== "receivables") return refuse(bad("across and bands (the age-band grid) are available for receivables only."));
+  if (!roleAllows(who.custom, MODULE_OF[b.dataset], "GET")) return refuse(bad(`${WHAT_OF[b.dataset]} are not part of your role. An admin can change that in Settings, under Roles.`, 403));
   const scope = await getRepScope(orgId, role, repId);
 
   if (b.dataset === "payables" || b.dataset === "bank") {

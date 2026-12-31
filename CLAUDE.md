@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0198` at `when` `1800600000000`;
+  this silently dropped a table in prod once). Latest is `0199` at `when` `1800700000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7504,5 +7504,6 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - A `PO` in a dyeing question is the CUSTOMER's order, never a purchase order. Margin is `adminOnly`, as on its screen.
 - Run a one-off with a script FILE and `</dev/null`: `npx tsx -e` hangs in this shell.
 - `null` is "not on record" and shows as a dash; never let it become 0. A note about missing cost counts only the records in that report.
-- After changing a prompt, a dataset or the model: `npx tsx scripts/pax-dyeing-eval.ts` (89 questions, about two minutes; `--id x --repeat 4` for one). A question that failed for a user is added there.
-- Check: `scripts/_e2e_pax_changes.ts` (dev database; applies each change and reads it back). Not built: scheduled reports, alerts, and changes to deliveries, invoices and lab dips.
+- After changing a prompt, a dataset or the model: `npx tsx scripts/pax-dyeing-eval.ts` (96 questions, about two minutes; `--id x --repeat 4` for one). A question that failed for a user is added there.
+- Check: `scripts/_e2e_pax_changes.ts` (dev database; applies each change and reads it back). Not built: changes to deliveries, invoices and lab dips.
+- **Reports by email and alerts (migration `0199`)**: rules pure in `lib/pax/messages.ts`, the hourly job in `messages-server.ts`, both routes and the job through `liveCaller`, which must refuse whoever `requireOrg` would. Only ever to the person themselves; no AI in either. Claim before sending (`last_sent_on`, `pax_alerts.rev`), put back on failure. An alert keeps WHICH problems were told, never a figure, and `whatIsNew` is the one rule for telling. A new alert = an entry in `ALERTS` with the dataset that guards it, plus its `…Problems` function. Check: `scripts/_e2e_pax_messages.ts`.

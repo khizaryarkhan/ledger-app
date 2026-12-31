@@ -57,7 +57,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
   const body = resolveBody(def.value, today);
 
-  const out = await runAnalyzeQuery({ orgId: orgId!, role, repId }, body);
+  const out = await runAnalyzeQuery({ orgId: orgId!, role, repId, custom: await memberRole(orgId!, userId) }, body);
   if (out.ok === false) return out.error;
 
   await db.update(paxSavedReports).set({ lastRunAt: new Date() })

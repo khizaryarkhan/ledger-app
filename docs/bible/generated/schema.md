@@ -2889,6 +2889,22 @@ Customer delivery addresses (0141): where a customer takes delivery (stores, dis
 - fk org_id → organisations.id
 - fk party_id → parties.id
 
+### pax_alerts
+- id: uuid pk NN
+- org_id: uuid NN
+- user_id: uuid NN
+- kind: varchar(24) NN — lib/pax/messages.ts ALERTS
+- threshold: numeric(8, 2)
+- time_zone: varchar(64) NN
+- told: jsonb NN
+- rev: integer NN =0 — claimed before sending, so two runs at once send one message
+- last_sent_at: timestamp
+- note: varchar(255) — why it could not be checked
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk user_id → users.id
+- unique indexes: pax_alerts_unique
+
 ### pax_consents
 - user_id: uuid NN
 - org_id: uuid NN
@@ -2972,6 +2988,12 @@ PAX Console saved reports (Stage 2, "just me"): a RECIPE, never figures. `defini
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - last_run_at: timestamp
+- send_days: integer[] — 0199: sent to its owner by email. Null hour = not sent. Days are 1 (Monday) to 7, or one day of the month (1 to 28).
+- send_month_day: integer
+- send_hour: integer
+- send_time_zone: varchar(64)
+- last_sent_on: date
+- send_note: varchar(255) — why the last one was not sent
 - fk org_id → organisations.id
 - fk owner_user_id → users.id
 

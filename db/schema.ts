@@ -5615,8 +5615,16 @@ export const paxSavedReports = pgTable("pax_saved_reports", {
   createdAt:   timestamp("created_at").notNull().defaultNow(),
   updatedAt:   timestamp("updated_at").notNull().defaultNow(),
   lastRunAt:   timestamp("last_run_at"),
+  // 0199: sent to its owner by email. Null hour = not sent. Days are 1 (Monday) to 7, or one day of the month (1 to 28).
+  sendDays:     integer("send_days").array(),
+  sendMonthDay: integer("send_month_day"),
+  sendHour:     integer("send_hour"),
+  sendTimeZone: varchar("send_time_zone", { length: 64 }),
+  lastSentOn:   date("last_sent_on"),
+  sendNote:     varchar("send_note", { length: 255 }),   // why the last one was not sent
 }, (t) => ({
   byOwner: index("pax_saved_reports_owner_idx").on(t.orgId, t.ownerUserId),
+  toSend:  index("pax_saved_reports_send_idx").on(t.orgId).where(sql`${t.sendHour} IS NOT NULL`),
 }));
 export type PaxSavedReport = typeof paxSavedReports.$inferSelect;
 
@@ -5754,6 +5762,21 @@ export const morningMessages = pgTable("morning_messages", {
   lastSentOn: date("last_sent_on"),
   createdAt:  timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ oneEach: uniqueIndex("morning_messages_unique").on(t.orgId, t.userId) }));
+
+/** 0199: what each person asked to be told about. `told` keeps which problems they already know of, never a figure. */
+export const paxAlerts = pgTable("pax_alerts", {
+  id:         uuid("id").defaultRandom().primaryKey(),
+  orgId:      uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  userId:     uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind:       varchar("kind", { length: 24 }).notNull(),         // lib/pax/messages.ts ALERTS
+  threshold:  numeric("threshold", { precision: 8, scale: 2 }),
+  timeZone:   varchar("time_zone", { length: 64 }).notNull(),
+  told:       jsonb("told").notNull().default({}),
+  rev:        integer("rev").notNull().default(0),               // claimed before sending, so two runs at once send one message
+  lastSentAt: timestamp("last_sent_at"),
+  note:       varchar("note", { length: 255 }),                  // why it could not be checked
+  createdAt:  timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ oneEach: uniqueIndex("pax_alerts_unique").on(t.orgId, t.userId, t.kind) }));
 
 /** 0198: what people said about an answer. The question and answer are kept only when somebody presses the button. */
 export const paxFeedback = pgTable("pax_feedback", {
