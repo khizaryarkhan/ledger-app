@@ -10,6 +10,7 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset, t } from "@/components/form-kit";
 import { SwatchFile, type SwatchPick } from "@/components/colour-memory/swatch-file";
+import { CREATE_NEW } from "@/components/create-new";
 import { CustomerField, withCustomer } from "@/components/customer-field";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
@@ -170,8 +171,8 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
                   <Tick checked={qtx} onChange={v => { setQtx(v); setPick(null); }}>{sample?.swatchReading ? "Replace the colour file (QTX)" : "A colour file came with it (QTX)"}</Tick>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Colour" hint={f.partyId && may("shade") ? <button type="button" className={link} onClick={() => setAdding("shade")}>New colour</button> : f.partyId ? undefined : "Choose the customer first"}>
-                    <SelectField inset value={f.shadeId} disabled={!f.partyId} onChange={e => chooseShade(e.target.value)}><option value="">Not on the list yet</option>{shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</SelectField>
+                  <Field label="Colour" hint={f.partyId ? undefined : "Choose the customer first"}>
+                    <SelectField inset value={f.shadeId} disabled={!f.partyId} onChange={e => (e.target.value === CREATE_NEW ? setAdding("shade") : chooseShade(e.target.value))}><option value="">Not on the list yet</option>{shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}{f.partyId && may("shade") && <option value={CREATE_NEW}>+ Add new colour…</option>}</SelectField>
                   </Field>
                   {!f.shadeId && <Field label="Colour reference" required={!enough} hint={enough ? "If there is one: Pantone number, or the number on the swatch" : "Pantone number, or the number on the swatch"}>{text("colour")}</Field>}
                   <Field label="Judge under" hint={filledFrom ? `As on ${filledFrom}. Change it if they asked for another` : "The light the buyer checks the colour in"}>{lights(f.light1, "Not stated", v => setOwn({ light1: v, ...(v ? {} : { light2: "" }) }), "First light")}</Field>
@@ -190,8 +191,8 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
             <div className="space-y-3">
               {hasFabric && (
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Fabric" hint={tested ? "Tested. Record a new test to change it" : <>Leave it if you are not sure: the lab tests it.{may("material") && <> <button type="button" className={link} onClick={() => setAdding("fabric")}>New fabric</button></>}</>}>
-                    <SelectField inset value={f.itemId} disabled={tested} onChange={e => set({ itemId: e.target.value })}><option value="">Not known yet</option>{items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</SelectField>
+                  <Field label="Fabric" hint={tested ? "Tested. Record a new test to change it" : "Leave it if you are not sure: the lab tests it"}>
+                    <SelectField inset value={f.itemId} disabled={tested} onChange={e => (e.target.value === CREATE_NEW ? setAdding("fabric") : set({ itemId: e.target.value }))}><option value="">Not known yet</option>{items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}{may("material") && <option value={CREATE_NEW}>+ Add new fabric or trim…</option>}</SelectField>
                   </Field>
                   <Field label="What the customer says it is" hint="Composition, GSM or yarn from their paper">{text("statedFabric")}</Field>
                   <Field label="State it came in"><SelectField inset value={f.incomingState} onChange={e => set({ incomingState: e.target.value })}><option value="">Not known</option>{INCOMING.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</SelectField></Field>

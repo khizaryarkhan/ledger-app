@@ -7,6 +7,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CalcInput, Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
+import { CREATE_NEW } from "@/components/create-new";
 import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
@@ -132,9 +133,10 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
                   <div key={f.key} className="rounded-lg border border-stone-800 p-3 space-y-3">
                     <div className="grid grid-cols-12 gap-3 items-end">
                       <Field label={`Fabric ${i + 1}`} required className="col-span-5">
-                        <SelectField inset value={f.itemId} disabled={here} onChange={e => setF(f.key, { itemId: e.target.value })}>
+                        <SelectField inset value={f.itemId} disabled={here} onChange={e => (e.target.value === CREATE_NEW ? setMaterialFor(f.key) : setF(f.key, { itemId: e.target.value }))}>
                           <option value="">Choose…</option>
                           {items.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          <option value={CREATE_NEW}>+ Add new fabric or trim…</option>
                         </SelectField>
                       </Field>
                       <Field label="Style no." className="col-span-2"><input className={controlInset} value={f.styleNo} onChange={e => setF(f.key, { styleNo: e.target.value })} /></Field>
@@ -157,7 +159,6 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
                       </div>
                     </div>
                     <div className="flex gap-4">
-                      {!here && <button type="button" className={link} onClick={() => setMaterialFor(f.key)}>New material</button>}
                       <button type="button" className={link} aria-expanded={f.more} onClick={() => setF(f.key, { more: !f.more })}>
                         {f.more ? "Hide process and treatments" : [...f.processes, ...f.finishes].join(", ") || "Add process and treatments"}
                       </button>
@@ -203,10 +204,10 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
                       <tr key={c.key} className="border-b border-stone-800/60">
                         <td className="px-2 py-1.5">
                           <SelectField inset aria-label={`Colour ${ci + 1}`} disabled={!head.partyId || here} value={c.shadeId}
-                            onChange={e => (e.target.value === "+" ? setShadeFor(c.key) : setC(c.key, { shadeId: e.target.value, ...(c.id ? { labDip: "pending" } : {}) }))}>
+                            onChange={e => (e.target.value === CREATE_NEW ? setShadeFor(c.key) : setC(c.key, { shadeId: e.target.value, ...(c.id ? { labDip: "pending" } : {}) }))}>
                             <option value="">{head.partyId ? "Choose…" : "Customer first"}</option>
                             {shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            {head.partyId && <option value="+">+ New colour…</option>}
+                            {head.partyId && <option value={CREATE_NEW}>+ Add new colour…</option>}
                           </SelectField>
                         </td>
                         <td className="px-2 py-1.5">

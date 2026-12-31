@@ -27,10 +27,9 @@ export function CustomerField({ parties, value, onChange, onAdded, empty = "Choo
   const { resolved } = useTheme();
   const [adding, setAdding] = useState(false);
   const canAdd = !disabled && may("customer");
-  const link = canAdd && <button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setAdding(true)}>New customer</button>;
   return (
     <>
-      <Field label="Customer" required={required} className={className} hint={link || hint ? <>{link}{link && hint ? <span> · {hint}</span> : hint}</> : undefined}>
+      <Field label="Customer" required={required} className={className} hint={hint}>
         <SelectField inset value={value} disabled={disabled} onChange={e => (e.target.value === CREATE_NEW ? setAdding(true) : onChange(e.target.value))}>
           <option value="">{empty}</option>
           {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}

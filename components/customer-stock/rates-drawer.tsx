@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } from "@/components/form-kit";
+import { CREATE_NEW } from "@/components/create-new";
 import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ServiceDrawer } from "@/components/customer-stock/service-drawer";
 import { askConfirm } from "@/lib/dialogs";
@@ -118,8 +119,8 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
               <Field label="Depth"><SelectField inset value={f.depth} onChange={e => setF(p => ({ ...p, depth: e.target.value }))}><option value="">Any</option>{DEPTHS.map(d => <option key={d} value={d}>{title(d)}</option>)}</SelectField></Field>
               <Field label="Basic colour"><SelectField inset value={f.colour} onChange={e => setF(p => ({ ...p, colour: e.target.value }))}><option value="">Any</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}</SelectField></Field>
             </div>
-            <Field label="Shown on the invoice as" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setNewService(true)}>New service, such as Dyeing charges</button>}>
-              <SelectField inset value={f.serviceItemId} onChange={e => setF(p => ({ ...p, serviceItemId: e.target.value }))}><option value="">{services.length ? "Choose…" : "Make a new service first"}</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
+            <Field label="Shown on the invoice as" required hint="Such as Dyeing charges">
+              <SelectField inset value={f.serviceItemId} onChange={e => (e.target.value === CREATE_NEW ? setNewService(true) : setF(p => ({ ...p, serviceItemId: e.target.value })))}><option value="">Choose…</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}<option value={CREATE_NEW}>+ Add new service…</option></SelectField>
             </Field>
             <Field label="Charged on"><CellSelect value={f.basis} onChange={e => setF(p => ({ ...p, basis: e.target.value }))}>{Object.entries(RATE_BASES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</CellSelect></Field>
             <Field label="Price per kg" required><input inputMode="decimal" className={controlInset} value={f.rate} onChange={e => setF(p => ({ ...p, rate: e.target.value }))} /></Field>

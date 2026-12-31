@@ -3,6 +3,7 @@
 /** What the customer said about one lab dip. A yes becomes the colour approval, its formula, and lets the waiting work go ahead. */
 
 import { useEffect, useRef, useState } from "react";
+import { CREATE_NEW } from "@/components/create-new";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset, t } from "@/components/form-kit";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { formatDateShort, localToday, ymd } from "@/lib/format";
@@ -115,8 +116,8 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   {needsShade && (
-                    <Field label="Colour" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setNewShade(true)}>New colour</button>}>
-                      <SelectField inset value={f.shadeId} onChange={e => set({ shadeId: e.target.value })}><option value="">Choose…</option>{shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</SelectField>
+                    <Field label="Colour" required>
+                      <SelectField inset value={f.shadeId} onChange={e => (e.target.value === CREATE_NEW ? setNewShade(true) : set({ shadeId: e.target.value }))}><option value="">Choose…</option>{shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={CREATE_NEW}>+ Add new colour…</option></SelectField>
                     </Field>
                   )}
                   <Field label="Fabric" required>

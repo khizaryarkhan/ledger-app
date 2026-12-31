@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
+import { CREATE_NEW } from "@/components/create-new";
 import { QuickAdd } from "@/components/quick-add";
 
 type Account = { id: string; name: string; code?: string | null; type?: string | null; subtype?: string | null; status?: string | null; isHeader?: boolean };
@@ -44,10 +45,11 @@ export function ServiceDrawer({ onClose, onCreated }: { onClose: () => void; onC
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save" err={err} />}>
         <div className="space-y-4">
           <Field label="Name on the invoice" required><input className={controlInset} value={name} onChange={e => setName(e.target.value)} /></Field>
-          <Field label="Income account" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setAdding(true)}>New income account, such as Dyeing income</button>}>
-            <SelectField inset value={incomeAccountId} onChange={e => setIncome(e.target.value)}>
+          <Field label="Income account" required hint="Such as Dyeing income">
+            <SelectField inset value={incomeAccountId} onChange={e => (e.target.value === CREATE_NEW ? setAdding(true) : setIncome(e.target.value))}>
               <option value="">Choose…</option>
               {accounts.map(a => <option key={a.id} value={a.id}>{[a.code, a.name].filter(Boolean).join(" · ")}</option>)}
+              <option value={CREATE_NEW}>+ Add new income account…</option>
             </SelectField>
           </Field>
         </div>

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Plus, Trash2 } from "lucide-react";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
+import { CREATE_NEW } from "@/components/create-new";
 import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { uploadGatePassPhoto } from "@/components/customer-stock/gate-pass-photo";
@@ -269,16 +270,18 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                   )}
                   {l.more && notHere(l) && <p className="text-[12px] text-stone-500">Not on this truck: left on the order. Enter what arrived to receive it.</p>}
                   {l.more && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <Field label={`Line ${idx + 1}: fabric or trim`} required className="col-span-2" hint={<button type="button" className={link} onClick={() => setNewMaterialFor(idx)}>New fabric or trim</button>}>
-                      <SelectField inset value={l.itemId} onChange={e => choose(idx, { itemId: e.target.value })}>
+                    <Field label={`Line ${idx + 1}: fabric or trim`} required className="col-span-2">
+                      <SelectField inset value={l.itemId} onChange={e => (e.target.value === CREATE_NEW ? setNewMaterialFor(idx) : choose(idx, { itemId: e.target.value }))}>
                         <option value="">Choose…</option>
                         {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
+                        <option value={CREATE_NEW}>+ Add new fabric or trim…</option>
                       </SelectField>
                     </Field>
-                    <Field label="Colour" required hint={head.partyId ? <button type="button" className={link} onClick={() => setNewShadeFor(idx)}>New colour</button> : "Choose the customer first"}>
-                      <SelectField inset value={l.shadeId} onChange={e => choose(idx, { shadeId: e.target.value, dyeLotNo: "" })}>
+                    <Field label="Colour" required hint={head.partyId ? undefined : "Choose the customer first"}>
+                      <SelectField inset value={l.shadeId} onChange={e => (e.target.value === CREATE_NEW ? setNewShadeFor(idx) : choose(idx, { shadeId: e.target.value, dyeLotNo: "" }))}>
                         <option value="">Choose…</option>
                         {opts.shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        {head.partyId && <option value={CREATE_NEW}>+ Add new colour…</option>}
                       </SelectField>
                     </Field>
                     <Field label="Customer's lot no." hint="Written on their rolls"><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>

@@ -5,6 +5,13 @@ import { jobRequestRefusal } from "@/lib/dyeing/job-duties";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 describe("adding a customer from a dye house form", () => {
+  it("offers a new customer, colour, fabric or service at the foot of its list only, never as a second link", () => {
+    for (const f of ["customer-field", "samples/sample-drawer", "samples/answer-drawer", "customer-orders/order-drawer", "customer-stock/receive-drawer", "customer-stock/rates-drawer", "customer-stock/service-drawer"]) {
+      const s = read(`components/${f}.tsx`);
+      expect(s, f).toContain("<option value={CREATE_NEW}>");
+      expect(s, f).not.toMatch(/>\s*New (customer|colour|fabric|material|service|income account)[^<]*<\/button>/);
+    }
+  });
   it("is offered on every form that can start with a new customer", () => {
     for (const f of ["samples/sample-drawer", "customer-orders/order-drawer", "customer-stock/receive-drawer", "customer-stock/shades-drawer", "customer-stock/rates-drawer", "formulas/formula-drawer"])
       expect(read(`components/${f}.tsx`), f).toContain("<CustomerField");

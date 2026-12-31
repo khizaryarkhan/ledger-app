@@ -7528,6 +7528,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 - **On every dyeing screen, message and print a customer's shade is called "colour"** (product owner). Its plain navy/red/black field is "basic colour". Never put the word shade on a screen again. Code, tables, addresses and PAX dimension keys keep `shade`; the PAX label of `shade` is "Colour" and of `colour` is "Basic colour".
 - The in-bath check is stored as "Colour in the bath" (`WET_SHADE`).
+- **"+ Add new …" sits at the foot of its dropdown and nowhere else** (`CREATE_NEW` in `create-new.tsx`): never a second link under the field.
 - **A form that can start with a new customer uses `CustomerField`** (`components/customer-field.tsx`): pick one or add one without leaving the form. The duty `customer` lets store, planner, lab and accounts add; changing a customer stays with whoever keeps the books.
 
 ## The sample form (2027-01-01, migration `0201`)
