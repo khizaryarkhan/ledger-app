@@ -20,6 +20,7 @@ import { openOrderLines } from "@/lib/dyeing/orders-server";
 import { orderLinesById } from "@/lib/dyeing/order-links";
 import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
+import { QTX_MAX, readQtx, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { readFabricTest, readSample, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
 
@@ -30,6 +31,8 @@ const code = (e: any) => e?.code ?? e?.cause?.code;
 // ── reading ──
 
 const SAMPLE_LIMIT = 1000;
+/** The reading without its curve, which only a later calculation needs. */
+const swatchFigures = (raw: unknown) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab } : null; };
 
 async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
   const received = alias(apItems, "received_item");
@@ -48,7 +51,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
     shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? "", colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, lightSource: shade?.lightSource ?? null, statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
-    grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace,
+    grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace, swatchReading: swatchFigures(s.reading),
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
     tests: tests.get(s.id) ?? 0, stage: sampleStage({ status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
     dips: mine.length, answered: mine.filter(d => d.decision === "Adjust" || d.decision === "Rejected").length, sentOn: out[0] ?? null,   // the longest wait
@@ -252,6 +255,18 @@ export async function testLot(orgId: string, lotId: string, raw: SampleInput, ac
 }
 
 // ── photo ──
+
+/** The colour asked for, read before anything is dyed. The file is read again here: what is kept is what it says, not what a browser says it says. */
+export async function saveSwatchReading(orgId: string, id: string, raw: Record<string, unknown> | null | undefined) {
+  const text = raw?.text;
+  if (typeof text !== "string" || !text.trim()) return fail("Choose the file from the spectrophotometer.");
+  if (text.length > QTX_MAX) fail("This file is too big. Export only the reading you need.");
+  const reading = swatchOf(readQtx(text).readings, Number(raw?.reading));
+  if (!reading) return fail("Choose the reading of the customer's swatch.");
+  const done = isUuid(id) ? await db.update(dyeSamples).set({ reading, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"))).returning({ id: dyeSamples.id }) : [];
+  if (!done.length) fail("That sample is not open.");
+  return { id, name: reading.name };
+}
 
 export async function samplePhoto(orgId: string, id: string) {
   if (!isUuid(id)) return null;

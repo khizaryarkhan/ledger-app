@@ -4,7 +4,7 @@
 
 Names only: a listed query parameter or body field is something the route reads, not a promise that it is required or what type it takes. Every call runs under the signed-in user's role, so a route can still refuse. Routes the AI connections may never call are not removed here; the console's own policy decides.
 
-672 routes.
+674 routes.
 
 ## accounting (29)
 
@@ -38,7 +38,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,POST /api/recurring-templates` — body: autoSend, endAfterCount, endOnDate, endType, frequency, interval, sourceEntryId, startDate, templateName
 - `DELETE,PATCH /api/recurring-templates/[id]` — body: active, autoSend, endAfterCount, endOnDate, endType, frequency, interval, templateName
 
-## customer_stock (57)
+## customer_stock (59)
 
 - `GET,POST /api/customer-stock` — query: includeEmpty, partyId
 - `DELETE /api/customer-stock/[id]`
@@ -50,6 +50,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `POST /api/customer-stock/claims/[id]/credit` — body: serviceItemId
 - `GET /api/customer-stock/colour-approvals`
 - `PATCH /api/customer-stock/colour-approvals/[id]`
+- `GET /api/customer-stock/colour-memory` — query: L, a, b, colour, depth, fabric, number, sampleId, standard, viewing
 - `GET,POST /api/customer-stock/deliveries` — query: partyId
 - `DELETE,GET /api/customer-stock/deliveries/[id]`
 - `GET /api/customer-stock/deliveries/available` — query: partyId
@@ -87,6 +88,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `PATCH,POST /api/customer-stock/samples/[id]/dips`
 - `GET,POST /api/customer-stock/samples/[id]/photo`
 - `POST /api/customer-stock/samples/[id]/photo/token`
+- `PUT /api/customer-stock/samples/[id]/reading`
 - `POST /api/customer-stock/samples/[id]/tests`
 - `GET /api/customer-stock/setup`
 - `GET,POST /api/customer-stock/shades` — query: partyId

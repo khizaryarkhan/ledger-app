@@ -7,7 +7,7 @@
  */
 
 import { db } from "@/db";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { formulas, loadChecks, parties, processBatches, workCentres } from "@/db/schema";
 import { qualityStatus } from "@/lib/dyeing/loss";
 import { shadeByBatch } from "@/lib/dyeing/preflight-server";
@@ -16,8 +16,8 @@ import { causeBreakdown, rftBy, rftOverall, rftTrend, type RftLoad } from "@/lib
 const num = (v: unknown) => Number(v ?? 0);
 const MAX_LOADS = 5000;
 
-/** `from` and `to` must already be valid days (the caller validates them). */
-export async function rftReport(orgId: string, from: string, to: string) {
+/** First-time loads that finished and match `where`, each with its re-runs and checks: what every right-first-time figure is made of. */
+export async function rftLoads(orgId: string, where: SQL | undefined): Promise<{ loads: RftLoad[]; truncated: boolean }> {
   const rows = await db.select({
     id: processBatches.id, workCentreId: processBatches.workCentreId, machine: workCentres.name, uom: workCentres.loadUom,
     customerId: processBatches.ownerPartyId, customerName: parties.name, formulaSnapshot: processBatches.formulaSnapshot,
@@ -28,8 +28,7 @@ export async function rftReport(orgId: string, from: string, to: string) {
     .leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
     .leftJoin(formulas, eq(formulas.id, processBatches.formulaId))
     .where(and(
-      eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), isNull(processBatches.rerunOfId), isNull(processBatches.reworkLineId), sql`${processBatches.actualOutQty} is not null`,
-      sql`${processBatches.endedAt} >= ${from}::date and ${processBatches.endedAt} < (${to}::date + 1)`,
+      eq(processBatches.orgId, orgId), eq(processBatches.status, "Done"), isNull(processBatches.rerunOfId), isNull(processBatches.reworkLineId), sql`${processBatches.actualOutQty} is not null`, where,
     ))
     .orderBy(processBatches.endedAt).limit(MAX_LOADS + 1);
   const truncated = rows.length > MAX_LOADS;
@@ -68,7 +67,12 @@ export async function rftReport(orgId: string, from: string, to: string) {
       quality: qualityStatus(cs),
     };
   });
+  return { loads, truncated };
+}
 
+/** `from` and `to` must already be valid days (the caller validates them). */
+export async function rftReport(orgId: string, from: string, to: string) {
+  const { loads, truncated } = await rftLoads(orgId, sql`${processBatches.endedAt} >= ${from}::date and ${processBatches.endedAt} < (${to}::date + 1)`);
   return {
     truncated, limit: MAX_LOADS,
     overall: rftOverall(loads), causes: causeBreakdown(loads), trend: rftTrend(loads),

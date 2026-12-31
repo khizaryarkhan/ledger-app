@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0194` at `when` `1800200000000`;
+  this silently dropped a table in prod once). Latest is `0195` at `when` `1800300000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7465,3 +7465,12 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - `ensureSystemAccounts` takes a lock and checks inside the insert: a new company opens several screens at once, and it used to get two of every account.
 - Drawer grids use `grid-cols-2 sm:grid-cols-N`: the gate and the floor use phones.
 - **Running the app on this computer:** start `npm run dev` from the shell, not the preview tool, which lacks the certificate setting (`NODE_EXTRA_CA_CERTS`) and so cannot reach Neon. Older notes saying the dev server cannot reach Neon mean this.
+
+## Colour memory (2026-12-31, migration `0195`)
+
+- On every open sample and at `/supply-chain/colour-memory` (lab only): colours already dyed that are worth starting from, with formula, lab rounds and bulk results. Rules pure in `lib/dyeing/colour-memory.ts`; reading in `colour-memory-server.ts`. **Nothing is stored about a match and nothing is chosen by itself**: it is worked out from approved lab dips and finished batches each time.
+- Order: done before, nearest reading, same public number, same shade on another fabric, then plain colour and depth; what was withdrawn or never came right in bulk below those. A reading is believed over a name. A buyer's own number matches only within that customer. **Another fibre is a guide and can never be started from.** Elastane is ignored when fibres are compared.
+- `dye_samples.reading` is the customer's swatch read before anything is dyed; a dip's reading holds its standard too, so either gives the colour wanted.
+- Another customer's name and photo go to admins only: the server leaves them out, never the screen.
+- `rftLoads` (rft-server) is the one loader of right-first-time loads; use it, never a second count.
+- Check: `scripts/_e2e_colour_memory.ts` (`keep` / `clean`). Not built from the design: a formula version made from bath additions, and renewing old approvals with a confirming dip.

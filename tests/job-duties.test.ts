@@ -204,7 +204,7 @@ describe("a list that is one job's screen", () => {
   const own: [string, WorkRole[]][] = [
     ["/api/customer-stock/deliveries", ["dispatch", "accounts"]], ["/api/customer-stock/deliveries/available", ["dispatch", "accounts"]], ["/api/customer-stock/statement", ["dispatch", "accounts"]], ["/api/customer-stock/wip", ["dispatch", "accounts"]],
     ["/api/customer-stock/on-time", ["planner", "dispatch"]], ["/api/customer-stock/test-limits", ["quality"]], ["/api/production/load-reports", ["quality"]], ["/api/production/batches/loss", ["planner", "dyemaster", "quality"]],
-    ["/api/production/dyehouse", []], ["/api/customer-stock/setup", []],
+    ["/api/production/dyehouse", []], ["/api/customer-stock/setup", []], ["/api/customer-stock/colour-memory", ["lab"]],
   ];
   it("cannot be read by any other job, and can by its own", () => {
     for (const [p, by] of own) for (const j of locked) expect([p, j, no(j, "GET", p)]).toEqual([p, j, !by.includes(j)]);

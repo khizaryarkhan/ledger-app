@@ -26,7 +26,8 @@ export const DYEING_GUIDE: GuideContent = {
       intro: "The customer says yes to a small dyed piece. That one yes prepares everything for the bulk.",
       blocks: [
         { type: "steps", items: [
-          "In the sample, press <b>Record a lab dip</b>. Enter each dye as % of fabric weight. The grams, and the ml of solution, are worked out for the piece.",
+          `Look at <b>Colour memory</b> in the sample first. It shows the nearest colours you have dyed, their formulas and how the bulk came out. Press <b>Read the swatch</b> to find them by reading, then <b>Start from this</b>. To look up any colour, open ${at(`${S}/colour-memory`, "Colour Memory")}.`,
+          "Or press <b>Record a lab dip</b> to begin from blank. Enter each dye as % of fabric weight. The grams, and the ml of solution, are worked out for the piece.",
           "Print the <b>Weighing sheet</b>, dye the piece, and mark it as sent.",
           "When the customer answers, press <b>Record the answer</b>: Approved, Adjust or Rejected. After a no, record the next lab dip.",
           `<b>Approved</b> creates the ${at(`${S}/colour-approvals`, "colour approval")} and its formula, and releases the orders and dye lots waiting for it.`,

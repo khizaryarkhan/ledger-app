@@ -85,6 +85,7 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["GET customer-stock/wip", "deliver", "bill"],
   ["GET customer-stock/on-time", "plan", "deliver"],
   ["GET customer-stock/test-limits", "check"],
+  ["GET customer-stock/colour-memory", "lab"],                     // formulas of every customer
   ["GET production/load-reports", "check"],
   ["GET production/batches/loss", "plan", "bath", "check"],
   ["GET production/dyehouse", "setup"],
@@ -111,6 +112,7 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["PUT customer-stock/rolls/*", "receive"],
   ["PUT customer-stock/routes", "plan"],
   ["POST,PATCH customer-stock/samples/*/dips", "lab"],
+  ["PUT customer-stock/samples/*/reading", "lab"],
   ["POST customer-stock/samples/*/tests", "lab"],
   ["POST,PUT,PATCH customer-stock/samples/**", "sample_in"],
   ["POST customer-stock/shades", "shade"],

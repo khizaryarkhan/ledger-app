@@ -37,7 +37,7 @@ export const WORK_ROLE_INFO: Record<WorkRole, Info> = {
     menu: [`${S}/jobs`, `${S}/customer-orders`, `${S}/dye-lots`, `${S}/formulas`, `${S}/schedule`, `${S}/loads`, `${S}/rework-returns`, `${S}/work-centres`, `${S}/on-time`] },
   lab: { label: "Lab", does: "Tests samples, gets each colour approved by the customer and keeps the formulas.",
     shortcuts: [{ label: "Samples", href: `${S}/samples` }, { label: "Colour approvals", href: `${S}/colour-approvals` }, { label: "Formulas", href: `${S}/formulas` }, { label: "Customer orders", href: `${S}/customer-orders` }],
-    menu: [`${S}/samples`, `${S}/colour-approvals`, `${S}/customer-orders`, `${S}/dye-lots`, `${S}/formulas`] },
+    menu: [`${S}/samples`, `${S}/colour-approvals`, `${S}/colour-memory`, `${S}/customer-orders`, `${S}/dye-lots`, `${S}/formulas`] },
   buyer: { label: "Buyer", does: "Keeps dyes and chemicals in stock and orders what is short.",
     shortcuts: [{ label: "New purchase order", href: "/accounting/new/PurchaseOrder" }, { label: "Reorder suggestions", href: `${S}/reorder` }, { label: "Goods receipts", href: `${S}/receiving` }],
     menu: ["/payables/suppliers", "/accounting/trade/purchase-orders", `${S}/receiving`, "/payables/bills", "/accounting/products", "/accounting/reports/stock-status", `${S}/reorder`] },

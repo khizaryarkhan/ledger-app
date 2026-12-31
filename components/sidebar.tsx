@@ -410,6 +410,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       items: [
         { href: "/supply-chain/samples", label: "Samples", icon: TestTube },
         { href: "/supply-chain/colour-approvals", label: "Colour Approvals", icon: BadgeCheck },
+        { href: "/supply-chain/colour-memory", label: "Colour Memory", icon: History },
         { href: "/supply-chain/customer-orders", label: "Customer Orders", icon: ClipboardList },
         { href: "/supply-chain/customer-stock", label: "Receive Goods", icon: Package },
         { href: "/supply-chain/rework-returns", label: "Rework Returns", icon: Undo2 },

@@ -14,6 +14,8 @@ import { TestDrawer } from "@/components/samples/test-drawer";
 import { AnswerDrawer } from "@/components/samples/answer-drawer";
 import { DipDrawer } from "@/components/samples/dip-drawer";
 import { DipHistory } from "@/components/samples/dip-history";
+import { MemoryMatches, type MemoryMatch } from "@/components/colour-memory/matches";
+import { SwatchDrawer } from "@/components/colour-memory/swatch-drawer";
 import { uploadDipPhoto } from "@/components/customer-stock/gate-pass-photo";
 import { askConfirm } from "@/lib/dialogs";
 import { TestHistory } from "@/components/samples/test-history";
@@ -32,7 +34,9 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
   const { may } = useJob();
   const [s, setS] = useState<Detail | null>(null);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<"edit" | "test" | "dip" | "cancel" | null>(test ? "test" : null);
+  const [open, setOpen] = useState<"edit" | "test" | "dip" | "swatch" | "cancel" | null>(test ? "test" : null);
+  const [from, setFrom] = useState<MemoryMatch | null>(null);
+  const [reads, setReads] = useState(0);
   const [answering, setAnswering] = useState<string | null>(null);
   const [sentOn, setSentOn] = useState(localToday());
   const [reason, setReason] = useState("");
@@ -44,7 +48,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
     setErr(""); setS(d);
   }, [id]);
   useEffect(() => { load(); }, [load]);
-  const changed = (message: string) => { setOpen(null); setAnswering(null); load(); onChanged(message); };
+  const changed = (message: string) => { setOpen(null); setFrom(null); setAnswering(null); setReads(n => n + 1); load(); onChanged(message); };
 
   async function status(next: "Open" | "Closed" | "Cancelled") {
     setBusy(true); setErr("");
@@ -94,6 +98,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                 {s.statedFabric && <Fact label="Fabric on their paper">{s.statedFabric}</Fact>}
                 <Fact label="Fabric noted by the store">{!s.hasFabric ? "—" : s.receivedName ?? "Not known"}</Fact>
                 <Fact label="Colour wanted"><ShadeName name={s.colour} colour={s.colourFamily} depth={s.depth} />{s.colourRef && <span className="block text-stone-400">{s.colourRef}</span>}</Fact>
+                {s.swatchReading && <Fact label="Colour reading">{s.swatchReading.name}</Fact>}
                 {s.lightSource && <Fact label="Judge under">{LIGHT_SOURCES.find(l => l.value === s.lightSource)?.label}</Fact>}
                 <Fact label="Colour swatch">{s.hasStandard ? s.standardPlace ? `Kept in ${s.standardPlace}` : "Received" : "None"}</Fact>
                 <Fact label="Size">{[s.grams != null ? `${fmt.qty(s.grams)} g` : "", s.size].filter(Boolean).join(", ") || "—"}</Fact>
@@ -104,6 +109,10 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
               {s.note && <p className={`${t.secondary} mt-3`}>Note: {s.note}</p>}
             </Section>
             {s.hasFabric && <Section title="Fabric tests">{s.history.length ? <TestHistory tests={s.history} /> : <p className={t.secondary}>Not tested yet.</p>}</Section>}
+            {live && may("lab") && <Section title="Colour memory" desc="What you have dyed before that is near this colour.">
+              <MemoryMatches query={`sampleId=${s.id}`} stamp={reads} onRead={() => setOpen("swatch")}
+                onUse={s.stage === "test" ? undefined : m => { setFrom(m); setOpen("dip"); }} />
+            </Section>}
             {s.stage !== "test" && <Section title="Lab dips">{s.labDips.length
               ? <DipHistory dips={s.labDips} live={live} onAnswer={d => setAnswering(d.id)} onPhoto={addPhoto} onChanged={changed}
                   onRemove={async d => { if (await askConfirm("Remove this lab dip? It has not been sent to the customer.")) dipCall(`/api/customer-stock/lab-dips/${d.id}`, "DELETE", undefined, "Lab dip removed."); }} />
@@ -128,7 +137,8 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
         )}
       </Drawer>
       {open === "edit" && s && <SampleDrawer sample={s} onClose={() => setOpen(null)} onDone={changed} />}
-      {open === "dip" && s && <DipDrawer sample={s} dips={s.labDips} onClose={() => setOpen(null)} onDone={changed} />}
+      {open === "dip" && s && <DipDrawer sample={s} dips={s.labDips} from={from && { id: from.formulaId, name: `${from.formula} · ${from.shade}` }} onClose={() => { setOpen(null); setFrom(null); }} onDone={changed} />}
+      {open === "swatch" && s && <SwatchDrawer sample={s} onClose={() => setOpen(null)} onDone={changed} />}
       {answering && <AnswerDrawer dipId={answering} onClose={() => setAnswering(null)} onDone={changed} />}
       {open === "test" && live && s!.hasFabric && s && <TestDrawer subject={{ kind: "sample", id: s.id, title: s.sampleNo, itemId: s.itemId, itemName: s.itemName, stated: s.statedFabric, history: s.history }} onClose={() => setOpen(null)} onDone={changed} />}
     </>

@@ -2,7 +2,7 @@
 
 /** Record a lab dip as it was dyed. The weights are worked out while it is typed, and its amounts are kept for good. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, DrawerFooter, Field, Section, SelectField, cell, controlInset, t, th } from "@/components/form-kit";
@@ -23,7 +23,7 @@ const blank = (): Line => ({ key: key(), itemId: "", basis: "pct_weight", amount
 const strengthFor = (basis: string) => (basis === "pct_weight" ? String(LAB_STOCK_PCT) : "");
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
-export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: string; sampleNo: string; partyId: string }; dips: DipRow[]; onClose: () => void; onDone: (message: string) => void }) {
+export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sample: { id: string; sampleNo: string; partyId: string }; dips: DipRow[]; /** A formula chosen from the colour memory to start from. */ from?: { id: string; name: string } | null; onClose: () => void; onDone: (message: string) => void }) {
   // Continue from what the customer wanted adjusted, else from the last one dyed.
   const from = dips.find(d => d.decision === "Adjust") ?? dips[0], waiting = dips.some(d => d.decision === "Pending");
   const fromDip = (d: DipRow): Line[] => d.recipe.lines.map(l => ({ key: key(), itemId: l.itemId, basis: l.basis, amount: String(l.amount), unit: l.unit ?? "", step: l.step ?? "", stockPct: l.stockPct == null ? "" : String(l.stockPct) }));
@@ -34,6 +34,8 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
   const [items, setItems] = useState<Item[]>([]);
   const [formulas, setFormulas] = useState<Formula[]>([]);
   const [photo, setPhoto] = useState<File | null>(null);
+  const [opening, setOpening] = useState(false);
+  const asked = useRef(0);   // only the last thing chosen may fill the lines
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }));
@@ -43,14 +45,21 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
     fetch("/api/inventory/items").then(r => (r.ok ? r.json() : Promise.reject())).then((d: any[]) => setItems(d.filter(i => kindOf(i.productType).tracked).map(i => ({ id: i.id, name: i.name, baseUom: i.baseUom ?? null })))).catch(() => setErr("Could not load the dyes and chemicals."));
     fetch("/api/production/formulas?status=Approved").then(r => (r.ok ? r.json() : Promise.reject())).then((d: Formula[]) => setFormulas(d.filter(x => !x.partyId || x.partyId === sample.partyId))).catch(() => {});   // starting from blank still works
   }, [sample.partyId]);
+  // The colour chosen in the memory opens with its own amounts, not with those of the last dip.
+  useEffect(() => { if (memory) void startFrom(memory.id); }, [memory?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function startFrom(v: string) {
-    setErr(null); setStart(v);
+    const mine = ++asked.current, was = start;
+    setErr(null); setStart(v); setOpening(false);
     const dip = dips.find(d => `dip:${d.id}` === v);
     if (dip) { setStartId(dip.recipe.startId); setLines(fromDip(dip)); set({ grams: String(dip.recipe.grams), ratio: dip.recipe.ratio == null ? "" : String(dip.recipe.ratio) }); return; }
     if (!v) { setStartId(null); setLines([blank()]); return; }
+    setOpening(true);
     const res = await fetch(`/api/production/formulas/${v}`).catch(() => null), d = await res?.json().catch(() => null);
-    if (!res?.ok || !d?.lines) return setErr(d?.error || "Could not open that formula.");
+    if (mine !== asked.current) return;
+    setOpening(false);
+    // The lines still belong to what was chosen before, so that is what the form says again.
+    if (!res?.ok || !d?.lines) { setStart(was); return setErr(d?.error || "Could not open that formula. The amounts below are the earlier ones."); }
     setStartId(v);
     setLines(d.lines.map((l: any) => ({ key: key(), itemId: l.itemId, basis: l.basis, amount: String(l.amount), unit: l.unit ?? "", step: l.step ?? "", stockPct: strengthFor(l.basis) })));
     if (d.mediumRatio != null) set({ ratio: String(d.mediumRatio) });
@@ -82,12 +91,13 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
   const water = bathMl(bath);
   return (
     <Drawer title={`Lab dip for ${sample.sampleNo}`} size="2xl" onClose={onClose} subtitle="What was dyed on the small piece. These amounts stay with this lab dip for good."
-      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save lab dip" err={err} />}>
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={opening ? "Opening the formula…" : "Save lab dip"} saveDisabled={opening} err={err} />}>
       <div className="space-y-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Field label="Start from">
             <SelectField inset value={start} onChange={e => startFrom(e.target.value)}>
               <option value="">Blank</option>
+              {memory && !formulas.some(x => x.id === memory.id) && <option value={memory.id}>{memory.name}</option>}
               {dips.length > 0 && <optgroup label="Earlier lab dips">{dips.map(d => <option key={d.id} value={`dip:${d.id}`}>{dipName(d)}</option>)}</optgroup>}
               {formulas.length > 0 && <optgroup label="Approved formulas">{formulas.map(x => <option key={x.id} value={x.id}>{x.code} v{x.version} · {x.name}</option>)}</optgroup>}
             </SelectField>

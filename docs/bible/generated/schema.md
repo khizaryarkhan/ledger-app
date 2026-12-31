@@ -1159,6 +1159,7 @@ What a customer wants dyed, before the fabric arrives (0185): fabrics across, co
 - size: varchar(60)
 - has_standard: boolean NN =false
 - standard_place: varchar(120)
+- reading: jsonb — 0195: SwatchReading of the colour asked for, lib/dyeing/colour-reading.ts
 - customer_ref: varchar(64)
 - needed_by: date
 - note: text

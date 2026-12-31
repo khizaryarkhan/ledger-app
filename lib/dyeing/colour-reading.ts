@@ -95,6 +95,15 @@ export function compare(readings: Reading[], standard: number, sample: number): 
   };
 }
 
+/** The reading of the colour a customer asks for, kept with its sample before anything is dyed. */
+export type SwatchReading = { name: string; viewing: string | null; lab: Lab; r: number[] };
+export function swatchOf(readings: Reading[], at: number): SwatchReading | null {
+  const x = readings[at];
+  return x ? { name: x.name, viewing: x.viewing, lab: roundAll(labOf(x.r), 2), r: x.r.map(v => round(v, 4)) } : null;
+}
+/** The one reading a file of a swatch most likely means: its first standard, else its first reading. */
+export const likelySwatch = (readings: Reading[]) => Math.max(readings.findIndex(r => r.kind === "standard"), readings.length ? 0 : -1);
+
 /** The pair a file most likely means: its last sample, against the standard that sample names, else the first standard. */
 export function likelyPair(readings: Reading[]): { standard: number; sample: number } {
   let sample = -1;

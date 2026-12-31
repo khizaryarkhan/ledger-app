@@ -2564,6 +2564,7 @@ export const dyeSamples = pgTable("dye_samples", {
   size:           varchar("size", { length: 60 }),
   hasStandard:    boolean("has_standard").notNull().default(false),
   standardPlace:  varchar("standard_place", { length: 120 }),
+  reading:        jsonb("reading"),                                // 0195: SwatchReading of the colour asked for, lib/dyeing/colour-reading.ts
   customerRef:    varchar("customer_ref", { length: 64 }),
   neededBy:       date("needed_by"),
   note:           text("note"),
