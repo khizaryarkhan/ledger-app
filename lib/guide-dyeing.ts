@@ -81,6 +81,20 @@ export const DYEING_GUIDE: GuideContent = {
       ],
     },
     {
+      id: "late", title: "See which jobs will be late, and save them", icon: "Kanban",
+      intro: "Look once a day. There is usually still time to change something.",
+      blocks: [
+        { type: "steps", items: [
+          `Open ${at(`${S}/late`, "Dates at Risk")}. The first line says how many jobs will miss their date.`,
+          "Each job shows when it is due, when it will really be ready, and why.",
+          "Where it says <b>Saves it</b>, press <b>Move it</b> or <b>Change places</b>. The batch schedule is changed for you. No other job is made late by it.",
+          "Where nothing can save it, call the customer and agree a new date.",
+          "Press <b>Send me this every morning</b> to get it by email at the hour you choose.",
+        ] },
+        { type: "callout", tone: "info", text: "It counts the hours and hours per batch of your machines, and the days your own batches needed after dyeing. If a machine has no hours set, set them under Machines first." },
+      ],
+    },
+    {
       id: "dye", title: "Weigh, dye and check the shade", icon: "Flame",
       intro: `The Floor Station has one screen for each place on the floor.`,
       blocks: [

@@ -2756,6 +2756,7 @@ export const receivingSettings = pgTable("receiving_settings", {
   chemLeadDays:    integer("chem_lead_days"),
   gsmTolerancePct: numeric("gsm_tolerance_pct", { precision: 5, scale: 2 }),   // 0179
   approvalRule:    varchar("approval_rule", { length: 4 }).notNull().default("off"),   // 0190: off | warn | hold
+  daysAfterDyeing: integer("days_after_dyeing"),        // 0197: null = measured from past batches
 });
 
 export const processLimits = pgTable("process_limits", {
@@ -5742,3 +5743,14 @@ export const labDipReplies = pgTable("lab_dip_replies", {
   note:      varchar("note", { length: 500 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ sampleIdx: index("lab_dip_replies_sample_idx").on(t.orgId, t.sampleId) }));
+
+/** 0197: people who asked for the morning message about dates at risk (lib/dyeing/late-server.ts). */
+export const morningMessages = pgTable("morning_messages", {
+  id:         uuid("id").defaultRandom().primaryKey(),
+  orgId:      uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  userId:     uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  hour:       integer("hour").notNull(),
+  timeZone:   varchar("time_zone", { length: 64 }).notNull(),
+  lastSentOn: date("last_sent_on"),
+  createdAt:  timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ oneEach: uniqueIndex("morning_messages_unique").on(t.orgId, t.userId) }));

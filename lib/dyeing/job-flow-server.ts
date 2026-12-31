@@ -33,6 +33,8 @@ export type Job = {
   labDipPending: boolean;
   /** Goods of this lot came back and are not finished with yet. */
   reworking: boolean;
+  /** Its batches, for the forecast of when it will be ready. */
+  parts: { id: string; no: string | null; label: string; workCentreId: string; status: string; qty: number; left: number; drained: boolean; quality: string; reportMissing: boolean; hasFormula: boolean; rerun: boolean; fromReturn: boolean; plannedStart: string | null; startedAt: Date | null; endedAt: Date | null }[];
 };
 
 /** Kg handed back from each batch. */
@@ -112,6 +114,10 @@ async function jobs(orgId: string, only: string[] | null, partyId?: string): Pro
       deliveredKg: kg2(sent.filter(x => mine.some(b => b.id === x.batchId)).reduce((s, x) => s + x.qty, 0)),
       orders: [...new Map(own.flatMap(l => orderOf.get(l.lotId) ?? []).map(o => [o.orderId, { id: o.orderId, no: o.orderNo, customerRef: o.customerRef }])).values()],
       reworking: waitingFor(d.id) > KG_TOLERANCE || mine.some(b => b.fromReturn && b.status !== "Cancelled" && leftOf(b) > KG_TOLERANCE),
+      parts: mine.map(b => ({
+        id: b.id, no: b.batchNo, label: labels.get(b.id)!, workCentreId: b.workCentreId, status: b.status, qty: num(b.plannedQty), left: leftOf(b), drained: !!b.drainedAt, quality: b.quality, reportMissing: report.missing.has(b.id),
+        hasFormula: !!b.formulaId, rerun: !!b.rerunOfId, fromReturn: b.fromReturn, plannedStart: b.plannedStart, startedAt: b.startedAt, endedAt: b.endedAt,
+      })),
       flow: jobFlow({
         kg, reworkWaiting: waitingFor(d.id), reportRequired: report.required, toInvoice,
         labDipPending,

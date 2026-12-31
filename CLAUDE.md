@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0196` at `when` `1800400000000`;
+  this silently dropped a table in prod once). Latest is `0197` at `when` `1800500000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7484,3 +7484,12 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Private links are scrubbed from Sentry (`lib/sentry-scrub.ts`): add a new keyed path there.
 - The step shown is that of the goods furthest behind, so "Delivered" means all of it.
 - Check: `scripts/_e2e_customer_window.ts` (`keep` / `clean`). Not built: a message to the customer when something changes, and a photo of the lab dip (it may show the formula).
+
+## Dates at risk (2026-12-31, migration `0197`)
+
+- `/supply-chain/late` (planner, managers, admins): when each open job will really be ready, why it misses its date, and what would save it. Rules pure in `lib/dyeing/late.ts`, loader in `late-server.ts`, both built on the Job Board's and the schedule's own loaders. Nothing about a forecast is stored.
+- **A change marked `saves` has been played out first** and must not make another job miss its date. `tests/late.test.ts` really makes every rescue over 300 drawn plants: keep that test when changing the rules.
+- Days after dyeing: set by the dye house (`receiving_settings.days_after_dyeing`), else the middle of its own batches (5 or more), else 3, and the screen says it is a guess. Every day is a working day, as on the schedule.
+- Morning message: opt-in per person (`morning_messages`), at their own hour and time zone, sent hourly by Inngest. Claimed before sending; access is checked again each time.
+- Not included: rework returns, samples, and batches with no dye lot (they still take machine time).
+- Check: `scripts/_e2e_late.ts` (`keep` / `clean`).

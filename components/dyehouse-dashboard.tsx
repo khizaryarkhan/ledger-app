@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { th } from "@/components/form-kit";
+import { LateStrip } from "@/components/late/strip";
 import { ShadeDot } from "@/components/shade-name";
 import { JOB_STAGES, JOB_STAGE_LABELS } from "@/lib/dyeing/job-flow";
 import type { Job } from "@/lib/dyeing/job-flow-server";
@@ -84,6 +85,7 @@ export function DyehouseDashboard() {
                 <Tile label="Delivered, not yet invoiced" value={String(data.toInvoice.length)} sub="Deliveries" bad={data.toInvoice.length > 0} />
               </div>
 
+              <LateStrip />
               {jobs && <Stages jobs={jobs.jobs} waiting={jobs.waiting} ordered={jobs.ordered ?? []} />}
 
               <h2 className="text-[13px] font-semibold uppercase tracking-wider text-stone-500">Can still be put right</h2>

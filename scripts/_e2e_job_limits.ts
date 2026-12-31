@@ -21,7 +21,7 @@ const S = "/api/customer-stock", P = "/api/production", I = "/api/inventory";
 /** What each job's screens load. */
 const READS: Record<(typeof JOBS)[number], string[]> = {
   store: [S, `${S}/samples`, `${S}/orders`, `${S}/dye-lots`, `${S}/rework`, `${S}/receiving-options`, `${S}/rework/reasons`, `${S}/testing-reports`, `${I}/items?customerMaterial=only`, `${I}/po-open`, `${I}/receiving`, `${I}/expected-deliveries`, `${I}/adjustments`, `${I}/lots`, `${I}/materials/lists`, "/api/customers", "/api/parties/suppliers", "/api/accounting/tax-rates"],
-  planner: [`${S}/jobs`, `${S}/orders`, `${S}/dye-lots`, `${S}/rework`, `${S}/on-time`, `${S}/receiving-options`, `${S}/routes`, `${P}/batches`, `${P}/schedule`, `${P}/work-centres`, `${P}/formulas`, "/api/customers", `${I}/items`],
+  planner: [`${P}/late?today=2026-12-30&tz=0`, `${S}/jobs`, `${S}/orders`, `${S}/dye-lots`, `${S}/rework`, `${S}/on-time`, `${S}/receiving-options`, `${S}/routes`, `${P}/batches`, `${P}/schedule`, `${P}/work-centres`, `${P}/formulas`, "/api/customers", `${I}/items`],
   lab: [`${S}/samples`, `${S}/colour-approvals`, `${S}/colour-memory?colour=navy&depth=dark`, `${S}/orders`, `${S}/jobs`, `${S}/dye-lots`, `${S}/receiving-options`, `${P}/formulas`, `${I}/items`, "/api/customers", `${I}/materials/lists`],
   buyer: ["/api/trade-documents/purchase-orders", "/api/parties/suppliers", "/api/payables/suppliers", `${I}/receiving`, `${I}/po-open`, `${I}/items`, `${I}/supplier-skus`, "/api/accounting/tax-rates"],
   kitchen: [`${P}/batches`, `${P}/formulas`], machine: [`${P}/batches`, `${P}/schedule`, `${P}/work-centres`],
@@ -40,6 +40,7 @@ const WRITES: [string, string, (typeof JOBS)[number][]][] = [
 ];
 /** Lists that belong to some jobs only, also to read. */
 const OWN_LISTS: [string, Job[]][] = [
+  [`${P}/late?today=2026-12-30&tz=0`, ["planner"]],
   [`${S}/windows`, ["planner", "lab", "dispatch"]],
   [`${S}/colour-memory?colour=navy&depth=dark`, ["lab"]],
   [`${S}/setup`, []], [`${P}/dyehouse`, []], [`${P}/margin`, ["accounts"]], [`${S}/deliveries`, ["dispatch", "accounts"]], [`${S}/deliveries/available`, ["dispatch", "accounts"]], [`${S}/statement`, ["dispatch", "accounts"]], [`${S}/wip`, ["dispatch", "accounts"]],

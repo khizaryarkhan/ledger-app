@@ -90,6 +90,8 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["GET production/load-reports", "check"],
   ["GET production/batches/loss", "plan", "bath", "check"],
   ["GET production/dyehouse", "setup"],
+  ["GET,POST,PATCH production/late", "plan"],
+  ["PUT,DELETE production/late/message", "plan"],
   ["GET production/performance", "bill"],
 
   ["GET,POST,DELETE customer-stock/windows/**", "window"],            // whoever holds the address sees that customer's work

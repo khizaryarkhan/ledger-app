@@ -50,7 +50,7 @@ export function useWorkspaces() {
     pathname.startsWith("/supply-chain/margin") || pathname.startsWith("/supply-chain/customer-materials") ||
     pathname.startsWith("/supply-chain/loads") || pathname.startsWith("/supply-chain/load-reports") ||
     pathname.startsWith("/supply-chain/formulas") || pathname.startsWith("/supply-chain/schedule") || pathname.startsWith("/supply-chain/station") ||
-    pathname.startsWith("/supply-chain/dyehouse") || pathname.startsWith("/supply-chain/jobs") || pathname.startsWith("/supply-chain/my-work") || pathname.startsWith("/supply-chain/users") || pathname.startsWith("/supply-chain/setup") || pathname.startsWith("/supply-chain/guide") || pathname.startsWith("/supply-chain/approval-card");
+    pathname.startsWith("/supply-chain/dyehouse") || pathname.startsWith("/supply-chain/late") || pathname.startsWith("/supply-chain/jobs") || pathname.startsWith("/supply-chain/my-work") || pathname.startsWith("/supply-chain/users") || pathname.startsWith("/supply-chain/setup") || pathname.startsWith("/supply-chain/guide") || pathname.startsWith("/supply-chain/approval-card");
   // Work Centres alone serves BOTH workspaces (BOM operations and manufacturing orders cost labour from it), so landing on it keeps
   // whichever of the two the user came from; with neither remembered it is Supply Chain.
   const isProcessingShared = pathname.startsWith("/supply-chain/work-centres");

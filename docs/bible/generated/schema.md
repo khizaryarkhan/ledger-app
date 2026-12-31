@@ -2575,6 +2575,18 @@ Per-SKU output quantities of an MO (a build can produce several packs).
 - fk org_id → organisations.id
 - fk mo_id → manufacturing_orders.id
 
+### morning_messages
+- id: uuid pk NN
+- org_id: uuid NN
+- user_id: uuid NN
+- hour: integer NN
+- time_zone: varchar(64) NN
+- last_sent_on: date
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk user_id → users.id
+- unique indexes: morning_messages_unique
+
 ### notifications
 Notifications and announcements (2026-11-06, migration 0132). Generic across organisations: events name a person (the recipient's LOGIN), never a role. Idempotent by (user, kind, source) so a retried producer never notifies twice. "Needs your attention" counts are derived live, never stored here.
 - id: uuid pk NN
@@ -3490,6 +3502,7 @@ RATE LIMITS — fixed-window limiter backed by Postgres (see lib/rate-limit.ts)
 - chem_lead_days: integer
 - gsm_tolerance_pct: numeric(5, 2) — 0179
 - approval_rule: varchar(4) NN =off — 0190: off | warn | hold
+- days_after_dyeing: integer — 0197: null = measured from past batches
 - fk org_id → organisations.id
 
 ### recurring_templates

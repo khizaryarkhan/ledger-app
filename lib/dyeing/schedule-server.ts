@@ -18,7 +18,7 @@ const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const tzOf = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= 840 ? n : 0; };
 
-export type FullBatch = SchedBatch & { daySeq: number | null; depth: string | null; short: string[] | null; noFormula: boolean; customer: string | null; formula: string | null; uom: string | null; shade: string | null; promisedDate: string | null };
+export type FullBatch = SchedBatch & { daySeq: number | null; depth: string | null; short: string[] | null; noFormula: boolean; drained: boolean; customer: string | null; formula: string | null; uom: string | null; shade: string | null; promisedDate: string | null };
 
 export async function scheduleFacts(orgId: string, tz: number) {
   const [wcs, rows, down] = await Promise.all([
@@ -26,7 +26,7 @@ export async function scheduleFacts(orgId: string, tz: number) {
     // Everything still open, plus finished batches (they took machine time on the day they ran).
     db.select({
       id: processBatches.id, batchNo: processBatches.batchNo, workCentreId: processBatches.workCentreId, status: processBatches.status,
-      plannedStart: processBatches.plannedStart, startedAt: processBatches.startedAt, qty: processBatches.plannedQty, daySeq: processBatches.daySeq,
+      plannedStart: processBatches.plannedStart, startedAt: processBatches.startedAt, drainedAt: processBatches.drainedAt, qty: processBatches.plannedQty, daySeq: processBatches.daySeq,
       snapshot: processBatches.formulaSnapshot, customer: parties.name,
     }).from(processBatches).leftJoin(parties, eq(parties.id, processBatches.ownerPartyId))
       .where(and(eq(processBatches.orgId, orgId), or(inArray(processBatches.status, ["Planned", "Running"]), and(eq(processBatches.status, "Done"), isNotNull(processBatches.endedAt))))),
@@ -53,7 +53,7 @@ export async function scheduleFacts(orgId: string, tz: number) {
     const snap = r.snapshot as { code?: string; name?: string } | null;
     return {
       id: r.id, batchNo: r.batchNo, workCentreId: r.workCentreId, status: r.status, qty: num(r.qty),
-      daySeq: r.daySeq, depth: depths.get(r.id)?.depth ?? null, noFormula: r.status === "Planned" && !r.snapshot, short: soonIds.has(r.id) ? short.get(r.id) ?? null : null,
+      daySeq: r.daySeq, depth: depths.get(r.id)?.depth ?? null, noFormula: r.status === "Planned" && !r.snapshot, drained: !!r.drainedAt, short: soonIds.has(r.id) ? short.get(r.id) ?? null : null,
       // A batch that has started sits on the day it actually started.
       day: r.startedAt ? localDay(r.startedAt) : r.plannedStart,
       customer: r.customer, formula: snap ? [snap.code, snap.name].filter(Boolean).join(" ") : null, uom: uomBy.get(r.workCentreId) ?? null,

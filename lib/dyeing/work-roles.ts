@@ -33,8 +33,8 @@ export const WORK_ROLE_INFO: Record<WorkRole, Info> = {
     shortcuts: [{ label: "Receive goods", href: `${S}/customer-stock?new=1` }, { label: "Record a return", href: `${S}/rework-returns` }, { label: "Receive dyes and chemicals", href: `${S}/receiving?new=1` }],
     menu: [`${S}/samples`, `${S}/customer-orders`, `${S}/customer-stock`, `${S}/rework-returns`, `${S}/receiving`, "/accounting/reports/stock-status", `${S}/adjustments`, "/accounting/reports/lot-traceability", `${S}/customer-materials`] },
   planner: { label: "Planner", does: "Makes dye lots, sets the route and puts batches on machines.",
-    shortcuts: [{ label: "Job board", href: `${S}/jobs` }, { label: "Batch schedule", href: `${S}/schedule` }, { label: "New customer order", href: `${S}/customer-orders?new=1` }],
-    menu: [`${S}/jobs`, `${S}/customer-orders`, `${S}/dye-lots`, `${S}/formulas`, `${S}/schedule`, `${S}/loads`, `${S}/rework-returns`, `${S}/work-centres`, `${S}/on-time`] },
+    shortcuts: [{ label: "Job board", href: `${S}/jobs` }, { label: "Dates at risk", href: `${S}/late` }, { label: "Batch schedule", href: `${S}/schedule` }, { label: "New customer order", href: `${S}/customer-orders?new=1` }],
+    menu: [`${S}/jobs`, `${S}/late`, `${S}/customer-orders`, `${S}/dye-lots`, `${S}/formulas`, `${S}/schedule`, `${S}/loads`, `${S}/rework-returns`, `${S}/work-centres`, `${S}/on-time`] },
   lab: { label: "Lab", does: "Tests samples, gets each colour approved by the customer and keeps the formulas.",
     shortcuts: [{ label: "Samples", href: `${S}/samples` }, { label: "Colour approvals", href: `${S}/colour-approvals` }, { label: "Formulas", href: `${S}/formulas` }, { label: "Customer orders", href: `${S}/customer-orders` }],
     menu: [`${S}/samples`, `${S}/colour-approvals`, `${S}/colour-memory`, `${S}/customer-orders`, `${S}/dye-lots`, `${S}/formulas`] },
@@ -63,7 +63,7 @@ export const WORK_ROLE_INFO: Record<WorkRole, Info> = {
     shortcuts: [{ label: "Receive payment", href: "/accounting/new/Payment" }, { label: "Invoices", href: "/invoices" }, { label: "Pay a bill", href: "/accounting/new/BillPayment" }],
     menu: [`${S}/customer-deliveries`, `${S}/loss-claims`, `${S}/customer-statement`, "/customers", "/invoices", "/board", "/payables/suppliers", "/payables/bills", `${S}/margin`] },
   manager: { label: "Manager", does: "Sees what is late, stopped or over-booked, and decides.",
-    shortcuts: [{ label: "Dyehouse dashboard", href: `${S}/dyehouse` }, { label: "Job board", href: `${S}/jobs` }, { label: "Batch schedule", href: `${S}/schedule` }],
+    shortcuts: [{ label: "Dates at risk", href: `${S}/late` }, { label: "Dyehouse dashboard", href: `${S}/dyehouse` }, { label: "Job board", href: `${S}/jobs` }, { label: "Batch schedule", href: `${S}/schedule` }],
     menu: [] },   // everything
 };
 

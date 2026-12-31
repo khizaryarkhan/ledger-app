@@ -9,4 +9,5 @@ export {
 export { recurringDocScheduler, processOrgRecurring } from "./functions/recurring";
 export { hoursVarianceScheduler, assessOrgVariance } from "./functions/variance";
 export { ediGatewayWatchdog } from "./functions/edi-gateway-watchdog";
+export { morningMessageScheduler, morningMessageRun } from "./functions/morning-messages";
 export { runDataPointBackfill } from "./functions/data-points";

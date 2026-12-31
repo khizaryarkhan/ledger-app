@@ -528,6 +528,8 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/production/formulas/[id]/status", methods: ["POST"] },
   { path: "/api/production/formulas/[id]/trials", methods: ["POST"] },
   { path: "/api/production/formulas/[id]/version", methods: ["POST"] },
+  { path: "/api/production/late", methods: ["GET","PATCH","POST"], params: ["today","tz"] },
+  { path: "/api/production/late/message", methods: ["DELETE","PUT"] },
   { path: "/api/production/load-checks/[checkId]", methods: ["DELETE"] },
   { path: "/api/production/load-reports", methods: ["GET"], params: ["from","to"] },
   { path: "/api/production/loss-tolerances", methods: ["GET","PUT"], body: ["partyId","pct"] },

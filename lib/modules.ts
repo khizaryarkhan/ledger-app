@@ -153,6 +153,7 @@ export const PAGE_OWNERS: readonly PathRule[] = [
   { path: "/supply-chain/customer-statement", owner: "customer_stock" },    // what a customer's goods did while with us, and where they are in the work
   { path: "/supply-chain/margin", owner: "customer_stock" },                // margin on work done for customers' goods; meaningless without them
   { path: "/supply-chain/customer-materials", owner: "customer_stock" },    // the kinds of goods customers send; kept out of Products & Services
+  { path: "/supply-chain/late", owner: "customer_stock" },                // jobs that will miss their date, and what would save them
   { path: "/supply-chain/dyehouse", owner: "customer_stock" },             // exceptions across customers' goods and machine batches
   { path: "/supply-chain", owner: "manufacturing" },
   { path: "/resources", owner: "resources" },
