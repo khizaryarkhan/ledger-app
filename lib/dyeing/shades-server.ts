@@ -27,7 +27,7 @@ export async function listShades(orgId: string, partyId: string) {
 
 const insert = (orgId: string, partyId: string, s: Shade, actorId: string | null) =>
   db.insert(shades).values({ orgId, partyId, name: s.name, nameKey: shadeKey(s.name), depth: s.depth, colour: s.colour,
-    pantoneCode: s.pantoneCode, pantoneSuffix: s.pantoneSuffix, matchAgainst: s.matchAgainst, colorRef: s.colorRef, createdBy: actorId })
+    pantoneCode: s.pantoneCode, pantoneSuffix: s.pantoneSuffix, matchAgainst: s.matchAgainst, colorRef: s.colorRef, lightSource: s.lightSource, createdBy: actorId })
     .onConflictDoNothing().returning();
 
 /** `similar` comes back instead of a record when the name is close to another and `confirmSimilar` is not set. */
@@ -46,15 +46,15 @@ export async function createShade(orgId: string, body: Record<string, unknown>, 
   return { shade: row, similar: [] as string[] };
 }
 
-/** Correct a shade's colour or depth. Its name is its identity and stays. Invoices already made keep what they charged. */
+/** Correct a shade's colour, depth or light. Its name is its identity and stays. Invoices already made keep what they charged. */
 export async function updateShade(orgId: string, id: string, body: Record<string, unknown>) {
   const [cur] = isUuid(id) ? await db.select().from(shades).where(and(eq(shades.id, id), eq(shades.orgId, orgId))).limit(1) : [];
   if (!cur) return fail("That shade was not found.");
-  const s = readShade({ ...cur, ...("colour" in body ? { colour: body.colour } : {}), ...("depth" in body ? { depth: body.depth } : {}) });
+  const s = readShade({ ...cur, ...("colour" in body ? { colour: body.colour } : {}), ...("depth" in body ? { depth: body.depth } : {}), ...("lightSource" in body ? { lightSource: body.lightSource } : {}) });
   const why = shadeError(s);
   if (why) fail(why);
-  await db.update(shades).set({ colour: s.colour, depth: s.depth }).where(and(eq(shades.id, id), eq(shades.orgId, orgId)));
-  return { id, colour: s.colour, depth: s.depth };
+  await db.update(shades).set({ colour: s.colour, depth: s.depth, lightSource: s.lightSource }).where(and(eq(shades.id, id), eq(shades.orgId, orgId)));
+  return { id, colour: s.colour, depth: s.depth, lightSource: s.lightSource };
 }
 
 /** Preview, then save (commit) the rows that can be added. Nothing is guessed. */

@@ -83,7 +83,7 @@ export function AnswerDrawer({ dipId, choice = "", shadeId: asked, onClose, onDo
       <Drawer title="The customer's answer" size="xl" onClose={onClose} subtitle={state ? `${dipName(state.dip)}${state.dip.sentDate ? "" : ", not marked as sent"}` : undefined}
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={yes ? "Approve the colour" : "Save the answer"} saveDisabled={!state || !f.decision} err={err} />}>
         <div className="space-y-6">
-          <div role="group" aria-label="What the customer said" className="grid grid-cols-3 gap-2">
+          <div role="group" aria-label="What the customer said" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {CHOICES.map(c => (
               <button key={c.key} type="button" aria-pressed={f.decision === c.key} onClick={() => set({ decision: c.key })}
                 className={`rounded-lg px-3 py-2.5 text-left ring-1 ${f.decision === c.key ? "ring-emerald-500 bg-stone-800" : "ring-stone-700 hover:bg-stone-800"}`}>

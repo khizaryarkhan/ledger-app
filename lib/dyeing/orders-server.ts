@@ -39,7 +39,7 @@ export type OrderFabric = {
 };
 export type OrderLine = LineProgress & { id: string; fabricId: string; toCome: number };
 export type OrderColour = {
-  id: string; shadeId: string; shade: string; depth: string; colourRef: string | null; labDip: string | null; labDipApprovedOn: string | null;
+  id: string; shadeId: string; shade: string; depth: string; colour: string | null; colourRef: string | null; labDip: string | null; labDipApprovedOn: string | null;
   /** The colour's own date, else the order's. */
   expectedDate: string | null; ownDate: string | null;
   lines: OrderLine[]; total: LineProgress; toCome: number; state: ColourState; steps: OrderNext[];
@@ -111,7 +111,7 @@ async function read(orgId: string, where: { id?: string; openOnly?: boolean }): 
       });
       const dyed = new Map(own.flatMap(l => by.get(l.id)?.dyeLots ?? []).map(d => [d.id, d]));
       return {
-        id: c.id, shadeId: c.shadeId, shade: s.name, depth: s.depth, colourRef: colourRef(s), labDip: c.labDip, labDipApprovedOn: c.labDipApprovedOn,
+        id: c.id, shadeId: c.shadeId, shade: s.name, depth: s.depth, colour: s.colour, colourRef: colourRef(s), labDip: c.labDip, labDipApprovedOn: c.labDipApprovedOn,
         expectedDate: c.expectedDate ?? o.expectedDate, ownDate: c.expectedDate, lines: own, total: sumLines(own), toCome: kg2(own.reduce((t, l) => t + l.toCome, 0)),
         state: colourState(own, status), steps: colourSteps({ lines: own, labDip: c.labDip }, status), dyeLots: [...dyed.values()],
       };
@@ -145,12 +145,12 @@ export async function orderDetail(orgId: string, id: string): Promise<CustomerOr
 
 /** Colours of open orders whose fabric has not all arrived: the first column of the Job Board. */
 export type AwaitedColour = {
-  id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId: string; shade: string; colourRef: string | null;
+  id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId: string; shade: string; depth: string; colour: string | null; colourRef: string | null;
   expectedDate: string | null; toCome: number; ordered: number; received: number; fabrics: string[]; labDip: string | null;
 };
 export async function awaitedColours(orgId: string): Promise<AwaitedColour[]> {
   return (await read(orgId, { openOnly: true })).flatMap(o => o.colours.filter(c => c.toCome > 0).map(c => ({
-    id: c.id, orderId: o.id, orderNo: o.orderNo, customerRef: o.customerRef, partyId: o.partyId, partyName: o.partyName, shadeId: c.shadeId, shade: c.shade, colourRef: c.colourRef,
+    id: c.id, orderId: o.id, orderNo: o.orderNo, customerRef: o.customerRef, partyId: o.partyId, partyName: o.partyName, shadeId: c.shadeId, shade: c.shade, depth: c.depth, colour: c.colour, colourRef: c.colourRef,
     expectedDate: c.expectedDate, toCome: c.toCome, ordered: c.total.ordered, received: c.total.received, labDip: c.labDip,
     fabrics: c.lines.filter(l => l.toCome > 0).map(l => o.fabrics.find(f => f.id === l.fabricId)?.itemName ?? ""),
   }))).sort((a, b) => (a.expectedDate ?? "9999").localeCompare(b.expectedDate ?? "9999"));
@@ -198,7 +198,7 @@ async function checkOrder(orgId: string, input: OrderInput) {
   const items = new Map((await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, itemIds)))).map(i => [i.id, i]));
   input.fabrics!.forEach((f, i) => {
     const item = items.get(String(f.itemId));
-    if (!item?.customerMaterial) fail(`Fabric ${i + 1}: choose a customer material.`);
+    if (!item?.customerMaterial) fail(`Fabric ${i + 1}: choose it from Fabrics & Trims.`);
     if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`Fabric ${i + 1}: ${item!.name} is not kept in kg.`);
   });
   const known = new Set((await listShades(orgId, partyId)).map(s => s.id));

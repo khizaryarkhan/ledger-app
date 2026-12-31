@@ -7,6 +7,7 @@
  * charges hours × rate into the output's cost (Labour / Overhead absorbed).
  */
 
+import { MACHINE_TYPES } from "@/lib/dyeing/setup";
 import { useEffect, useMemo, useState } from "react";
 import { Factory, PencilLine, Plus, Power, RefreshCw } from "lucide-react";
 import {
@@ -118,20 +119,20 @@ export function WorkCentreRegister() {
         </>
       )}
 
-      {edit && <WorkCentreDrawer wc={edit === "new" ? null : edit} onClose={() => setEdit(null)}
+      {edit && <WorkCentreDrawer machine={inCoManufacturer} wc={edit === "new" ? null : edit} onClose={() => setEdit(null)}
         onSaved={msg => { setEdit(null); load(); setToast({ message: msg, type: "success" }); }} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );
 }
 
-function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: () => void; onSaved: (msg: string) => void }) {
+function WorkCentreDrawer({ wc, machine, onClose, onSaved }: { wc: WC | null; machine: boolean; onClose: () => void; onSaved: (msg: string) => void }) {
   const [steps, setSteps] = useState<string[]>(wc?.steps ?? []);
   const [depths, setDepths] = useState<string[]>(wc?.shadeDepths ?? []);
   const [f, setF] = useState({
     name: wc?.name ?? "", code: wc?.code ?? "", labourRate: String(wc?.labourRate ?? ""), overheadRate: String(wc?.overheadRate ?? ""), status: wc?.status ?? "Active",
     kind: wc?.kind ?? "", maxLoad: wc?.maxLoad != null ? String(wc.maxLoad) : "", minLoad: wc?.minLoad != null ? String(wc.minLoad) : "",
-    loadUom: wc?.loadUom ?? "", cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1), hoursPerDay: wc?.hoursPerDay != null ? String(wc.hoursPerDay) : "", liquorRatio: wc?.liquorRatio != null ? String(wc.liquorRatio) : "", fabricForm: wc?.fabricForm ?? "", changeoverMinutes: wc?.changeoverMinutes != null ? String(wc.changeoverMinutes) : "",
+    loadUom: wc?.loadUom ?? (machine && !wc ? "kg" : ""), cycleHours: wc?.cycleHours != null ? String(wc.cycleHours) : "", parallelUnits: String(wc?.parallelUnits ?? 1), hoursPerDay: wc?.hoursPerDay != null ? String(wc.hoursPerDay) : "", liquorRatio: wc?.liquorRatio != null ? String(wc.liquorRatio) : "", fabricForm: wc?.fabricForm ?? "", changeoverMinutes: wc?.changeoverMinutes != null ? String(wc.changeoverMinutes) : "",
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -145,24 +146,24 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
     const d = await r.json().catch(() => ({}));
     setSaving(false);
     if (!r.ok) { setErr(d?.error || "Could not save."); return; }
-    onSaved(wc ? "Work centre updated" : "Work centre created");
+    onSaved(`${machine ? "Machine" : "Work centre"} ${wc ? "updated" : "created"}`);
   }
   async function remove() {
     if (!wc || !await askConfirm(`Delete "${wc.name}"?`)) return;
     const r = await fetch(`/api/production/work-centres/${wc.id}`, { method: "DELETE" });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setErr(d?.error || "Could not delete."); return; }
-    onSaved("Work centre deleted");
+    onSaved(`${machine ? "Machine" : "Work centre"} deleted`);
   }
   return (
-    <Drawer title={wc ? `Edit ${wc.name}` : "New work centre"} onClose={onClose}
+    <Drawer title={wc ? `Edit ${wc.name}` : machine ? "New machine" : "New work centre"} onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={wc ? "Save" : "Create"} err={err} saveDisabled={!f.name.trim()}
         extra={wc ? <button onClick={remove} className="text-[12px] text-stone-500 hover:text-rose-400">Delete</button> : undefined} />}>
       <div className="space-y-4">
-        <Field label="Name" required hint="e.g. Sewing line 1, Cutting table, Dye house">
+        <Field label="Name" required hint={machine ? "As people call it on the floor, e.g. Winch 2" : "e.g. Sewing line 1, Cutting table"}>
           <input className={controlInset} value={f.name} onChange={e => set("name", e.target.value)} autoFocus />
         </Field>
-        <Field label="Code"><input className={controlInset} value={f.code} onChange={e => set("code", e.target.value)} /></Field>
+        <Field label={machine ? "Machine number" : "Code"} hint={machine ? "Optional. The number painted on it" : undefined}><input className={controlInset} value={f.code} onChange={e => set("code", e.target.value)} /></Field>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Labour rate per hour" hint="Wages charged into production.">
             <input type="number" min="0" step="any" className={controlInset} value={f.labourRate} onChange={e => set("labourRate", e.target.value)} />
@@ -175,21 +176,21 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
           <p className="text-[13px] font-medium text-stone-200">Batch capacity <span className="text-stone-500 font-normal">(optional)</span></p>
           <p className={`${t.hint} mb-3`}>For machines that run in batches. A lot bigger than the largest batch is split into several batches. Leave empty for no limit.</p>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Largest batch" hint="Most the machine takes at once."><input inputMode="decimal" className={controlInset} value={f.maxLoad} onChange={e => set("maxLoad", e.target.value)} /></Field>
-            <Field label="Smallest batch" hint="Below this is a short batch."><input inputMode="decimal" className={controlInset} value={f.minLoad} onChange={e => set("minLoad", e.target.value)} /></Field>
-            <Field label="Unit" hint="kg, l, pcs…"><input className={controlInset} value={f.loadUom} onChange={e => set("loadUom", e.target.value)} /></Field>
-            <Field label="Machine type" hint="e.g. winch, jet, press"><input className={controlInset} value={f.kind} onChange={e => set("kind", e.target.value)} /></Field>
-            <Field label="Hours per batch" hint="Typical time of one batch."><input inputMode="decimal" className={controlInset} value={f.cycleHours} onChange={e => set("cycleHours", e.target.value)} /></Field>
-            <Field label="Working hours a day" hint="Of one machine. Used by Batch schedule."><input inputMode="decimal" className={controlInset} value={f.hoursPerDay} onChange={e => set("hoursPerDay", e.target.value)} /></Field>
-            <Field label="Liquor ratio" hint="Litres of bath per kg, such as 8 for 1:8. Used when planning dye lot batches."><input inputMode="decimal" className={controlInset} value={f.liquorRatio} onChange={e => set("liquorRatio", e.target.value)} /></Field>
-            <Field label="Identical machines" hint="Run batches side by side."><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
-            <Field label="Fabric form" hint="For finishing machines.">
+            <Field label="Largest batch" hint={`Most it takes at once${machine ? ", in kg" : ""}`}><input inputMode="decimal" className={controlInset} value={f.maxLoad} onChange={e => set("maxLoad", e.target.value)} /></Field>
+            <Field label="Smallest batch" hint={`Smallest worth running${machine ? ", in kg" : ""}`}><input inputMode="decimal" className={controlInset} value={f.minLoad} onChange={e => set("minLoad", e.target.value)} /></Field>
+            {(!machine || f.loadUom !== "kg") && <Field label="Unit of the batch" hint="kg, l, pcs…"><input className={controlInset} value={f.loadUom} onChange={e => set("loadUom", e.target.value)} /></Field>}
+            <Field label="Machine type" hint={machine ? undefined : "e.g. press, mixer"}><input className={controlInset} list={machine ? "machine-types" : undefined} value={f.kind} onChange={e => set("kind", e.target.value)} />{machine && <datalist id="machine-types">{MACHINE_TYPES.map(m => <option key={m.type} value={m.type} />)}</datalist>}</Field>
+            <Field label="Hours per batch" hint="From loading to unloading"><input inputMode="decimal" className={controlInset} value={f.cycleHours} onChange={e => set("cycleHours", e.target.value)} /></Field>
+            <Field label="Hours it runs a day" hint="24 if day and night"><input inputMode="decimal" className={controlInset} value={f.hoursPerDay} onChange={e => set("hoursPerDay", e.target.value)} /></Field>
+            <Field label="Liquor ratio, 1 to" hint="Litres of bath per kg: 8 for 1:8"><input inputMode="decimal" className={controlInset} value={f.liquorRatio} onChange={e => set("liquorRatio", e.target.value)} /></Field>
+            <Field label="How many the same" hint="Machines sharing this line, each with its own batch"><input inputMode="numeric" className={controlInset} value={f.parallelUnits} onChange={e => set("parallelUnits", e.target.value)} /></Field>
+            <Field label="Takes fabric as" hint="For finishing machines">
               <SelectField inset value={f.fabricForm} onChange={e => set("fabricForm", e.target.value)}>
                 <option value="">Not set</option><option value="tube">Tube</option><option value="open">Open width</option><option value="both">Both</option>
               </SelectField>
             </Field>
-            <Field label="Clean-down before a lighter shade" hint="Minutes, such as a boil-out."><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
-            <Field label="Shade depths it runs" hint="None ticked means any.">
+            <Field label="Cleaning before a lighter shade (minutes)" hint="The boil-out"><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
+            <Field label="Shades it may run" hint="None chosen means all">
               <div className="flex gap-1.5">
                 {["light", "medium", "dark"].map(d => (
                   <button key={d} type="button" aria-pressed={depths.includes(d)} onClick={() => setDepths(x => (x.includes(d) ? x.filter(y => y !== d) : [...x, d]))}
@@ -208,7 +209,7 @@ function WorkCentreDrawer({ wc, onClose, onSaved }: { wc: WC | null; onClose: ()
           </div>
         </div>
         {wc && (
-          <Field label="Status" hint="Inactive centres can't be added to a BOM.">
+          <Field label="Status" hint="Inactive ones cannot be planned.">
             <SelectField inset value={f.status} onChange={e => set("status", e.target.value)}><option>Active</option><option>Inactive</option></SelectField>
           </Field>
         )}

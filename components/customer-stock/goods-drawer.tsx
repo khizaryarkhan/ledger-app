@@ -28,7 +28,7 @@ export function GoodsDrawer({ lot, primary, actions, onClose }: { lot: GoodsLot;
       footer={<div className="flex items-center justify-end gap-3 px-5 py-3"><Button variant="ghost" onClick={onClose}>Close</Button>{primary}</div>}>
       <div className="space-y-6">
         <Section title="Goods">
-          <dl className="grid grid-cols-3 gap-x-4 gap-y-3 text-[13px]">
+          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-[13px]">
             <Fact label="Received">{fmt.weight(lot.received)} {unit}</Fact>
             <Fact label="Still here">{fmt.weight(lot.remaining)} {unit}</Fact>
             <Fact label="Rolls or packages">{lot.packageCount ?? "—"}{lot.rolls ? <span className="text-stone-400"> · {lot.rolls.free} of {lot.rolls.total} weighed rolls free</span> : null}</Fact>

@@ -9,7 +9,7 @@ export type GoodsLot = {
   sourceType?: string | null; sourceId?: string | null;
   card: JobCard | null;
   rolls: { total: number; free: number } | null;
-  receiving: { shadeId: string | null; dyeLot: string | null; dyeLots: { id: string; no: string }[]; receiptId: string | null } | null;
+  receiving: { shade: string | null; shadeId: string | null; dyeLot: string | null; dyeLots: { id: string; no: string }[]; receiptId: string | null } | null;
 };
 export type GatePassReceipt = { id: string; receiptNo: string | null; receivedDate: string; clientRef: string | null; status: string; partyName: string; photoName: string | null };
 

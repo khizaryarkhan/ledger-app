@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   if (error) return error;
   const b = await req.json().catch(() => ({}));
   // A customer material is created from picks, by its own path (POST /api/inventory/materials).
-  if (b?.customerMaterial === true) return bad("Create a customer material under Dyeing > Customer Materials.");
+  if (b?.customerMaterial === true) return bad("Create a customer material under Dyeing > Fabrics & Trims.");
   const name = s(b?.name); if (!name) return bad("Item name is required");
   if (await itemNameTaken(orgId!, name)) return bad(duplicateNameMessage(name), 409);
   const meta = kindOf(b?.productType);

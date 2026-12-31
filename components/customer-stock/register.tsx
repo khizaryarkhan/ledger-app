@@ -155,7 +155,7 @@ export function CustomerStockRegister() {
     const on = (fn: () => void) => () => { setOpened(null); fn(); };
     const free = r.status === "Open" && !inDyeLot(r);
     return [
-      may("job_card") && { label: "Edit job card", icon: ClipboardList, onClick: on(() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card })) },
+      may("job_card") && { label: "Edit job card", icon: ClipboardList, onClick: on(() => setCarding({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, card: r.card, shadeOnRecord: r.receiving?.shade })) },
       r.sourceType === "customer" && may("lab") && { label: "Test the fabric", icon: TestTube, onClick: on(() => setTesting(r.id)) },
       may("receive") && { label: "Roll weights", icon: Scale, onClick: on(() => setRolling({ id: r.id, lotNo: r.lotNo, itemName: r.itemName, ownerName: r.ownerName, baseUom: r.baseUom })) },
       free && may("plan") && { label: "Plan without a dye lot", icon: Cog, onClick: on(() => setPlanning(toPlan([r]))) },

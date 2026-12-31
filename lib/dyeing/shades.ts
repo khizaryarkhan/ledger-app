@@ -7,7 +7,14 @@ export const DEPTHS = ["light", "medium", "dark"] as const;
 export type Depth = (typeof DEPTHS)[number];
 /** The plain colour, apart from the name a customer gives the shade: what a price list, a search and a report can group by. */
 export const COLOURS = ["white", "black", "grey", "navy", "blue", "turquoise", "green", "yellow", "orange", "red", "pink", "purple", "brown", "beige"] as const;
-export const SUFFIXES = ["TCX", "TPG", "TSX"] as const;
+export const SUFFIXES = ["TCX", "TPG", "TSX", "TN", "TPX"] as const;
+/** What each Pantone suffix is printed or dyed on, so nobody has to know the letters. */
+export const SUFFIX_TEXT: Record<(typeof SUFFIXES)[number], string> = { TCX: "cotton", TPG: "paper", TSX: "polyester", TN: "nylon", TPX: "paper, older book" };
+/** The light a match is judged under. The buyer names it; the same swatch can match under one light and not another. */
+export const LIGHT_SOURCES: { value: string; label: string }[] = [
+  { value: "D65", label: "D65, daylight" }, { value: "TL84", label: "TL84, store light" }, { value: "CWF", label: "CWF, cool white store light" },
+  { value: "A", label: "A, home bulb" }, { value: "UV", label: "UV" },
+];
 /** The standards a colour is called out in. Names only: no colour list or value is shipped. */
 export const COLOUR_STANDARDS: { value: string; label: string }[] = [
   { value: "pantone", label: "Pantone" }, { value: "coloro", label: "Coloro" }, { value: "archroma", label: "Archroma" },
@@ -28,7 +35,7 @@ export function colourRef(s: { pantoneCode?: string | null; pantoneSuffix?: stri
 }
 export const SHADE_IMPORT_MAX = 500;
 
-export type Shade = { name: string; colour: string | null; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; matchAgainst: string | null; colorRef: string | null };
+export type Shade = { name: string; colour: string | null; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; matchAgainst: string | null; colorRef: string | null; lightSource: string | null };
 
 const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 
@@ -44,6 +51,7 @@ export function readShade(input: Record<string, unknown> | null | undefined): Sh
     pantoneSuffix: clean(input?.pantoneSuffix).toUpperCase() || null,
     matchAgainst: clean(input?.matchAgainst) || null,
     colorRef: clean(input?.colorRef) || null,
+    lightSource: clean(input?.lightSource).toUpperCase() || null,
   };
 }
 
@@ -53,11 +61,33 @@ export function shadeError(s: Shade): string | null {
   if (!DEPTHS.includes(s.depth as Depth)) return "Choose the depth: Light, Medium or Dark.";
   if (s.colour && !(COLOURS as readonly string[]).includes(s.colour)) return `Choose the colour from the list: ${COLOURS.join(", ")}.`;
   if (s.pantoneCode && !/^\d{2}-\d{4}$/.test(s.pantoneCode)) return "Write the Pantone code as NN-NNNN, for example 19-4024.";
-  if (s.pantoneSuffix && !(SUFFIXES as readonly string[]).includes(s.pantoneSuffix)) return "The Pantone suffix is TCX, TPG or TSX.";
+  if (s.pantoneSuffix && !(SUFFIXES as readonly string[]).includes(s.pantoneSuffix)) return `The Pantone suffix is one of ${SUFFIXES.join(", ")}.`;
   if (s.pantoneSuffix && !s.pantoneCode) return "A Pantone suffix needs a code.";
   if (s.matchAgainst && !COLOUR_STANDARDS.some(m => m.value === s.matchAgainst)) return "Choose the colour standard from the list.";
+  if (s.lightSource && !LIGHT_SOURCES.some(l => l.value === s.lightSource)) return "Choose the light from the list.";
   if (s.colorRef && s.colorRef.length > 64) return "Keep the reference number under 64 characters.";
   return null;
+}
+
+/** The standards that carry a number; the others are a physical piece, which may have none. */
+const NUMBERED = ["pantone", "coloro", "archroma", "scotdic", "csi", "ral", "ncs"];
+export const isNumbered = (standard: string) => NUMBERED.includes(standard);
+
+/** The new-shade form asks for one standard and one number. This turns them into the stored fields, or says what is missing. */
+export function shadeFromForm(f: { name: string; colour: string; depth: string; standard: string; number: string; suffix: string; lightSource: string }): { shade: Shade } | { error: string } {
+  const number = clean(f.number).replace(/^pantone\s*/i, "");
+  const label = COLOUR_STANDARDS.find(m => m.value === f.standard)?.label;
+  if (!label) return { error: "Choose what the colour is matched to." };
+  if (isNumbered(f.standard) && !number) return { error: `Give the ${label} number.` };
+  // "19-4024 TCX" typed whole is understood; the suffix typed wins over the one picked.
+  const typed = f.standard === "pantone" ? number.toUpperCase().match(/^(\S+)\s*[- ]\s*(TCX|TPG|TSX|TN|TPX)$/) : null;
+  const pantone = f.standard === "pantone";
+  const shade = readShade({ name: f.name, colour: f.colour, depth: f.depth, matchAgainst: f.standard, lightSource: f.lightSource,
+    pantoneCode: pantone ? typed?.[1] ?? number : null, pantoneSuffix: pantone ? typed?.[2] ?? f.suffix : null, colorRef: pantone ? null : number });
+  if (!shade.name) return { error: "Give the shade a name." };
+  if (!shade.colour) return { error: "Choose the colour." };
+  const why = shadeError(shade);
+  return why ? { error: why } : { shade };
 }
 
 /** Edits between two words, a swapped pair counting as one. */

@@ -146,7 +146,7 @@ export function receivingError(input: GatePassInput, weightLimitPct: number): st
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     const n = `Line ${i + 1}`;
-    if (!l.itemId) return `${n}: choose the material.`;
+    if (!l.itemId) return `${n}: choose the fabric or trim.`;
     if (!l.shadeId) return `${n}: choose the shade.`;
     const badProcess = processesError(l.processes);
     if (badProcess) return `${n}: ${badProcess}`;

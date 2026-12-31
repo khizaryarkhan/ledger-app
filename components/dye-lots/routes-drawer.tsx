@@ -102,7 +102,7 @@ export function RoutesDrawer({ onClose, onDone }: { onClose: () => void; onDone:
               <Field label="Name" className="flex-1"><input className={controlInset} value={r.name} onChange={e => set(i, { name: e.target.value })} /></Field>
               <button type="button" title="Delete this route" onClick={() => setRows(rs => rs!.filter((_, k) => k !== i))} className="p-2 rounded-md text-stone-500 hover:text-rose-400"><Trash2 size={14} /></button>
             </div>
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {pick("Process", r.process ?? "", PROCESSES.map(p => [p, p]), v => set(i, { process: v || null }))}
               {pick("Type", r.fabricType ?? "", [["fabric", "Fabric"], ["trim", "Trim"]], v => set(i, { fabricType: v || null }))}
               {pick("Required form", r.form ?? "", [["tube", "Tube"], ["open", "Open width"]], v => set(i, { form: v || null }))}

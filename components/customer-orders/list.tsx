@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardList, ExternalLink, Loader2, Plus } from "lucide-react";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
@@ -101,7 +102,7 @@ export function CustomerOrders() {
                     <tr key={o.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, open)}>
                       <td className="px-2 py-2"><RowOpen onOpen={open}>{o.orderNo}</RowOpen><div className="text-[11px] text-stone-500">{o.customerRef ?? "No customer number"}</div></td>
                       <td className="px-2 py-2 text-stone-200">{o.partyName}</td>
-                      <td className="px-2 py-2 text-stone-300">{o.colours.slice(0, 3).map(c => c.shade).join(", ")}{o.colours.length > 3 ? ` + ${o.colours.length - 3} more` : ""}</td>
+                      <td className="px-2 py-2 text-stone-300"><span className="inline-flex flex-wrap gap-x-3 gap-y-0.5">{o.colours.slice(0, 3).map(c => <ShadeName key={c.id} name={c.shade} colour={c.colour} depth={c.depth} />)}</span>{o.colours.length > 3 ? ` + ${o.colours.length - 3} more` : ""}</td>
                       <td className={`${listNumCell} text-stone-200`}>{fmt.weight(o.total.ordered)}</td>
                       <td className={`${listNumCell} text-stone-200`}>{fmt.weight(o.total.received)}</td>
                       <td className={`px-2 py-2 ${over ? "text-stone-500" : DUE[dueState(due, today)]}`}>{due ? formatDateShort(due) : "—"}</td>

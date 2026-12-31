@@ -14,6 +14,7 @@ import {
 } from "@/components/list-view";
 import { ListSelectionBar, useRowSelection } from "@/components/list-chrome";
 import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { useJobActions } from "@/components/jobs/actions";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
@@ -135,7 +136,7 @@ export function DyeLotList() {
                         <td className="px-2 py-2 text-stone-300">{l.gatePassNo ?? "—"}<div className="text-[11px] text-stone-500">{l.receivedDate ? formatDateShort(l.receivedDate) : ""}</div></td>
                         <td className="px-2 py-2 text-stone-200">{l.partyName}</td>
                         <td className="px-2 py-2 text-stone-300">{l.itemName}<div className="text-[11px] font-mono text-stone-500">{l.lotNo}</div></td>
-                        <td className="px-2 py-2 text-stone-300">{l.shade ?? <span className="text-amber-400">Not set</span>}</td>
+                        <td className="px-2 py-2 text-stone-300">{l.shade ? <ShadeName name={l.shade} colour={l.colour} depth={l.depth} /> : <span className="text-amber-400">Not set</span>}</td>
                         <td className="px-2 py-2 text-stone-300">{processName(l.processes)}</td>
                         <td className={`${listNumCell} text-stone-300`}>{l.freeRolls ?? "—"}</td>
                         <td className={`${listNumCell} text-stone-200`}>{fmt.weight(l.freeKg)}{l.freeKg < l.receivedKg ? <span className="text-stone-500"> of {fmt.weight(l.receivedKg)}</span> : null}</td>
@@ -164,7 +165,7 @@ export function DyeLotList() {
                         <tr key={j.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, open)}>
                           <td className="px-2 py-2"><RowOpen onOpen={open}>{j.dyeLotNo}</RowOpen>{j.isSample && <span className="ml-2 text-[11px] text-sky-400">Sample</span>}</td>
                           <td className="px-2 py-2 text-stone-200">{j.partyName}</td>
-                          <td className="px-2 py-2 text-stone-300">{j.shade}{j.colourCode ? <span className="text-stone-500"> · {j.colourCode}</span> : null}</td>
+                          <td className="px-2 py-2 text-stone-300"><ShadeName name={j.shade} colour={j.colour} depth={j.depth} />{j.colourCode ? <span className="text-stone-500"> · {j.colourCode}</span> : null}</td>
                           <td className="px-2 py-2 text-stone-300">{processName(j.processes)}</td>
                           <td className={`${listNumCell} text-stone-300`}>{j.rolls || "—"}</td>
                           <td className={`${listNumCell} text-stone-200`}>{fmt.weight(j.kg)}</td>

@@ -7,10 +7,11 @@
  * invoice already made.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, Field, Section, SelectField, controlInset, th, t } from "@/components/form-kit";
+import { ServiceDrawer } from "@/components/customer-stock/service-drawer";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt } from "@/lib/format";
 import { itemCanBeSold, kindOf } from "@/lib/inventory/item-kinds";
@@ -40,12 +41,13 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
     const d = await r.json().catch(() => []);
     setRates(Array.isArray(d) ? d : []);
   }
-  useEffect(() => {
-    load();
-    fetch("/api/inventory/items").then(r => r.json()).then(d => {
+  const [newService, setNewService] = useState(false);
+  const loadServices = useCallback(() => fetch("/api/inventory/items").then(r => r.json()).then(d => {
       const items: any[] = Array.isArray(d) ? d.filter((i: any) => i.status !== "Inactive") : [];
       setServices(items.filter(i => !kindOf(i.productType).tracked && itemCanBeSold(i) && i.incomeAccountId).map(i => ({ id: i.id, name: i.name })));
-    }).catch(() => {});
+    }).catch(() => setErr("Could not load the services.")), []);
+  useEffect(() => {
+    load(); loadServices();
     // The goods a rate can name are the customers' materials, which the ordinary item list leaves out.
     fetch("/api/inventory/items?customerMaterial=only").then(r => r.json()).then(d => {
       setGoods((Array.isArray(d) ? d : []).filter((i: any) => i.status !== "Inactive").map((i: any) => ({ id: i.id, name: i.name })));
@@ -70,25 +72,25 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
     if (ok) setF(p => ({ ...p, rate: "", minCharge: "" }));
   }
   async function remove(r: Rate) {
-    if (!await askConfirm("Remove this rate? Invoices already made keep what they charged.")) return;
+    if (!await askConfirm("Remove this price? Invoices already made keep what they charged.")) return;
     await call(`/api/customer-stock/rates/${r.id}`, "DELETE");
   }
 
   return (
-    <Drawer title="Service rates" size="2xl" onClose={onClose}
-      subtitle="What a customer is charged for the work done on their goods. The most specific rule wins: customer first, then goods, dye method, colour and depth."
+    <Drawer title="Prices" size="2xl" onClose={onClose}
+      subtitle="Your price per kg. When two prices fit a job, the one made for that customer wins, then fabric, dye method, colour and depth."
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       <div className="space-y-6">
-        <Section title="Rates">
-          {rates === null ? <p className="text-[13px] text-stone-500">Loading…</p> : rates.length === 0 ? <p className={t.secondary}>No rates yet. Add one below: invoices can only be made for goods that have a rate.</p> : (
+        <Section title="Your prices">
+          {rates === null ? <p className="text-[13px] text-stone-500">Loading…</p> : rates.length === 0 ? <p className={t.secondary}>None yet. Add one below: goods can be invoiced only when they have a price.</p> : (
             <div className="rounded-lg border border-stone-800 overflow-hidden">
               <table className="w-full text-[12px]">
-                <thead><tr className="border-b border-stone-800"><th className={th}>Customer</th><th className={th}>Goods</th><th className={th}>Kind of work</th><th className={th}>Service billed</th><th className={th}>Charged on</th><th className={`${th} text-right`}>Rate</th><th className={`${th} text-right`}>Minimum</th><th className={th}>Status</th><th className="w-16" /></tr></thead>
+                <thead><tr className="border-b border-stone-800"><th className={th}>Customer</th><th className={th}>Fabric</th><th className={th}>Work</th><th className={th}>Shown on the invoice as</th><th className={th}>Charged on</th><th className={`${th} text-right`}>Price</th><th className={`${th} text-right`}>Minimum</th><th className={th}>Status</th><th className="w-16" /></tr></thead>
                 <tbody>
                   {rates.map(r => (
                     <tr key={r.id} className={`border-b border-stone-800/60 last:border-0 ${r.status === "Inactive" ? "opacity-50" : ""}`}>
                       <td className="px-2.5 py-1.5 text-stone-200">{r.partyName ?? <span className="text-stone-500">Everyone</span>}</td>
-                      <td className="px-2.5 py-1.5 text-stone-300">{r.goodsName ?? <span className="text-stone-500">Any goods</span>}</td>
+                      <td className="px-2.5 py-1.5 text-stone-300">{r.goodsName ?? <span className="text-stone-500">Any fabric</span>}</td>
                       <td className="px-2.5 py-1.5 text-stone-300">{title(workLabel(r)) || <span className="text-stone-500">Any work</span>}</td>
                       <td className="px-2.5 py-1.5 text-stone-300">{r.serviceName}</td>
                       <td className="px-2.5 py-1.5 text-stone-400">{(RATE_BASES as Record<string, string>)[r.basis] ?? r.basis}</td>
@@ -97,7 +99,7 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
                       <td className="px-2.5 py-1.5">
                         <button disabled={busy} onClick={() => call(`/api/customer-stock/rates/${r.id}`, "PUT", { status: r.status === "Active" ? "Inactive" : "Active" })} className={`text-[12px] ${r.status === "Active" ? "text-emerald-400" : "text-stone-500"} hover:underline`}>{r.status}</button>
                       </td>
-                      <td className="px-1"><button onClick={() => remove(r)} className="p-1 text-stone-600 hover:text-rose-400" aria-label="Remove rate"><Trash2 size={13} /></button></td>
+                      <td className="px-1"><button onClick={() => remove(r)} className="p-1 text-stone-600 hover:text-rose-400" aria-label="Remove price"><Trash2 size={13} /></button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -106,25 +108,26 @@ export function RatesDrawer({ onClose }: { onClose: () => void }) {
           )}
         </Section>
 
-        <Section title="Add a rate" desc="Leave a field empty to cover everything. A rate for a colour or depth needs that recorded on the shade, and a rate for a dye method needs the method on the dye lot.">
+        <Section title="Add a price" desc="One price for everyone is enough to start. Fill in the rest only where a price is different.">
           <div className="grid grid-cols-2 gap-4">
             <Field label="Customer"><SelectField inset value={f.partyId} onChange={e => setF(p => ({ ...p, partyId: e.target.value }))}><option value="">Everyone</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
-            <Field label="Goods"><SelectField inset value={f.goodsItemId} onChange={e => setF(p => ({ ...p, goodsItemId: e.target.value }))}><option value="">Any goods</option>{goods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
+            <Field label="Fabric"><SelectField inset value={f.goodsItemId} onChange={e => setF(p => ({ ...p, goodsItemId: e.target.value }))}><option value="">Any fabric</option>{goods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField></Field>
             <Field label="Dye method"><SelectField inset value={f.process} onChange={e => setF(p => ({ ...p, process: e.target.value }))}><option value="">Any method</option>{PROCESSES.map(p => <option key={p} value={p}>{p}</option>)}</SelectField></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Depth"><SelectField inset value={f.depth} onChange={e => setF(p => ({ ...p, depth: e.target.value }))}><option value="">Any</option>{DEPTHS.map(d => <option key={d} value={d}>{title(d)}</option>)}</SelectField></Field>
               <Field label="Colour"><SelectField inset value={f.colour} onChange={e => setF(p => ({ ...p, colour: e.target.value }))}><option value="">Any</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}</SelectField></Field>
             </div>
-            <Field label="Service to bill" required hint="A service or other non-stock item with an income account. Billing it never moves stock.">
-              <SelectField inset value={f.serviceItemId} onChange={e => setF(p => ({ ...p, serviceItemId: e.target.value }))}><option value="">{services.length ? "Choose…" : "No service item available"}</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
+            <Field label="Shown on the invoice as" required hint={<button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setNewService(true)}>New service, such as Dyeing charges</button>}>
+              <SelectField inset value={f.serviceItemId} onChange={e => setF(p => ({ ...p, serviceItemId: e.target.value }))}><option value="">{services.length ? "Choose…" : "Make a new service first"}</option>{services.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
             </Field>
             <Field label="Charged on"><CellSelect value={f.basis} onChange={e => setF(p => ({ ...p, basis: e.target.value }))}>{Object.entries(RATE_BASES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</CellSelect></Field>
-            <Field label="Rate per unit" required><input inputMode="decimal" className={controlInset} value={f.rate} onChange={e => setF(p => ({ ...p, rate: e.target.value }))} /></Field>
-            <Field label="Minimum charge" hint="Optional. Replaces a smaller amount on an invoice line."><input inputMode="decimal" className={controlInset} value={f.minCharge} onChange={e => setF(p => ({ ...p, minCharge: e.target.value }))} /></Field>
+            <Field label="Price per kg" required><input inputMode="decimal" className={controlInset} value={f.rate} onChange={e => setF(p => ({ ...p, rate: e.target.value }))} /></Field>
+            <Field label="Minimum charge" hint="Optional. Charged when the kilos come to less."><input inputMode="decimal" className={controlInset} value={f.minCharge} onChange={e => setF(p => ({ ...p, minCharge: e.target.value }))} /></Field>
           </div>
-          <div className="pt-2"><Button disabled={busy || !f.serviceItemId || f.rate === ""} onClick={add}>Add rate</Button></div>
+          <div className="pt-2"><Button disabled={busy || !f.serviceItemId || f.rate === ""} onClick={add}>Add price</Button></div>
         </Section>
       </div>
+      {newService && <ServiceDrawer onClose={() => setNewService(false)} onCreated={id => { setNewService(false); loadServices(); setF(p => ({ ...p, serviceItemId: id })); }} />}
     </Drawer>
   );
 }

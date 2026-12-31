@@ -43,7 +43,7 @@ const noBatch = sql<boolean>`(${lotRolls.batchId} is null or exists (select 1 fr
 
 export type ReceivedLine = {
   lotId: string; lotNo: string | null; partyId: string; partyName: string; itemId: string; itemName: string;
-  shadeId: string | null; shade: string | null; pantone: string | null; processes: string[] | null;
+  shadeId: string | null; shade: string | null; colour: string | null; depth: string | null; pantone: string | null; processes: string[] | null;
   gatePassNo: string | null; gatePassDate: string | null; receivedDate: string | null; expectedDate: string | null;
   greyGsm: number | null; greyWidth: number | null; greyWidthForm: string | null;
   reqGsm: number | null; reqWidth: number | null; reqWidthForm: string | null;
@@ -64,7 +64,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
   if (lotIds && !lotIds.length) return [];
   const rows = await db.select({
     lot: inventoryLots, r: lotReceiving, itemName: apItems.name, partyName: parties.name,
-    shade: shades.name, pantone: shades.pantoneCode, card: lotJobCards, spec: apItems.materialSpec,
+    shade: shades.name, colour: shades.colour, depth: shades.depth, pantone: shades.pantoneCode, card: lotJobCards, spec: apItems.materialSpec,
     gatePassNo: clientReceipts.clientRef, gatePassDate: clientReceipts.gatePassDate,
   }).from(inventoryLots)
     .innerJoin(apItems, eq(apItems.id, inventoryLots.itemId))
@@ -94,7 +94,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
   ]);
   const batchedBy = new Map(batched.map(b => [b.lotId, num(b.qty)]));
 
-  return rows.map(({ lot, r, itemName, partyName, shade, pantone, card, gatePassNo, gatePassDate, spec }) => {
+  return rows.map(({ lot, r, itemName, partyName, shade, colour, depth, pantone, card, gatePassNo, gatePassDate, spec }) => {
     const mine = allocs.filter(a => a.lotId === lot.id);
     const allocKg = mine.reduce((s, a) => s + num(a.kg), 0);
     const receivedKg = num(r?.weightReceived ?? lot.origQty);
@@ -112,7 +112,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null): Promise<Re
     const gate: GateLine = { approved: !!approvalNo, fabricCheck: r?.fabricCheck ?? null, tested: tested.has(lot.id), orderDip: order?.labDip ?? null, processes: r?.processes ?? null };
     return {
       lotId: lot.id, lotNo: lot.lotNo, partyId: lot.ownerPartyId!, partyName, itemId: lot.itemId, itemName,
-      shadeId: r?.shadeId ?? null, shade: shade ?? card?.shade ?? null, pantone: pantone ?? null, processes: r?.processes ?? null,
+      shadeId: r?.shadeId ?? null, shade: shade ?? card?.shade ?? null, colour: colour ?? null, depth: depth ?? null, pantone: pantone ?? null, processes: r?.processes ?? null,
       gatePassNo, gatePassDate, receivedDate: lot.receivedDate as string | null, expectedDate: card?.promisedDate ?? null,
       greyGsm: orNull(r?.greyGsm), greyWidth: orNull(r?.greyWidth), greyWidthForm: r?.greyWidthForm ?? null,
       reqGsm: orNull(r?.reqGsm), reqWidth: orNull(r?.reqWidth), reqWidthForm: r?.reqWidthForm ?? null,
@@ -481,7 +481,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
   const kg = kg2(allocs.reduce((s, a) => s + num(a.kg), 0));
   return {
     id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName: party?.name ?? "", shadeId: d.shadeId, shade: shade?.name ?? "",
-    pantone: shade?.pantoneCode ?? null, colourRef: shade ? colourRef(shade) : null, processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
+    pantone: shade?.pantoneCode ?? null, colourRef: shade ? colourRef(shade) : null, colour: shade?.colour ?? null, depth: shade?.depth ?? null, lightSource: shade?.lightSource ?? null, processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
     kg, rolls: allocs.reduce((s, a) => s + (a.rolls ?? 0), 0),
     dyed: batches.some(b => !!b.drainedAt),
     started: batches.some(b => b.status === "Running" || b.status === "Done"),

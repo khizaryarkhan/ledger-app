@@ -20,7 +20,7 @@ export const DUTIES = {
   lab: { jobs: ["lab"], what: "test fabric and settle lab dips" },
   shade: { jobs: ["store", "planner", "lab"], what: "add a shade" },
   shade_edit: { jobs: ["planner", "lab"], what: "change a shade" },
-  material: { jobs: ["store", "planner", "lab"], what: "add a customer material" },
+  material: { jobs: ["store", "planner", "lab"], what: "add a fabric or trim" },
   job_card: { jobs: ["store", "planner"], what: "change a job card" },
   order: { jobs: ["planner"], what: "change customer orders" },
   plan: { jobs: ["planner"], what: "make dye lots and plan batches" },
@@ -79,9 +79,21 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["POST,PATCH inventory/receiving/bill", "bill"],
   ["POST inventory/shipping/invoice", "bill"],
 
+  // Lists and reports that are one job's screen, also to read. Lists another job works from (dye lots, orders, samples) stay open to all of them.
+  ["GET customer-stock/deliveries/**", "deliver", "bill"],
+  ["GET customer-stock/statement", "deliver", "bill"],
+  ["GET customer-stock/wip", "deliver", "bill"],
+  ["GET customer-stock/on-time", "plan", "deliver"],
+  ["GET customer-stock/test-limits", "check"],
+  ["GET production/load-reports", "check"],
+  ["GET production/batches/loss", "plan", "bath", "check"],
+  ["GET production/dyehouse", "setup"],
+  ["GET production/performance", "bill"],
+
   // Customers' goods
   ["POST customer-stock", "receive"],
   ["PUT customer-stock/receiving-settings", "setup"],
+  ["GET customer-stock/setup", "setup"],
   ["PATCH customer-stock/colour-approvals/*", "lab"],
   ["POST customer-stock/deliveries", "deliver"],
   ["DELETE customer-stock/deliveries/*", "deliver"],

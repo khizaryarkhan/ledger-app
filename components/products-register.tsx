@@ -155,12 +155,12 @@ export function ProductsRegister({ customerMaterials = false }: { customerMateri
   ], []);
   const cols = useMemo(() => (customerMaterials ? PRODUCT_COLS.filter(c => c.key !== "price" && c.key !== "cost") : PRODUCT_COLS), [PRODUCT_COLS, customerMaterials]);
   const lv = useListView(filtered, cols, { storageKey: customerMaterials ? "customer-materials" : "products", defaultSort: "name" });
-  const noun = customerMaterials ? "material" : "item";
+  const noun = customerMaterials ? "fabric or trim" : "item";
 
   return (
     <ListPage>
-      <ListPageHeader title={customerMaterials ? "Customer materials" : "Products & Services"} subtitle={customerMaterials
-        ? "The goods your customers send you, such as their fabric. They are held for the customer, never bought, sold or costed, and never appear in Products & Services."
+      <ListPageHeader title={customerMaterials ? "Fabrics & Trims" : "Products & Services"} subtitle={customerMaterials
+        ? "The fabrics, ribs, collars and tapes your customers send you to dye. They are held for the customer, never bought, sold or costed, and never appear in Products & Services."
         : <>Your inventory register. <span className="text-emerald-400">Finished products</span> carry a base UoM and packaging SKUs; <span className="text-amber-400">raw materials</span> link to suppliers with their UoM and a conversion factor when units differ.</>}>
         {/* Same compact (h-8) toolbar controls as the Collections Board —
             these two were on controlInset (bg-stone-950), the SAME colour as
@@ -206,11 +206,11 @@ export function ProductsRegister({ customerMaterials = false }: { customerMateri
           <ListToolbar lv={lv} noun={noun} filtered={!!q.trim() || typeFilter !== "all" || stockFilter !== "any"}>
             <ListExportButton disabled={lv.rows.length === 0} onClick={() => exportRowsToExcel({
               rows: lv.rows, columns: customerMaterials ? PRODUCT_EXPORT.filter(c => !["Type", "Sales price", "Cost"].includes(c.header)) : PRODUCT_EXPORT,
-              sheet: customerMaterials ? "Customer materials" : "Products & Services", filename: customerMaterials ? "customer-materials.xlsx" : "products-and-services.xlsx",
+              sheet: customerMaterials ? "Fabrics and Trims" : "Products & Services", filename: customerMaterials ? "fabrics-and-trims.xlsx" : "products-and-services.xlsx",
             })} />
           </ListToolbar>
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty={customerMaterials ? "No customer materials yet. Add the goods your customers send you, then receive them under Receive Goods." : "No items yet — add one with the New item button."}>
+          <ListScroll lv={lv} empty={customerMaterials ? "No fabrics yet. Add the goods your customers send you, then receive them under Receive Goods." : "No items yet — add one with the New item button."}>
             <table className={listTable}>
               <ListHead lv={lv} />
               <tbody>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shadeKey, shadeError, nearShades, parseShadeList, readShade } from "@/lib/dyeing/shades";
+import { shadeKey, shadeError, nearShades, parseShadeList, readShade, shadeFromForm } from "@/lib/dyeing/shades";
 
 describe("shade records", () => {
   it("treats capitals and spaces as the same name", () => {
@@ -37,5 +37,27 @@ describe("shade records", () => {
     expect(shadeError(readShade({ name: "Midnight Navy", depth: "dark" }))).toBeNull();
     expect(shadeError(readShade({ name: "X", colour: "midnight", depth: "dark" }))).toMatch(/colour from the list/);
     expect(parseShadeList("Midnight,dark,,,,,Navy").rows[0].shade.colour).toBe("navy");
+  });
+});
+
+describe("the new shade form", () => {
+  const form = { name: "Dress Blues", colour: "navy", depth: "dark", standard: "pantone", number: "19-4024", suffix: "TCX", lightSource: "D65" };
+  const read = (p: Partial<typeof form>) => shadeFromForm({ ...form, ...p }) as any;
+
+  it("asks one standard and one number, and stores them where they belong", () => {
+    expect(read({}).shade).toMatchObject({ matchAgainst: "pantone", pantoneCode: "19-4024", pantoneSuffix: "TCX", colorRef: null, lightSource: "D65" });
+    expect(read({ standard: "coloro", number: "130-20-15" }).shade).toMatchObject({ matchAgainst: "coloro", pantoneCode: null, pantoneSuffix: null, colorRef: "130-20-15" });
+  });
+  it("understands a Pantone number typed whole", () => {
+    expect(read({ number: "Pantone 19-4024 TPG" }).shade).toMatchObject({ pantoneCode: "19-4024", pantoneSuffix: "TPG" });
+    expect(read({ number: "19-4024TCX" }).error).toMatch(/NN-NNNN/);
+  });
+  it("needs a number only where the standard has one", () => {
+    expect(read({ number: "" }).error).toMatch(/Pantone number/);
+    expect(read({ standard: "swatch", number: "" }).shade.colorRef).toBeNull();
+  });
+  it("needs the plain colour, and a light from the list", () => {
+    expect(read({ colour: "" }).error).toMatch(/colour/i);
+    expect(shadeError(readShade({ name: "X", depth: "dark", lightSource: "D99" }))).toMatch(/light/);
   });
 });

@@ -13,6 +13,7 @@ import { Button, EmptyState, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader } from "@/components/list-view";
 import { ListSearch } from "@/components/list-chrome";
 import { LotDrawer, type ShadeOption } from "@/components/dye-lots/lot-drawer";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { useOrderActions } from "@/components/customer-orders/actions";
 import { useJobActions } from "@/components/jobs/actions";
@@ -114,7 +115,7 @@ export function JobBoard() {
                             <Link href={`/supply-chain/customer-orders/${o.orderId}`} className="block rounded-md group">
                               <p className="font-mono text-[13px] font-semibold text-stone-100 group-hover:underline break-words">{o.customerRef ?? o.orderNo}</p>
                               <p className="text-stone-200">{o.partyName}</p>
-                              <p className="text-stone-300">{o.shade}</p>
+                              <p className="text-stone-300"><ShadeName name={o.shade} colour={o.colour} depth={o.depth} size={14} /></p>
                               <p className="text-stone-500 tabular-nums">{fmt.weight(o.toCome)} kg to come{o.received > 0 ? ` of ${fmt.weight(o.ordered)}` : ""}</p>
                             </Link>
                             <Due date={o.expectedDate} today={today} />
@@ -125,7 +126,7 @@ export function JobBoard() {
                       }) : stage === "waiting" ? waiting.map(g => (
                         <li key={g.key} className="rounded-lg border border-stone-800 bg-card p-3 text-[12px]">
                           <p className="text-[13px] font-semibold text-stone-100">{g.partyName}</p>
-                          <p className="text-stone-300">{g.shade ?? <span className="text-amber-400">No shade given</span>}</p>
+                          <p className="text-stone-300">{g.shade ? <ShadeName name={g.shade} colour={g.colour} depth={g.depth} size={14} /> : <span className="text-amber-400">No shade given</span>}</p>
                           <p className="text-stone-500 tabular-nums">{g.rolls ? `${g.rolls} rolls · ` : ""}{fmt.weight(g.kg)} kg</p>
                           {g.orders.length > 0 && <p className="text-stone-500">Order {g.orders.join(", ")}</p>}
                           <p className="text-stone-500">{g.gatePasses.length ? `Gate pass ${g.gatePasses.join(", ")}` : `${g.lines.length} line${g.lines.length === 1 ? "" : "s"}`}</p>
@@ -138,7 +139,7 @@ export function JobBoard() {
                           <Link href={`/supply-chain/dye-lots/${j.id}`} className="block rounded-md group">
                             <p className="font-mono text-[13px] font-semibold text-stone-100 group-hover:underline">{j.dyeLotNo}{j.isSample && <span className="ml-2 font-sans text-[11px] font-normal text-sky-400">Sample</span>}</p>
                             <p className="text-stone-200">{j.partyName}</p>
-                            <p className="text-stone-300">{j.shade}{j.colourCode ? <span className="text-stone-500"> · {j.colourCode}</span> : null}</p>
+                            <p className="text-stone-300"><ShadeName name={j.shade} colour={j.colour} depth={j.depth} size={14} />{j.colourCode ? <span className="text-stone-500"> · {j.colourCode}</span> : null}</p>
                             <p className="text-stone-500 tabular-nums">{j.rolls ? `${j.rolls} rolls · ` : ""}{fmt.weight(j.kg)} kg</p>
                             {j.machines.length > 0 && <p className="text-stone-500">{j.machines.join(", ")}{stage === "planned" ? ` · ${j.plannedStart ? formatDateShort(j.plannedStart, { year: false }) : "no day set"}` : ""}</p>}
                           </Link>

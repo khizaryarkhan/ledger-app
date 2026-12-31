@@ -12,7 +12,7 @@ import {
   Layers, FlaskConical, TestTube, History, Clock, GitBranch, ListTree, Check, Database, ChevronRight, Contact,
   Scale, ClipboardList, PackageCheck, Truck, Landmark, Factory, ShieldCheck, Gauge, ScrollText,
   CalendarClock, Wrench, MapPin, Percent, Repeat, Sparkles,
-  ScanLine, Undo2, Palette, BadgeCheck,
+  ScanLine, Undo2, Palette, BadgeCheck, BookOpenCheck,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { resourceNavFor, SELF_ONLY_CAPS, type ResourceCaps } from "@/lib/resources/nav";
@@ -488,7 +488,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
     {
       label: "Setup",
       items: [
-        { href: "/supply-chain/customer-materials", label: "Customer Materials", icon: Layers },
+        ...(isAdmin ? [{ href: "/supply-chain/setup", label: "Getting Started", icon: BookOpenCheck }] : []),
+        { href: "/supply-chain/customer-materials", label: "Fabrics & Trims", icon: Layers },
         ...mfg(
           { href: "/supply-chain/work-centres", label: "Machines", icon: Factory },
           ...(isAdmin ? [{ href: "/supply-chain/users", label: "Users", icon: Users }] : []),

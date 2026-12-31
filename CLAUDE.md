@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0193` at `when` `1800100000000`;
+  this silently dropped a table in prod once). Latest is `0194` at `when` `1800200000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7453,3 +7453,15 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - **"Their job only" means that job's work and nothing else** (`lib/dyeing/job-duties.ts`): one table says which job holds each duty, one says which duty each request needs. `requireOrg()`, the page gate, the menu, the tabs and the buttons (`useJob().may("plan")`) all read it. **A new changing route under customer-stock, production or inventory needs a rule there** (`tests/job-duties.test.ts` fails without one, and it is refused until then); a route holding two jobs' actions narrows itself with `refusal(job, …)`. A step that is somebody else's shows "Waiting for: Planner", never a button. Shared reads are closed to a held job unless listed in `EVERYONE_READS`. An admin-only route a job needs for its own work uses `adminOr(role, job, duty)`. Live check on dev: `scripts/_e2e_job_limits.ts`.
 - `POST/PATCH /api/org/users` take `access` + `workRole` and resolve them into a role first, so the own-role and last-admin checks still apply. `invite: true` emails a 24-hour link instead of taking a password. The job in an access check comes from the ROLE held (`role.job`, from its preset), never from `work_role`.
 - "Switch to" is the read-only "Sign in as" (`lib/switch-to.ts`), and returns to the page it was started from.
+
+## Easy to start, no unclear fields (2026-12-31, migration `0194`)
+
+- **Getting started** (`/supply-chain/setup`, admins; card on My Work until ready). `lib/dyeing/setup.ts` works every step out from what exists: never store "done". A step opens the real form, or a short one for the first time (machines, dyes and chemicals, `service-drawer.tsx` for the item a price needs).
+- **A field is asked once, where it is known, in the trade's own word.** Do not bring back: "what the customer calls it" (a shade has ONE name plus the number it is matched to), wash or description at receiving, a second colour reference. Old values still show. New colour field = `shades.light_source`, the light the buyer judges under.
+- The receiving line shows fabric, shade, rolls and weight; the rest of the gate pass is folded. Anything that can block saving must not sit in a folded part unseen.
+- `components/shade-name.tsx`: the dot is the plain colour and depth, never the exact shade. Use it wherever a shade is named.
+- "Customer Materials" is now "Fabrics & Trims" on screen; the URL and column names did not change.
+- `job-duties.ts` also limits READING: a list that is one job's screen needs a GET rule. Lists several jobs work from (dye lots, orders, batches, samples) stay open to all of them.
+- `ensureSystemAccounts` takes a lock and checks inside the insert: a new company opens several screens at once, and it used to get two of every account.
+- Drawer grids use `grid-cols-2 sm:grid-cols-N`: the gate and the floor use phones.
+- **Running the app on this computer:** start `npm run dev` from the shell, not the preview tool, which lacks the certificate setting (`NODE_EXTRA_CA_CERTS`) and so cannot reach Neon. Older notes saying the dev server cannot reach Neon mean this.

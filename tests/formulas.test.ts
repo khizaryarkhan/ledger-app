@@ -57,8 +57,8 @@ describe("lineErrors", () => {
     const e = lineErrors([L({ amount: 0 }), L({ amount: 5000 }), L({ itemId: "" }), L({ basis: "nope" })], { mediumRatio: null });
     expect(e.length).toBeGreaterThanOrEqual(4);
   });
-  it("refuses a per-litre line with no medium ratio", () => {
-    expect(lineErrors([L({ basis: "per_litre" })], { mediumRatio: null })[0]).toMatch(/medium ratio/);
+  it("refuses a per-litre line with no liquor ratio", () => {
+    expect(lineErrors([L({ basis: "per_litre" })], { mediumRatio: null })[0]).toMatch(/liquor ratio/);
   });
   it("refuses the same item twice in one step, allows it in different steps", () => {
     expect(lineErrors([L({ step: "Main" }), L({ step: "main" })], { mediumRatio: null }).length).toBe(1);

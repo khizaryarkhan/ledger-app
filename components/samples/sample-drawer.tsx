@@ -82,15 +82,15 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
 
           <Section title="Colour wanted">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Shade on file" hint={f.partyId ? <button type="button" className={link} onClick={() => setNewShade(true)}>New shade</button> : "Choose the customer first"}>
+              <Field label="Shade" hint={f.partyId ? <button type="button" className={link} onClick={() => setNewShade(true)}>New shade</button> : "Choose the customer first"}>
                 <SelectField inset value={f.shadeId} disabled={!f.partyId} onChange={e => set({ shadeId: e.target.value })}>
-                  <option value="">Not on file yet</option>
+                  <option value="">Not on the list yet</option>
                   {shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </SelectField>
               </Field>
-              {!f.shadeId && <Field label="Or describe it" required hint="Name, Pantone or swatch number"><input className={controlInset} value={f.colour} onChange={e => set({ colour: e.target.value })} /></Field>}
-              <label className="flex items-center gap-2 text-[13px] text-stone-300 self-center"><input type="checkbox" checked={f.hasStandard} onChange={e => set({ hasStandard: e.target.checked })} /> A colour standard or swatch came with it</label>
-              {f.hasStandard && <Field label="Where it is kept"><input className={controlInset} value={f.standardPlace} onChange={e => set({ standardPlace: e.target.value })} /></Field>}
+              {!f.shadeId && <Field label="Colour reference" required hint="Pantone number, or the number on the swatch"><input className={controlInset} value={f.colour} onChange={e => set({ colour: e.target.value })} /></Field>}
+              <label className="flex items-center gap-2 text-[13px] text-stone-300 self-center"><input type="checkbox" checked={f.hasStandard} onChange={e => set({ hasStandard: e.target.checked })} /> A colour swatch came with it</label>
+              {f.hasStandard && <Field label="Where the swatch is kept"><input className={controlInset} value={f.standardPlace} onChange={e => set({ standardPlace: e.target.value })} /></Field>}
             </div>
           </Section>
 
@@ -98,21 +98,20 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
             <label className="flex items-center gap-2 text-[13px] text-stone-300 mb-3"><input type="checkbox" checked={f.hasFabric} disabled={tested} onChange={e => set({ hasFabric: e.target.checked })} /> A piece of fabric came with it</label>
             {f.hasFabric && (
               <div className="grid grid-cols-2 gap-3">
-                <Field label="What the customer calls it" hint="Kept as written, whatever the lab finds"><input className={controlInset} value={f.statedFabric} onChange={e => set({ statedFabric: e.target.value })} /></Field>
-                <Field label="Fabric" hint={tested ? "Tested. Record a new test to change it" : "Leave it if you are not sure: the lab will say"}>
+                <Field label="Fabric" className="col-span-2" hint={tested ? "Tested. Record a new test to change it" : "Leave it if you are not sure: the lab tests it and says"}>
                   <SelectField inset value={f.itemId} disabled={tested} onChange={e => set({ itemId: e.target.value })}>
                     <option value="">Not known yet</option>
                     {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
                   </SelectField>
                 </Field>
-                <Field label="Weight (grams)"><input inputMode="decimal" className={controlInset} value={f.grams} onChange={e => set({ grams: e.target.value })} /></Field>
-                <Field label="Size" hint="For example 30 x 30 cm"><input className={controlInset} value={f.size} onChange={e => set({ size: e.target.value })} /></Field>
+                <Field label="Weight of the piece (grams)"><input inputMode="decimal" className={controlInset} value={f.grams} onChange={e => set({ grams: e.target.value })} /></Field>
+                <Field label="Size of the piece" hint="For example 30 x 30 cm"><input className={controlInset} value={f.size} onChange={e => set({ size: e.target.value })} /></Field>
               </div>
             )}
           </Section>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Customer's reference"><input className={controlInset} value={f.customerRef} onChange={e => set({ customerRef: e.target.value })} /></Field>
+            <Field label="Customer's sample no."><input className={controlInset} value={f.customerRef} onChange={e => set({ customerRef: e.target.value })} /></Field>
             <Field label="Needed by"><input type="date" className={controlInset} value={f.neededBy} onChange={e => set({ neededBy: e.target.value })} /></Field>
             <Field label="Note"><input className={controlInset} value={f.note} onChange={e => set({ note: e.target.value })} /></Field>
             <Field label={sample?.photoName ? "Replace the photo" : "Photo"}><input type="file" accept="image/*,application/pdf" className="text-[12px] text-stone-400" onChange={e => setPhoto(e.target.files?.[0] ?? null)} /></Field>

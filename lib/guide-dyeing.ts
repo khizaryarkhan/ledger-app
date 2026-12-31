@@ -16,7 +16,7 @@ export const DYEING_GUIDE: GuideContent = {
         { type: "steps", items: [
           `Open ${at(`${S}/samples`, "Samples")} and press <b>Receive a sample</b>. Give the customer and the colour wanted. If you are not sure what the fabric is, leave Fabric as <b>Not known yet</b>.`,
           "The lab opens the sample and presses <b>Test the fabric</b>: fibres, GSM, width.",
-          "At the end of the test, confirm the fabric or choose the right one. What the store first wrote stays visible.",
+          "At the end of the test, confirm the fabric or choose the right one. What the store first chose stays visible.",
         ] },
         { type: "callout", tone: "info", text: "A test is never changed after it is saved. Press Test again to record a new one." },
       ],
@@ -101,7 +101,7 @@ export const DYEING_GUIDE: GuideContent = {
         { type: "steps", items: [
           `Open ${at(`${S}/rework-returns`, "Rework Returns")} and press <b>Record return</b>.`,
           "Find the original lot, enter the weight, the reason and the work needed.",
-          "Under <b>Whose fault</b>, say who caused it. If it was the customer, open the return afterwards and tick that the rework is charged.",
+          "Under <b>Who caused it</b>, choose who. If it was the customer, open the return afterwards and tick that the rework is charged.",
           "Press <b>Plan batch</b>. The rework is billed only when it was the customer's fault and you chose to charge.",
         ] },
       ],
@@ -123,7 +123,7 @@ export const DYEING_GUIDE: GuideContent = {
         { type: "steps", items: [
           "Open the dye lot and record the testing report, if this customer needs one.",
           `Press <b>Deliver to the customer</b>, or <b>New delivery</b> in ${at(`${S}/customer-deliveries`, "Customer Deliveries")}. Print the challan.`,
-          "Press <b>Invoice</b> on the delivery. The price comes from <b>Service rates</b>, which can differ by customer, fabric, dye method, colour and depth.",
+          "Press <b>Invoice</b> on the delivery. The price comes from <b>Prices</b>, which can differ by customer, fabric, dye method, colour and depth.",
           "Choose the tax: as set on the service, no tax, or another tax rate. The tax and the total are shown before you create the invoice.",
         ] },
         { type: "callout", tone: "info", text: "You bill the work, not the fabric. The fabric belongs to the customer and is never in your books." },

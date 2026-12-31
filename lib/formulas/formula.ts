@@ -19,7 +19,7 @@ export const TRIAL_DECISIONS = ["Pending", "Approved", "Adjust", "Rejected"] as 
 export type TrialDecision = (typeof TRIAL_DECISIONS)[number];
 export const BASES = ["pct_weight", "per_litre"] as const;
 export type Basis = (typeof BASES)[number];
-export const BASIS_LABEL: Record<Basis, string> = { pct_weight: "% of batch weight", per_litre: "per litre of medium" };
+export const BASIS_LABEL: Record<Basis, string> = { pct_weight: "% of batch weight", per_litre: "per litre of bath" };
 
 /** A typo guard, not a business rule: no real ingredient is a thousand percent of the load. */
 export const MAX_PCT = 1000;
@@ -60,7 +60,7 @@ export function lineErrors(lines: FormulaLineInput[], opts: { mediumRatio: numbe
     if (!(BASES as readonly string[]).includes(l.basis)) { errs.push(`Line ${n}: choose how the amount is given.`); return; }
     if (!(Number.isFinite(l.amount) && l.amount > 0)) errs.push(`Line ${n}: the amount must be more than zero.`);
     else if (l.basis === "pct_weight" && l.amount > MAX_PCT) errs.push(`Line ${n}: ${l.amount} % of the batch weight looks like a typing slip.`);
-    if (l.basis === "per_litre" && !(opts.mediumRatio && opts.mediumRatio > 0)) errs.push(`Line ${n}: an amount per litre needs the formula's medium ratio.`);
+    if (l.basis === "per_litre" && !(opts.mediumRatio && opts.mediumRatio > 0)) errs.push(`Line ${n}: an amount per litre needs the formula's liquor ratio.`);
     const key = `${l.itemId}|${(l.step ?? "").trim().toLowerCase()}|${l.basis}`;
     if (seen.has(key)) errs.push(`Line ${n}: that item is already listed in the same step.`);
     seen.add(key);
@@ -94,7 +94,7 @@ export function scaleFormula(
       if (!ctx.loadUom) return { error: "The batch's unit is not known, so a percentage of its weight cannot be turned into a quantity. Set a batch unit on the machine." };
       raw = (l.amount / 100) * ctx.loadQty; rawUom = ctx.loadUom;
     } else if (l.basis === "per_litre") {
-      if (litres == null) return { error: `${it.name}: an amount per litre needs the formula's medium ratio.` };
+      if (litres == null) return { error: `${it.name}: an amount per litre needs the formula's liquor ratio.` };
       raw = l.amount * litres; rawUom = l.unit || it.baseUom;
     } else return { error: `Line ${i + 1}: unknown basis.` };
     let qty = raw;

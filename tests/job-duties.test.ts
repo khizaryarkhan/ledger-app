@@ -199,3 +199,17 @@ describe("one person with several jobs", () => {
     expect(adminOr("company_user", [], "buy")).toBe(false);
   });
 });
+
+describe("a list that is one job's screen", () => {
+  const own: [string, WorkRole[]][] = [
+    ["/api/customer-stock/deliveries", ["dispatch", "accounts"]], ["/api/customer-stock/deliveries/available", ["dispatch", "accounts"]], ["/api/customer-stock/statement", ["dispatch", "accounts"]], ["/api/customer-stock/wip", ["dispatch", "accounts"]],
+    ["/api/customer-stock/on-time", ["planner", "dispatch"]], ["/api/customer-stock/test-limits", ["quality"]], ["/api/production/load-reports", ["quality"]], ["/api/production/batches/loss", ["planner", "dyemaster", "quality"]],
+    ["/api/production/dyehouse", []], ["/api/customer-stock/setup", []],
+  ];
+  it("cannot be read by any other job, and can by its own", () => {
+    for (const [p, by] of own) for (const j of locked) expect([p, j, no(j, "GET", p)]).toEqual([p, j, !by.includes(j)]);
+  });
+  it("leaves the lists several jobs work from open to all of them", () => {
+    for (const p of ["/api/customer-stock/dye-lots", "/api/customer-stock/orders", "/api/production/batches", "/api/customer-stock/my-work"]) for (const j of locked) expect([p, j, no(j, "GET", p)]).toEqual([p, j, false]);
+  });
+});

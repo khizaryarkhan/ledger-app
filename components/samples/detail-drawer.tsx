@@ -4,6 +4,8 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FlaskConical, Image as ImageIcon, PencilLine, RotateCcw, Send, TestTube, Trash2 } from "lucide-react";
+import { ShadeName } from "@/components/shade-name";
+import { LIGHT_SOURCES } from "@/lib/dyeing/shades";
 import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { Drawer, Field, Section, controlInset, t } from "@/components/form-kit";
@@ -87,16 +89,17 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
         {!s ? <p className={t.secondary}>{err || "Loading…"}</p> : (
           <div className="space-y-6">
             <Section title={SAMPLE_STAGE[s.stage]} desc={WHAT_NEXT[s.stage] ?? s.statusReason ?? undefined}>
-              <dl className="grid grid-cols-3 gap-x-4 gap-y-3 text-[13px]">
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-[13px]">
                 <Fact label="Fabric">{!s.hasFabric ? "Colour reference only" : s.itemName ?? "Not known yet"}</Fact>
-                <Fact label="The customer calls it">{s.statedFabric ?? "—"}</Fact>
-                <Fact label="Received as">{!s.hasFabric ? "—" : s.receivedName ?? "Not known"}</Fact>
-                <Fact label="Colour wanted">{s.colour}{s.colourRef && <span className="block text-stone-400">{s.colourRef}</span>}</Fact>
-                <Fact label="Colour standard">{s.hasStandard ? s.standardPlace ? `Kept in ${s.standardPlace}` : "Received" : "None"}</Fact>
+                {s.statedFabric && <Fact label="Fabric on their paper">{s.statedFabric}</Fact>}
+                <Fact label="Fabric noted by the store">{!s.hasFabric ? "—" : s.receivedName ?? "Not known"}</Fact>
+                <Fact label="Colour wanted"><ShadeName name={s.colour} colour={s.colourFamily} depth={s.depth} />{s.colourRef && <span className="block text-stone-400">{s.colourRef}</span>}</Fact>
+                {s.lightSource && <Fact label="Judge under">{LIGHT_SOURCES.find(l => l.value === s.lightSource)?.label}</Fact>}
+                <Fact label="Colour swatch">{s.hasStandard ? s.standardPlace ? `Kept in ${s.standardPlace}` : "Received" : "None"}</Fact>
                 <Fact label="Size">{[s.grams != null ? `${fmt.qty(s.grams)} g` : "", s.size].filter(Boolean).join(", ") || "—"}</Fact>
                 <Fact label="Received on">{formatDateShort(s.receivedDate)}</Fact>
                 <Fact label="Needed by">{s.neededBy ? formatDateShort(s.neededBy) : "—"}</Fact>
-                <Fact label="Customer's reference">{s.customerRef ?? "—"}</Fact>
+                <Fact label="Customer's sample no.">{s.customerRef ?? "—"}</Fact>
               </dl>
               {s.note && <p className={`${t.secondary} mt-3`}>Note: {s.note}</p>}
             </Section>

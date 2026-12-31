@@ -118,12 +118,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (existing.customerMaterial) {
     const differs = (v: unknown, now: unknown) => v !== undefined && String(v ?? "").trim() !== String(now ?? "").trim();
     if (differs(b.name, existing.name) || differs(b.code, existing.code) || differs(b.category, existing.category) || changingBase) {
-      return bad("A customer material is edited under Dyeing > Customer Materials.", 409);
+      return bad("A customer material is edited under Dyeing > Fabrics & Trims.", 409);
     }
   }
   // Nor does one of our items turn into a customer's material: that is chosen when the item is created, under Customer Materials.
   if (b.customerMaterial === true && !existing.customerMaterial) {
-    return bad("One of your own items cannot become a customer's material. Create the material under Customer Materials instead.", 409);
+    return bad("One of your own items cannot become a customer's material. Create it under Fabrics & Trims instead.", 409);
   }
   if (b.sourcingPolicy !== undefined) {
     const meta = sourcingOf(b.sourcingPolicy);

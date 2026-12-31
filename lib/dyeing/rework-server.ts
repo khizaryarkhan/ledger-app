@@ -120,7 +120,7 @@ async function planLines(orgId: string, partyId: string, lines: ReworkLine[]): P
     const line = lines[i], n = `Line ${i + 1}`;
     if (!hasOriginal(line)) {
       const [item] = isUuid(line.itemId) ? await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), eq(apItems.id, line.itemId))).limit(1) : [];
-      if (!item?.customerMaterial) fail(`${n}: choose a customer material.`);
+      if (!item?.customerMaterial) fail(`${n}: choose the fabric or trim.`);
       if (item!.status === "Inactive") fail(`${n}: ${item!.name} is switched off.`);
       if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`${n}: ${item!.name} is not kept in kilograms.`);
       if (!shadeIds.has(String(line.shadeId))) fail(`${n}: that shade does not belong to this customer.`);

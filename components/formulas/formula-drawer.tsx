@@ -107,7 +107,7 @@ export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged
     if (await call(`/api/production/formula-trials/${tr.id}`, "PATCH", { decision, decidedDate: decision === "Pending" ? null : localToday() })) load(full!.id);
   }
   async function dropTrial(tr: Trial) {
-    if (!await askConfirm("Delete this trial record?")) return;
+    if (!await askConfirm("Delete this lab dip record?")) return;
     if (await call(`/api/production/formula-trials/${tr.id}`, "DELETE")) load(full!.id);
   }
 
@@ -115,7 +115,7 @@ export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged
   return (
     <Drawer
       title={full ? `${full.code} · version ${full.version}` : "New formula"} size="2xl" onClose={onClose}
-      subtitle={full ? <span className={STATUS_TONE[full.status]}>{full.status}{full.approvedAt ? ` · approved ${formatDate(full.approvedAt.slice(0, 10))}` : ""}</span> : "An ingredient list for treating one batch: a % of its weight or an amount per litre of medium."}
+      subtitle={full ? <span className={STATUS_TONE[full.status]}>{full.status}{full.approvedAt ? ` · approved ${formatDate(full.approvedAt.slice(0, 10))}` : ""}</span> : "The dyes and chemicals for one batch: a % of the fabric weight, or an amount per litre of bath."}
       footer={editable ? <DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={full ? "Save" : "Create"} err={err}
         saveDisabled={!f.name.trim() || loading}
         extra={full?.status === "Draft" ? <button onClick={remove} className="text-[12px] text-stone-500 hover:text-rose-400">Delete</button> : undefined} />
@@ -136,9 +136,9 @@ export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged
                   {parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </SelectField>
               </Field>
-              <Field label="Reference" hint="A colour, finish or standard code."><input className={controlInset} value={f.reference} disabled={!editable} onChange={e => set("reference", e.target.value)} /></Field>
-              <Field label="Base material" hint="What it is applied to (fabric type, substrate…)."><input className={controlInset} value={f.baseMaterial} disabled={!editable} onChange={e => set("baseMaterial", e.target.value)} /></Field>
-              <Field label="Medium ratio" hint="Litres of medium per one unit of batch. Needed for “per litre” ingredients."><input inputMode="decimal" className={controlInset} value={f.mediumRatio} disabled={!editable} onChange={e => set("mediumRatio", e.target.value)} placeholder="e.g. 10" /></Field>
+              <Field label="Colour reference" hint="Such as 19-4024 TCX"><input className={controlInset} value={f.reference} disabled={!editable} onChange={e => set("reference", e.target.value)} /></Field>
+              <Field label="Fabric" hint="The fabric it was made for"><input className={controlInset} value={f.baseMaterial} disabled={!editable} onChange={e => set("baseMaterial", e.target.value)} /></Field>
+              <Field label="Liquor ratio, 1 to" hint="Litres of bath for 1 kg of fabric. Needed for amounts per litre."><input inputMode="decimal" className={controlInset} value={f.mediumRatio} disabled={!editable} onChange={e => set("mediumRatio", e.target.value)} placeholder="e.g. 10" /></Field>
             </div>
           </Section>
 
@@ -176,35 +176,35 @@ export function FormulaDrawer({ id, atTrials, items, parties, onClose, onChanged
                 </tbody>
               </table>
             </div>
-            {perLitreUsed && !f.mediumRatio && <p className="text-[12px] text-amber-400">An amount per litre needs the medium ratio above.</p>}
+            {perLitreUsed && !f.mediumRatio && <p className="text-[12px] text-amber-400">An amount per litre needs the liquor ratio above.</p>}
           </Section>
 
           <Section title="Process notes"><textarea className={`${controlInset} min-h-[72px]`} value={f.processNotes} disabled={!editable} onChange={e => set("processNotes", e.target.value)} placeholder="Temperatures, times, order of steps… as the team follows them." /></Section>
 
           {full && (
-            <div ref={trialsAt}><Section title="Trials" desc="A small sample sent to the customer. If there are trials, the latest must be approved before the formula can be.">
+            <div ref={trialsAt}><Section title="Lab dips" desc="A small dyed piece sent to the customer. If there are any, the latest must be approved before the formula can be.">
               <div className="space-y-2">
-                {full.trials.length === 0 && <p className={t.secondary}>No trial recorded.</p>}
+                {full.trials.length === 0 && <p className={t.secondary}>None recorded.</p>}
                 {full.trials.map(tr => (
                   <div key={tr.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-800 px-3 py-2">
-                    <span className="text-[13px] text-stone-200 font-medium">{tr.sampleRef || "Sample"}</span>
+                    <span className="text-[13px] text-stone-200 font-medium">{tr.sampleRef || "Lab dip"}</span>
                     <span className="text-[12px] text-stone-500">{tr.sentDate ? `sent ${formatDate(tr.sentDate)}` : "not dated"}</span>
                     <span className={`text-[12px] font-semibold ${DECISION_TONE[tr.decision] ?? ""}`}>{tr.decision}{tr.decidedDate ? ` · ${formatDate(tr.decidedDate)}` : ""}</span>
                     {tr.notes && <span className="text-[12px] text-stone-400 basis-full">{tr.notes}</span>}
                     {editable && (
                       <span className="ml-auto flex items-center gap-1">
                         {TRIAL_DECISIONS.filter(d => d !== tr.decision).map(d => <button key={d} onClick={() => decide(tr, d)} className="text-[11px] rounded-lg border border-stone-700 px-2 py-0.5 text-stone-300 hover:border-stone-500">{d === "Pending" ? "Reopen" : d}</button>)}
-                        <button onClick={() => dropTrial(tr)} className="p-1 text-stone-600 hover:text-rose-400" aria-label="Delete trial"><Trash2 size={12} /></button>
+                        <button onClick={() => dropTrial(tr)} className="p-1 text-stone-600 hover:text-rose-400" aria-label="Delete lab dip"><Trash2 size={12} /></button>
                       </span>
                     )}
                   </div>
                 ))}
                 {editable && (
                   <div className="grid grid-cols-[1fr_9rem_2fr_auto] gap-2 items-end">
-                    <Field label="Sample ref"><input className={controlInset} value={trial.sampleRef} onChange={e => setTrial(p => ({ ...p, sampleRef: e.target.value }))} /></Field>
+                    <Field label="Lab dip no."><input className={controlInset} value={trial.sampleRef} onChange={e => setTrial(p => ({ ...p, sampleRef: e.target.value }))} /></Field>
                     <Field label="Sent"><input type="date" className={controlInset} value={trial.sentDate} onChange={e => setTrial(p => ({ ...p, sentDate: e.target.value }))} /></Field>
                     <Field label="Notes"><input className={controlInset} value={trial.notes} onChange={e => setTrial(p => ({ ...p, notes: e.target.value }))} /></Field>
-                    <Button onClick={addTrial}>Record sample</Button>
+                    <Button onClick={addTrial}>Record lab dip</Button>
                   </div>
                 )}
               </div>

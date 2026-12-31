@@ -7,6 +7,7 @@ import { ExternalLink, Loader2, BadgeCheck, QrCode } from "lucide-react";
 import { EmptyState, Toast } from "@/components/ui";
 import { ListChips, ListFoot, ListHead, ListPage, ListPageHeader, ListScroll, ListToolbar, listRow, listTable, useListView, type ListColumn } from "@/components/list-view";
 import { ListFilterBar, RowMenu, RowOpen, openRow } from "@/components/row-actions";
+import { ShadeName } from "@/components/shade-name";
 import { ApprovalDrawer } from "@/components/colour-approvals/drawer";
 import { formatDateShort } from "@/lib/format";
 import { matches } from "@/lib/dyeing/batch-list";
@@ -66,7 +67,7 @@ export function ColourApprovals() {
                   <tr key={a.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, () => setOpen(a.id))}>
                     <td className="px-2 py-2"><RowOpen onOpen={() => setOpen(a.id)}>{a.approvalNo}</RowOpen></td>
                     <td className="px-2 py-2 text-stone-200">{a.partyName}</td>
-                    <td className="px-2 py-2 text-stone-300">{a.shade}{a.colourRef && <div className="text-[11px] text-stone-500">{a.colourRef}</div>}</td>
+                    <td className="px-2 py-2 text-stone-300"><ShadeName name={a.shade} colour={a.colour} depth={a.depth} />{a.colourRef && <div className="text-[11px] text-stone-500">{a.colourRef}</div>}</td>
                     <td className="px-2 py-2 text-stone-300">{a.fabric}{a.covers.length > 0 && <div className="text-[11px] text-stone-500">and {a.covers.map(c => c.name).join(", ")}</div>}</td>
                     <td className="px-2 py-2 text-stone-300">{a.formula}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(a.approvedOn)}</td>

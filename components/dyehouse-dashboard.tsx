@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { th } from "@/components/form-kit";
+import { ShadeDot } from "@/components/shade-name";
 import { JOB_STAGES, JOB_STAGE_LABELS } from "@/lib/dyeing/job-flow";
 import type { Job } from "@/lib/dyeing/job-flow-server";
 import { fmt, formatDateShort, localToday } from "@/lib/format";
@@ -28,6 +29,7 @@ type Data = {
   promises: { lotId: string; lot: string; customer: string; item: string; shade: string | null; qty: number; uom: string | null; promisedDate: string; risk: "late" | "planned-after" | "soon"; stands: string }[];
 };
 
+type Tone = { colour?: string | null; depth?: string | null };
 const RISK = { late: ["text-rose-400", "Late"], "planned-after": ["text-rose-400", "Planned after the Expected Completion Date"], soon: ["text-amber-400", "Due soon"] } as const;
 
 const q = (n: number, uom: string | null) => `${fmt.weight(n)} ${uom ?? ""}`.trim();
@@ -36,7 +38,7 @@ export function DyehouseDashboard() {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [jobs, setJobs] = useState<{ jobs: Job[]; waiting: { freeKg: number }[]; ordered?: { toCome: number }[] } | null>(null);
+  const [jobs, setJobs] = useState<{ jobs: Job[]; waiting: ({ freeKg: number } & Tone)[]; ordered?: ({ toCome: number } & Tone)[] } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -76,9 +78,9 @@ export function DyehouseDashboard() {
             <>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Tile label="Machine time taken, next 7 days" value={available ? `${Math.round((booked / available) * 100)} %` : "—"}
-                  sub={available ? `${fmt.qty(booked)} of ${fmt.qty(available)} hours` : "Set working hours on Machines"} />
+                  sub={available ? `${fmt.qty(booked)} of ${fmt.qty(available)} hours` : "Set the hours each machine runs under Machines"} share={available ? booked / available : null} />
                 <Tile label="Over-booked machine days" value={String(overDays)} sub="In the next 7 days" bad={overDays > 0} />
-                <Tile label="Right first time, last 30 days" value={data.rft.rftPct == null ? "—" : `${Math.round(data.rft.rftPct)} %`} sub={`${data.rft.right} of ${data.rft.judged} batches`} />
+                <Tile label="Right first time, last 30 days" value={data.rft.rftPct == null ? "—" : `${Math.round(data.rft.rftPct)} %`} sub={`${data.rft.right} of ${data.rft.judged} batches`} share={data.rft.rftPct == null ? null : data.rft.rftPct / 100} />
                 <Tile label="Delivered, not yet invoiced" value={String(data.toInvoice.length)} sub="Deliveries" bad={data.toInvoice.length > 0} />
               </div>
 
@@ -90,7 +92,7 @@ export function DyehouseDashboard() {
                 rows={data.promises.map(p => [p.customer, p.lot, p.shade ?? "—", q(p.qty, p.uom), formatDateShort(p.promisedDate), p.stands,
                   <span key="r" className={RISK[p.risk][0]}>{RISK[p.risk][1]}</span>])} />
               <Section title="Machine capacity, next 7 days" href="/supply-chain/schedule" link="Open schedule" head={["Machine", "Hours planned", "Hours available", "Taken", "Over-booked days"]}
-                rows={data.capacity.map(c => [c.name, fmt.qty(c.bookedHours), c.availableHours == null ? "not set" : fmt.qty(c.availableHours), c.usedPct == null ? "—" : `${c.usedPct} %`,
+                rows={data.capacity.map(c => [c.name, fmt.qty(c.bookedHours), c.availableHours == null ? "not set" : fmt.qty(c.availableHours), c.usedPct == null ? "—" : <span key="u" className="inline-flex w-36 items-center justify-end gap-2"><Bar share={c.usedPct / 100} over={c.overDays.length > 0} /><span className="w-12 shrink-0">{c.usedPct} %</span></span>,
                   c.overDays.length ? <span key="o" className="text-rose-400">{c.overDays.map(d => formatDateShort(d)).join(", ")}</span> : "—"])} />
               <Section title="Dyes and chemicals short for planned batches" href="/supply-chain/my-work?role=buyer" link="Order what is short" count={data.shortages.length}
                 head={["Ingredient", "Needed (7 days)", "Free", "Short by", "Batches"]}
@@ -132,18 +134,24 @@ export function DyehouseDashboard() {
   );
 }
 
-function Tile({ label, value, sub, bad }: { label: string; value: string; sub: string; bad?: boolean }) {
+/** `share` = the figure as a part of a whole, drawn as a bar under it. */
+function Tile({ label, value, sub, bad, share }: { label: string; value: string; sub: string; bad?: boolean; share?: number | null }) {
   return (
     <div className="rounded-lg border border-stone-800 bg-card px-4 py-3">
       <p className="text-[12px] text-stone-400">{label}</p>
       <p className={`text-[28px] leading-tight font-semibold tabular-nums ${bad ? "text-amber-400" : "text-stone-100"}`}>{value}</p>
+      {share != null && <Bar share={share} />}
       <p className="text-[12px] text-stone-500">{sub}</p>
     </div>
   );
 }
 
+function Bar({ share, over }: { share: number; over?: boolean }) {
+  return <span aria-hidden className="my-1.5 block h-1.5 w-full overflow-hidden rounded-full bg-stone-800"><span className={`block h-full rounded-full ${over || share > 1 ? "bg-rose-500" : "bg-sky-500"}`} style={{ width: `${Math.min(100, Math.max(0, share * 100))}%` }} /></span>;
+}
+
 /** How many jobs stand at each stage; opens the Job Board. */
-function Stages({ jobs, waiting, ordered }: { jobs: Job[]; waiting: { freeKg: number }[]; ordered: { toCome: number }[] }) {
+function Stages({ jobs, waiting, ordered }: { jobs: Job[]; waiting: ({ freeKg: number } & Tone)[]; ordered: ({ toCome: number } & Tone)[] }) {
   return (
     <section>
       <div className="flex items-baseline justify-between gap-3 mb-1">
@@ -154,11 +162,14 @@ function Stages({ jobs, waiting, ordered }: { jobs: Job[]; waiting: { freeKg: nu
         {JOB_STAGES.filter(s => s !== "closed").map(s => {
           const here = jobs.filter(j => j.flow.stage === s), count = s === "ordered" ? ordered.length : s === "waiting" ? waiting.length : here.length;
           const kg = s === "ordered" ? ordered.reduce((t, o) => t + o.toCome, 0) : s === "waiting" ? waiting.reduce((t, l) => t + l.freeKg, 0) : here.reduce((t, j) => t + j.kg, 0);
+          const tones: Tone[] = s === "ordered" ? ordered : s === "waiting" ? waiting : here;
+          const dots = [...new Map(tones.filter(x => x.colour).map(x => [`${x.depth} ${x.colour}`, x])).entries()].slice(0, 7);
           return (
             <span key={s} className="flex-1 min-w-[104px] px-3 py-2.5">
               <span className="block text-[12px] text-stone-400">{JOB_STAGE_LABELS[s]}</span>
               <span className={`block text-[20px] leading-tight font-semibold tabular-nums ${count ? "text-stone-100" : "text-stone-500"}`}>{count}</span>
               <span className="block text-[11px] text-stone-500 tabular-nums">{count ? `${fmt.weight(kg)} kg` : "\u00a0"}</span>
+              {dots.length > 0 && <span className="mt-1 flex -space-x-1">{dots.map(([k, x]) => <ShadeDot key={k} colour={x.colour} depth={x.depth} size={14} />)}</span>}
             </span>
           );
         })}

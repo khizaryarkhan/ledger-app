@@ -66,6 +66,9 @@
    single-class text-white rule in either theme. */
 .bg-primary.text-white,
 .bg-primary .text-white { color: rgb(255 255 255); }
+/* The same for the green of a finished step and of a button that says go. */
+.bg-emerald-600.text-white, .bg-emerald-600 .text-white,
+.bg-emerald-500.text-white, .bg-emerald-500 .text-white { color: rgb(255 255 255); }
 
 [data-theme="light"] {
   color-scheme: light;

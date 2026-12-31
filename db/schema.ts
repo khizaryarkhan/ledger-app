@@ -2421,6 +2421,7 @@ export const shades = pgTable("shades", {
   pantoneSuffix: varchar("pantone_suffix", { length: 3 }),
   matchAgainst:  varchar("match_against", { length: 12 }),   // the colour standard (Pantone, Coloro, …, swatch, lab dip)
   colorRef:      varchar("color_ref", { length: 64 }),        // 0181: the number in that standard
+  lightSource:   varchar("light_source", { length: 8 }),      // 0194: the light the match is judged under
   createdBy:     uuid("created_by"),
   createdAt:     timestamp("created_at").notNull().defaultNow(),
 });

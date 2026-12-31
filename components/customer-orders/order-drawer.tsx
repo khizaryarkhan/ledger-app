@@ -114,7 +114,7 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
       <Drawer size="2xl" title={order ? `Change order ${order.orderNo}` : "New customer order"} subtitle="What the customer wants dyed. The fabric is received against it when it arrives." onClose={onClose}
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={order ? "Save changes" : "Save order"} err={err} />}>
         <div className="space-y-6">
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Field label="Customer" required className="col-span-2">
               <SelectField inset value={head.partyId} disabled={customerFixed} onChange={e => { setH({ partyId: e.target.value }); setColours(cs => cs.map(c => ({ ...c, shadeId: "" }))); }}>
                 <option value="">Choose…</option>
@@ -142,7 +142,7 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
                       </Field>
                       <Field label="Style no." className="col-span-2"><input className={controlInset} value={f.styleNo} onChange={e => setF(f.key, { styleNo: e.target.value })} /></Field>
                       <Field label="GSM" className="col-span-1"><input inputMode="decimal" className={controlInset} value={f.reqGsm} onChange={e => setF(f.key, { reqGsm: e.target.value })} /></Field>
-                      <Field label="Width (in)" className="col-span-3">
+                      <Field label="Width (in)" className="col-span-2 sm:col-span-3">
                         <div className="flex gap-1.5">
                           <input inputMode="decimal" className={`${controlInset} min-w-0 flex-1`} value={f.reqWidth} onChange={e => setF(f.key, { reqWidth: e.target.value })} />
                           <div className="w-24 shrink-0">

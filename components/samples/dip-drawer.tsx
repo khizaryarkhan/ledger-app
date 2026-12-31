@@ -84,7 +84,7 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
     <Drawer title={`Lab dip for ${sample.sampleNo}`} size="2xl" onClose={onClose} subtitle="What was dyed on the small piece. These amounts stay with this lab dip for good."
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save lab dip" err={err} />}>
       <div className="space-y-6">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Field label="Start from">
             <SelectField inset value={start} onChange={e => startFrom(e.target.value)}>
               <option value="">Blank</option>
@@ -110,7 +110,7 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
                 {lines.map(l => (
                   <tr key={l.key} className="border-b border-stone-800 last:border-0">
                     <td className="px-1.5 py-1.5 min-w-[180px]"><CellSelect aria-label="Item" value={l.itemId} onChange={e => setLine(l.key, { itemId: e.target.value })}><option value="">Choose…</option>{items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</CellSelect></td>
-                    <td className="px-1.5 py-1.5 w-40"><CellSelect aria-label="Given as" value={l.basis} onChange={e => setLine(l.key, { basis: e.target.value, stockPct: strengthFor(e.target.value) })}><option value="pct_weight">% of fabric weight</option><option value="per_litre">{BASIS_LABEL.per_litre.replace("medium", "water")}</option></CellSelect></td>
+                    <td className="px-1.5 py-1.5 w-40"><CellSelect aria-label="Given as" value={l.basis} onChange={e => setLine(l.key, { basis: e.target.value, stockPct: strengthFor(e.target.value) })}><option value="pct_weight">% of fabric weight</option><option value="per_litre">{BASIS_LABEL.per_litre}</option></CellSelect></td>
                     <td className="px-1.5 py-1.5 w-24"><input inputMode="decimal" aria-label="Amount" className={`${cell} text-right tabular-nums`} value={l.amount} onChange={e => setLine(l.key, { amount: e.target.value })} /></td>
                     <td className="px-1.5 py-1.5 w-16">{l.basis === "per_litre" ? <input aria-label="Unit" className={cell} value={l.unit} onChange={e => setLine(l.key, { unit: e.target.value })} placeholder={items.find(i => i.id === l.itemId)?.baseUom ?? "g"} /> : <span className="px-1 text-stone-400">%</span>}</td>
                     <td className="px-1.5 py-1.5 w-20"><input inputMode="decimal" aria-label="Solution strength" className={`${cell} text-right tabular-nums`} value={l.stockPct} onChange={e => setLine(l.key, { stockPct: e.target.value })} /></td>
@@ -125,7 +125,7 @@ export function DipDrawer({ sample, dips, onClose, onDone }: { sample: { id: str
         </Section>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Where our half of the swatch is kept"><input className={controlInset} value={f.swatchPlace} onChange={e => set({ swatchPlace: e.target.value })} /></Field>
+          <Field label="Where our half of the lab dip is kept"><input className={controlInset} value={f.swatchPlace} onChange={e => set({ swatchPlace: e.target.value })} /></Field>
           <Field label="Sent to the customer on" hint="Leave it empty if it has not gone yet"><input type="date" max={localToday()} className={controlInset} value={f.sentDate} onChange={e => set({ sentDate: e.target.value })} /></Field>
           <Field label="Note"><input className={controlInset} value={f.note} onChange={e => set({ note: e.target.value })} /></Field>
           <Field label="Photo"><input type="file" accept="image/*,application/pdf" className="text-[12px] text-stone-400" onChange={e => setPhoto(e.target.files?.[0] ?? null)} /></Field>

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Ban, Loader2, PackageCheck, PackagePlus, Pencil, RotateCcw } from "lucide-react";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader, listNumCell, listRow, listTable } from "@/components/list-view";
@@ -116,7 +117,7 @@ export function CustomerOrderDetail({ id }: { id: string }) {
               <tbody>
                 {order.colours.map(c => (
                   <tr key={c.id} className={listRow(false)}>
-                    <td className="px-2 py-2 text-stone-100">{c.shade}<div className="text-[11px] text-stone-500"><span className="capitalize">{c.depth}</span>{c.colourRef ? ` · ${c.colourRef}` : ""}</div></td>
+                    <td className="px-2 py-2 text-stone-100"><ShadeName name={c.shade} colour={c.colour} depth={c.depth} size={14} /><div className="text-[11px] text-stone-500"><span className="capitalize">{c.depth}</span>{c.colourRef ? ` · ${c.colourRef}` : ""}</div></td>
                     <td className="px-2 py-2 w-36">
                       <SelectField inset aria-label={`Lab dip of ${c.shade}`} disabled={!live || !may("lab")} value={c.labDip ?? ""} onChange={e => answerLabDip(ref(c), e.target.value || null)}>
                         <option value="">Not stated</option>

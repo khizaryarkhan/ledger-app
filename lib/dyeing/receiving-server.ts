@@ -159,7 +159,7 @@ export async function receiveGatePass(orgId: string, input: GatePassInput, actor
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i], n = `Line ${i + 1}`;
     const item = items.get(String(l.itemId));
-    if (!item?.customerMaterial) fail(`${n}: choose a customer material.`);
+    if (!item?.customerMaterial) fail(`${n}: choose the fabric or trim.`);
     if (item!.status === "Inactive") fail(`${n}: ${item!.name} is switched off.`);
     if (String(item!.baseUom ?? "").toLowerCase() !== "kg") fail(`${n}: ${item!.name} is kept in ${item!.baseUom ?? "no unit"}, and receiving records kilograms.`);
     if (!shadeById.has(String(l.shadeId))) fail(`${n}: that shade does not belong to this customer.`);

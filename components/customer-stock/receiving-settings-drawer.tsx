@@ -75,7 +75,7 @@ export function ReceivingSettingsDrawer({ onClose, onDone }: { onClose: () => vo
         </Field>
         <div>
           <p className="text-[12px] text-stone-500 mb-2">Per process, used to say whether the required GSM can be reached. Leave a row empty for no verdict.</p>
-          <div className="grid grid-cols-4 gap-2 items-center text-[13px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-center text-[13px]">
             <span /> {COLS.map(([k, label]) => <span key={k} className="text-[11px] text-stone-500">{label}</span>)}
             {PROCESSES.map(p => (
               <div key={p} className="contents">

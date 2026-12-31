@@ -142,7 +142,7 @@ export async function PATCH(req: Request, { params }: { params: { entity: string
 
   // A customer material is described by picks and edited on its own screen, which keeps its name, code and locks right.
   if (params.entity === "items" && (row as any).customerMaterial && keys.some(k => k !== "status")) {
-    return bad("A customer material is edited under Dyeing > Customer Materials.", 409);
+    return bad("A customer material is edited under Dyeing > Fabrics & Trims.", 409);
   }
 
   const updated: any[] = await db.update(table)

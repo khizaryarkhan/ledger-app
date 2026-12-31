@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Plus, TestTube } from "lucide-react";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { Button, EmptyState, Toast } from "@/components/ui";
 import {
@@ -92,7 +93,7 @@ export function Samples() {
                   <tr key={s.id} className={`${listRow()} cursor-pointer`} onClick={e => openRow(e, () => show(s.id))}>
                     <td className="px-2 py-2"><RowOpen onOpen={() => show(s.id)}>{s.sampleNo}</RowOpen>{s.customerRef && <div className="text-[11px] text-stone-500">{s.customerRef}</div>}</td>
                     <td className="px-2 py-2 text-stone-200">{s.partyName}</td>
-                    <td className="px-2 py-2 text-stone-300">{s.colour}{s.colourRef && <div className="text-[11px] text-stone-500">{s.colourRef}</div>}</td>
+                    <td className="px-2 py-2 text-stone-300"><ShadeName name={s.colour} colour={s.colourFamily} depth={s.depth} />{s.colourRef && <div className="text-[11px] text-stone-500">{s.colourRef}</div>}</td>
                     <td className="px-2 py-2 text-stone-300">{fabricOf(s)}{!s.itemName && s.statedFabric && <div className="text-[11px] text-stone-500">&quot;{s.statedFabric}&quot;</div>}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(s.receivedDate)}</td>
                     <td className={`px-2 py-2 whitespace-nowrap ${s.status === "Open" ? DUE[dueState(s.neededBy, today)] : "text-stone-500"}`}>{s.neededBy ? formatDateShort(s.neededBy) : "—"}</td>

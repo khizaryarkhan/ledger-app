@@ -34,7 +34,7 @@ describe("gate pass receiving", () => {
   });
 
   it("requires material, shade, at least one roll and a weight", () => {
-    expect(receivingError(pass({}, { itemId: "" }), 1)).toMatch(/material/i);
+    expect(receivingError(pass({}, { itemId: "" }), 1)).toMatch(/fabric or trim/i);
     expect(receivingError(pass({}, { shadeId: "" }), 1)).toMatch(/shade/i);
     expect(receivingError(pass({}, { rollsGate: 0 }), 1)).toMatch(/rolls on the gate pass/i);
     expect(receivingError(pass({}, { weightGate: 0 }), 1)).toMatch(/weight on the gate pass/i);

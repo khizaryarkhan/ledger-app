@@ -88,7 +88,7 @@ export function DeliveryRegister() {
     <ListPage>
       <ListPageHeader title="Customer deliveries" subtitle="Goods handed back to the customer who owns them, by quantity and lot number. Nothing here posts to your books or changes your own stock.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
-        {may("bill") && <Button variant="ghost" icon={Tag} onClick={() => setRatesOpen(true)}>Service rates</Button>}
+        {may("bill") && <Button variant="ghost" icon={Tag} onClick={() => setRatesOpen(true)}>Prices</Button>}
         {may("deliver") && <Button icon={Plus} onClick={() => setOpen(true)}>New delivery</Button>}
       </ListPageHeader>
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
@@ -231,14 +231,14 @@ export function NewDeliveryDrawer({ partyId: forParty = "", dyeLotNo, onClose, o
     <Drawer title={dyeLotNo ? `Deliver dye lot ${dyeLotNo}` : "New delivery"} subtitle="Hand finished goods back to the customer who owns them." size="2xl" onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={post} saveLabel={chosen.length ? `Post delivery · ${fmt.qty(total)}` : "Post delivery"} err={err} saveDisabled={!canPost} />}>
       <div className="space-y-5">
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <Field label="Customer" required>
             <SelectField inset value={partyId} onChange={e => setPartyId(e.target.value)}><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
           </Field>
           <Field label="Date" required><input type="date" className={controlInset} value={date} onChange={e => setDate(e.target.value)} /></Field>
           <Field label="Reference" hint="Gate pass or the customer's own delivery number."><input className={controlInset} value={ref} maxLength={64} onChange={e => setRef(e.target.value)} /></Field>
         </div>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <Field label="Vehicle"><input className={controlInset} value={vehicle} maxLength={40} onChange={e => setVehicle(e.target.value)} /></Field>
           <Field label="Driver"><input className={controlInset} value={driver} maxLength={80} onChange={e => setDriver(e.target.value)} /></Field>
         </div>

@@ -48,6 +48,7 @@ function Figures({ t }: { t: Totals }) {
 export function DeliveryChallan({ data }: { data: ChallanData }) {
   const lots = groupByLot(data.lines.filter(l => l.challan) as { lotId: string; qtyOut: number; challan: ChallanLine }[]);
   const grand = totalsOf(lots.flatMap(l => l.rows));
+  const hasRef = lots.some(l => l.rows.some(r => r.exporterRef));   // only older receipts carry one
   const gatePasses = [...new Set(lots.flatMap(l => l.rows.map(r => r.gatePassNo)).filter(Boolean))].join(", ");
   return (
     <>
@@ -67,7 +68,7 @@ export function DeliveryChallan({ data }: { data: ChallanData }) {
         </div>
         <table>
           <thead><tr>
-            <th>PO / Style</th><th>Our lot</th><th>Your lot</th><th>Ref</th><th>Fabric</th><th>Colour</th><th>Process</th>
+            <th>PO / Style</th><th>Our lot</th><th>Your lot</th>{hasRef && <th>Ref</th>}<th>Fabric</th><th>Colour</th><th>Process</th>
             <th className="r">Rolls</th><th className="r">Grey Wt</th><th className="r">Finished Wt</th><th className="r">Wast. kg</th><th className="r">Wast. %</th>
           </tr></thead>
           <tbody>
@@ -75,14 +76,14 @@ export function DeliveryChallan({ data }: { data: ChallanData }) {
               ...lot.rows.map((r, i) => (
                 <tr key={`${lot.dyeLotNo}-${i}`}>
                   <td>{[r.pdoNo, r.styleNo].filter(Boolean).join(" / ") || "—"}</td><td>{lot.dyeLotNo ?? "—"}{r.rework ? " · Rework" : ""}</td>
-                  <td>{r.exporterLotNo ?? "—"}</td><td>{r.exporterRef ?? "—"}</td><td>{r.fabric}</td>
+                  <td>{r.exporterLotNo ?? "—"}</td>{hasRef && <td>{r.exporterRef ?? "—"}</td>}<td>{r.fabric}</td>
                   <td>{r.colour ?? "—"}{r.colourRef && <div>{r.colourRef}</div>}</td><td>{r.process ?? "—"}</td>
                   <Figures t={totalsOf([r])} />
                 </tr>
               )),
-              <tr key={`${lot.dyeLotNo}-total`} className="tot"><td colSpan={7} className="r">Lot wise total · {lot.dyeLotNo ?? "no dye lot"}</td><Figures t={lot.totals} /></tr>,
+              <tr key={`${lot.dyeLotNo}-total`} className="tot"><td colSpan={hasRef ? 7 : 6} className="r">Lot wise total · {lot.dyeLotNo ?? "no dye lot"}</td><Figures t={lot.totals} /></tr>,
             ])}
-            <tr className="tot"><td colSpan={7} className="r">Grand total</td><Figures t={grand} /></tr>
+            <tr className="tot"><td colSpan={hasRef ? 7 : 6} className="r">Grand total</td><Figures t={grand} /></tr>
           </tbody>
         </table>
         {data.note && <p style={{ fontSize: "9pt" }}>{data.note}</p>}

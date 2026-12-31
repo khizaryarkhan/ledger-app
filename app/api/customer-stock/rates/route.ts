@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "customer_stock");
   if (modErr) return modErr;
-  if (!isAdminRole(role)) return bad("Service rates are set by admins.", 403);
+  if (!isAdminRole(role)) return bad("Prices are set by admins.", 403);
   const body = await readJson(req);
   return run("create rate", () => createRate(orgId!, body));
 }

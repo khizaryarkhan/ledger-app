@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { Drawer, Field, SelectField, controlInset } from "@/components/form-kit";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { fmt } from "@/lib/format";
@@ -92,6 +93,7 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
           {state.status === "Running" && !state.drainedAt && !may("bath") && <p className="text-[13px] text-stone-400">In the bath: the dye master checks the shade and drains it.</p>}
           {state.status === "Running" && !state.drainedAt && may("bath") && (
             <section className="rounded-lg border border-stone-800 p-3 space-y-3">
+              <p className="text-[13px] text-stone-300"><ShadeName name={state.shadeWanted.name} colour={state.shadeWanted.colour} depth={state.shadeWanted.depth} size={16} />{state.shadeWanted.ref && ` · ${state.shadeWanted.ref}`}{state.shadeWanted.light && ` · judge under ${state.shadeWanted.light}`}</p>
               <h3 className="text-[13px] font-semibold text-stone-100">In the bath {state.needsShade ? "· the shade must match before draining" : ""}</h3>
               <div className="flex flex-wrap gap-2">
                 {RESULTS.map(([k, label]) => <button key={k} type="button" disabled={!!busy} onClick={() => act({ action: "shade", result: k })}
@@ -156,7 +158,7 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
                       {isLast && state.status === "Done" && state.fixedBy && <p className="ml-5 text-[12px] text-stone-500">{state.fixedBy}</p>}
                       {open === id && canCorrect && (
                         <div className="mt-2 ml-5 space-y-2">
-                          <div className="grid grid-cols-4 gap-2">{input("outRolls", "Finished rolls")}{input("outKg", "Finished kg")}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{input("outRolls", "Finished rolls")}{input("outKg", "Finished kg")}
                             <Field label="Why" required className="col-span-2"><input className={controlInset} value={vals.reason ?? ""} onChange={e => setVals(v => ({ ...v, reason: e.target.value }))} /></Field>
                           </div>
                           {lost != null && <Lost inKg={line.inKg} lost={lost} tolerance={state.lossTolerancePct} />}
@@ -166,7 +168,7 @@ export function FinishingDrawer({ batchId, onClose }: { batchId: string; onClose
                       {open === id && !canCorrect && (
                         <div className="mt-2 ml-5 space-y-2">
                           {s.previous && <p className="text-[12px] text-stone-500">Settings filled from the last run that passed for this fabric and GSM.</p>}
-                          <div className="grid grid-cols-4 gap-2">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {(SETTINGS[s.step] ?? []).map(([k, label]) => input(k, label))}
                             {(s.step === "stenter" || s.step === "compact") && <>{input("gsm", "Measured GSM")}{input("width", "Measured width")}</>}
                             {isLast && <>{input("outRolls", "Finished rolls")}{input("outKg", "Finished kg")}</>}

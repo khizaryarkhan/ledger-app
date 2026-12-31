@@ -11,15 +11,17 @@ import type { WaitingForLab } from "@/lib/dyeing/waiting-groups";
 import type { SampleStage } from "@/lib/dyeing/samples";
 import { asJobs, type Held, type WorkRole } from "@/lib/dyeing/work-roles";
 
-export type WorkJob = { id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; kg: number; expectedDate: string | null; labDipPending: boolean; flow: JobFlow; toInvoice: { id: string }[] };
-export type WorkBatch = StationBatch & {
+/** The plain colour and depth of the shade, for the dot beside it. */
+export type Tone = { colour?: string | null; depth?: string | null };
+export type WorkJob = Tone & { id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; kg: number; expectedDate: string | null; labDipPending: boolean; flow: JobFlow; toInvoice: { id: string }[] };
+export type WorkBatch = StationBatch & Tone & {
   id: string; batchNo: string | null; dyeLotNo?: string | null; machine: string; plannedQty: number; plannedStart: string | null; ownerName: string | null;
   shade?: string | null; promisedDate?: string | null; formula: unknown | null; weighed?: boolean;
 };
-export type WorkOrder = { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId?: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
+export type WorkOrder = Tone & { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId?: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
 /** Received goods with no dye lot yet, one group per customer and shade. `lineIds` finds them again on the screen that makes the lot. */
-export type WorkGroup = { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null; lab?: WaitingForLab | null };
-export type WorkSample = { id: string; sampleNo: string; partyId: string; partyName: string; shadeId: string | null; colour: string; answered: number; sentOn: string | null; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null };
+export type WorkGroup = Tone & { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null; lab?: WaitingForLab | null };
+export type WorkSample = { id: string; sampleNo: string; partyId: string; partyName: string; shadeId: string | null; colour: string; answered: number; sentOn: string | null; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null; tone?: Tone | null };
 export type WorkFacts = {
   today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[]; samples: WorkSample[];
   shortages: { itemId: string; name: string; uom: string | null; short: number; batches: string[]; supplierId: string | null; supplier: string | null }[];
@@ -53,7 +55,7 @@ export type WorkAct =
 export type WorkTask = {
   key: string; role: WorkRole; title: string; detail: string;
   /** The day it is needed by. `state` says what that means today; a stopped job is always first. */
-  date: string | null; state: "stopped" | "late" | "soon" | "ok" | "none"; button: string; act: WorkAct;
+  date: string | null; state: "stopped" | "late" | "soon" | "ok" | "none"; button: string; act: WorkAct; tone?: Tone | null;
 };
 
 /** A customer silent this long is somebody's to call. */
@@ -63,14 +65,18 @@ const kg = (n: number) => `${Math.round(n * 100) / 100} kg`;
 const RANK: Record<WorkTask["state"], number> = { stopped: 0, late: 1, soon: 2, ok: 3, none: 4 };
 const station = (s: string, b: WorkBatch) => `/supply-chain/station?station=${s}&find=${encodeURIComponent(b.batchNo ?? "")}`;
 
+const toneOf = (x: Tone): Tone | null => (x.colour ? { colour: x.colour, depth: x.depth } : null);
+
 export function workTasks(f: WorkFacts): WorkTask[] {
   const out: WorkTask[] = [];
+  let tone: Tone | null = null;   // of the thing being listed now
   const add = (role: WorkRole, key: string, date: string | null, title: string, detail: string, button: string, act: WorkAct, state?: WorkTask["state"]) =>
-    out.push({ role, key: `${role}:${key}`, date, title, detail, button, act, state: state ?? dueState(date, f.today) });
+    out.push({ role, key: `${role}:${key}`, date, title, detail, button, act, tone, state: state ?? dueState(date, f.today) });
 
   for (const s of f.samples) {
+    tone = s.tone ?? null;
     const title = `${s.sampleNo} · ${s.colour} for ${s.partyName}`, href = `/supply-chain/samples?open=${s.id}`;
-    if (s.stage === "test") add("lab", `sample:${s.id}`, s.neededBy, title, s.fabric ? `Received as ${s.fabric}. Not tested yet.` : s.statedFabric ? `The customer calls it "${s.statedFabric}". Not tested yet.` : "The fabric is not known yet.", "Test the fabric", { kind: "go", href: `${href}&test=1` });
+    if (s.stage === "test") add("lab", `sample:${s.id}`, s.neededBy, title, s.fabric ? `Received as ${s.fabric}. Not tested yet.` : s.statedFabric ? `Their paper says "${s.statedFabric}". Not tested yet.` : "The fabric is not known yet.", "Test the fabric", { kind: "go", href: `${href}&test=1` });
     if (s.stage === "formula") add("lab", `sample:${s.id}`, s.neededBy, title, `${s.fabric ? `${s.fabric}. ` : ""}${s.answered ? "The customer said no to the last lab dip. Dye the next one." : "Dye a lab dip for the customer."}`, "Record a lab dip", { kind: "go", href });
     if (s.stage === "send") add("lab", `sample:${s.id}`, s.neededBy, title, "The lab dip is dyed. Send it to the customer.", "Send it", { kind: "go", href });
     if (s.stage === "answer") {
@@ -80,6 +86,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
     }
   }
   for (const o of f.ordered) {
+    tone = toneOf(o);
     const ref = o.customerRef ?? o.orderNo;
     add("store", `order:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: ${kg(o.toCome)} still to come.`, "Receive", { kind: "receive", order: o });
     // While a sample of the same shade is with the lab, that sample is the one line for it.
@@ -87,6 +94,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
     if (o.labDip === "pending" && !withLab) add("lab", `dip:${o.id}`, o.expectedDate, `${o.shade} for ${o.partyName}`, `Order ${ref}: the customer has not approved the lab dip. The fabric has not arrived yet.`, "Record approval", { kind: "labdip", order: o });
   }
   for (const g of f.waiting) {
+    tone = toneOf(g);
     add("planner", `lot:${g.key}`, g.expectedDate, `${g.shade ?? "No shade given"} for ${g.partyName}`, `${kg(g.kg)} received and not in a dye lot.${g.lab ? ` ${LAB_NEED_TEXT[g.lab.need]}` : ""}`, "Make the dye lot", { kind: "lot", group: g.key });
     // Bulk fabric that is already here holds up a delivery. A sample of the same shade already with the lab is its one line there.
     const x = g.lab;
@@ -97,6 +105,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   }
 
   for (const j of f.jobs) {
+    tone = toneOf(j);
     const name = `${j.dyeLotNo} · ${j.shade}`, n = j.flow.next;
     const job = (role: WorkRole, next: JobNext, state?: WorkTask["state"]) =>
       add(role, `job:${j.id}:${next.action}`, j.expectedDate, name, `${j.partyName}, ${kg(j.kg)}. ${next.detail}`, next.label, { kind: "job", job: j, next }, state);
@@ -115,6 +124,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
   }
 
   for (const b of f.batches) {
+    tone = toneOf(b);
     const name = `${b.batchNo ?? "Batch"}${b.dyeLotNo ? ` · ${b.dyeLotNo}` : ""}${b.shade ? ` · ${b.shade}` : ""}`;
     const who = `${b.ownerName ?? "Our own stock"}, ${kg(b.plannedQty)} on ${b.machine}.`;
     if (atStation(b, "kitchen") && b.formula && !b.weighed) add("kitchen", b.id, b.plannedStart, name, who, "Weigh", { kind: "go", href: station("kitchen", b) }, b.status === "Running" ? "late" : undefined);
@@ -131,6 +141,7 @@ export function workTasks(f: WorkFacts): WorkTask[] {
     if (atStation(b, "inspection") && !b.dyeLotId) add("quality", b.id, b.promisedDate ?? null, name, `${who} Finished and not checked.`, "Check", { kind: "go", href: station("inspection", b) }, b.quality === "Hold" ? "stopped" : undefined);
   }
 
+  tone = null;
   // One order per supplier, with everything short on it.
   const orderFrom = new Map<string, WorkFacts["shortages"]>();
   for (const s of f.shortages) orderFrom.set(s.supplierId ?? s.itemId, [...(orderFrom.get(s.supplierId ?? s.itemId) ?? []), s]);

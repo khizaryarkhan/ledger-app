@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { PauseCircle, RefreshCw, ScanLine } from "lucide-react";
+import { ShadeName } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, controlInset } from "@/components/form-kit";
@@ -27,7 +28,7 @@ import { StoppageDrawer } from "@/components/batch-schedule";
 type Batch = {
   id: string; batchNo: string | null; status: string; plannedQty: number; plannedStart: string | null; workCentreId: string; machine: string;
   loadUom: string | null; ownerName: string | null; ownerPartyId: string | null; formula: { code: string; version: number; name: string } | null;
-  shade?: string | null; promisedDate?: string | null; rollCount?: number; quality?: string; endedAt?: string | null; startedAt?: string | null;
+  shade?: string | null; colour?: string | null; depth?: string | null; promisedDate?: string | null; rollCount?: number; quality?: string; endedAt?: string | null; startedAt?: string | null;
   dyeLotId?: string | null; dyeLotNo?: string | null; drainedAt?: string | null; weighed?: boolean; consumed?: boolean; left?: number | null;
   sources: { lotNo: string | null; sourceLotNo: string | null; itemName: string }[];
 };
@@ -153,7 +154,7 @@ export function FloorStation() {
                     <span><span className="font-mono text-[20px] font-semibold text-stone-100">{b.batchNo}</span>{b.dyeLotNo && <span className="ml-2 text-[15px] text-stone-300">Dye lot {b.dyeLotNo}</span>}</span>
                     <span className={`text-[13px] font-semibold ${b.status === "Running" ? "text-sky-400" : b.quality === "Hold" ? "text-amber-400" : "text-stone-500"}`}>{b.quality === "Hold" ? "On hold" : b.status === "Running" ? (b.drainedAt ? "Drained" : "In the bath") : b.status}</span>
                   </div>
-                  <div className="text-[20px] font-semibold text-stone-100 leading-tight">{b.shade ?? <span className="text-stone-500">No shade recorded</span>}</div>
+                  <div className="text-[20px] font-semibold text-stone-100 leading-tight">{b.shade ? <ShadeName name={b.shade} colour={b.colour} depth={b.depth} size={22} /> : <span className="text-stone-500">No shade recorded</span>}</div>
                   <div className="text-[13px] text-stone-400">
                     {b.ownerName ?? "Our own stock"} · {b.sources.map(s => s.itemName).filter((v, i, a) => a.indexOf(v) === i).join(", ")}
                     <br />{fmt.weight(b.plannedQty)} {b.loadUom ?? ""}{b.rollCount ? ` · ${b.rollCount} roll${b.rollCount === 1 ? "" : "s"}` : ""} · {b.machine}

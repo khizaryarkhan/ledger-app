@@ -3866,6 +3866,7 @@ Receiving (0174). Unique and partial indexes live in the SQL migration. Quantiti
 - pantone_suffix: varchar(3)
 - match_against: varchar(12) — the colour standard (Pantone, Coloro, …, swatch, lab dip)
 - color_ref: varchar(64) — 0181: the number in that standard
+- light_source: varchar(8) — 0194: the light the match is judged under
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id

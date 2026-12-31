@@ -91,7 +91,7 @@ export function LoadDetailDrawer({ id, onClose, onChanged, actions }: { id: stri
       {!d ? <p className="text-[13px] text-stone-500">{err ?? "Loading…"}</p> : (
         <div className="space-y-6">
           <Section title="Result">
-            <div className="grid grid-cols-4 gap-3 text-[13px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
               <Fact label="Planned" value={`${fmt.qty(d.plannedQty)} ${unit}`} />
               <Fact label="Went in" value={d.inQty == null ? "—" : `${fmt.qty(d.inQty)} ${unit}`} />
               <Fact label="Came out" value={d.outQty == null ? "—" : `${fmt.qty(d.outQty)} ${unit}`} />

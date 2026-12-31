@@ -10,7 +10,7 @@
 
 import { db } from "@/db";
 import { accounts } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { CoaSeed } from "./standard-coa";
 
 export const SYSTEM_ACCOUNTS: CoaSeed[] = [
@@ -151,10 +151,15 @@ export async function ensureSystemAccounts(orgId: string): Promise<void> {
   const haveName = new Set(existing.map(a => a.name.trim().toLowerCase()));
   const missing = SYSTEM_ACCOUNTS.filter(a => !haveSub.has((a.subtype ?? "").toLowerCase()) && !haveName.has(a.name.toLowerCase()));
   if (missing.length) {
-    await db.insert(accounts).values(missing.map(a => ({
-      orgId, source: "native", name: a.name, code: a.code,
-      classification: a.classification, type: a.type, subtype: a.subtype ?? null,
-      status: "Active", isSystem: true,
-    })));
+    // A new company's first screen asks twice at once. The lock makes the second wait, and its own "not exists" then sees the first one's rows.
+    // db.batch is one transaction, and each statement in it reads afresh, so the check must be inside the insert and not above.
+    await db.batch([
+      db.execute(sql`select pg_advisory_xact_lock(hashtext(${`system-accounts:${orgId}`}))`),
+      ...missing.map(a => db.execute(sql`
+        insert into accounts (org_id, source, name, code, classification, type, subtype, status, is_system)
+        select ${orgId}::uuid, 'native', ${a.name}, ${a.code ?? null}::varchar, ${a.classification}, ${a.type}, ${a.subtype ?? null}::varchar, 'Active', true
+        where not exists (select 1 from accounts x where x.org_id = ${orgId}::uuid
+          and (lower(trim(x.name)) = lower(${a.name}) or (${a.subtype ?? ""}::text <> '' and lower(x.subtype) = lower(${a.subtype ?? ""}))))`)),
+    ]);
   }
 }

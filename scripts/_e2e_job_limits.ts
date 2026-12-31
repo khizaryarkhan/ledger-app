@@ -38,6 +38,11 @@ const WRITES: [string, string, (typeof JOBS)[number][]][] = [
   ["POST", `${S}/testing-reports`, ["quality"]], ["POST", `${S}/deliveries`, ["dispatch"]], ["POST", "/api/trade-documents/purchase-orders", ["buyer"]], ["POST", "/api/parties/suppliers", ["buyer", "accounts"]], ["POST", `${I}/supplier-skus`, ["buyer"]], ["POST", `${I}/receiving/bill`, ["accounts"]],
   ["POST", "/api/communications", ["accounts"]],
 ];
+/** Lists that belong to some jobs only, also to read. */
+const OWN_LISTS: [string, Job[]][] = [
+  [`${S}/setup`, []], [`${P}/dyehouse`, []], [`${P}/margin`, ["accounts"]], [`${S}/deliveries`, ["dispatch", "accounts"]], [`${S}/deliveries/available`, ["dispatch", "accounts"]], [`${S}/statement`, ["dispatch", "accounts"]], [`${S}/wip`, ["dispatch", "accounts"]],
+  [`${S}/on-time`, ["planner", "dispatch"]], [`${S}/test-limits`, ["quality"]], [`${P}/load-reports`, ["quality"]], [`${P}/batches/loss`, ["planner", "dyemaster", "quality"]],
+];
 /** Routes that hold two jobs' actions. */
 const SPLIT: [string, string, unknown, (typeof JOBS)[number][]][] = [
   ["PATCH", `${P}/batches/${NONE}`, { status: "Running" }, ["machine"]], ["PATCH", `${P}/batches/${NONE}`, { status: "Cancelled" }, ["planner"]],
@@ -95,6 +100,7 @@ async function main() {
       const todo: (() => Promise<void>)[] = [];
       for (const p of partsOf(job).flatMap(j => READS[j])) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} reads ${p}: ${r.status} ${r.body?.error ?? ""}`, r.status !== 403 && r.status < 500); });
       if (!partsOf(job).includes("accounts")) for (const p of ["/api/invoices", "/api/communications", `${S}/rates`, `${S}/claims`, "/api/search?q=a", "/api/org/users", "/api/mobile/receivables/invoices?filter=all", `${S}/r%61tes`, "/api/%69nvoices", `/api/customers/${NONE}`, "/api/ledger/journal/" + NONE, `/api/print/document?kind=ledger&id=${NONE}`]) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} is refused ${p}: ${r.status}`, p.includes("%") ? [403, 404, 405].includes(r.status) : r.status === 403); });   // an encoded address finds nothing
+      for (const [p, by] of OWN_LISTS) if (!anyOf(by, job)) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} is refused ${p}: ${r.status}`, r.status === 403); });
       for (const [m, p, by] of WRITES) todo.push(async () => { const r = await call(job, m, p); check(`${job} ${m} ${p}: ${r.status} ${r.body?.error ?? ""}`, anyOf(by, job) ? r.status !== 403 && r.status < 500 : r.status === 403); });
       for (const [m, p, b, by] of SPLIT) todo.push(async () => { const r = await call(job, m, p, b); check(`${job} ${m} ${p} ${JSON.stringify(b)}: ${r.status} ${r.body?.error ?? ""}`, anyOf(by, job) ? r.status !== 403 && r.status < 500 : r.status === 403); });
       await Promise.all([0, 1, 2].map(async () => { for (let next; (next = todo.shift());) await next(); }));   // three at a time each

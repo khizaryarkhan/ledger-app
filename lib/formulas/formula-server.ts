@@ -50,7 +50,7 @@ function cleanLines(raw: unknown): FormulaLineInput[] {
 function ratioOf(v: unknown): number | null {
   if (v == null || v === "") return null;
   const n = Number(v);
-  if (!(Number.isFinite(n) && n > 0 && n <= 100000)) fail("The medium ratio must be more than zero.");
+  if (!(Number.isFinite(n) && n > 0 && n <= 100000)) fail("The liquor ratio must be more than zero.");
   return roundQty(n);
 }
 

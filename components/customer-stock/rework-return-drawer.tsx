@@ -30,7 +30,7 @@ export function ReworkReturnDrawer({ ret, onFault, onPlan, onPhoto, onVoid, onCl
         <Button variant="ghost" onClick={onClose}>Close</Button>
       </div>}>
       <div className="space-y-6">
-        <dl className="grid grid-cols-4 gap-3 text-[13px]">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
           <Fact label="Gate pass">{ret.gatePassNo ?? "—"}</Fact>
           <Fact label="Received on">{formatDateShort(ret.receivedDate)}</Fact>
           <Fact label="Expected Completion Date">{ret.expectedDate ? formatDateShort(ret.expectedDate) : "Not set"}</Fact>
@@ -41,7 +41,7 @@ export function ReworkReturnDrawer({ ret, onFault, onPlan, onPhoto, onVoid, onCl
         </dl>
         {ret.lines.map(l => (
           <Section key={l.id} title={`${l.itemName}${l.shade ? ` · ${l.shade}` : ""}`}>
-            <dl className="grid grid-cols-4 gap-3 text-[13px]">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
               <Fact label="Lot">{l.lotNo ?? "—"}{l.sourceLotNo ? <span className="text-stone-400"> ({l.sourceLotNo})</span> : null}{l.noOriginal ? <div className="text-[12px] text-stone-400">No original lot</div> : null}</Fact>
               <Fact label="Returned">{fmt.weight(l.weight)} kg{l.rolls ? ` · ${l.rolls} rolls` : ""}</Fact>
               <Fact label="Reason">{l.reason}</Fact>
@@ -49,7 +49,7 @@ export function ReworkReturnDrawer({ ret, onFault, onPlan, onPhoto, onVoid, onCl
             </dl>
             {l.over > 0 && <p className="text-[12px] text-amber-400">{fmt.weight(l.over)} kg more than was delivered{l.overReason ? `: ${l.overReason}` : ""}</p>}
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-[12px] text-stone-300">Whose fault
+              <label className="flex items-center gap-2 text-[12px] text-stone-300">Who caused it
                 <SelectField inset className="h-8 text-[12px] w-auto" value={l.fault} disabled={!live} onChange={e => onFault(l, e.target.value, e.target.value === "exporter" && l.charge)}>
                   {REWORK_FAULTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
                 </SelectField>

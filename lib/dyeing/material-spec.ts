@@ -143,7 +143,7 @@ export function parseSpec(raw: any, lists: Lists): Parsed {
   const type: MaterialType | null = raw?.type === "fabric" || raw?.type === "trim" ? raw.type : null;
   if (!type) return { error: "Pick the type: fabric or trim." };
   const structure = pick(type === "fabric" ? lists.structure : lists.trim, raw?.structure);
-  if (!structure) return { error: type === "fabric" ? "Pick the fabric structure." : "Pick the kind of trim." };
+  if (!structure) return { error: type === "fabric" ? "Pick the construction." : "Pick the kind of trim." };
   const spec: MaterialSpec = { type, structure, ribRatio: null, lycra: null, sizeMm: null, fibres: [], yarns: [], lycraDenier: null };
 
   if (isRib(spec)) {
@@ -159,9 +159,9 @@ export function parseSpec(raw: any, lists: Lists): Parsed {
   if (type === "fabric") {
     const hasElastane = fibres.some(f => f.fibre === "Elastane");
     const answered = typeof raw?.lycra === "boolean";
-    if (!answered && !hasElastane) return { error: "Say whether it has Lycra." };
+    if (!answered && !hasElastane) return { error: "Say whether it has elastane (Lycra)." };
     spec.lycra = hasElastane ? true : (raw.lycra as boolean);
-    if (spec.lycra && shares.length && !hasElastane) return { error: "Lycra is set to Yes, but the percentages have no Elastane." };
+    if (spec.lycra && shares.length && !hasElastane) return { error: "Elastane is set to Yes, but the percentages have none." };
   }
 
   if (!blank(raw?.sizeMm) && hasSize(spec)) {

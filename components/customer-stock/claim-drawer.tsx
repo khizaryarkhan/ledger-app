@@ -63,7 +63,7 @@ export function ClaimDrawer({ claim, onClose, onChanged }: { claim: Claim; onClo
       footer={<div className="flex items-center justify-between gap-3 px-5 py-3"><span className="text-[12px] text-rose-400">{err}</span><Button variant="ghost" onClick={onClose}>Close</Button></div>}>
       <div className="space-y-6">
         <Section title="The loss">
-          <div className="grid grid-cols-4 gap-3 text-[13px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
             <Fact label="Lot" value={<>{claim.sourceLotNo ?? "—"}<div className="text-stone-500 text-[11px]">{claim.lotNo}</div></>} />
             <Fact label="Item" value={claim.itemName ?? "—"} />
             <Fact label="Loaded" value={`${fmt.qty(claim.loadedQty)} ${unit}`} />

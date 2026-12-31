@@ -34,30 +34,31 @@ type Options = {
 const NO_OPTIONS: Options = { weightLimitPct: DEFAULT_WEIGHT_LIMIT_PCT, processes: {}, shades: [], dyeLots: [], orderLines: [], approved: [], gsmTolerancePct: null };
 
 type Line = {
-  orderLineId: string; itemId: string; shadeId: string; processes: string[]; finishes: string[]; pdoNo: string; styleNo: string; exporterRef: string;
+  orderLineId: string; itemId: string; shadeId: string; processes: string[]; finishes: string[]; pdoNo: string; styleNo: string;
   sourceLotNo: string; dyeLotNo: string; expectedDate: string;
   reqGsm: string; reqWidth: string; reqWidthForm: WidthForm; greyGsm: string; greyWidth: string; greyWidthForm: WidthForm;
   rollsGate: string; weightGate: string; method: "total" | "rolls"; rollsReceived: string; weightReceived: string; rolls: string;
-  diffReason: string; diffNote: string; fabricCheck: string; fabricCheckNote: string; descriptor: string; wash: string; altQty: string; altUom: string;
+  diffReason: string; diffNote: string; fabricCheck: string; fabricCheckNote: string;
   /** Everything about the line is shown. An order already says most of it, so its lines open with only what is counted. */
-  more: boolean;
+  more: boolean; /** The optional part of the line is open. */ extra: boolean;
 };
 const blankLine: Line = {
-  orderLineId: "", itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", exporterRef: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
+  orderLineId: "", itemId: "", shadeId: "", processes: [], finishes: [], pdoNo: "", styleNo: "", sourceLotNo: "", dyeLotNo: "", expectedDate: "",
   reqGsm: "", reqWidth: "", reqWidthForm: "open", greyGsm: "", greyWidth: "", greyWidthForm: "open",
   rollsGate: "", weightGate: "", method: "total", rollsReceived: "", weightReceived: "", rolls: "",
-  diffReason: "", diffNote: "", fabricCheck: "", fabricCheckNote: "", descriptor: "", wash: "", altQty: "", altUom: "", more: true,
+  diffReason: "", diffNote: "", fabricCheck: "", fabricCheckNote: "", more: true, extra: false,
 };
 /** An order line nothing was entered for did not come on this truck: it stays on the order and is left off the receipt. */
-const notHere = (l: Line) => !!l.orderLineId && ![l.rollsGate, l.weightGate, l.rollsReceived, l.weightReceived, l.rolls, l.sourceLotNo, l.dyeLotNo, l.descriptor, l.altQty].some(v => v.trim());
+const notHere = (l: Line) => !!l.orderLineId && ![l.rollsGate, l.weightGate, l.rollsReceived, l.weightReceived, l.rolls, l.sourceLotNo, l.dyeLotNo].some(v => v.trim());
 /** A new line copies what describes the one above; what is counted and weighed is always entered. */
-const copyLine = (l: Line): Line => ({ ...l, rollsGate: "", weightGate: "", rollsReceived: "", weightReceived: "", rolls: "", diffReason: "", diffNote: "", fabricCheck: "", fabricCheckNote: "", altQty: "" });
+const copyLine = (l: Line): Line => ({ ...l, rollsGate: "", weightGate: "", rollsReceived: "", weightReceived: "", rolls: "", diffReason: "", diffNote: "", fabricCheck: "", fabricCheckNote: "" });
 
+const orderDate = (o: OpenOrderLine | undefined, receivedDate: string) => (o?.expectedDate && o.expectedDate >= receivedDate ? o.expectedDate : "");
 /** A receiving line that already says what the order says. What is counted and weighed is still entered. A date already past is left for a new one. */
 const fromOrder = (o: OpenOrderLine, receivedDate: string): Line => ({
   ...blankLine, more: false, orderLineId: o.id, itemId: o.itemId, shadeId: o.shadeId, processes: o.processes ?? [], finishes: o.finishes ?? [], pdoNo: o.customerRef ?? "", styleNo: o.styleNo ?? "",
   reqGsm: o.reqGsm == null ? "" : String(o.reqGsm), reqWidth: o.reqWidth == null ? "" : String(o.reqWidth), reqWidthForm: o.reqWidthForm === "tube" ? "tube" : "open",
-  expectedDate: o.expectedDate && o.expectedDate >= receivedDate ? o.expectedDate : "",
+  expectedDate: orderDate(o, receivedDate),
 });
 const orderName = (o: OpenOrderLine) => (o.customerRef ? `${o.customerRef} (${o.orderNo})` : o.orderNo);
 
@@ -162,15 +163,20 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
     if (!here.length) return setErr("Enter the rolls and kg of what arrived. Lines left empty stay on the order.");
     const payload = {
       ...head,
-      lines: here.map(({ l: { more: _more, ...l } }) => ({
-        ...l, expectedDate: l.expectedDate || head.expectedDate,
+      lines: here.map(({ l: { more: _more, extra: _extra, ...l } }) => ({
+        ...l, expectedDate: l.expectedDate || head.expectedDate || orderDate(opts.orderLines.find(o => o.id === l.orderLineId), head.receivedDate),
         reqGsm: num(l.reqGsm), reqWidth: num(l.reqWidth), greyGsm: num(l.greyGsm), greyWidth: num(l.greyWidth),
-        rollsGate: num(l.rollsGate), weightGate: num(l.weightGate), rollsReceived: num(l.rollsReceived), weightReceived: num(l.weightReceived), altQty: num(l.altQty),
+        rollsGate: num(l.rollsGate), weightGate: num(l.weightGate), rollsReceived: num(l.rollsReceived), weightReceived: num(l.weightReceived),
       })),
     };
     const why = receivingError(payload, opts.weightLimitPct);
     // The message counts the lines sent; the person counts the lines on the screen.
-    if (why) return setErr(why.replace(/^Line (\d+)/, (m, n) => (here[Number(n) - 1] ? `Line ${here[Number(n) - 1].no}` : m)));
+    if (why) {
+      // What is wrong may be in the folded part of that line: open it.
+      const at = here[Number(why.match(/^Line (\d+)/)?.[1]) - 1];
+      if (at && !/rolls|weight|fabric or trim|shade/i.test(why)) set(at.no - 1, { extra: true });
+      return setErr(why.replace(/^Line (\d+)/, (m, n) => (here[Number(n) - 1] ? `Line ${here[Number(n) - 1].no}` : m)));
+    }
     setSaving(true); setErr(null);
     try {
       const res = await fetch("/api/customer-stock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -208,7 +214,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
           <Field label="Approval card" hint={scanned ? <span role="status" className={scanned.ok ? "text-emerald-400" : "text-amber-400"}>{scanned.text}</span> : "Scan the QR code, or type the number on the card and press Enter. Each card adds a line. Not needed to receive."}>
             <input className={controlInset} value={scan} disabled={scanning} placeholder="CA-…" onChange={e => setScan(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addCard(scan); } }} />
           </Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <Field label="Customer" required>
               <SelectField inset value={head.partyId} onChange={e => chooseExporter(e.target.value)}>
                 <option value="">Choose…</option>
@@ -223,18 +229,23 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
             </Field>
             <Field label="Customer's gate pass no." required><input className={controlInset} value={head.gatePassNo} onChange={e => setH({ gatePassNo: e.target.value })} /></Field>
             <Field label="Gate pass date" required><input type="date" className={controlInset} value={head.gatePassDate} onChange={e => setH({ gatePassDate: e.target.value })} /></Field>
-            <Field label="Received on" required>
+            <Field label="Received on" required className="col-span-2 sm:col-span-1">
               <div className="flex gap-1.5">
                 <input type="date" aria-label="Received date" className={controlInset} value={head.receivedDate} onChange={e => setH({ receivedDate: e.target.value })} />
                 <input type="time" aria-label="Received time" className={controlInset} value={head.receivedTime} onChange={e => setH({ receivedTime: e.target.value })} />
               </div>
             </Field>
             <Field label="Expected Completion Date"><input type="date" className={controlInset} value={head.expectedDate} onChange={e => setH({ expectedDate: e.target.value })} /></Field>
+          </div>
+          <details className="group">
+            <summary className={`${link} cursor-pointer`}>Vehicle, driver, gate pass photo and remarks</summary>
+            <div className="mt-3 grid grid-cols-2 gap-3">
             <Field label="Vehicle"><input className={controlInset} value={head.vehicle} onChange={e => setH({ vehicle: e.target.value })} /></Field>
             <Field label="Driver"><input className={controlInset} value={head.driver} onChange={e => setH({ driver: e.target.value })} /></Field>
             <Field label="Gate pass photo"><input type="file" accept="image/*,application/pdf" className="text-[12px] text-stone-400" onChange={e => setPhoto(e.target.files?.[0] ?? null)} /></Field>
             <Field label="Remarks"><input className={controlInset} value={head.note} onChange={e => setH({ note: e.target.value })} /></Field>
-          </div>
+            </div>
+          </details>
 
           <div className="space-y-3">
             {lines.map((l, idx) => {
@@ -251,18 +262,18 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                   {!l.more && (
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[13px] font-medium text-stone-100">{itemById.get(l.itemId)?.name ?? "Material"} <span className="text-stone-300">· {opts.shades.find(s => s.id === l.shadeId)?.name ?? "shade"}</span></p>
+                        <p className="text-[13px] font-medium text-stone-100">{itemById.get(l.itemId)?.name ?? "Fabric"} <span className="text-stone-300">· {opts.shades.find(s => s.id === l.shadeId)?.name ?? "shade"}</span></p>
                         <p className="text-[12px] text-stone-400">{[...l.processes, ...l.finishes, l.reqGsm && `${l.reqGsm} gsm`, l.reqWidth && `${l.reqWidth}" ${l.reqWidthForm}`, l.styleNo && `style ${l.styleNo}`].filter(Boolean).join(" · ")}</p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         {notHere(l) && <span className="text-[12px] text-stone-500">Not on this truck: left on the order</span>}
-                        <button type="button" className={link} onClick={() => set(idx, { more: true })}>More details</button>
+                        <button type="button" className={link} onClick={() => set(idx, { more: true, extra: true })}>More details</button>
                       </div>
                     </div>
                   )}
                   {l.more && notHere(l) && <p className="text-[12px] text-stone-500">Not on this truck: left on the order. Enter what arrived to receive it.</p>}
-                  {l.more && <div className="grid grid-cols-4 gap-3">
-                    <Field label={`Line ${idx + 1} material`} required hint={<button type="button" className={link} onClick={() => setNewMaterialFor(idx)}>New material</button>}>
+                  {l.more && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <Field label={`Line ${idx + 1}: fabric or trim`} required className="col-span-2" hint={<button type="button" className={link} onClick={() => setNewMaterialFor(idx)}>New fabric or trim</button>}>
                       <SelectField inset value={l.itemId} onChange={e => choose(idx, { itemId: e.target.value })}>
                         <option value="">Choose…</option>
                         {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
@@ -274,13 +285,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                         {opts.shades.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </SelectField>
                     </Field>
-                    <Field label="Dye lot" hint="Pick or type a new one; can wait">
-                      <input className={controlInset} list={`dye-lots-${idx}`} value={l.dyeLotNo} onChange={e => set(idx, { dyeLotNo: e.target.value })} />
-                      <datalist id={`dye-lots-${idx}`}>{opts.dyeLots.filter(d => d.shadeId === l.shadeId).map(d => <option key={d.no} value={d.no} />)}</datalist>
-                    </Field>
-                    <Field label="Expected Completion Date">
-                      <input type="date" className={controlInset} value={l.expectedDate || head.expectedDate} onChange={e => set(idx, { expectedDate: e.target.value })} />
-                    </Field>
+                    <Field label="Customer's lot no." hint="Written on their rolls"><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
                   </div>}
                   {(() => {
                     const all = l.itemId && l.shadeId ? fits(l) : [];
@@ -301,49 +306,12 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                       </div>
                     );
                   })()}
-                  {l.more && <>
-                  <div className="flex flex-wrap items-center gap-4 text-[12px]">
-                    <span className="text-stone-500">Process, if stated</span>
-                    <ProcessPicker value={l.processes} onChange={v => set(idx, { processes: v })} />
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    <Field label="PDO number"><input className={controlInset} value={l.pdoNo} onChange={e => set(idx, { pdoNo: e.target.value })} /></Field>
-                    <Field label="Style number"><input className={controlInset} value={l.styleNo} onChange={e => set(idx, { styleNo: e.target.value })} /></Field>
-                    <Field label="Customer's reference"><input className={controlInset} value={l.exporterRef} onChange={e => set(idx, { exporterRef: e.target.value })} /></Field>
-                  </div>
-                  <div className="flex flex-wrap gap-4 text-[12px] text-stone-300">
-                    <span className="text-stone-500">Treatments, if stated</span>
-                    {FINISHES.map(x => (
-                      <label key={x} className="flex items-center gap-1.5">
-                        <input type="checkbox" checked={l.finishes.includes(x)} onChange={e => set(idx, { finishes: e.target.checked ? [...l.finishes, x] : l.finishes.filter(y => y !== x) })} />{x}
-                      </label>
-                    ))}
-                  </div>
-                  </>}
-                  {!trim && l.more && (
-                    <>
-                      <div className="grid grid-cols-4 gap-3">
-                        <Field label="Required GSM"><input inputMode="decimal" className={controlInset} value={l.reqGsm} onChange={e => set(idx, { reqGsm: e.target.value })} /></Field>
-                        {widthField("Required width (in)", l.reqWidth, l.reqWidthForm, v => set(idx, { reqWidth: v }), v => set(idx, { reqWidthForm: v }))}
-                        <Field label="Grey GSM"><input inputMode="decimal" className={controlInset} value={l.greyGsm} onChange={e => set(idx, { greyGsm: e.target.value })} /></Field>
-                        {widthField("Grey width (in)", l.greyWidth, l.greyWidthForm, v => set(idx, { greyWidth: v }), v => set(idx, { greyWidthForm: v }))}
-                      </div>
-                      {reach && (
-                        <p className={`text-[12px] ${reach.verdict === "Unlikely" ? "text-rose-400" : reach.verdict === "Borderline" ? "text-amber-400" : "text-stone-400"}`}>
-                          {reach.verdict ? `${reach.verdict}. ` : ""}
-                          {Math.abs(reach.changePct) < 0.05 ? "No length change needed" : `Length must ${reach.changePct < 0 ? "shorten" : "lengthen"} ${fmt.qty(Math.round(Math.abs(reach.changePct) * 10) / 10)}%`}
-                          {reach.lossAssumedZero ? " (weight loss taken as 0: no limits set for this process)." : "."}
-                          {reach.gsmRange ? ` GSM reachable at this width: ${Math.round(reach.gsmRange[0])} to ${Math.round(reach.gsmRange[1])}.` : ""}
-                        </p>
-                      )}
-                    </>
-                  )}
                   {(() => {
                     const a = opts.approved.find(x => x.itemId === l.itemId && x.shadeId === l.shadeId);
                     if (!a || notHere(l)) return null;
                     const off = gsmLooksOff(num(l.greyGsm), a.gsm, opts.gsmTolerancePct);
                     return (
-                      <div className="grid grid-cols-4 gap-3 items-end">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                         <Field label="Does it look like the approved fabric?" className="col-span-2" hint={off ? <span className="text-amber-400">The grey GSM is far from the {fmt.qty(a.gsm!)} the lab tested. Look again.</span> : `${a.approvalNo}${a.gsm ? `, tested at ${fmt.qty(a.gsm)} gsm` : ""}`}>
                           <SelectField inset value={l.fabricCheck} onChange={e => set(idx, { fabricCheck: e.target.value })}><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></SelectField>
                         </Field>
@@ -356,21 +324,21 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                     return last ? <p className="text-[12px] text-stone-400">Last passed test for this fabric and GSM: {fmt.qty(last.gsm)} gsm{last.width ? ` at ${fmt.qty(last.width)}"` : ""} ({last.reportNo}).</p> : null;
                   })()}
                   {!l.more && (
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       <Field label="Customer's lot no."><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
                       <Field label="Dye lot" hint="Pick or type a new one; can wait">
                         <input className={controlInset} list={`dye-lots-${idx}`} value={l.dyeLotNo} onChange={e => set(idx, { dyeLotNo: e.target.value })} />
                         <datalist id={`dye-lots-${idx}`}>{opts.dyeLots.filter(d => d.shadeId === l.shadeId).map(d => <option key={d.no} value={d.no} />)}</datalist>
                       </Field>
-                      <Field label="Expected Completion Date"><input type="date" className={controlInset} value={l.expectedDate || head.expectedDate} onChange={e => set(idx, { expectedDate: e.target.value })} /></Field>
+                      <Field label="Expected Completion Date"><input type="date" className={controlInset} value={l.expectedDate || head.expectedDate || orderDate(opts.orderLines.find(o => o.id === l.orderLineId), head.receivedDate)} onChange={e => set(idx, { expectedDate: e.target.value })} /></Field>
                     </div>
                   )}
-                  <div className="grid grid-cols-5 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <Field label="Rolls on gate pass" required><input inputMode="numeric" className={controlInset} value={l.rollsGate} onChange={e => set(idx, { rollsGate: e.target.value })} /></Field>
                     <Field label="Weight on gate pass (kg)" required><input inputMode="decimal" className={controlInset} value={l.weightGate} onChange={e => set(idx, { weightGate: e.target.value })} /></Field>
-                    <Field label="Received as">
+                    <Field label="How it was weighed">
                       <SelectField inset value={l.method} onChange={e => set(idx, { method: e.target.value as Line["method"] })}>
-                        <option value="total">Total</option><option value="rolls">Roll by roll</option>
+                        <option value="total">All together</option><option value="rolls">Roll by roll</option>
                       </SelectField>
                     </Field>
                     <Field label="Rolls received" required>
@@ -392,22 +360,61 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                     </p>
                   )}
                   {diff?.flagged && (
-                    <div className="grid grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <Field label="Reason" required>
                         <SelectField inset value={l.diffReason} onChange={e => set(idx, { diffReason: e.target.value })}>
                           <option value="">Choose…</option>{DIFF_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                         </SelectField>
                       </Field>
-                      <Field label="Note" required={l.diffReason === "other"} className="col-span-3"><input className={controlInset} value={l.diffNote} onChange={e => set(idx, { diffNote: e.target.value })} /></Field>
+                      <Field label="Note" required={l.diffReason === "other"} className="col-span-2 sm:col-span-3"><input className={controlInset} value={l.diffNote} onChange={e => set(idx, { diffNote: e.target.value })} /></Field>
                     </div>
                   )}
-                  {l.more && <div className="grid grid-cols-5 gap-3">
-                    <Field label="Customer's lot no."><input className={controlInset} value={l.sourceLotNo} onChange={e => set(idx, { sourceLotNo: e.target.value })} /></Field>
-                    <Field label="Description"><input className={controlInset} value={l.descriptor} onChange={e => set(idx, { descriptor: e.target.value })} /></Field>
-                    <Field label="Wash"><input className={controlInset} value={l.wash} onChange={e => set(idx, { wash: e.target.value })} /></Field>
-                    <Field label="Second measure"><input inputMode="decimal" className={controlInset} value={l.altQty} onChange={e => set(idx, { altQty: e.target.value })} /></Field>
-                    <Field label="Its unit" hint="e.g. m"><input className={controlInset} value={l.altUom} onChange={e => set(idx, { altUom: e.target.value })} /></Field>
-                  </div>}
+                  {l.more && <button type="button" aria-expanded={l.extra} className={link} onClick={() => set(idx, { extra: !l.extra })}>{l.extra ? "Hide the rest of the gate pass" : "More on the gate pass: GSM, width, dye method, PDO, style, dye lot, date"}</button>}
+                  {l.more && l.extra && <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Dye lot" hint="Pick or type a new one; can wait">
+                      <input className={controlInset} list={`dye-lots-${idx}`} value={l.dyeLotNo} onChange={e => set(idx, { dyeLotNo: e.target.value })} />
+                      <datalist id={`dye-lots-${idx}`}>{opts.dyeLots.filter(d => d.shadeId === l.shadeId).map(d => <option key={d.no} value={d.no} />)}</datalist>
+                    </Field>
+                    <Field label="Expected Completion Date" hint="If this line has its own">
+                      <input type="date" className={controlInset} value={l.expectedDate || head.expectedDate || orderDate(opts.orderLines.find(o => o.id === l.orderLineId), head.receivedDate)} onChange={e => set(idx, { expectedDate: e.target.value })} />
+                    </Field>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 text-[12px]">
+                    <span className="text-stone-500">Dye method, if the gate pass says it</span>
+                    <ProcessPicker value={l.processes} onChange={v => set(idx, { processes: v })} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="PDO number" hint="As printed on the gate pass"><input className={controlInset} value={l.pdoNo} onChange={e => set(idx, { pdoNo: e.target.value })} /></Field>
+                    <Field label="Style number" hint="As printed on the gate pass"><input className={controlInset} value={l.styleNo} onChange={e => set(idx, { styleNo: e.target.value })} /></Field>
+                  </div>
+                  <div className="flex flex-wrap gap-4 text-[12px] text-stone-300">
+                    <span className="text-stone-500">Finishes, if the gate pass says them</span>
+                    {FINISHES.map(x => (
+                      <label key={x} className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={l.finishes.includes(x)} onChange={e => set(idx, { finishes: e.target.checked ? [...l.finishes, x] : l.finishes.filter(y => y !== x) })} />{x}
+                      </label>
+                    ))}
+                  </div>
+                  </>}
+                  {!trim && l.more && l.extra && (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <Field label="Finished GSM wanted"><input inputMode="decimal" className={controlInset} value={l.reqGsm} onChange={e => set(idx, { reqGsm: e.target.value })} /></Field>
+                        {widthField("Finished width wanted (in)", l.reqWidth, l.reqWidthForm, v => set(idx, { reqWidth: v }), v => set(idx, { reqWidthForm: v }))}
+                        <Field label="Grey GSM now"><input inputMode="decimal" className={controlInset} value={l.greyGsm} onChange={e => set(idx, { greyGsm: e.target.value })} /></Field>
+                        {widthField("Grey width now (in)", l.greyWidth, l.greyWidthForm, v => set(idx, { greyWidth: v }), v => set(idx, { greyWidthForm: v }))}
+                      </div>
+                      {reach && (
+                        <p className={`text-[12px] ${reach.verdict === "Unlikely" ? "text-rose-400" : reach.verdict === "Borderline" ? "text-amber-400" : "text-stone-400"}`}>
+                          {reach.verdict ? `${reach.verdict}. ` : ""}
+                          {Math.abs(reach.changePct) < 0.05 ? "No length change needed" : `Length must ${reach.changePct < 0 ? "shorten" : "lengthen"} ${fmt.qty(Math.round(Math.abs(reach.changePct) * 10) / 10)}%`}
+                          {reach.lossAssumedZero ? " (weight loss taken as 0: no limits set for this process)." : "."}
+                          {reach.gsmRange ? ` GSM reachable at this width: ${Math.round(reach.gsmRange[0])} to ${Math.round(reach.gsmRange[1])}.` : ""}
+                        </p>
+                      )}
+                    </>
+                  )}
                   {lines.length > 1 && (
                     <button type="button" onClick={() => setLines(ls => ls.filter((_, i) => i !== idx))}
                       className="flex items-center gap-1 text-[12px] text-stone-500 hover:text-rose-400"><Trash2 size={13} /> Remove this line</button>

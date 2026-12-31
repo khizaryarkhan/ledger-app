@@ -46,7 +46,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     const mine = dips.filter(d => d.sampleId === s.id), out = mine.filter(d => d.decision === "Pending" && d.sentDate).map(d => d.sentDate!).sort();
     return {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
-    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? "", colourRef: shade ? colourRef(shade) : null, statedFabric: s.statedFabric,
+    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? "", colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, lightSource: shade?.lightSource ?? null, statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
     grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace,
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
@@ -92,7 +92,7 @@ async function checkLinks(orgId: string, partyId: string, shadeId: string | null
 /** `same`: the fabric is not being changed, so one since switched off may still be named. */
 async function customerFabric(orgId: string, itemId: string, same = false) {
   const [item] = await db.select().from(apItems).where(and(eq(apItems.orgId, orgId), eq(apItems.id, itemId))).limit(1);
-  if (!item || (!same && !item.customerMaterial)) return fail("Choose a customer material.");
+  if (!item || (!same && !item.customerMaterial)) return fail("Choose the fabric from Fabrics & Trims.");
   if (!same && item.status === "Inactive") fail(`${item.name} is switched off.`);
   return item;
 }

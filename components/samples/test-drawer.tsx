@@ -77,10 +77,10 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
   return (
     <>
       <Drawer title={subject.kind === "sample" ? `Test ${subject.title}` : `Test lot ${lot?.lotNo ?? ""}`} size="xl" onClose={onClose}
-        subtitle={now.name ? `Recorded as ${now.name}` : subject.kind === "sample" && subject.stated ? `The customer calls it "${subject.stated}"` : "The fabric is not known yet"}
+        subtitle={now.name ? `Recorded as ${now.name}` : subject.kind === "sample" && subject.stated ? `Their paper says "${subject.stated}"` : "The fabric is not known yet"}
         footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save test" saveDisabled={!!lotId && !lot} err={err} />}>
         <div className="space-y-6">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <Field label="Tested on" required><input type="date" className={controlInset} value={f.testDate} onChange={e => set({ testDate: e.target.value })} /></Field>
             <Field label="Tested by"><input className={controlInset} value={f.testedBy} onChange={e => set({ testedBy: e.target.value })} /></Field>
             <Field label="Method" hint="For example burn test"><input className={controlInset} value={f.method} onChange={e => set({ method: e.target.value })} /></Field>
@@ -89,7 +89,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
           <Section title="What the test found" desc="Fill in what was measured. Percentages for every fibre, or for none.">
             <div className="space-y-4">
               <FibreRows rows={fibres} list={fibreList} onChange={setFibres} />
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <Field label="GSM"><input inputMode="decimal" className={controlInset} value={f.gsm} onChange={e => set({ gsm: e.target.value })} /></Field>
                 <Field label="Width (inches)">
                   <div className="flex gap-1.5">

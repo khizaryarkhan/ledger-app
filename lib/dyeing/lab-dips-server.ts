@@ -190,7 +190,7 @@ async function releaseSteps(orgId: string, partyId: string, shadeId: string, cov
 /** Customer materials that may be named on an approval. */
 async function fabricNames(orgId: string, ids: string[]) {
   const rows = ids.length ? await db.select({ id: apItems.id, name: apItems.name }).from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, ids), eq(apItems.customerMaterial, true))) : [];
-  if (rows.length !== new Set(ids).size) fail("Choose the fabrics from your customer materials.");
+  if (rows.length !== new Set(ids).size) fail("Choose the fabrics from Fabrics & Trims.");
   return new Map(rows.map(r => [r.id, r.name]));
 }
 
@@ -287,7 +287,7 @@ export async function listApprovals(orgId: string) {
   const gone = [...new Set(rows.flatMap(r => r.a.withdrawnFabrics ?? []))];
   const goneNames = new Map(gone.length ? (await db.select({ id: apItems.id, name: apItems.name }).from(apItems).where(and(eq(apItems.orgId, orgId), inArray(apItems.id, gone)))).map(i => [i.id, i.name]) : []);
   return rows.map(({ a, partyName, shade, fabric, code: no, version, d, sampleNo }) => ({
-    id: a.id, approvalNo: a.approvalNo, partyId: a.partyId, partyName, shadeId: a.shadeId, shade: shade.name, colourRef: colourRef(shade), itemId: a.itemId, fabric,
+    id: a.id, approvalNo: a.approvalNo, partyId: a.partyId, partyName, shadeId: a.shadeId, shade: shade.name, colour: shade.colour, depth: shade.depth, colourRef: colourRef(shade), itemId: a.itemId, fabric,
     covers: (a.withdrawnOn ? (a.withdrawnFabrics ?? []).map(id => ({ id, name: goneNames.get(id) ?? "" })) : cover.filter(c => c.approvalId === a.id).map(c => ({ id: c.itemId, name: c.name }))).filter(c => c.id !== a.itemId),
     formulaId: a.formulaId, formula: `${no} v${version}`, approvedOn: a.approvedOn, saidBy: d?.saidBy ?? null, swatchPlace: d?.swatchPlace ?? null,
     sampleId: d?.sampleId ?? null, dip: d ? `${sampleNo}, round ${d.round}, option ${d.option}` : null, withdrawnOn: a.withdrawnOn, withdrawnReason: a.withdrawnReason,

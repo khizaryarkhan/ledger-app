@@ -121,9 +121,9 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
   );
 
   return (
-    <Drawer title={item ? `Edit ${item.code || item.name}` : "New customer material"} size="2xl" onClose={onClose}
-      subtitle={item && !was ? `Typed as "${item.name}". Details missing.` : "A kind of goods your customers send you. The name is built from what you pick."}
-      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={mergeInto ? "Merge" : item ? "Save changes" : "Create material"} err={err} />}>
+    <Drawer title={item ? `Edit ${item.code || item.name}` : "New fabric or trim"} size="2xl" onClose={onClose}
+      subtitle={item && !was ? `Typed as "${item.name}". Details missing.` : "Pick what it is made of. The name writes itself."}
+      footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={mergeInto ? "Merge" : item ? "Save changes" : "Save"} err={err} />}>
       <div className="space-y-6">
         <div className="rounded-lg border border-stone-700 px-3 py-2.5">
           <div className="text-[11px] text-stone-500">Name</div>
@@ -143,7 +143,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
           </div>
         )}
 
-        <Section title="Identity">
+        <Section title="What it is">
           <div className="grid grid-cols-[auto_minmax(0,2fr)_minmax(0,1fr)_auto] items-start gap-x-4">
             <Field label="Type" required>
               <div className="flex gap-2">
@@ -152,7 +152,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
                 ))}
               </div>
             </Field>
-            <Field label={type === "fabric" ? "Structure" : "Kind of trim"} required>
+            <Field label={type === "fabric" ? "Construction" : "Kind of trim"} required>
               <SelectField inset value={structure} onChange={e => pickOr(type === "fabric" ? "structure" : "trim", e.target.value, setStructure)}>
                 <option value="">Select…</option>
                 {lists[type === "fabric" ? "structure" : "trim"].map(v => <option key={v} value={v}>{v}</option>)}
@@ -176,7 +176,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
             )}
             </div>
             {type === "fabric" && (
-              <Field label="Lycra" required>
+              <Field label="Elastane (Lycra)" required>
                 <div className="flex gap-2">
                   <button type="button" className={chip(lycra === true)} onClick={() => setLycra(true)}>Yes</button>
                   <button type="button" className={chip(lycra === false)} onClick={() => setLycra(false)}>No</button>
@@ -186,7 +186,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
           </div>
         </Section>
 
-        <Section title="Fibre" desc="Optional. Give percentages for every fibre or for none.">
+        <Section title="Fibre content" desc="Optional. Percentages add up to 100, or leave them all out.">
           <FibreRows rows={fibres} list={lists.fibre} onChange={setFibres}>
             <button type="button" className={textBtn} onClick={() => setAdding({ list: "fibre", value: "" })}>New fibre…</button>
           </FibreRows>
@@ -196,7 +196,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
           <div className="space-y-2">
             {!!yarns.length && (
               <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_2rem] items-center gap-2 text-[11px] text-stone-500">
-                <span>Count</span><span>System</span><span>Ply</span><span>{hasPositions(shape) ? "Position" : ""}</span><span>Spinning</span><span>Style</span>
+                <span>Count</span><span>Count system</span><span>Ply</span><span>{hasPositions(shape) ? "Position" : ""}</span><span>Spinning</span><span>Look</span>
               </div>
             )}
             {yarns.map((y, i) => {
@@ -213,14 +213,14 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
                   {usesPly(y.system as CountSystem) ? <SelectField inset aria-label="Ply" value={y.ply} onChange={e => setYarn(i, { ply: e.target.value })}>{[1, 2, 3].map(p => <option key={p} value={p}>{p} ply</option>)}</SelectField> : <span />}
                   {hasPositions(shape) ? <SelectField inset aria-label="Where it sits" value={y.position} onChange={e => setYarn(i, { position: e.target.value })}><option value="">—</option>{POSITIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField> : <span />}
                   <SelectField inset aria-label="Spinning" value={y.spinning} onChange={e => setYarn(i, { spinning: e.target.value })}><option value="">—</option>{SPINNING.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
-                  <SelectField inset aria-label="Style" value={y.style} onChange={e => setYarn(i, { style: e.target.value })}><option value="">—</option>{STYLES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
+                  <SelectField inset aria-label="Look" value={y.style} onChange={e => setYarn(i, { style: e.target.value })}><option value="">—</option>{STYLES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
                   {remove("Remove yarn", () => setYarns(r => r.filter((_, x) => x !== i)))}
                 </div>
               );
             })}
             <button type="button" className={textBtn} onClick={() => setYarns(y => [...y, blankYarn()])}><Plus size={13} /> Add yarn</button>
             {lycra === true && (
-              <Field label="Lycra yarn" className="max-w-[12rem]">
+              <Field label="Elastane yarn (denier)" className="max-w-[12rem]">
                 <SelectField inset value={lycraDenier} onChange={e => pickOr("lycraDenier", e.target.value, setLycraDenier)}>
                   <option value="">Not known</option>
                   {lists.lycraDenier.map(v => <option key={v} value={v}>{v}D</option>)}
@@ -231,9 +231,9 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
           </div>
         </Section>
 
-        <Section title="Also known as" desc="Names the mill or a customer uses. For search only.">
+        <Section title="Search words" desc="Optional. Other names people search for, such as a mill code. They never print.">
           <div className="flex gap-2">
-            <input className={controlInset} aria-label="Also known as" value={alias} onChange={e => setAlias(e.target.value)}
+            <input className={controlInset} aria-label="Search words" value={alias} onChange={e => setAlias(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addAlias(); } }} />
             <button type="button" className={chip(false)} onClick={addAlias}>Add</button>
           </div>

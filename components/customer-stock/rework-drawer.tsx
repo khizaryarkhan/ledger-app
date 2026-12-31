@@ -103,7 +103,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
     <Drawer title="Goods returned for rework" size="2xl" subtitle="Goes back on the lot it left from. No cost, nothing on your books." onClose={onClose}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Record return" err={err} />}>
       <div className="space-y-5">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Field label="Customer" required>
             <SelectField inset value={head.partyId} onChange={e => { setH({ partyId: e.target.value }); setLines(ls => ls.map(l => ({ ...l, found: null, lot: null, deliveryLineId: "", shadeId: "" }))); }}>
               <option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -114,7 +114,7 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
           <Field label="Received on" required><input type="date" className={controlInset} value={head.receivedDate} onChange={e => setH({ receivedDate: e.target.value })} /></Field>
           <Field label="Expected Completion Date"><input type="date" className={controlInset} value={head.expectedDate} onChange={e => setH({ expectedDate: e.target.value })} /></Field>
           <Field label="Gate pass photo"><input type="file" accept="image/*,application/pdf" className="text-[12px] text-stone-400" onChange={e => setPhoto(e.target.files?.[0] ?? null)} /></Field>
-          <Field label="Remarks" className="col-span-3"><input className={controlInset} value={head.note} onChange={e => setH({ note: e.target.value })} /></Field>
+          <Field label="Remarks" className="col-span-2 sm:col-span-3"><input className={controlInset} value={head.note} onChange={e => setH({ note: e.target.value })} /></Field>
         </div>
 
         {lines.map((l, i) => {
@@ -131,9 +131,9 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                 </label>
               </div>
               {l.noOriginal ? (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <Field label="Lot number" required><input className={controlInset} value={l.typedLotNo} onChange={e => set(i, { typedLotNo: e.target.value })} /></Field>
-                  <Field label="Material" required>
+                  <Field label="Fabric or trim" required>
                     <SelectField inset value={l.itemId} onChange={e => set(i, { itemId: e.target.value })}>
                       <option value="">Choose…</option>{items.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </SelectField>
@@ -179,13 +179,13 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                   )}
                 </>
               )}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <Field label="Reason" required>
                   <SelectField inset value={l.reason} onChange={e => set(i, { reason: e.target.value })}>
                     <option value="">Choose…</option>{reasons.map(r => <option key={r} value={r}>{r}</option>)}
                   </SelectField>
                 </Field>
-                <Field label="Whose fault">
+                <Field label="Who caused it">
                   <SelectField inset value={l.fault} onChange={e => set(i, { fault: e.target.value })}>
                     {REWORK_FAULTS.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
                   </SelectField>
@@ -196,12 +196,12 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                   </SelectField>
                 </Field>
               </div>
-              <div className="grid grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <Field label="Rolls on gate pass" required><input inputMode="numeric" className={controlInset} value={l.rollsGate} onChange={e => set(i, { rollsGate: e.target.value })} /></Field>
                 <Field label="Weight on gate pass (kg)" required><input inputMode="decimal" className={controlInset} value={l.weightGate} onChange={e => set(i, { weightGate: e.target.value })} /></Field>
-                <Field label="Received as">
+                <Field label="How it was weighed">
                   <SelectField inset value={l.method} onChange={e => set(i, { method: e.target.value as Line["method"] })}>
-                    <option value="total">Total</option><option value="rolls">Roll by roll</option>
+                    <option value="total">All together</option><option value="rolls">Roll by roll</option>
                   </SelectField>
                 </Field>
                 <Field label="Rolls received" required><input inputMode="numeric" className={controlInset} readOnly={l.method === "rolls"} value={l.method === "rolls" ? String(f.rollsReceived) : l.rollsReceived} onChange={e => set(i, { rollsReceived: e.target.value })} /></Field>
@@ -213,13 +213,13 @@ export function ReworkDrawer({ onClose, onDone }: { onClose: () => void; onDone:
                 </Field>
               )}
               {diff?.flagged && (
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <Field label={`Difference ${fmt.qty(diff.kg)} kg: reason`} required>
                     <SelectField inset value={l.diffReason} onChange={e => set(i, { diffReason: e.target.value })}>
                       <option value="">Choose…</option>{DIFF_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                     </SelectField>
                   </Field>
-                  <Field label="Note" required={l.diffReason === "other"} className="col-span-3"><input className={controlInset} value={l.diffNote} onChange={e => set(i, { diffNote: e.target.value })} /></Field>
+                  <Field label="Note" required={l.diffReason === "other"} className="col-span-2 sm:col-span-3"><input className={controlInset} value={l.diffNote} onChange={e => set(i, { diffNote: e.target.value })} /></Field>
                 </div>
               )}
               {over > 0 && (

@@ -11,6 +11,8 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import { Button, Toast } from "@/components/ui";
 import { ListPage, ListPageHeader } from "@/components/list-view";
+import { SetupCard } from "@/components/dyeing-setup/card";
+import { ShadeDot } from "@/components/shade-name";
 import { useJob } from "@/components/use-job";
 import { useData } from "@/components/data-provider";
 import { useJobActions } from "@/components/jobs/actions";
@@ -118,6 +120,7 @@ export function MyWork() {
       </nav>}
       {err && <p role="alert" className="px-6 py-2 text-[13px] text-rose-400">{err}</p>}
       <div className="flex-1 overflow-y-auto px-6 py-4">
+        {!locked && <SetupCard />}
         {!data || !loaded ? (!err && <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-stone-500"><Loader2 size={15} className="animate-spin" /> Loading…</div>)
           : mine.length === 0 ? (
             <div className="py-10 text-center">
@@ -130,7 +133,7 @@ export function MyWork() {
               {mine.map(t => (
                 <li key={t.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                   <div className="min-w-0 flex-1 basis-[320px]">
-                    <p className="text-[15px] font-semibold text-stone-100">{t.title}</p>
+                    <p className="flex items-center gap-2 text-[15px] font-semibold text-stone-100">{t.tone?.colour && <ShadeDot colour={t.tone.colour} depth={t.tone.depth} size={16} />}{t.title}</p>
                     <p className="text-[13px] text-stone-400">{roles.length > 1 && <span className="text-stone-200">{WORK_ROLE_INFO[t.role].label}: </span>}{t.detail}</p>
                   </div>
                   <p className={`w-32 text-[13px] ${DATE[t.state]}`}>

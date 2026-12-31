@@ -51,7 +51,7 @@ export function readDip(raw: Raw): { dip: DipInput } | { error: string } {
     step: cleanText(l?.step, 64) || null, sortOrder: i, stockPct: given(l?.stockPct) ? Number(l.stockPct) : null,
   }));
   const wrong = lineErrors(lines, { mediumRatio: ratio });
-  if (wrong.length) return { error: wrong[0].replace("the formula's medium ratio", "the liquor ratio") };
+  if (wrong.length) return { error: wrong[0].replace("the formula's liquor ratio", "the liquor ratio") };
   const weak = lines.findIndex(l => l.stockPct !== null && !(l.stockPct > 0 && l.stockPct <= 100));
   if (weak >= 0) return { error: `Line ${weak + 1}: the solution strength is a percentage above 0 and up to 100.` };
   const sentDate = text(raw?.sentDate);
