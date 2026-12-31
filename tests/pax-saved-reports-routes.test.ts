@@ -99,7 +99,7 @@ describe("refresh", () => {
     mocks.requireOrg.mockResolvedValue(session("u1"));
     const r = await get();
     expect(r.status).toBe(200);
-    expect(mocks.runAnalyzeQuery).toHaveBeenCalledWith({ orgId: "org-1", role: "rep", repId: "rep-9" }, { dataset: "receivables", groupBy: "customer", asOf: "2026-12-17" });
+    expect(mocks.runAnalyzeQuery).toHaveBeenCalledWith({ orgId: "org-1", role: "rep", repId: "rep-9", custom: null }, { dataset: "receivables", groupBy: "customer", asOf: "2026-12-17" });
   });
   it("another person's report, or another organisation's, is not found and runs nothing", async () => {
     mocks.requireOrg.mockResolvedValue(session("someone-else"));
