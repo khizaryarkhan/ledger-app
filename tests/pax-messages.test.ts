@@ -108,6 +108,11 @@ describe("asked in the chat", () => {
 });
 
 describe("who gets it", () => {
+  it("someone who can never be sent one is told so, and is not given a form", () => {
+    const chat = src("app/api/pax-console/chat/route.ts"), offer = chat.slice(chat.indexOf("env.offerMessage ="));
+    expect(offer.indexOf("liveCaller(orgId!, userId)")).toBeGreaterThan(0); expect(offer.indexOf("liveCaller(orgId!, userId)")).toBeLessThan(offer.indexOf("readOffer("));
+    expect(src("components/pax/messages.tsx")).toContain("got.email ?"); expect(src("lib/pax/messages-server.ts")).toContain("fail(ONLY_MEMBERS)");
+  });
   const server = src("lib/pax/messages-server.ts");
   it("only the person who asked, with the access of that moment, claimed before it is sent", () => {
     for (const s of ["to: me.email", "to: to.email", "await who(r.ownerUserId)", "claimed = (await db.update", "await who(userId)", "lt(paxSavedReports.lastSentOn, at.day)", "eq(paxAlerts.rev, a.rev)"]) expect(server, s).toContain(s);

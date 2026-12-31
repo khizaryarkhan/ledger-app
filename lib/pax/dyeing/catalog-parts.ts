@@ -14,6 +14,8 @@ export type Dataset = {
   /** The screen is an admin's alone. */
   adminOnly?: boolean;
   dims: Record<string, string>; measures: Record<string, Measure>; defaults: string[];
+  /** The figure a chart opens on, where that is not the first one: a rate, not the count it is worked out from. */
+  headline?: string;
   /** Extra columns shown when records are listed one by one. */
   record?: { key: string; label: string; kind: "text" | "date" }[];
 };

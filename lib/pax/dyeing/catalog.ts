@@ -95,7 +95,7 @@ export const DATASETS = {
       judged: n("Judged", "judged", "right + missed"), right: n("Right", "right", "right first time"), missed: n("Missed", "missed", "dyed again or failed a check"), waiting: n("Waiting", "waiting", "on hold"),
       rft_pct: pct("Right first time %", "right", "judged", "right / judged"),
     },
-    defaults: ["judged", "right", "missed", "rft_pct"],
+    defaults: ["judged", "right", "missed", "rft_pct"], headline: "rft_pct",
   },
   checks: {
     label: "Inspection results", agent: "quality", screen: "/api/production/load-reports", time: "period",

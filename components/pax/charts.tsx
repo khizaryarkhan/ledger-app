@@ -3,6 +3,7 @@
 /** The charts of a PAX report. One measure at a time, one axis, the same colour for the same name; every chart has its table a click away. */
 
 import { useState, type ReactNode } from "react";
+import { datasetOf } from "@/lib/pax/dyeing/catalog";
 import type { Column, Report } from "@/lib/pax/dyeing/engine";
 import { shown } from "@/components/pax/format";
 
@@ -111,6 +112,12 @@ export function Pie({ r, m, onPick }: { r: Report; m: number; onPick: (row: numb
       <ul className="space-y-1 text-[13px] text-stone-200">{rows.map((x, i) => <li key={x.name} className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: colour(i) }} /><span className="flex-1">{x.name}</span><b className="tabular-nums">{shown(x.value, c)}</b><span className="w-14 text-right tabular-nums text-stone-400">{((x.value / total) * 100).toFixed(1)} %</span></li>)}</ul>
     </div>
   );
+}
+
+/** The figure a card opens on: the one the report is named after, unless the chart that was asked for cannot draw it. */
+export function openingFigure(r: Report, figures: Column[]): Column | undefined {
+  const head = figures.find(c => c.key === datasetOf(r.request.dataset).headline);
+  return head && (r.view === "table" || r.view === "kpi" || chartsFor(r, head).includes(r.view)) ? head : figures[0];
 }
 
 /** Which charts make sense for this measure: a share needs parts that add up, and different units cannot share an axis. */

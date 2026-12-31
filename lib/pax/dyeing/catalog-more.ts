@@ -103,7 +103,7 @@ export const MORE_DATASETS = {
     what: "Per dye lot: last delivery on or before its Expected Completion Date. Lots waiting for the customer's lab dip answer are not judged. from and to filter by that expected date.",
     dims: { customer: "Customer", shade: "Shade", result: "Result", month: "Month", week: "Week" },
     measures: { judged: n("Judged", "judged", "on time, late or overdue"), on_time: n("On time", "onTime", "delivered in full by the date"), on_time_pct: pct("On time %", "onTime", "judged", "on time / judged"), lots: n("Dye lots", "lots", "all dye lots, also those not due yet") },
-    defaults: ["judged", "on_time", "on_time_pct"], record: [{ key: "due", label: "Expected", kind: "date" }, { key: "final", label: "Last delivery", kind: "date" }, { key: "late", label: "Days late", kind: "text" }],
+    defaults: ["judged", "on_time", "on_time_pct"], headline: "on_time_pct", record: [{ key: "due", label: "Expected", kind: "date" }, { key: "final", label: "Last delivery", kind: "date" }, { key: "late", label: "Days late", kind: "text" }],
   },
   orders: {
     label: "Customer orders", agent: "dispatch", screen: "/api/customer-stock/orders", time: "due",

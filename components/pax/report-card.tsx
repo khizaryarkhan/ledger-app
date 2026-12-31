@@ -11,7 +11,7 @@ import { BarChart3, ChevronDown, LineChart, Loader2, PieChart, RefreshCw, Table2
 import { useData } from "@/components/data-provider";
 import { ReportExportMenu } from "@/components/report-export-menu";
 import { SaveReportCard } from "@/components/pax-saved-reports";
-import { Bars, Line, Pie, chartsFor, pairOf } from "@/components/pax/charts";
+import { Bars, Line, Pie, chartsFor, openingFigure, pairOf } from "@/components/pax/charts";
 import { exportOf } from "@/components/pax/export";
 import { shown } from "@/components/pax/format";
 import { formatDateShort, localToday } from "@/lib/format";
@@ -56,7 +56,7 @@ export function PaxReport({ request, report, askedAt, onSaved }: { request: Repo
     </div>
   );
 
-  const figures = r.columns.filter(c => RIGHT.has(c.kind) && !["before", "change", "change_pct"].includes(c.key)), one = figures.find(c => c.key === measure) ?? figures[0];
+  const figures = r.columns.filter(c => RIGHT.has(c.kind) && !["before", "change", "change_pct"].includes(c.key)), one = figures.find(c => c.key === measure) ?? openingFigure(r, figures);
   const charts = one ? chartsFor(r, one) : [], now: View = view ?? r.view, kpi = now === "kpi" && r.rows.length === 1, pick = charts.includes(now as "bar") ? now : "table", m = one ? r.columns.indexOf(one) : 0;
   async function open(row: number) {
     const x = r!.rows[row];

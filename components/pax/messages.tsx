@@ -7,7 +7,7 @@ import { BellRing, Check, Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
 import { formatDateShort } from "@/lib/format";
-import { ALERTS, SEND_HOURS, WEEKDAYS, sayWhen, type AlertKind, type When } from "@/lib/pax/messages";
+import { ALERTS, ONLY_MEMBERS, SEND_HOURS, WEEKDAYS, sayWhen, type AlertKind, type When } from "@/lib/pax/messages";
 import type { MessageOffer } from "@/lib/pax/dyeing/message-tool";
 
 export type Schedule = When & { timeZone: string | null; lastSentOn: string | null; note: string | null };
@@ -107,7 +107,7 @@ export function AlertsPanel() {
           <p className="mt-1 text-[13px] text-stone-400">Be told by email{got?.email ? ` at ${got.email}` : ""} when something starts to go wrong. You are told once, not again while it lasts. Checked every hour from 6:00 to 21:00, your time.</p>
         </div>
         {err && <p role="alert" className="text-[13px] text-red-400">{err}</p>}
-        {!got ? !err && <Loader2 size={14} className="animate-spin text-stone-500" /> : !got.alerts.length && <p className="text-[13px] text-stone-500">None of the alerts are part of your access.</p>}
+        {!got ? !err && <Loader2 size={14} className="animate-spin text-stone-500" /> : !got.alerts.length && <p className="text-[13px] text-stone-400">{got.email ? "None of the alerts are part of your access." : ONLY_MEMBERS}</p>}
         <ul className="space-y-2">
           {got?.alerts.map(a => { const info = ALERTS[a.kind], was = String(a.threshold ?? info.limit?.start ?? ""), t = typed[a.kind] ?? was; return (
             <li key={a.kind} className={`flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 ${a.on ? "border-sky-500/40 bg-sky-500/5" : "border-stone-800 bg-stone-900/50"}`}>

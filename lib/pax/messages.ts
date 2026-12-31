@@ -11,6 +11,8 @@ import type { Report } from "@/lib/pax/dyeing/engine";
 import { esc, formatCell } from "@/lib/reports/export-html";
 import type { ColumnKind, ReportExportModel } from "@/lib/reports/export-model";
 
+/** Said wherever someone asks for a message they can never be sent, such as platform staff looking in from outside. */
+export const ONLY_MEMBERS = "Emails and alerts are only for people who belong to this organisation and may change things in it. An admin can add you as a user here.";
 export const SEND_HOURS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 /** A run that was missed is made up for a few hours; after that the moment is over. */

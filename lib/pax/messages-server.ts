@@ -18,7 +18,7 @@ import { roleAllows } from "@/lib/roles";
 import { memberRole } from "@/lib/roles-server";
 import { runAnalyzeQuery } from "@/lib/pax/analyze-run";
 import { datasetRefusal, runReport, type Caller } from "@/lib/pax/dyeing/run-server";
-import { ALERTS, ALERT_FROM, ALERT_INPUT, ALERT_KINDS, ALERT_TO, SEND_WHEN, alertEmail, booksModel, isSendTime, lateProblems, outProblems, overProblems, reportEmail, rftProblems, whatIsNew, type AlertKind, type Problem, type SendWhen, type Told } from "@/lib/pax/messages";
+import { ALERTS, ALERT_FROM, ALERT_INPUT, ALERT_KINDS, ALERT_TO, ONLY_MEMBERS, SEND_WHEN, alertEmail, booksModel, isSendTime, lateProblems, outProblems, overProblems, reportEmail, rftProblems, whatIsNew, type AlertKind, type Problem, type SendWhen, type Told } from "@/lib/pax/messages";
 import { parseStoredDefinition, resolveBody, resolveReport } from "@/lib/pax/saved-reports";
 import { isOrgBlocked } from "@/lib/subscription-block";
 import { getAppUrl, sendSystemEmail } from "@/lib/system-mailer";
@@ -50,7 +50,7 @@ export async function liveCaller(orgId: string, userId: string): Promise<Live | 
 // ── a report on a schedule ──
 
 /** Refused when it is set up, not found out on Monday. */
-export async function mustReach(orgId: string, userId: string): Promise<void> { if (!await liveCaller(orgId, userId)) fail("Emails from PAX Intelligence are only for people who belong to this organisation and may change things in it."); }
+export async function mustReach(orgId: string, userId: string): Promise<void> { if (!await liveCaller(orgId, userId)) fail(ONLY_MEMBERS); }
 
 export function parseWhen(raw: unknown): SendWhen {
   const p = SEND_WHEN.safeParse(raw);

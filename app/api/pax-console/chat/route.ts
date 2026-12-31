@@ -47,7 +47,8 @@ import { keepTraceable } from "@/lib/pax/dyeing/figures";
 import type { Outcome } from "@/lib/pax/dyeing/changes";
 import { isPreparedRoute } from "@/lib/pax/dyeing/changes";
 import { readOffer } from "@/lib/pax/dyeing/message-tool";
-import { myAlerts } from "@/lib/pax/messages-server";
+import { ONLY_MEMBERS } from "@/lib/pax/messages";
+import { liveCaller, myAlerts } from "@/lib/pax/messages-server";
 import { askAgents, missingParts, type AgentAnswer } from "@/lib/pax/dyeing/orchestrate";
 import { plausibleToday } from "@/lib/pax/saved-reports";
 
@@ -284,6 +285,8 @@ export async function POST(req: NextRequest) {
             return data && typeof data.ok === "boolean" ? data as Outcome : { ok: false, error: String(data?.error ?? "The change could not be worked out. Try again.") };
           };
           env.offerMessage = async (args) => {
+            // No form that its own button would refuse.
+            if (!await liveCaller(orgId!, userId)) return { ok: false, text: `Refused: tell the user this and offer nothing else to set up. ${ONLY_MEMBERS}` };
             const may = args.what === "alert" ? (await myAlerts(orgId!, userId)).alerts.filter((a) => a.may).map((a) => a.kind) : [];
             const got = readOffer(args, shown, askedOn.get(shown[shown.length - 1]) ?? day, may);
             if (got.ok) send({ type: "message_offer", offer: got.offer });
