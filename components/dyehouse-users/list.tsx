@@ -14,7 +14,7 @@ import { askConfirm } from "@/lib/dialogs";
 import { switchToUser } from "@/lib/switch-to";
 import { matches } from "@/lib/dyeing/batch-list";
 import { ACCESS_INFO, accessOf } from "@/lib/dyeing/user-access";
-import { WORK_ROLES, WORK_ROLE_INFO, isWorkRole, type WorkRole } from "@/lib/dyeing/work-roles";
+import { WORK_ROLES, WORK_ROLE_INFO, jobsFrom, jobsLabel, type WorkRole } from "@/lib/dyeing/work-roles";
 
 export interface DyehouseUser {
   id: string; name: string; email: string; role: string; status: string;
@@ -27,7 +27,7 @@ type Open = { user: DyehouseUser | null; tab?: UserTab; job?: WorkRole };
 
 const OTHER_ROLE: Record<string, string> = { rep: "Collector", employee: "Timesheet only" };
 export const accessLabel = (u: DyehouseUser) => { const a = accessOf(u); return a ? ACCESS_INFO[a].label : u.roleName ?? OTHER_ROLE[u.role] ?? u.role; };
-const jobLabel = (u: DyehouseUser) => (isWorkRole(u.workRole) ? WORK_ROLE_INFO[u.workRole].label : "Not set");
+const jobLabel = (u: DyehouseUser) => jobsLabel(jobsFrom(u.workRole)) || "Not set";
 
 export function DyehouseUsers() {
   const { data: session, update } = useSession();
@@ -73,7 +73,7 @@ export function DyehouseUsers() {
   const found = useMemo(() => (users ?? []).filter(u => matches(q, [u.name, u.email, u.department, jobLabel(u), accessLabel(u)])), [users, q]);
   const shown = useMemo(() => found.filter(u => tab === "all" || u.status === tab), [found, tab]);
   const uncovered = useMemo(() => {
-    const done = new Set((users ?? []).filter(u => u.status === "Active").map(u => u.workRole));
+    const done = new Set((users ?? []).filter(u => u.status === "Active").flatMap(u => jobsFrom(u.workRole)));
     return WORK_ROLES.filter(r => !done.has(r));
   }, [users]);
   const COLS = useMemo<ListColumn<DyehouseUser>[]>(() => [
@@ -125,7 +125,7 @@ export function DyehouseUsers() {
                         <button type="button" onClick={() => edit()} className="text-left text-stone-100 hover:text-sky-400 hover:underline">{u.name}</button>{own && <span className="text-stone-500"> (you)</span>}
                         <div className="text-[11px] text-stone-500">{u.email}</div>
                       </td>
-                      <td className={`px-2 py-2 ${isWorkRole(u.workRole) ? "text-stone-200" : "text-stone-500"}`}>{jobLabel(u)}</td>
+                      <td className={`px-2 py-2 ${u.workRole ? "text-stone-200" : "text-stone-500"}`}>{jobLabel(u)}</td>
                       <td className="px-2 py-2 text-stone-300">{accessLabel(u)}</td>
                       <td className="px-2 py-2 text-stone-300">{u.department || "—"}</td>
                       <td className="px-2 py-2"><span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${active ? "border-emerald-800/50 text-emerald-400 bg-emerald-500/10" : "border-stone-700 text-stone-500"}`}>{u.status}</span></td>

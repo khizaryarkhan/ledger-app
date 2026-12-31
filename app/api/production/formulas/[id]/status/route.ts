@@ -13,7 +13,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!isAdminRole(role) && job !== "lab") return bad("Formulas are managed by the lab and admins.", 403);
+  if (!isAdminRole(role) && !job?.includes("lab")) return bad("Formulas are managed by the lab and admins.", 403);
   const body = await readJson(req);
   return run("status", () => setFormulaStatus(orgId!, params.id, String(body?.status ?? ""), (session?.user as any)?.id ?? null));
 }

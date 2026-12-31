@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { adminOr, DUTIES, dutiesFor, holds, jobMayOpen, jobOfPreset, jobRequestRefusal, paperRefusal, refusal, type Duty } from "@/lib/dyeing/job-duties";
+import { adminOr, DUTIES, dutiesFor, holds, jobMayOpen, jobsOfPreset, jobRequestRefusal, paperRefusal, refusal, type Duty } from "@/lib/dyeing/job-duties";
 import { factsFor, workTasks, type WorkFacts } from "@/lib/dyeing/my-work";
 import { JOB_MODULES, jobPreset } from "@/lib/dyeing/user-access";
 import { withoutCosts } from "@/lib/dyeing/reports";
@@ -72,8 +72,8 @@ describe("each job does its own work and not the next person's", () => {
   it("does not narrow an admin, a manager or a hand-made role", () => {
     expect(jobRequestRefusal(null, "POST", S)).toBeNull();
     for (const d of Object.keys(DUTIES) as Duty[]) expect(holds(null, d)).toBe(true);
-    expect(jobOfPreset(jobPreset("lab"))).toBe("lab");
-    for (const p of [null, "", "lab", "dyehouse:boss"]) expect(jobOfPreset(p)).toBeNull();
+    expect(jobsOfPreset(jobPreset("lab"))).toEqual(["lab"]);
+    for (const p of [null, "", "lab"]) expect(jobsOfPreset(p)).toBeNull();
   });
   it("gives every duty that is not set-up to a job", () => {
     for (const [d, x] of Object.entries(DUTIES)) if (d !== "setup") expect(x.jobs.length, d).toBeGreaterThan(0);
@@ -112,9 +112,9 @@ describe("My Work", () => {
   });
   it("shows no other job's tab to someone held to one job", () => {
     const src = read("components/my-work.tsx");
-    expect(src).toContain("const role: WorkRole = locked ??");
-    expect(src).toContain("const showJobs = !locked &&");
-    expect(src).toMatch(/showJobs && <nav aria-label="Whose work"/);
+    expect(src).toContain("const picked = chosen && (!locked || locked.includes(chosen)) ? chosen : null;");
+    expect(src).toContain("const everyList = !locked &&");
+    expect(src).toContain("everyList ? WORK_ROLES : own.length > 1 ? own : NO_JOBS");
     expect(read("app/api/customer-stock/my-work/route.ts")).toContain("factsFor(all.facts, job)");
   });
 });
@@ -138,7 +138,7 @@ describe("the server decides", () => {
   });
   it("takes the job from the role held, never from the job that tidies the menu", () => {
     for (const f of ["lib/api.ts", "lib/roles-server.ts", "lib/dyeing/job-duties.ts"]) expect(read(f), f).not.toMatch(/\.workRole|work_role/);
-    expect(read("lib/roles-server.ts")).toContain("job: jobOfPreset(r.preset)");
+    expect(read("lib/roles-server.ts")).toContain("job: jobsOfPreset(r.preset)");
   });
   it("splits the routes that hold two jobs' actions", () => {
     for (const f of ["production/batches/[id]", "production/batches/[id]/finishing", "customer-stock/dye-lots/[id]", "customer-stock/orders/[id]"]) {
@@ -169,5 +169,33 @@ describe("shared parts of the app", () => {
     expect(adminOr("company_user", "buyer", "bill")).toBe(false);
     expect(adminOr("company_user", null, "buy")).toBe(false);
     expect(adminOr("company_admin", null, "buy")).toBe(true);
+  });
+});
+
+describe("one person with several jobs", () => {
+  const requests = [...changes.map(c => [c.m, c.path] as const), ...["/api/invoices", "/api/customer-stock/rates", "/api/customer-stock", "/api/parties/suppliers", "/api/accounting/tax-rates", "/api/search"].map(p => ["GET", p] as const)];
+  it("may do exactly what any one of them may do, for every pair of jobs", () => {
+    const wrong: string[] = [];
+    for (const a of locked) for (const b of locked) if (a < b) for (const [m, p] of requests) {
+      if ((jobRequestRefusal([a, b], m, p) === null) !== (!no(a, m, p) || !no(b, m, p))) wrong.push(`${a}+${b} ${m} ${p}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+  it("opens the screens and the list of each job, and no others", () => {
+    for (const p of ["/supply-chain/customer-stock", "/supply-chain/reorder"]) expect(jobMayOpen(["store", "buyer"], p), p).toBe(true);
+    expect(jobMayOpen(["store", "buyer"], "/supply-chain/customer-deliveries")).toBe(false);
+    const f = factsFor(facts, ["store", "buyer"]), keys = (r: WorkRole) => workTasks(f).filter(t => t.role === r).length;
+    expect([keys("store") > 0, keys("buyer") > 0, f.toInvoice.length]).toEqual([true, true, 0]);
+  });
+  it("names both jobs when it refuses", () => {
+    expect(refusal(["store", "buyer"], "deliver")).toBe("Your jobs (Store keeper, Buyer) do not deliver goods. This is for: Dispatch.");
+  });
+  it("fails closed when the role names no job that exists", () => {
+    for (const p of ["dyehouse:", "dyehouse:boss"]) expect(jobsOfPreset(p)).toEqual([]);
+    expect(jobRequestRefusal([], "GET", "/api/customer-stock")).toBeNull();   // reading its own area, as any dye house job may
+    expect(jobRequestRefusal([], "POST", "/api/customer-stock")).toBeTruthy();
+    expect(jobRequestRefusal([], "GET", "/api/invoices")).toBeTruthy();
+    expect(jobMayOpen([], "/supply-chain/jobs")).toBe(false);
+    expect(adminOr("company_user", [], "buy")).toBe(false);
   });
 });

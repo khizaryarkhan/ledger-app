@@ -6,7 +6,7 @@ import { DEFAULT_STAGES, ensureLockedStages, Stage } from "@/lib/stages";
 import { CURRENCY_CODES } from "@/lib/accounting/currencies";
 import { visibleModules } from "@/lib/roles";
 import { isDyehouseEdition } from "@/lib/dyehouse-edition";
-import { isWorkRole } from "@/lib/dyeing/work-roles";
+import { jobsFrom } from "@/lib/dyeing/work-roles";
 import { memberRole } from "@/lib/roles-server";
 import { countryCodeError, normaliseCountryCode, countryCodeFromName } from "@/lib/countries";
 import { glnError } from "@/lib/gs1";
@@ -138,9 +138,9 @@ export async function GET() {
     fiscalYearStartMonth: org?.fiscalYearStartMonth ?? 1,
     enabledModules: visibleModules((org?.enabledModules as string[]) ?? ["receivables", "payables", "studio", "accounting"], customRole),
     dyehouseEdition: isDyehouseEdition((org as any)?.dyehouseEdition, visibleModules((org?.enabledModules as string[]) ?? [], customRole)),
-    workRole: isWorkRole(member?.workRole) ? member.workRole : null,
-    // Set when their access is "Their job only": the screens then offer that job's work and nothing else.
-    lockedJob: customRole?.job ?? null,
+    workRoles: jobsFrom(member?.workRole),
+    // Set when their access is "Their job only": the screens then offer those jobs' work and nothing else.
+    lockedJobs: customRole?.job ?? null,
     role: customRole ? { id: customRole.id, name: customRole.name, modules: customRole.modules } : null,
   });
 }

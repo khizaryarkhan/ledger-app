@@ -94,9 +94,9 @@ describe("jobs and their menus", () => {
     expect(inWorkMenu("kitchen", "/supply-chain/my-work")).toBe(true);
   });
   it("someone with a job lands on their work", () => {
-    expect(editionHome(["customer_stock", "manufacturing"], "store")).toBe("/supply-chain/my-work");
+    expect(editionHome(["customer_stock", "manufacturing"], true)).toBe("/supply-chain/my-work");
     expect(editionHome(["customer_stock", "manufacturing"])).toBe("/supply-chain/dyehouse");
-    expect(editionHome(["customer_stock"], "store")).toBe("/supply-chain/customer-stock");
+    expect(editionHome(["customer_stock"], true)).toBe("/supply-chain/customer-stock");
   });
   it("knows only its own jobs, short enough for the column", () => {
     expect(isWorkRole("constructor")).toBe(false);

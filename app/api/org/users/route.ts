@@ -1,13 +1,13 @@
 /**
  * /api/org/users — Org-level user management (company_admin only).
  *
- * Handles the Settings → Team page and the dye house's Users page (`access` + `workRole`, lib/dyeing/user-access.ts). Platform-level cross-org user management
+ * Handles the Settings → Team page and the dye house's Users page (`access` + `jobs`, lib/dyeing/user-access.ts). Platform-level cross-org user management
  * stays at /api/admin/users (super_admin / platform_admin only).
  */
 import { db } from "@/db";
 import { users, userOrganisations, reps, orgRoles, resources, organisations } from "@/db/schema";
 import { wouldRemoveLastAdmin } from "@/lib/roles";
-import { WORK_ROLES, isWorkRole } from "@/lib/dyeing/work-roles";
+import { WORK_ROLES, jobsFrom, jobsText } from "@/lib/dyeing/work-roles";
 import { USER_ACCESS, isUserAccess } from "@/lib/dyeing/user-access";
 import { resolveAccess } from "@/lib/dyeing/job-access-server";
 import { getAppUrl, renderWelcomeEmail, sendSystemEmail } from "@/lib/system-mailer";
@@ -78,11 +78,14 @@ const CreateSchema = z.object({
   password:  z.string().min(8).optional(),
   invite:    z.boolean().optional(), // email them a link to set their own password, instead of `password`
   access:    z.enum(USER_ACCESS).optional(), // the dye house's Users page: decides the role, with the job
-  workRole:  z.enum(WORK_ROLES).nullable().optional(),
+  jobs:      z.array(z.enum(WORK_ROLES)).optional(),
   role:      z.enum(["company_admin", "company_user", "rep", "ed", "employee", "floor"]).default("company_user"),
   roleId:    z.string().uuid().optional(), // a custom role (Settings → Roles); its base type wins over `role`
   managerId: z.string().uuid().optional(),
 });
+
+/** The jobs in a request, or null when it is not a list of known jobs. */
+const jobsIn = (v: unknown) => { const r = z.array(z.enum(WORK_ROLES)).safeParse(v ?? []); return r.success ? jobsFrom(r.data) : null; };
 
 const INVITE_HOURS = 24;
 
@@ -114,9 +117,9 @@ export async function POST(req: Request) {
   try {
     const data = CreateSchema.parse(await req.json());
     if (!data.invite && !data.password) return bad("Set a password, or send them an invitation");
-    const workRole = data.workRole ?? null;
+    const jobs = jobsFrom(data.jobs), workRole = jobsText(jobs);
     if (data.access) {
-      const given = await resolveAccess(orgId!, data.access, workRole);
+      const given = await resolveAccess(orgId!, data.access, jobs);
       if ("error" in given) return bad(given.error);
       data.role = given.role as typeof data.role;
       data.roleId = given.roleId ?? undefined;
@@ -251,19 +254,21 @@ export async function PATCH(req: Request) {
     let workRole: string | null | undefined;
     if (body.access !== undefined) {
       if (!isUserAccess(body.access)) return bad("Unknown access");
-      if (body.workRole != null && !isWorkRole(body.workRole)) return bad("Unknown job");
-      const given = await resolveAccess(orgId!, body.access, body.workRole ?? null);
+      const jobs = jobsIn(body.jobs);
+      if (!jobs) return bad("Unknown job");
+      const given = await resolveAccess(orgId!, body.access, jobs);
       if ("error" in given) return bad(given.error);
-      workRole = body.workRole ?? null;
+      workRole = jobsText(jobs);
       body.role = given.role;
       body.roleId = given.roleId;
     }
 
-    // ── Job in the dye house: which work list they open on. Not access, so an admin may set their own. ──
-    if (body.workRole !== undefined && body.access === undefined) {
+    // ── Jobs in the dye house: which work list they open on. Not access, so an admin may set their own. ──
+    if (body.jobs !== undefined && body.access === undefined) {
       if (typeof body.userId !== "string") return bad("userId required");
-      if (body.workRole !== null && !isWorkRole(body.workRole)) return bad("Unknown job");
-      const set = await db.update(userOrganisations).set({ workRole: body.workRole })
+      const jobs = jobsIn(body.jobs);
+      if (!jobs) return bad("Unknown job");
+      const set = await db.update(userOrganisations).set({ workRole: jobsText(jobs) })
         .where(and(eq(userOrganisations.userId, body.userId), eq(userOrganisations.orgId, orgId!))).returning({ id: userOrganisations.id });
       return set.length ? ok({ success: true }) : bad("User not found", 404);
     }

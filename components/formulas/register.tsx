@@ -34,9 +34,9 @@ export function FormulaRegister() {
   const [items, setItems] = useState<{ id: string; name: string; baseUom: string | null }[]>([]);
   const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState<string | "new" | null>(null);
-  // Admins, and the person whose one job is the lab: it keeps the formulas.
+  // Admins, and the person whose job is the lab: it keeps the formulas.
   const { job } = useJob();
-  const admin = useIsAdmin(), isAdmin = admin || job === "lab";
+  const admin = useIsAdmin(), isAdmin = admin || !!job?.includes("lab");
   const [atTrials, setAtTrials] = useState(false);   // the drawer opens at its trials
   const [tab, setTab] = useState<FormulaTab>("all");
   const [q, setQ] = useState("");

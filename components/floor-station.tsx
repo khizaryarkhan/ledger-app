@@ -38,16 +38,16 @@ const STATIONS: { id: Station; label: string; hint: string }[] = [
   { id: "finishing", label: "Finishing", hint: "Record each finishing step and the finished weight." },
   { id: "inspection", label: "Inspection", hint: "Record a check on finished batches." },
 ];
-/** Someone held to one job works at that job's station only. */
+/** Someone held to their job works at the station of that job, or of each of their jobs. */
 const STATION_OF: Partial<Record<WorkRole, Station>> = { kitchen: "kitchen", machine: "machine", dyemaster: "shade", finishing: "finishing", quality: "inspection" };
 const KEY = "floor-station";
 const big = "h-12 px-5 rounded-lg text-[15px] font-semibold disabled:opacity-50";
 
 export function FloorStation() {
   const { job } = useJob();
-  const ownStation = job ? STATION_OF[job] ?? null : null;
+  const own = (job ?? []).flatMap(j => STATION_OF[j] ?? []), open = STATIONS.filter(s => !own.length || own.includes(s.id));
   const [shownStation, setStation] = useState<Station>("machine");
-  const station = ownStation ?? shownStation;
+  const station = open.some(s => s.id === shownStation) ? shownStation : open[0].id;
   const [machine, setMachine] = useState("");
   const [scan, setScan] = useState("");
   const [rows, setRows] = useState<Batch[] | null>(null);
@@ -126,7 +126,7 @@ export function FloorStation() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          {STATIONS.filter(s => !ownStation || s.id === ownStation).map(s => <button key={s.id} onClick={() => choose(s.id, machine)} className={toggle(station === s.id)}>{s.label}{all.some(b => waits(b, s.id)) && <span className="ml-1.5 text-[13px] text-stone-400 tabular-nums">{all.filter(b => waits(b, s.id)).length}</span>}</button>)}
+          {open.map(s => <button key={s.id} onClick={() => choose(s.id, machine)} className={toggle(station === s.id)}>{s.label}{all.some(b => waits(b, s.id)) && <span className="ml-1.5 text-[13px] text-stone-400 tabular-nums">{all.filter(b => waits(b, s.id)).length}</span>}</button>)}
           <span className="w-px h-7 bg-stone-800 mx-1" />
           <button onClick={() => choose(station, "")} className={toggle(!machine)}>All machines</button>
           {machines.map(m => <button key={m.id} onClick={() => choose(station, m.id)} className={toggle(machine === m.id)}>{m.name}</button>)}

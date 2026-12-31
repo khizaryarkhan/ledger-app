@@ -12,6 +12,6 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (error) return error;
   const { error: modErr } = await requireModule(orgId!, "manufacturing");
   if (modErr) return modErr;
-  if (!isAdminRole(role) && job !== "lab") return bad("Formulas are managed by the lab and admins.", 403);
+  if (!isAdminRole(role) && !job?.includes("lab")) return bad("Formulas are managed by the lab and admins.", 403);
   return run("version", () => newVersion(orgId!, params.id, (session?.user as any)?.id ?? null));
 }

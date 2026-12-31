@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0192` at `when` `1800000000000`;
+  this silently dropped a table in prod once). Latest is `0193` at `when` `1800100000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7445,7 +7445,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - `PATCH /api/admin/organisations/[id]/modules` takes `product` OR `enabledModules`; the switch can no longer be set alone. It refuses to drop a suite module. It judges only the change, so an organisation set up by hand before this can still be edited ("Complete the suite" on its page).
 - Set at creation too (`POST /api/admin/organisations`, `ensure-org`); `ensure-org` never changes an organisation that already exists. Self-serve sign-up always creates Standard. The product only suggests the plan name; nothing in Stripe switches modules on.
 
-## Dye house users: job and access set together (2026-12-30, migration `0192`)
+## Dye house users: job and access set together (2026-12-30, migrations `0192`, `0193`)
+
+- **One person may hold several jobs (2026-12-31).** Stored as text in one order, `store+buyer` (`jobsText` / `jobsFrom`), in `user_organisations.work_role` and in the role's preset (`dyehouse:store+buyer`: one role per combination, starting from each job's own role as the admin set it). They may do what ANY of their jobs may do and nothing more; `job` from `requireOrg()` and `useJob()` is therefore a LIST (`Held`): use `holds` / `refusal` / `.includes`, never `=== "lab"`. null = not narrowed; an EMPTY list = nothing allowed. A manager stands alone.
 
 - `/supply-chain/users` (Dyeing > Setup > Users, admins). Shaped like Resources > People. `lib/dyeing/user-access.ts` is the rule: `work_role` alone still only tidies the menu; ACCESS is the control and is always one of the existing roles. "Their job only" = a custom role per job (`JOB_MODULES`), made on first use and found again by `org_roles.preset`; admins may tune it in Settings > Roles.
 - **"Their job only" means that job's work and nothing else** (`lib/dyeing/job-duties.ts`): one table says which job holds each duty, one says which duty each request needs. `requireOrg()`, the page gate, the menu, the tabs and the buttons (`useJob().may("plan")`) all read it. **A new changing route under customer-stock, production or inventory needs a rule there** (`tests/job-duties.test.ts` fails without one, and it is refused until then); a route holding two jobs' actions narrows itself with `refusal(job, …)`. A step that is somebody else's shows "Waiting for: Planner", never a button. Shared reads are closed to a held job unless listed in `EVERYONE_READS`. An admin-only route a job needs for its own work uses `adminOr(role, job, duty)`. Live check on dev: `scripts/_e2e_job_limits.ts`.

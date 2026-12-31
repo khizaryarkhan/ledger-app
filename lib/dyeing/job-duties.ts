@@ -4,10 +4,11 @@
  * these, so a button is never offered that the server would refuse.
  *
  * It binds only a person whose access is "Their job only" (user-access.ts): `job` below is read from the role they hold, never from the
- * job tidying their menu. An admin, "Everything" and a hand-made role are not narrowed. null = not narrowed.
+ * job tidying their menu. An admin, "Everything" and a hand-made role are not narrowed. null = not narrowed. One person may hold several
+ * jobs: `job` is then the list of them, and they may do what any one of them does. An empty list may do nothing.
  */
 import { moduleForApi, moduleForPage } from "@/lib/modules";
-import { MY_WORK_HREF, WORK_ROLE_INFO, isWorkRole, type WorkRole } from "@/lib/dyeing/work-roles";
+import { MY_WORK_HREF, WORK_ROLE_INFO, asJobs, jobsFrom, jobsLabel, type Held, type WorkRole } from "@/lib/dyeing/work-roles";
 import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
 
 export const DUTIES = {
@@ -37,33 +38,34 @@ export const DUTIES = {
 } as const satisfies Record<string, { jobs: readonly WorkRole[]; what: string }>;
 export type Duty = keyof typeof DUTIES;
 
-export function holds(job: WorkRole | null | undefined, ...duties: Duty[]): boolean {
-  return !job || duties.some(d => (DUTIES[d].jobs as readonly WorkRole[]).includes(job));
+export function holds(job: Held, ...duties: Duty[]): boolean {
+  const jobs = asJobs(job);
+  return !jobs || duties.some(d => (DUTIES[d].jobs as readonly WorkRole[]).some(j => jobs.includes(j)));
 }
 
 /** Why it is refused, naming whose work it is; null when this person may do it. */
-export function refusal(job: WorkRole | null | undefined, ...duties: Duty[]): string | null {
+export function refusal(job: Held, ...duties: Duty[]): string | null {
   if (holds(job, ...duties)) return null;
   const d = DUTIES[duties[0] ?? "setup"], who = (d.jobs as readonly WorkRole[]).map(j => WORK_ROLE_INFO[j].label);
-  return `Your job (${WORK_ROLE_INFO[job!].label}) does not ${d.what}. ${who.length ? `This is for: ${who.join(", ")}.` : "Ask an admin."}`;
+  const jobs = asJobs(job) ?? [], mine = jobs.length > 1 ? `Your jobs (${jobsLabel(jobs)}) do` : jobs.length ? `Your job (${jobsLabel(jobs)}) does` : "Your access does";
+  return `${mine} not ${d.what}. ${who.length ? `This is for: ${who.join(", ")}.` : "Ask an admin."}`;
 }
 
 /** Papers, attachments and links of a buyer are those of an order (`kind` "trade"); an invoice, bill or payment is for whoever keeps the books. */
-export const paperRefusal = (job: WorkRole | null | undefined, isOrder: boolean): string | null => (isOrder ? null : refusal(job, "bill"));
+export const paperRefusal = (job: Held, isOrder: boolean): string | null => (isOrder ? null : refusal(job, "bill"));
 
-/** For a change that is otherwise an admin's: also whoever holds the job it belongs to. A person not held to one job is judged by their role alone. */
-export const adminOr = (role: string | null | undefined, job: WorkRole | null | undefined, ...duties: Duty[]): boolean =>
-  role === "company_admin" || role === "super_admin" || (!!job && holds(job, ...duties));
+/** For a change that is otherwise an admin's: also whoever holds the job it belongs to. A person not held to their job is judged by their role alone. */
+export const adminOr = (role: string | null | undefined, job: Held, ...duties: Duty[]): boolean =>
+  role === "company_admin" || role === "super_admin" || (!!asJobs(job) && holds(job, ...duties));
 
 const PRESET = "dyehouse:";
-/** The job a role was made for, or null for any other role. */
-export function jobOfPreset(preset: string | null | undefined): WorkRole | null {
-  const job = preset?.startsWith(PRESET) ? preset.slice(PRESET.length) : null;
-  return isWorkRole(job) ? job : null;
+/** The jobs a role was made for, or null for any other role. One made for a job that no longer exists gives an empty list: nothing is allowed. */
+export function jobsOfPreset(preset: string | null | undefined): WorkRole[] | null {
+  return preset?.startsWith(PRESET) ? jobsFrom(preset.slice(PRESET.length)) : null;
 }
 
-/** Everything a job does, in words, for the person giving it out. */
-export const workOf = (job: WorkRole): string[] => Object.values(DUTIES).filter(d => (d.jobs as readonly WorkRole[]).includes(job)).map(d => d.what);
+/** Everything these jobs do, in words, for the person giving it out. */
+export const workOf = (jobs: readonly WorkRole[]): string[] => Object.values(DUTIES).filter(d => (d.jobs as readonly WorkRole[]).some(j => jobs.includes(j))).map(d => d.what);
 
 /** "METHODS path" → the duties any one of which allows it. `*` = one part, a last `**` = everything below. The first match wins. */
 const RULES: readonly (readonly [string, ...Duty[]])[] = [
@@ -186,8 +188,9 @@ export function dutiesFor(method: string, path: string): Duty[] | null {
  * Why this person's job may not make this request, or null when it may. A route of another module (Accounting, Payables, …) is already decided
  * by the modules of their role. Anything that changes data and is named by no rule is refused, and so is a request whose address is unknown.
  */
-export function jobRequestRefusal(job: WorkRole | null | undefined, method: string | null | undefined, path: string | null | undefined): string | null {
-  if (!job) return null;
+export function jobRequestRefusal(job: Held, method: string | null | undefined, path: string | null | undefined): string | null {
+  const jobs = asJobs(job);
+  if (!jobs) return null;
   // An encoded address reaches the same route while reading as another one here, and no screen sends one.
   if (!path || path.includes("%")) return refusal(job, "setup");
   const owner = moduleForApi(path);
@@ -195,7 +198,7 @@ export function jobRequestRefusal(job: WorkRole | null | undefined, method: stri
   const m = (method ?? "POST").toUpperCase(), need = dutiesFor(m, path);
   if (need) return refusal(job, ...need);
   if (owner) return reads(m) ? null : refusal(job, "setup");
-  if (job === "accounts") return null;                               // keeps the books, which the shared routes are
+  if (jobs.includes("accounts")) return null;                               // keeps the books, which the shared routes are
   const p = clean(path);
   if (reads(m)) return EVERYONE_READS.some(x => matches(x, p)) ? null : refusal(job, "bill");
   return EVERYONE_WRITES.includes(p) ? null : refusal(job, "setup");
@@ -205,13 +208,14 @@ export function jobRequestRefusal(job: WorkRole | null | undefined, method: stri
 const ALSO: Partial<Record<WorkRole, string[]>> = { lab: ["/supply-chain/customer-stock"], quality: ["/supply-chain/schedule"] };
 const ALWAYS = [MY_WORK_HREF, "/supply-chain/guide", "/supply-chain/approval-card", "/guide"];
 
-export function jobMayOpen(job: WorkRole | null | undefined, href: string): boolean {
-  if (!job) return true;
+export function jobMayOpen(job: Held, href: string): boolean {
+  const jobs = asJobs(job);
+  if (!jobs) return true;
   const path = href.split("?")[0], owner = moduleForPage(path);
   if (owner && !MODULES_HERE.includes(owner)) return true;           // the module gate decides
-  if (!owner && job === "accounts") return true;
-  const { menu, shortcuts } = WORK_ROLE_INFO[job];
-  return [...ALWAYS, ...menu, ...shortcuts.map(s => s.href.split("?")[0]), ...(ALSO[job] ?? [])].some(p => path === p || path.startsWith(`${p}/`));
+  if (!owner && jobs.includes("accounts")) return true;
+  const own = jobs.flatMap(j => [...WORK_ROLE_INFO[j].menu, ...WORK_ROLE_INFO[j].shortcuts.map(s => s.href.split("?")[0]), ...(ALSO[j] ?? [])]);
+  return [...ALWAYS, ...own].some(p => path === p || path.startsWith(`${p}/`));
 }
 
 /** Whose work a job's next step is. */

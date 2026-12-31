@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { moduleForPage } from "@/lib/modules";
 import { SUITE_MODULES } from "@/lib/org-product";
 import { canInvoiceWork, parseRoleInput, roleAllows } from "@/lib/roles";
-import { MY_WORK_HREF, WORK_ROLES, WORK_ROLE_INFO } from "@/lib/dyeing/work-roles";
-import { JOB_MODULES, STATION_JOBS, accessChoices, accessFor, accessOf, areasFor, jobPreset } from "@/lib/dyeing/user-access";
+import { MY_WORK_HREF, WORK_ROLES, WORK_ROLE_INFO, jobsFrom, jobsText } from "@/lib/dyeing/work-roles";
+import { JOB_MODULES, STATION_JOBS, accessChoices, accessFor, accessOf, areasFor, jobPreset, modulesFor } from "@/lib/dyeing/user-access";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const allows = (job: (typeof WORK_ROLES)[number], module: any, method: string) => roleAllows({ modules: JOB_MODULES[job]! }, module, method);
@@ -26,7 +26,7 @@ describe("what each job may open", () => {
       expect(Object.keys(JOB_MODULES[job]!).every(k => SUITE_MODULES.includes(k as any)), job).toBe(true);
       const { label } = WORK_ROLE_INFO[job];
       expect(parseRoleInput({ name: label, baseRole: "company_user", modules: JOB_MODULES[job] as any, peopleScope: "self" }), job).toHaveProperty("role");
-      expect(jobPreset(job).length).toBeLessThanOrEqual(24);
+      expect(jobPreset(job).length).toBeLessThanOrEqual(160);
     }
   });
   it("keeps money away from the floor and the store, and billing with accounts", () => {
@@ -75,6 +75,33 @@ describe("choices", () => {
     expect(a.open).toEqual(expect.arrayContaining(["Dyeing", "Manufacturing & Production (view only)"]));
     expect(a.closed).toContain("Native Accounting");
     expect(areasFor("all", null, SUITE_MODULES).closed).toEqual([]);
+  });
+});
+
+describe("several jobs", () => {
+  it("are stored the same way whatever order they are ticked in, and fit the column", () => {
+    expect(jobsText(["buyer", "store"])).toBe("store+buyer");
+    expect(jobsFrom("buyer+store+store+boss")).toEqual(["store", "buyer"]);
+    expect(jobsFrom(null)).toEqual([]);
+    expect(jobsText([])).toBeNull();
+    expect(jobPreset(narrowed).length).toBeLessThanOrEqual(160);
+  });
+  it("let a manager cover every job", () => expect(jobsFrom(["lab", "manager"])).toEqual(["manager"]));
+  it("open the widest any of them needs", () => {
+    expect(modulesFor(["buyer", "dispatch"])).toEqual({ customer_stock: "edit", manufacturing: "edit", payables: "edit" });
+    expect(modulesFor(["lab", "manager"])).toBeNull();
+    expect(modulesFor([])).toBeNull();
+    // An area the admin closed for a job stays closed when that job is combined.
+    expect(modulesFor(["buyer", "store"], j => (j === "buyer" ? { payables: "none" } : JOB_MODULES[j]))).not.toHaveProperty("payables");
+  });
+  it("offer the station only when it covers all of them", () => {
+    expect(accessChoices(["kitchen", "machine"])).toEqual(["job", "station", "all", "admin"]);
+    expect(accessChoices(["kitchen", "store"])).toEqual(["job", "all", "admin"]);
+  });
+  it("read back as their jobs only while the role still matches", () => {
+    const m = { role: "company_user", roleId: "x", rolePreset: "dyehouse:store+buyer" };
+    expect(accessOf({ ...m, workRole: "store+buyer" })).toBe("job");
+    expect(accessOf({ ...m, workRole: "store" })).toBeNull();
   });
 });
 

@@ -50,8 +50,8 @@ export interface OrgRole {
   /** Module -> access. A module missing from the map is "none". */
   modules: Partial<Record<ModuleKey, ModuleAccess>>;
   peopleScope: PeopleScope;
-  /** Set only on a role made for one dye house job: it may do that job's duties and nothing else (lib/dyeing/job-duties.ts). */
-  job?: WorkRole | null;
+  /** Set only on a role made for one or more dye house jobs: it may do those jobs' duties and nothing else (lib/dyeing/job-duties.ts). */
+  job?: readonly WorkRole[] | null;
 }
 
 /** The built-in roles, shown beside custom ones. Not stored. */

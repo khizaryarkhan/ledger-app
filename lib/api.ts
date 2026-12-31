@@ -249,7 +249,7 @@ export async function requireOrg(opts: {
       return { error: NextResponse.json({ error: msg }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
     }
   }
-  let job: WorkRole | null = null;
+  let job: readonly WorkRole[] | null = null;   // the dye house job, or jobs, they are held to
   if (!isSuperAdmin && customRoleId && !opts.allowEmployee) {
     const custom = await loadOrgRole(orgId, customRoleId);
     job = custom?.job ?? null;
@@ -266,7 +266,7 @@ export async function requireOrg(opts: {
       if (!owner && isWriteMethod(method) && !canWriteShared(custom)) {
         return { error: NextResponse.json({ error: `Your role (${custom.name}) is view-only.` }, { status: 403 }), session: null, orgId: null, role: null, repId: null };
       }
-      // A role made for one dye house job does that job's work only. A route that holds several jobs' actions narrows further with `job`.
+      // A role made for dye house jobs does those jobs' work only. A route that holds several jobs' actions narrows further with `job`.
       const notTheirs = jobRequestRefusal(job, method, appPath);
       if (notTheirs) {
         return { error: NextResponse.json({ error: notTheirs }, { status: 403 }), session: null, orgId: null, role: null, repId: null };

@@ -138,7 +138,7 @@ export function useWorkspaces() {
   // Dyehouse edition: the other workspaces are hidden, exactly as if the organisation did not have them in the menu.
   const edition = isDyehouseEdition(orgSettings?.dyehouseEdition, orgSettings?.enabledModules);
   if (edition) (Object.keys(deptVisible) as Department[]).forEach((d) => { if (!EDITION_WORKSPACES.includes(d)) deptVisible[d] = false; });
-  // Someone held to one dye house job works in Dyeing; the wider Supply Chain menu is not theirs.
+  // Someone held to their dye house job works in Dyeing; the wider Supply Chain menu is not theirs.
   if (lockedJob) deptVisible.supplychain = false;
   // A module the org doesn't have never supplies the nav — not from the URL
   // (the page itself shows ModuleGate's notice) and not from a remembered

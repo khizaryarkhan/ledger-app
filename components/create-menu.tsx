@@ -87,7 +87,7 @@ export function CreateMenu() {
   const closeSoon = () => { closeTimer.current = setTimeout(() => setOpen(false), 180); };
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
-  // Held to one job: only what that job raises, and no button at all when that is nothing.
+  // Held to their job, or jobs: only what those raise, and no button at all when that is nothing.
   const GROUPS = job && all ? all.map(g => ({ ...g, items: g.items.filter(i => !!i.href && mayOpen(i.href)) })).filter(g => g.items.length > 0) : all;
   if (!GROUPS?.length) return null;
 

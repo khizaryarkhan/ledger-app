@@ -7,6 +7,18 @@ export const WORK_ROLES = ["store", "planner", "lab", "buyer", "kitchen", "machi
 export type WorkRole = (typeof WORK_ROLES)[number];
 export const isWorkRole = (v: unknown): v is WorkRole => WORK_ROLES.includes(v as WorkRole);
 
+/** One job or several, held by one person. */
+export type Held = WorkRole | readonly WorkRole[] | null | undefined;
+/** null = no job given, which is not the same as a list with nothing in it. */
+export const asJobs = (held: Held): readonly WorkRole[] | null => (typeof held === "string" ? [held] : held ?? null);
+/** Jobs from a list or from their stored text ("store+buyer"), always in the same order. A manager covers every job, so nothing stands beside it. */
+export function jobsFrom(v: unknown): WorkRole[] {
+  const given: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split("+") : [];
+  return given.includes("manager") ? ["manager"] : WORK_ROLES.filter(r => given.includes(r));
+}
+export const jobsText = (jobs: readonly WorkRole[]): string | null => jobsFrom(jobs).join("+") || null;
+export const jobsLabel = (jobs: readonly WorkRole[]): string => jobs.map(j => WORK_ROLE_INFO[j].label).join(", ");
+
 type Info = {
   label: string; does: string;
   /** Always at hand on the work list, whether or not anything is waiting. */
@@ -57,6 +69,8 @@ export const WORK_ROLE_INFO: Record<WorkRole, Info> = {
 
 export const MY_WORK_HREF = `${S}/my-work`;
 
-/** Whether a menu entry belongs to this job. No job, or a manager, sees the whole menu. */
-export const inWorkMenu = (role: WorkRole | null, href: string) =>
-  !role || !WORK_ROLE_INFO[role].menu.length || href === MY_WORK_HREF || WORK_ROLE_INFO[role].menu.includes(href.split("?")[0]);
+/** Whether a menu entry belongs to one of these jobs. No job, or a manager, sees the whole menu. */
+export const inWorkMenu = (held: Held, href: string): boolean => {
+  const jobs = asJobs(held);
+  return !jobs?.length || href === MY_WORK_HREF || jobs.some(j => !WORK_ROLE_INFO[j].menu.length || WORK_ROLE_INFO[j].menu.includes(href.split("?")[0]));
+};

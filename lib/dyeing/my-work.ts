@@ -9,7 +9,7 @@ import type { JobFlow, JobNext } from "@/lib/dyeing/job-flow";
 import { LAB_NEED_TEXT } from "@/lib/dyeing/approval-gate";
 import type { WaitingForLab } from "@/lib/dyeing/waiting-groups";
 import type { SampleStage } from "@/lib/dyeing/samples";
-import type { WorkRole } from "@/lib/dyeing/work-roles";
+import { asJobs, type Held, type WorkRole } from "@/lib/dyeing/work-roles";
 
 export type WorkJob = { id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; kg: number; expectedDate: string | null; labDipPending: boolean; flow: JobFlow; toInvoice: { id: string }[] };
 export type WorkBatch = StationBatch & {
@@ -30,15 +30,17 @@ export type WorkFacts = {
   readyLoose: { key: string; customer: string; batchNo: string | null; item: string; qty: number }[];
 };
 
-/** What each job's list is made from. Someone held to one job is sent only this, so nobody else's work leaves the server. */
+/** What each job's list is made from. Someone held to their job, or jobs, is sent only this, so nobody else's work leaves the server. */
 type FactList = Exclude<keyof WorkFacts, "today">;
 const FACTS: Record<Exclude<WorkRole, "manager">, readonly FactList[]> = {
   store: ["ordered", "expiring"], planner: ["jobs", "waiting", "batches"], lab: ["samples", "ordered", "waiting", "jobs"], buyer: ["shortages"],
   kitchen: ["batches"], machine: ["batches"], dyemaster: ["batches"], finishing: ["batches"], quality: ["jobs", "batches"], dispatch: ["jobs", "readyLoose"], accounts: ["toInvoice"],
 };
-export function factsFor<T extends Partial<Record<FactList, unknown[]>>>(facts: T, job: WorkRole | null | undefined): T {
-  if (!job || job === "manager") return facts;
-  return Object.fromEntries(Object.entries(facts).map(([k, v]) => [k, Array.isArray(v) && !FACTS[job].includes(k as FactList) ? [] : v])) as T;
+export function factsFor<T extends Partial<Record<FactList, unknown[]>>>(facts: T, job: Held): T {
+  const jobs = asJobs(job);
+  if (!jobs || jobs.includes("manager")) return facts;
+  const needed = new Set<string>(jobs.flatMap(j => FACTS[j as keyof typeof FACTS]));
+  return Object.fromEntries(Object.entries(facts).map(([k, v]) => [k, Array.isArray(v) && !needed.has(k) ? [] : v])) as T;
 }
 
 export type WorkAct =

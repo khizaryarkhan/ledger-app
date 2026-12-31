@@ -20,7 +20,7 @@ import { RESOURCE_NAV_ICONS } from "@/components/resource-nav-icons";
 import { useData } from "./data-provider";
 import { useWorkspaces } from "./use-workspaces";
 import { useJob } from "@/components/use-job";
-import { inWorkMenu, isWorkRole, WORK_ROLE_INFO } from "@/lib/dyeing/work-roles";
+import { inWorkMenu, WORK_ROLE_INFO } from "@/lib/dyeing/work-roles";
 
 interface SidebarProps {
   isOpen?: boolean;
@@ -397,7 +397,7 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
   // the user came from). Every URL is unchanged, so no bookmark moves. Groups follow the order a job moves through the works, never "Other".
   // Loads, formulas and work centres need Manufacturing; a tolling org has it, but never draw a link that would only show a notice.
   const mfg = (...items: NavItem[]): NavItem[] => (on("manufacturing") ? items : []);
-  const workRole = lockedJob ?? (isWorkRole(orgSettings?.workRole) && on("manufacturing") ? orgSettings.workRole : null);
+  const workRoles = lockedJob ?? (on("manufacturing") ? orgSettings?.workRoles ?? [] : []);
   const processingSections: { label?: string; items: NavItem[] }[] = [
     // The exceptions page reads machine batches, so it needs Manufacturing too.
     { label: "Today", items: mfg(
@@ -496,8 +496,8 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
       ],
     },
   ]
-    // Someone held to one job gets that job's screens and nothing else (the server refuses the rest). With wider access the rest stay one click away.
-    .map((sec) => ({ ...sec, items: sec.items.filter((i) => (lockedJob ? inWorkMenu(lockedJob, i.href) && mayOpen(i.href) : wholeMenu || inWorkMenu(workRole, i.href))) }))
+    // Someone held to their job, or jobs, gets those screens and nothing else (the server refuses the rest). With wider access the rest stay one click away.
+    .map((sec) => ({ ...sec, items: sec.items.filter((i) => (lockedJob ? inWorkMenu(lockedJob, i.href) && mayOpen(i.href) : wholeMenu || inWorkMenu(workRoles, i.href))) }))
     .filter((sec) => sec.items.length > 0);
 
   // Phase 1 of the Resource Management module (see CLAUDE.md): capacity &
@@ -702,9 +702,9 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
             </div>
             );
           })}
-          {department === "processing" && !lockedJob && workRole && workRole !== "manager" && (
+          {department === "processing" && !lockedJob && workRoles.length > 0 && workRoles[0] !== "manager" && (
             <button type="button" onClick={() => setWholeMenu((v) => !v)} className="mt-2 px-3 text-left text-[12px] text-sky-400 hover:underline">
-              {wholeMenu ? `Show only the ${WORK_ROLE_INFO[workRole].label.toLowerCase()} menu` : "Show the whole menu"}
+              {wholeMenu ? (workRoles.length > 1 ? "Show only the menu for my jobs" : `Show only the ${WORK_ROLE_INFO[workRoles[0]].label.toLowerCase()} menu`) : "Show the whole menu"}
             </button>
           )}
         </div>

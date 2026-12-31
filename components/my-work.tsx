@@ -2,7 +2,7 @@
 
 /**
  * My Work: what waits for this person, most urgent first, and one button on each line that does the thing. Someone held to one job sees only
- * that job's list. Whoever runs the place, or has no single job, can go through every list.
+ * that job's list; with several jobs, all of them together or one at a time. Whoever runs the place, or has no single job, can go through every list.
  */
 
 import Link from "next/link";
@@ -22,13 +22,14 @@ import { InvoiceDeliveriesDrawer } from "@/components/customer-stock/invoice-dra
 import { formatDateShort, localToday } from "@/lib/format";
 import { workTasks, type WorkFacts, type WorkTask } from "@/lib/dyeing/my-work";
 import { groupWaiting } from "@/lib/dyeing/waiting-groups";
-import { WORK_ROLES, WORK_ROLE_INFO, isWorkRole, type WorkRole } from "@/lib/dyeing/work-roles";
+import { WORK_ROLES, jobsLabel, WORK_ROLE_INFO, isWorkRole, type WorkRole } from "@/lib/dyeing/work-roles";
 import type { ReceivedLine } from "@/lib/dyeing/dye-lot-server";
 
 type Data = { facts: Omit<WorkFacts, "waiting">; waiting: ReceivedLine[]; shades: ShadeOption[] };
 type Open = { kind: "lot"; lines: ReceivedLine[] } | { kind: "start" | "work"; batchId: string } | { kind: "invoice"; deliveryIds: string[] };
 
 const KEY = "my-work-role";
+const NO_JOBS: readonly WorkRole[] = [];
 const REFRESH_MS = 60_000;
 const DATE: Record<WorkTask["state"], string> = { stopped: "text-rose-400 font-semibold", late: "text-rose-400 font-semibold", soon: "text-amber-400", ok: "text-stone-400", none: "text-stone-500" };
 
@@ -52,11 +53,14 @@ export function MyWork() {
     if (isWorkRole(last)) setKept(last);
   }, []);
   // Picked just now, else the person's own job, else the one last used on this device.
-  const own = isWorkRole(orgSettings?.workRole) ? orgSettings.workRole : null;
-  const role: WorkRole = locked ?? chosen ?? own ?? kept ?? "manager";
-  // One job and not the manager: the other lists are somebody else's, so they are put away, and closed altogether when access is one job.
-  const oneJob = !!own && own !== "manager";
-  const showJobs = !locked && (!oneJob || others || role !== own);
+  const own = locked ?? orgSettings?.workRoles ?? NO_JOBS;
+  // Everything their jobs hold, until one list is picked. Someone held to their jobs can pick only from those.
+  const picked = chosen && (!locked || locked.includes(chosen)) ? chosen : null;
+  const roles: readonly WorkRole[] = picked ? [picked] : own.length ? own : locked ? NO_JOBS : [kept ?? "manager"];
+  // Has a job and is not the manager: the other lists are somebody else's, so they are put away, and closed altogether when access is their job only.
+  const hasJob = own.length > 0 && !own.includes("manager");
+  const everyList = !locked && (!hasJob || others || (!!picked && !own.includes(picked)));
+  const tabs: readonly WorkRole[] = everyList ? WORK_ROLES : own.length > 1 ? own : NO_JOBS;
   const choose = (r: WorkRole) => { setChosen(r); localStorage.setItem(KEY, r); };
 
   const load = useCallback(async () => {
@@ -78,10 +82,13 @@ export function MyWork() {
 
   const groups = useMemo(() => groupWaiting(data?.waiting ?? []), [data]);
   const tasks = useMemo(() => (data ? workTasks({ ...data.facts, waiting: groups }) : []), [data, groups]);
-  const mine = tasks.filter(t => t.role === role);
+  const mine = tasks.filter(t => roles.includes(t.role));
   const count = (r: WorkRole) => tasks.filter(t => t.role === r).length;
   const urgent = (r: WorkRole) => tasks.some(t => t.role === r && (t.state === "stopped" || t.state === "late"));
-  const info = WORK_ROLE_INFO[role];
+  const does = roles.length === 1 ? WORK_ROLE_INFO[roles[0]].does : roles.length ? `Everything waiting for: ${jobsLabel(roles)}.` : "No job is set up for you. Ask an admin.";
+  // One list has all its shortcuts; several together, the first of each, so the row stays short.
+  const shortcuts = roles.flatMap(r => (roles.length === 1 ? WORK_ROLE_INFO[r].shortcuts : WORK_ROLE_INFO[r].shortcuts.slice(0, 1)));
+  const tab = (on: boolean) => `h-9 px-3 rounded-md text-[13px] ring-1 ${on ? "ring-stone-600 bg-stone-700 text-stone-100 font-semibold" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
 
   function act(t: WorkTask) {
     const a = t.act;
@@ -95,16 +102,16 @@ export function MyWork() {
 
   return (
     <ListPage>
-      <ListPageHeader title={role === (locked ?? own) ? "My work" : `Work for: ${info.label}`} subtitle={info.does}>
-        {info.shortcuts.map(s => <Button key={s.href} variant="secondary" size="sm" onClick={() => router.push(s.href)}>{s.label}</Button>)}
-        {!locked && oneJob && !showJobs && <Button variant="ghost" size="sm" onClick={() => setOthers(true)}>Other jobs</Button>}
+      <ListPageHeader title={roles.every(r => own.includes(r)) ? "My work" : `Work for: ${jobsLabel(roles)}`} subtitle={does}>
+        {shortcuts.map(s => <Button key={s.href} variant="secondary" size="sm" onClick={() => router.push(s.href)}>{s.label}</Button>)}
+        {!locked && hasJob && !everyList && <Button variant="ghost" size="sm" onClick={() => setOthers(true)}>Other jobs</Button>}
         <Button variant="ghost" size="sm" onClick={() => router.push("/supply-chain/guide")}>How to</Button>
         <button type="button" onClick={load} title="Refresh" aria-label="Refresh" className="p-2 rounded-lg hover:bg-stone-800 text-stone-500"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
       </ListPageHeader>
-      {loaded && showJobs && <nav aria-label="Whose work" className="flex flex-wrap gap-1.5 border-b border-stone-800 px-6 py-3">
-        {WORK_ROLES.map(r => (
-          <button key={r} type="button" aria-pressed={role === r} onClick={() => choose(r)}
-            className={`h-9 px-3 rounded-md text-[13px] ring-1 ${role === r ? "ring-stone-600 bg-stone-700 text-stone-100 font-semibold" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`}>
+      {loaded && tabs.length > 0 && <nav aria-label="Whose work" className="flex flex-wrap gap-1.5 border-b border-stone-800 px-6 py-3">
+        {own.length > 1 && <button type="button" aria-pressed={!picked} onClick={() => setChosen(null)} className={tab(!picked)}>All my jobs</button>}
+        {tabs.map(r => (
+          <button key={r} type="button" aria-pressed={roles.length === 1 && roles[0] === r} onClick={() => choose(r)} className={tab(roles.length === 1 && roles[0] === r)}>
             {WORK_ROLE_INFO[r].label}{data && count(r) > 0 && <span className={`ml-1.5 tabular-nums ${urgent(r) ? "text-rose-400" : "text-stone-400"}`}>{count(r)}</span>}
           </button>
         ))}
@@ -116,7 +123,7 @@ export function MyWork() {
             <div className="py-10 text-center">
               <CheckCircle2 size={22} className="mx-auto text-emerald-400" />
               <p className="mt-2 text-[15px] font-semibold text-stone-100">Nothing is waiting</p>
-              <p className="text-[13px] text-stone-400">{info.does} New work appears here by itself.</p>
+              <p className="text-[13px] text-stone-400">{roles.length === 1 ? `${does} ` : ""}New work appears here by itself.</p>
             </div>
           ) : (
             <ul className="mx-auto max-w-[1100px] divide-y divide-stone-800 rounded-lg border border-stone-800 bg-card">
@@ -124,7 +131,7 @@ export function MyWork() {
                 <li key={t.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                   <div className="min-w-0 flex-1 basis-[320px]">
                     <p className="text-[15px] font-semibold text-stone-100">{t.title}</p>
-                    <p className="text-[13px] text-stone-400">{t.detail}</p>
+                    <p className="text-[13px] text-stone-400">{roles.length > 1 && <span className="text-stone-200">{WORK_ROLE_INFO[t.role].label}: </span>}{t.detail}</p>
                   </div>
                   <p className={`w-32 text-[13px] ${DATE[t.state]}`}>
                     {t.state === "stopped" ? "Stopped" : t.state === "late" ? "Late" : ""}{t.date ? <span className="block font-normal">{formatDateShort(t.date)}</span> : null}
@@ -134,7 +141,7 @@ export function MyWork() {
               ))}
             </ul>
           )}
-        {data && !locked && !own && !chosen && !kept && (
+        {data && !locked && !own.length && !chosen && !kept && (
           <p className="mx-auto mt-3 max-w-[1100px] text-[12px] text-stone-500">Choose your job above; this device remembers it. An admin can set it for each person in <Link href="/supply-chain/users" className="text-sky-400 hover:underline">Users</Link>.</p>
         )}
       </div>

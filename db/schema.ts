@@ -188,8 +188,8 @@ export const userOrganisations = pgTable("user_organisations", {
   // When set, `role` above holds that custom role's base access type, so every
   // existing company_admin/company_user/rep/employee check keeps working.
   roleId: uuid("role_id").references((): any => orgRoles.id, { onDelete: "set null" }),
-  // 0186: the job they do in the dye house (lib/dyeing/work-roles.ts). Chooses what they see first, never what they may do.
-  workRole: varchar("work_role", { length: 16 }),
+  // 0186, 0193: the job or jobs ("store+buyer") they do in the dye house (lib/dyeing/work-roles.ts). Chooses what they see first, never what they may do.
+  workRole: varchar("work_role", { length: 160 }),
 });
 export type UserOrganisation = typeof userOrganisations.$inferSelect;
 
@@ -203,8 +203,8 @@ export const orgRoles = pgTable("org_roles", {
   baseRole:    varchar("base_role", { length: 32 }).notNull(),
   modules:     jsonb("modules").$type<Record<string, string>>().notNull().default({}),
   peopleScope: varchar("people_scope", { length: 16 }).notNull().default("self"),
-  // 0192: "dyehouse:<job>" on the role made for a dye house job (lib/dyeing/user-access.ts). NULL = made by hand.
-  preset:      varchar("preset", { length: 24 }),
+  // 0192, 0193: "dyehouse:<job>+<job>" on the role made for one or more dye house jobs (lib/dyeing/user-access.ts). NULL = made by hand.
+  preset:      varchar("preset", { length: 160 }),
   createdAt:   timestamp("created_at").notNull().defaultNow(),
   updatedAt:   timestamp("updated_at").notNull().defaultNow(),
 }, (t) => ({

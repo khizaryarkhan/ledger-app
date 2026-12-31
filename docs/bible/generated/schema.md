@@ -2647,7 +2647,7 @@ Custom roles an org admin defines (lib/roles.ts is the rule set). Built-in roles
 - base_role: varchar(32) NN
 - modules: jsonb NN
 - people_scope: varchar(16) NN =self
-- preset: varchar(24) — 0192: "dyehouse:<job>" on the role made for a dye house job (lib/dyeing/user-access.ts). NULL = made by hand.
+- preset: varchar(160) — 0192, 0193: "dyehouse:<job>+<job>" on the role made for one or more dye house jobs (lib/dyeing/user-access.ts). NULL = made by hand.
 - created_at: timestamp NN
 - updated_at: timestamp NN
 - fk org_id → organisations.id
@@ -4374,7 +4374,7 @@ USER → ORGANISATION membership (many-to-many)
 - org_id: uuid NN
 - role: varchar(32) NN =company_user
 - role_id: uuid — The custom role this member holds (org_roles). NULL = their built-in role. When set, `role` above holds that custom role's base access type, so every existing company_admin/company_user/rep/employee check keeps working.
-- work_role: varchar(16) — 0186: the job they do in the dye house (lib/dyeing/work-roles.ts). Chooses what they see first, never what they may do.
+- work_role: varchar(160) — 0186, 0193: the job or jobs ("store+buyer") they do in the dye house (lib/dyeing/work-roles.ts). Chooses what they see first, never what they may do.
 - fk user_id → users.id
 - fk org_id → organisations.id
 - fk role_id → org_roles.id

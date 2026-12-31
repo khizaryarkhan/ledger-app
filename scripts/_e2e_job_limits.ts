@@ -1,6 +1,6 @@
 /**
  * Dev database only, against the app on localhost:3000. One temporary user per dye house job, "Their job only": what each job needs answers, and
- * what belongs to somebody else is refused. Changes are sent with an empty body or an id that does not exist, so nothing is ever written.
+ * what belongs to somebody else is refused. People with several jobs (lab+buyer) are checked the same way. Changes are sent with an empty body or an id that does not exist, so nothing is ever written.
  *   npx tsx scripts/_e2e_job_limits.ts            run everything and clean up
  *   npx tsx scripts/_e2e_job_limits.ts only=lab,buyer   just these jobs, which is quicker
  *   npx tsx scripts/_e2e_job_limits.ts keep <pw>  set up only, so a person can sign in as <job>@job-limits.test
@@ -14,6 +14,9 @@ const BASE = "http://localhost:3000", KEEP = join(tmpdir(), "job-limits-org.json
 let failed = 0;
 const check = (what: string, ok: boolean) => { if (!ok) { failed++; console.log(`FAIL ${what}`); } };
 const JOBS = ["store", "planner", "lab", "buyer", "kitchen", "machine", "dyemaster", "finishing", "quality", "dispatch", "accounts"] as const;
+const COMBOS = ["store+kitchen", "lab+buyer", "dispatch+accounts", "planner+quality"];
+type Job = (typeof JOBS)[number];
+const partsOf = (who: string) => who.split("+") as Job[], anyOf = (by: Job[], who: string) => partsOf(who).some(j => by.includes(j));
 const S = "/api/customer-stock", P = "/api/production", I = "/api/inventory";
 /** What each job's screens load. */
 const READS: Record<(typeof JOBS)[number], string[]> = {
@@ -73,8 +76,8 @@ async function main() {
     await db.update(organisations).set({ enabledModules: [...SUITE_MODULES], dyehouseEdition: true }).where(eq(organisations.id, org.id));
     const hash = await bcrypt.hash(mode === "keep" ? process.argv[3] : crypto.randomUUID(), 10);
     const who = new Map<string, string>();
-    for (const job of JOBS) {
-      const a = await resolveAccess(org.id, "job", job) as { role: string; roleId: string };
+    for (const job of [...JOBS, ...COMBOS]) {
+      const a = await resolveAccess(org.id, "job", partsOf(job)) as { role: string; roleId: string };
       const [u] = await db.insert(users).values({ name: `Test ${job}`, email: `${job}@${DOMAIN}`, passwordHash: hash, role: "company_user", orgId: org.id, status: "Active" } as any).returning({ id: users.id });
       await db.insert(userOrganisations).values({ userId: u.id, orgId: org.id, role: a.role, roleId: a.roleId, workRole: job } as any);
       who.set(job, u.id);
@@ -86,14 +89,14 @@ async function main() {
       return { status: r.status, body: await r.json().catch(() => null) };
     };
     await call("lab", "GET", `${S}/my-work`);   // the first request compiles
-    await Promise.all(JOBS.filter(j => !only || only.includes(j)).map(async job => {
-      const settings = await call(job, "GET", "/api/org/settings"); if (settings.status === 401) throw new Error("The app does not accept the test sign-in"); check(`${job} settings name the job`, settings.body?.lockedJob === job);
+    await Promise.all([...JOBS, ...COMBOS].filter(j => !only || only.includes(j)).map(async job => {
+      const settings = await call(job, "GET", "/api/org/settings"); if (settings.status === 401) throw new Error("The app does not accept the test sign-in"); check(`${job} settings name the job`, settings.body?.lockedJobs?.join("+") === job);
       const work = await call(job, "GET", `${S}/my-work?today=2026-12-30&tz=0`); check(`${job} my work ${work.status}`, work.status === 200);
       const todo: (() => Promise<void>)[] = [];
-      for (const p of READS[job]) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} reads ${p}: ${r.status} ${r.body?.error ?? ""}`, r.status !== 403 && r.status < 500); });
-      if (job !== "accounts") for (const p of ["/api/invoices", "/api/communications", `${S}/rates`, `${S}/claims`, "/api/search?q=a", "/api/org/users", "/api/mobile/receivables/invoices?filter=all", `${S}/r%61tes`, "/api/%69nvoices", `/api/customers/${NONE}`, "/api/ledger/journal/" + NONE, `/api/print/document?kind=ledger&id=${NONE}`]) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} is refused ${p}: ${r.status}`, p.includes("%") ? [403, 404, 405].includes(r.status) : r.status === 403); });   // an encoded address finds nothing
-      for (const [m, p, by] of WRITES) todo.push(async () => { const r = await call(job, m, p); check(`${job} ${m} ${p}: ${r.status} ${r.body?.error ?? ""}`, by.includes(job) ? r.status !== 403 && r.status < 500 : r.status === 403); });
-      for (const [m, p, b, by] of SPLIT) todo.push(async () => { const r = await call(job, m, p, b); check(`${job} ${m} ${p} ${JSON.stringify(b)}: ${r.status} ${r.body?.error ?? ""}`, by.includes(job) ? r.status !== 403 && r.status < 500 : r.status === 403); });
+      for (const p of partsOf(job).flatMap(j => READS[j])) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} reads ${p}: ${r.status} ${r.body?.error ?? ""}`, r.status !== 403 && r.status < 500); });
+      if (!partsOf(job).includes("accounts")) for (const p of ["/api/invoices", "/api/communications", `${S}/rates`, `${S}/claims`, "/api/search?q=a", "/api/org/users", "/api/mobile/receivables/invoices?filter=all", `${S}/r%61tes`, "/api/%69nvoices", `/api/customers/${NONE}`, "/api/ledger/journal/" + NONE, `/api/print/document?kind=ledger&id=${NONE}`]) todo.push(async () => { const r = await call(job, "GET", p); check(`${job} is refused ${p}: ${r.status}`, p.includes("%") ? [403, 404, 405].includes(r.status) : r.status === 403); });   // an encoded address finds nothing
+      for (const [m, p, by] of WRITES) todo.push(async () => { const r = await call(job, m, p); check(`${job} ${m} ${p}: ${r.status} ${r.body?.error ?? ""}`, anyOf(by, job) ? r.status !== 403 && r.status < 500 : r.status === 403); });
+      for (const [m, p, b, by] of SPLIT) todo.push(async () => { const r = await call(job, m, p, b); check(`${job} ${m} ${p} ${JSON.stringify(b)}: ${r.status} ${r.body?.error ?? ""}`, anyOf(by, job) ? r.status !== 403 && r.status < 500 : r.status === 403); });
       await Promise.all([0, 1, 2].map(async () => { for (let next; (next = todo.shift());) await next(); }));   // three at a time each
     }));
     console.log(failed ? `${failed} failed` : "every job: its own work answers, everybody else's is refused");

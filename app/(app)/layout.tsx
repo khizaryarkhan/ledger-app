@@ -39,7 +39,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const { loaded, toastState, clearToast, orgSettings } = useData();
   const { job } = useJob();
   // Search, delay alerts and the QuickBooks/Xero sync show the whole business, so they go with keeping the books (and alerts with buying).
-  const office = !job || job === "accounts";
+  const office = !job || job.includes("accounts");
   const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -50,10 +50,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Dyehouse edition: the receivables dashboard is where sign-in lands, so send it on to the dyehouse instead.
-  const sendHome = loaded && (!!orgSettings.dyehouseEdition || (!!job && job !== "accounts")) && pathname === "/dashboard";
+  const sendHome = loaded && (!!orgSettings.dyehouseEdition || (!!job && !job.includes("accounts"))) && pathname === "/dashboard";
   useEffect(() => {
-    if (sendHome) router.replace(editionHome(orgSettings.enabledModules, job ?? orgSettings.workRole));
-  }, [sendHome, router, orgSettings.enabledModules, orgSettings.workRole, job]);
+    if (sendHome) router.replace(editionHome(orgSettings.enabledModules, !!(job ?? orgSettings.workRoles)?.length));
+  }, [sendHome, router, orgSettings.enabledModules, orgSettings.workRoles, job]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed(v => {
@@ -119,7 +119,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           <ModuleTabs />
           <div className="flex-1" />
           <div className="flex items-center gap-1.5">
-            {(office || job === "buyer") && <AlertBell />}
+            {(office || job.includes("buyer")) && <AlertBell />}
             <ThemeToggle />
             <ConfigMenu />
             {office && <SyncButton />}
