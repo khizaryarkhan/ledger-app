@@ -12,14 +12,15 @@ export const windowCss = `
 .cw-colour{padding:12px 0 2px}.cw-colour+.cw-colour{margin-top:10px;border-top:1px solid #eceef0}
 .cw-shade{font-weight:600}.cw-sub{color:#5a626c;font-size:13px}.cw-sub b{color:#1a1d21}
 .cw-dot{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid #b9bfc6}
-.cw-track{margin:10px 0 6px}.cw-bar{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.cw-bar span{height:7px;border-radius:4px;background:#e2e5e8}.cw-bar .on{background:#0f8a5f}.cw-bar .now{background:#1f6fd1}
-.cw-track p{margin-top:5px;font-weight:600;font-size:14px;color:#1a5cb0}.cw-track p.cw-ok{color:#0b6b49}
+.cw-track{margin:10px 0 6px}.cw-bar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cw-bar span{height:7px;border-radius:4px;background:#e2e5e8}.cw-bar .on{background:#0f8a5f}.cw-bar .now{background:#1f6fd1}.cw-bar .yours{background:#d08a00}
+.cw-track p{margin-top:5px;font-weight:600;font-size:14px;color:#1a5cb0}.cw-track p.cw-ok{color:#0b6b49}.cw-track p.cw-need{color:#8a5a00}
 .cw-btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #b9bfc6;background:#fff;color:#1a1d21;font:inherit;font-weight:600;cursor:pointer}
 .cw-btn:disabled{opacity:.55;cursor:default}.cw-btn.go{background:#0f7a55;border-color:#0f7a55;color:#fff}.cw-btn.picked{border:2px solid #1f6fd1;background:#eaf2fc}
 .cw-quiet{min-height:36px;padding:0 12px;font-size:13px}
 .cw-btn:focus-visible,.cw a:focus-visible,.cw summary:focus-visible,.cw input:focus-visible,.cw textarea:focus-visible{outline:3px solid #1f6fd1;outline-offset:2px}
 .cw-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .cw label{display:block;margin-top:12px;font-size:13px;font-weight:600}.cw input,.cw textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid #b9bfc6;border-radius:8px;background:#fff;color:#1a1d21;font:inherit;font-size:16px;font-weight:400}
+.cw-count{display:inline-block;min-width:24px;margin-left:8px;padding:0 7px;border-radius:12px;background:#8a5a00;color:#fff;font-size:14px;text-align:center}
 .cw-option{margin-top:12px;padding-top:12px;border-top:1px solid #eceef0}
 .cw-said{margin-top:8px;padding:10px 12px;border-radius:8px;background:#e9f6f0;color:#0b5c3f;font-weight:600}
 .cw-warn{color:#8a5a00;font-weight:600;font-size:13px}.cw-err{color:#b3261e;font-weight:600;margin-top:10px}

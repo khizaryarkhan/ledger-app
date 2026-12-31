@@ -16,7 +16,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { hasModule } from "@/lib/modules";
 import { isOrgBlocked } from "@/lib/subscription-block";
 import { getAppUrl } from "@/lib/portal";
-import { colourStep, readReply, stepOf, WINDOW_DAYS, type WindowReply } from "@/lib/dyeing/customer-window";
+import { colourStep, latestDate, readReply, stepOf, WINDOW_DAYS, withApproval, type DipState, type WindowReply } from "@/lib/dyeing/customer-window";
 import { kg2 } from "@/lib/dyeing/dye-lot";
 import { waitingLines } from "@/lib/dyeing/dye-lot-server";
 import { listLoads } from "@/lib/dyeing/batches-server";
@@ -106,8 +106,9 @@ export async function windowView(key: WindowKey) {
       .where(and(eq(customerDeliveries.orgId, orgId), eq(customerDeliveries.partyId, partyId), eq(customerDeliveries.status, "Posted")))
       .groupBy(customerDeliveries.id).orderBy(desc(customerDeliveries.deliveryDate), desc(customerDeliveries.createdAt)).limit(PAPERS),
   ]);
-  const stageOf = new Map(jobs.map(j => [j.id, j.flow.stage]));
+  const stageOf = new Map(jobs.map(j => [j.id, j.flow.stage])), dateOf = new Map(jobs.filter(j => stepOf(j.flow.stage) !== "delivered").map(j => [j.id, j.expectedDate]));
   const recent = since(), asked = new Set(dips.map(d => d.shadeId).filter(Boolean)), answered = new Set(dips.filter(d => d.reply).map(d => d.shadeId).filter(Boolean));
+  const dipState = (pending: boolean, shadeId: string): DipState => (!pending ? null : answered.has(shadeId) ? "answered" : asked.has(shadeId) ? "yours" : "ours");
   // Finished work leaves the page after a while; its papers stay.
   const keep = orders.filter(o => o.status !== "Cancelled" && (o.tab !== "done" || o.orderDate >= recent || o.receipts.some(r => r.receivedDate >= recent)));
   return {
@@ -115,19 +116,19 @@ export async function windowView(key: WindowKey) {
     orders: keep.map(o => ({ ...o, colours: o.colours.filter(c => c.state !== "none") })).filter(o => o.colours.length).map(o => ({
       id: o.id, orderNo: o.orderNo, yourRef: o.customerRef, orderDate: o.orderDate, ordered: o.total.ordered, received: o.total.received, delivered: o.total.delivered,
       colours: o.colours.map(c => ({
-        id: c.id, shade: c.shade, colour: c.colour, depth: c.depth, colourRef: c.colourRef, due: c.expectedDate, ordered: c.total.ordered, received: c.total.received, delivered: c.total.delivered,
+        id: c.id, shade: c.shade, colour: c.colour, depth: c.depth, colourRef: c.colourRef, due: latestDate([c.expectedDate, ...c.dyeLots.map(d => dateOf.get(d.id))]), ordered: c.total.ordered, received: c.total.received, delivered: c.total.delivered,
         fabrics: c.lines.map(l => ({ name: o.fabrics.find(f => f.id === l.fabricId)?.itemName ?? "", style: o.fabrics.find(f => f.id === l.fabricId)?.styleNo ?? null, kg: l.ordered })),
-        step: colourStep({ toCome: c.toCome, ...c.total, stages: c.dyeLots.flatMap(d => stageOf.get(d.id) ?? []) }),
-        labDip: c.labDip === "pending" ? (answered.has(c.shadeId) ? "answered" as const : asked.has(c.shadeId) ? "yours" as const : "ours" as const) : null,
+        step: withApproval(colourStep({ toCome: c.toCome, ...c.total, stages: c.dyeLots.flatMap(d => stageOf.get(d.id) ?? []) }), dipState(c.labDip === "pending", c.shadeId)),
+        labDip: dipState(c.labDip === "pending", c.shadeId), colourOk: c.labDip === "approved",
       })),
     })),
     // Goods that came with no order on file are shown too, by what was received.
     loose: [
-      ...jobs.filter(j => !j.orders.length && !j.isSample && j.flow.stage !== "closed" && j.flow.stage !== "invoice").map(j => ({ id: j.id, shade: j.shade, colour: j.colour, depth: j.depth, kg: j.kg, due: j.expectedDate, step: stepOf(j.flow.stage), lot: j.dyeLotNo as string | null })),
-      ...waiting.filter(l => !l.order).map(l => ({ id: l.lotId, shade: l.shade ?? "Colour not given", colour: l.colour, depth: l.depth, kg: l.freeKg, due: l.expectedDate, step: "received" as const, lot: null })),
+      ...jobs.filter(j => !j.orders.length && !j.isSample && j.flow.stage !== "closed" && j.flow.stage !== "invoice").map(j => ({ id: j.id, shade: j.shade, colour: j.colour, depth: j.depth, kg: j.kg, due: j.expectedDate, step: withApproval(stepOf(j.flow.stage), dipState(j.labDipPending, j.shadeId)), labDip: dipState(j.labDipPending, j.shadeId), lot: j.dyeLotNo as string | null })),
+      ...waiting.filter(l => !l.order).map(l => ({ id: l.lotId, shade: l.shade ?? "Colour not given", colour: l.colour, depth: l.depth, kg: l.freeKg, due: l.expectedDate, step: "received" as const, labDip: null, lot: null })),
       // Batches planned straight from stock have no dye lot to follow, so they are shown by themselves.
       ...straight.filter(b => (b.status === "Planned" || b.status === "Running" || (b.status === "Done" && (b.left ?? 0) > 0.01)) && b.loadUom?.toLowerCase() === "kg").map(b => ({
-        id: b.id, shade: b.shade ?? b.sources[0]?.itemName ?? "Goods", colour: null, depth: null, kg: b.status === "Done" ? b.left ?? 0 : b.plannedQty, due: b.promisedDate, step: b.status === "Planned" ? "received" as const : b.status === "Running" ? "dyeing" as const : "finishing" as const, lot: null,
+        id: b.id, shade: b.shade ?? b.sources[0]?.itemName ?? "Goods", colour: null, depth: null, kg: b.status === "Done" ? b.left ?? 0 : b.plannedQty, due: b.promisedDate, step: b.status === "Planned" ? "received" as const : b.status === "Running" ? "dyeing" as const : "finishing" as const, labDip: null, lot: null,
       })),
     ],
     dips: groupDips(dips),

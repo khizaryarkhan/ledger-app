@@ -10,8 +10,8 @@ import { useParams } from "next/navigation";
 import { shadeTone } from "@/components/shade-name";
 import { AnswerCard } from "@/components/customer-window/answer-card";
 import { windowCss } from "@/components/customer-window/style";
-import { fmt, formatDateShort } from "@/lib/format";
-import { STEP_TEXT, WINDOW_STEPS, type WindowStep } from "@/lib/dyeing/customer-window";
+import { fmt, formatDateShort, localToday } from "@/lib/format";
+import { expected, stepText, WINDOW_STEPS, type DipState, type WindowStep } from "@/lib/dyeing/customer-window";
 import type { WindowView } from "@/lib/dyeing/customer-window-server";
 
 type Order = WindowView["orders"][number];
@@ -50,13 +50,11 @@ export default function CustomerWindowPage() {
       </header>
       <main>
         {err && <p role="alert" className="cw-err">{err}</p>}
-        {view.dips.length > 0 && (
-          <section>
-            <h2>{toAnswer ? "Your answer is needed" : "Your answers"}</h2>
-            <p className="cw-sub">Judge the colour on the lab dip we sent you, not on this screen.</p>
-            {view.dips.map(d => <AnswerCard key={d.id} token={token} dip={d} onSaved={load} />)}
-          </section>
-        )}
+        <section>
+          <h2>Awaiting your approval{toAnswer > 0 && <span className="cw-count">{toAnswer}</span>}</h2>
+          <p className="cw-sub">{!view.dips.length ? "Nothing is waiting for you. A lab dip appears here when we send you one." : toAnswer ? "Judge the colour on the lab dip we sent you, not on this screen. We dye only after you approve." : "Thank you. We have your answers and are saving them."}</p>
+          {view.dips.map(d => <AnswerCard key={d.id} token={token} dip={d} onSaved={load} />)}
+        </section>
 
         <section>
           <h2>Your orders</h2>
@@ -68,7 +66,7 @@ export default function CustomerWindowPage() {
               {view.loose.map(l => (
                 <div key={l.id} className="cw-colour">
                   <div className="cw-row"><Dot colour={l.colour} depth={l.depth} /><div className="cw-grow"><p className="cw-shade">{l.shade}</p><p className="cw-sub">{[l.lot && `Lot ${l.lot}`, `${fmt.weight(l.kg)} kg`].filter(Boolean).join(" · ")}</p></div><Due date={l.due} step={l.step} /></div>
-                  <Track step={l.step} />
+                  <Track step={l.step} dip={l.labDip} />
                 </div>
               ))}
             </article>
@@ -105,9 +103,9 @@ function OrderCard({ o }: { o: Order }) {
             </div>
             <Due date={c.due} step={c.step} />
           </div>
-          <Track step={c.step} />
+          <Track step={c.step} dip={c.labDip} colourOk={c.colourOk} />
           <p className="cw-sub">{[`${fmt.weight(c.ordered)} kg ordered`, `${fmt.weight(c.received)} kg received`, c.delivered > 0 && `${fmt.weight(c.delivered)} kg of it dyed and delivered`].filter(Boolean).join(" · ")}</p>
-          {c.labDip && <p className={c.labDip === "yours" ? "cw-warn" : "cw-sub"}>{c.labDip === "yours" ? "Waiting for your answer on the lab dip, above." : c.labDip === "answered" ? "Thank you for your answer. We are recording it now." : "We are matching this colour. The lab dip comes to you next."}</p>}
+          {c.labDip && <p className={c.labDip === "yours" ? "cw-warn" : "cw-sub"}>{c.labDip === "yours" ? "Please approve the lab dip at the top of this page." : c.labDip === "answered" ? "Thank you for your answer. We are recording it now." : "We are matching this colour. The lab dip comes to you next."}</p>}
         </div>
       ))}
     </article>
@@ -118,15 +116,21 @@ function Dot({ colour, depth }: { colour: string | null; depth: string | null })
   const tone = shadeTone(colour, depth);
   return <span aria-hidden className="cw-dot" title="The plain colour, not the exact shade" style={tone ? { background: tone } : { borderStyle: "dashed" }} />;
 }
-const Due = ({ date, step }: { date: string | null; step: WindowStep }) => (date && step !== "delivered" ? <p className="cw-sub cw-right">Expected<br /><b>{formatDateShort(date)}</b></p> : null);
+function Due({ date, step }: { date: string | null; step: WindowStep }) {
+  const e = expected(date, step, localToday());
+  if (!e) return null;
+  return "date" in e ? <p className="cw-sub cw-right">Expected<br /><b>{formatDateShort(e.date)}</b></p>
+    : <p className="cw-sub cw-right"><b>New date to<br />be confirmed</b><br />was {formatDateShort(e.passed)}</p>;
+}
 
-/** The steps as a bar, with the one the goods are at said in words. Read aloud as "Dyeing, step 3 of 6". */
-function Track({ step }: { step: WindowStep }) {
-  const at = WINDOW_STEPS.indexOf(step), last = WINDOW_STEPS.length - 1;
+/** The steps as a bar, with the one the goods are at said in words. Read aloud as "Dyeing, step 4 of 7". A colour approved early shows as done. */
+function Track({ step, dip, colourOk }: { step: WindowStep; dip: DipState; colourOk?: boolean }) {
+  const at = WINDOW_STEPS.indexOf(step), last = WINDOW_STEPS.length - 1, text = stepText(step, dip), yours = step === "approval" && dip === "yours";
+  const early = !!colourOk && at < WINDOW_STEPS.indexOf("approval"), said = early ? `${text}. Colour approved` : text;
   return (
-    <div className="cw-track" role="img" aria-label={`${STEP_TEXT[step]}, step ${at + 1} of ${last + 1}`}>
-      <div className="cw-bar">{WINDOW_STEPS.map((s, i) => <span key={s} className={i < at || step === "delivered" ? "on" : i === at ? "now" : ""} />)}</div>
-      <p className={step === "delivered" ? "cw-ok" : ""}>{STEP_TEXT[step]}</p>
+    <div className="cw-track" role="img" aria-label={`${said}, step ${at + 1} of ${last + 1}`}>
+      <div className="cw-bar">{WINDOW_STEPS.map((s, i) => <span key={s} className={i < at || step === "delivered" || (early && s === "approval") ? "on" : i === at ? (yours ? "yours" : "now") : ""} />)}</div>
+      <p className={step === "delivered" ? "cw-ok" : yours ? "cw-need" : ""}>{said}</p>
     </div>
   );
 }

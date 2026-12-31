@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { colourStep, readReply, replyText, stepOf } from "@/lib/dyeing/customer-window";
+import { colourStep, expected, latestDate, readReply, replyText, stepOf, stepText, withApproval } from "@/lib/dyeing/customer-window";
 import { JOB_STAGES } from "@/lib/dyeing/job-flow";
 import { withoutPrivateLinks } from "@/lib/sentry-scrub";
 import { checkApiPath } from "@/lib/mcp/policy";
@@ -28,6 +28,28 @@ describe("where a colour stands, for the customer", () => {
     expect(at({ stages: ["closed"], delivered: 100, toCome: 50 })).toBe("ordered");
     expect(at({ stages: ["closed", "finishing"], delivered: 50 })).toBe("finishing");
   });
+});
+
+describe("a colour that waits for approval", () => {
+  it("holds fabric that is here, and says who it waits for", () => {
+    expect(withApproval("received", "yours")).toBe("approval");
+    expect(withApproval("received", null)).toBe("received");
+    expect(withApproval("ordered", "yours")).toBe("ordered");
+    expect(withApproval("dyeing", "ours")).toBe("dyeing");
+    expect(stepText("approval", "yours")).toBe("Awaiting your approval");
+    for (const d of ["ours", "answered"] as const) expect(stepText("approval", d)).not.toMatch(/awaiting your/i);
+  });
+});
+
+describe("the date a customer reads", () => {
+  it("never shows a passed date as if it still held", () => {
+    expect(expected("2026-12-26", "received", "2026-12-31")).toEqual({ passed: "2026-12-26" });
+    expect(expected("2026-12-31", "received", "2026-12-31")).toEqual({ date: "2026-12-31" });
+    expect(expected("2026-12-26", "ready", "2026-12-31")).toBeNull();
+    expect(expected("2027-01-05", "delivered", "2026-12-31")).toBeNull();
+    expect(expected(null, "dyeing", "2026-12-31")).toBeNull();
+  });
+  it("takes a new date given on the dye lot", () => expect(latestDate(["2026-12-26", null, "2027-01-04"])).toBe("2027-01-04"));
 });
 
 describe("an answer from somebody we cannot see", () => {

@@ -113,7 +113,13 @@ export async function sendDips(orgId: string, sampleId: string, sentDate: unknow
   if (sentDate < s.receivedDate) fail("It cannot have been sent before the sample was received.");
   const done = await db.update(labDips).set({ sentDate }).where(and(eq(labDips.orgId, orgId), eq(labDips.sampleId, sampleId), eq(labDips.decision, "Pending"), sql`${labDips.sentDate} is null`)).returning({ id: labDips.id });
   if (!done.length) fail("There is no lab dip waiting to be sent.");
-  return { sent: done.length };
+  return { sent: done.length, partyId: s.partyId };
+}
+
+/** What to call this sample's colour when we write to its customer. */
+export async function sampleNews(orgId: string, sampleId: string) {
+  const s = await sampleOf(orgId, sampleId), [shade] = s.shadeId ? await db.select({ name: shades.name }).from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, s.shadeId))).limit(1) : [];
+  return { partyId: s.partyId, colour: shade?.name ?? s.colour ?? s.sampleNo, ref: s.customerRef };
 }
 
 /** A dip entered by mistake: gone only while the customer has not been sent it. */

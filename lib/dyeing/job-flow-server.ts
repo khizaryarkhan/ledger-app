@@ -23,7 +23,7 @@ import { byUrgency, jobFlow, type JobFlow } from "@/lib/dyeing/job-flow";
 const num = (v: unknown) => Number(v ?? 0);
 
 export type Job = {
-  id: string; dyeLotNo: string; partyId: string; partyName: string; shade: string; colourCode: string | null; depth: string | null; colour: string | null;
+  id: string; dyeLotNo: string; partyId: string; partyName: string; shadeId: string; shade: string; colourCode: string | null; depth: string | null; colour: string | null;
   processes: string[] | null; expectedDate: string | null; isSample: boolean; kg: number; rolls: number;
   machines: string[]; plannedStart: string | null; flow: JobFlow; toInvoice: { id: string; no: string | null }[];
   deliveredKg: number;
@@ -108,7 +108,7 @@ async function jobs(orgId: string, only: string[] | null, partyId?: string): Pro
     const labDipPending = d.labDip === "pending" && !d.isSample && requiresLabDip(d.processes, settings.labDipProcesses);
     const live = mine.filter(b => b.status === "Planned" || b.status === "Running");
     return {
-      id: d.id, labDipPending, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shade, colourCode: code, depth, colour, processes: d.processes,
+      id: d.id, labDipPending, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName, shadeId: d.shadeId, shade, colourCode: code, depth, colour, processes: d.processes,
       expectedDate: d.expectedDate, isSample: d.isSample, kg, rolls: own.reduce((s, l) => s + (l.rolls ?? 0), 0),
       machines: [...new Set(live.map(b => b.machine))], plannedStart: live.map(b => b.plannedStart).filter(Boolean).sort()[0] ?? null, toInvoice,
       deliveredKg: kg2(sent.filter(x => mine.some(b => b.id === x.batchId)).reduce((s, x) => s + x.qty, 0)),

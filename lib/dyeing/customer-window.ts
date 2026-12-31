@@ -6,10 +6,10 @@
 import { DIP_DECISIONS, DIP_REASONS, type DipDecision } from "@/lib/dyeing/lab-dips";
 import type { JobStage } from "@/lib/dyeing/job-flow";
 
-export const WINDOW_STEPS = ["ordered", "received", "dyeing", "finishing", "ready", "delivered"] as const;
+export const WINDOW_STEPS = ["ordered", "received", "approval", "dyeing", "finishing", "ready", "delivered"] as const;
 export type WindowStep = (typeof WINDOW_STEPS)[number];
 export const STEP_TEXT: Record<WindowStep, string> = {
-  ordered: "Waiting for your fabric", received: "Fabric received", dyeing: "Dyeing", finishing: "Finishing and checks", ready: "Ready to deliver", delivered: "Delivered",
+  ordered: "Waiting for your fabric", received: "Fabric received", approval: "Awaiting your approval", dyeing: "Dyeing", finishing: "Finishing and checks", ready: "Ready to deliver", delivered: "Delivered",
 };
 /** Our own stages, folded into the steps a customer can follow. Invoicing is ours, so for them the goods are simply delivered. */
 const OF_STAGE: Record<JobStage, WindowStep> = {
@@ -27,6 +27,22 @@ export function colourStep(c: { toCome: number; received: number; delivered: num
   const behind = at.reduce((a, b) => (WINDOW_STEPS.indexOf(b) < WINDOW_STEPS.indexOf(a) ? b : a));
   // What is here may all be finished while more fabric is still to come.
   return behind === "delivered" && c.toCome > SMALL_KG ? "ordered" : behind;
+}
+
+/** The lab dip of a colour that is not approved yet: with the customer, answered by them and not saved by us, or still with our lab. */
+export type DipState = "yours" | "answered" | "ours" | null;
+/** Fabric that is here but may not be dyed yet stands at the approval, so the page says who the work is waiting for. */
+export const withApproval = (step: WindowStep, dip: DipState): WindowStep => (step === "received" && dip ? "approval" : step);
+export const stepText = (step: WindowStep, dip: DipState): string =>
+  step !== "approval" || dip === "yours" ? STEP_TEXT[step] : dip === "answered" ? "Your answer is being saved" : "Colour being matched";
+
+/** The latest of the dates given for one colour: its order's, and those of the dye lots it became. */
+export const latestDate = (dates: (string | null | undefined)[]): string | null => dates.filter((d): d is string => !!d).sort().pop() ?? null;
+/** What to say about the date. One that has passed is not shown as if it still held. */
+export function expected(due: string | null, step: WindowStep, today: string): { date: string } | { passed: string } | null {
+  if (!due || step === "delivered") return null;
+  if (due >= today) return { date: due };
+  return step === "ready" ? null : { passed: due };
 }
 
 export type WindowReply = { dipId: string; decision: DipDecision; reason: string | null; saidBy: string; note: string | null };

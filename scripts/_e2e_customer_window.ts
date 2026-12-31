@@ -92,7 +92,7 @@ async function main() {
 
     // What it shows
     const v = await W.windowView(key), text = JSON.stringify(v);
-    check("their order, colour by colour", v.orders.length === 1 && v.orders[0].yourRef === `PO-${stamp}` && v.orders[0].colours.map(c => `${c.shade}:${c.step}`).join() === "Dress Blues:received,Fiery Red:ordered", v.orders[0]?.colours.map(c => `${c.shade}:${c.step}`).join());
+    check("their order, colour by colour", v.orders.length === 1 && v.orders[0].yourRef === `PO-${stamp}` && v.orders[0].colours.map(c => `${c.shade}:${c.step}`).join() === "Dress Blues:approval,Fiery Red:ordered", v.orders[0]?.colours.map(c => `${c.shade}:${c.step}`).join());
     check("the lab dip is theirs to answer, or still ours to make", v.orders[0].colours[0].labDip === "yours" && v.orders[0].colours[1].labDip === "ours");
     check("only lab dips that were sent", v.dips.length === 1 && v.dips[0].options.map(o => o.id).sort().join() === [a, b].sort().join());
     check("only a passed report and a posted delivery", v.reports.map(r => r.id).join() === passed && v.deliveries.map(d => d.id).join() === sent && v.deliveries[0].qty === 48);

@@ -7,6 +7,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { CellSelect, Drawer, DrawerFooter, Field, Section, SelectField, cell, controlInset, t, th } from "@/components/form-kit";
 import { uploadDipPhoto } from "@/components/customer-stock/gate-pass-photo";
+import { TellCustomer, mailNote } from "@/components/customer-window/tell-customer";
 import { tell } from "@/lib/dialogs";
 import { localToday } from "@/lib/format";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -34,6 +35,7 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
   const [items, setItems] = useState<Item[]>([]);
   const [formulas, setFormulas] = useState<Formula[]>([]);
   const [photo, setPhoto] = useState<File | null>(null);
+  const [mailTo, setMailTo] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const asked = useRef(0);   // only the last thing chosen may fill the lines
   const [saving, setSaving] = useState(false);
@@ -80,11 +82,11 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
     if ("error" in read) return setErr(read.error);
     setSaving(true); setErr(null);
     try {
-      const res = await fetch(`/api/customer-stock/samples/${sample.id}/dips`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch(`/api/customer-stock/samples/${sample.id}/dips`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, email: f.sentDate ? mailTo : null }) });
       const d = await res.json().catch(() => null);
       if (!res.ok || !d?.id) throw new Error(d?.error || "Could not save the lab dip");
       if (photo) await uploadDipPhoto(d.id, photo).catch(e => tell(`${d.name} was saved, but the photo was not: ${e.message}. Add it from the sample.`));
-      onDone(`${d.name} saved.`);
+      onDone(`${d.name} saved.${mailNote(d)}`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
 
@@ -140,6 +142,7 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
           <Field label="Note"><input className={controlInset} value={f.note} onChange={e => set({ note: e.target.value })} /></Field>
           <Field label="Photo"><input type="file" accept="image/*,application/pdf" className="text-[12px] text-stone-400" onChange={e => setPhoto(e.target.files?.[0] ?? null)} /></Field>
         </div>
+        {f.sentDate && <div className="max-w-md"><TellCustomer partyId={sample.partyId} value={mailTo} onChange={setMailTo} label="Email the customer that the lab dip waits for their approval" /></div>}
       </div>
     </Drawer>
   );

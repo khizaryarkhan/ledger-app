@@ -13,6 +13,7 @@ import { SampleDrawer } from "@/components/samples/sample-drawer";
 import { TestDrawer } from "@/components/samples/test-drawer";
 import { AnswerDrawer } from "@/components/samples/answer-drawer";
 import { DipDrawer } from "@/components/samples/dip-drawer";
+import { TellCustomer, mailNote } from "@/components/customer-window/tell-customer";
 import { DipHistory } from "@/components/samples/dip-history";
 import { MemoryMatches, type MemoryMatch } from "@/components/colour-memory/matches";
 import { SwatchDrawer } from "@/components/colour-memory/swatch-drawer";
@@ -39,6 +40,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
   const [reads, setReads] = useState(0);
   const [answering, setAnswering] = useState<string | null>(null);
   const [sentOn, setSentOn] = useState(localToday());
+  const [mailTo, setMailTo] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -66,7 +68,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
     const d = await res?.json().catch(() => null);
     setBusy(false);
     if (!res?.ok) return setErr(d?.error || "That did not work.");
-    changed(message);
+    changed(message + mailNote(d));
   }
   async function addPhoto(d: DipRow, file: File) {
     setErr("");
@@ -85,7 +87,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
             {live && s!.stage === "formula" && may("lab") && <Button icon={FlaskConical} onClick={() => setOpen("dip")}>Record a lab dip</Button>}
             {live && s!.stage === "send" && <>
               <label className="flex items-center gap-2 text-[12px] text-stone-400">Sent on <input type="date" max={localToday()} className={`${controlInset} !w-36`} value={sentOn} onChange={e => setSentOn(e.target.value)} /></label>
-              <Button icon={Send} disabled={busy} onClick={() => dipCall(`/api/customer-stock/samples/${id}/dips`, "PATCH", { sentDate: sentOn }, `${s!.sampleNo}: lab dip marked as sent.`)}>Mark as sent</Button>
+              <Button icon={Send} disabled={busy || mailTo === ""} onClick={() => dipCall(`/api/customer-stock/samples/${id}/dips`, "PATCH", { sentDate: sentOn, email: mailTo }, `${s!.sampleNo}: lab dip marked as sent.`)}>Mark as sent</Button>
             </>}
             {live && s!.stage === "answer" && (waiting.length === 1 || !!s!.customerSaid) && may("lab") && <Button onClick={() => setAnswering(s!.customerSaid?.dipId ?? waiting[0].id)}>Record the answer</Button>}
             {s && !live && <Button variant="secondary" icon={RotateCcw} disabled={busy} onClick={() => status("Open")}>Reopen</Button>}
@@ -106,6 +108,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                 <Fact label="Needed by">{s.neededBy ? formatDateShort(s.neededBy) : "—"}</Fact>
                 <Fact label="Customer's sample no.">{s.customerRef ?? "—"}</Fact>
               </dl>
+              {live && s.stage === "send" && may("lab") && <div className="mt-4 max-w-md"><TellCustomer partyId={s.partyId} value={mailTo} onChange={setMailTo} label="Email the customer that the lab dip waits for their approval" /></div>}
               {s.note && <p className={`${t.secondary} mt-3`}>Note: {s.note}</p>}
             </Section>
             {s.hasFabric && <Section title="Fabric tests">{s.history.length ? <TestHistory tests={s.history} /> : <p className={t.secondary}>Not tested yet.</p>}</Section>}
