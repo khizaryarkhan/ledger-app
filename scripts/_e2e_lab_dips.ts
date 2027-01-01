@@ -76,7 +76,7 @@ async function main() {
     const gone = await L.addDip(orgId, id, dip(9), null); await L.removeDip(orgId, gone.id);
 
     // The yes
-    check("words are not a shade", /as a shade first/.test(await refused(L.answerDip(orgId, d2b.id, { decision: "Approved", decidedOn: day }, null))));
+    check("words are not a listed colour", /on the customer's list first/.test(await refused(L.answerDip(orgId, d2b.id, { decision: "Approved", decidedOn: day }, null))));
     check("another organisation cannot answer", /not found/.test(await refused(L.answerDip(other.id, d2b.id, { decision: "Approved", decidedOn: day, shadeId: navy }, null))));
     const race = await Promise.all([d2a, d2b].map(x => L.answerDip(orgId, x.id, { decision: "Approved", decidedOn: day, saidBy: "Ali", shadeId: navy, bulkRatio: 8 }, null).then(r => r, e => String(e.message))));
     const won = race.filter(r => typeof r !== "string") as { approvalNo: string; formula: string; orders: number; dyeLots: number }[];

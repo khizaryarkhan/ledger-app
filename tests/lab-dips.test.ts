@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dipStage, labAmount, labFigure, nextPlace, readAnswer, readDip, released, sameRecipe, type LabLine } from "@/lib/dyeing/lab-dips";
+import { dipGroup, dipProblem, dipStage, dyeTotal, labAmount, labFigure, nextPlace, readAnswer, readDip, released, sameRecipe, type LabLine } from "@/lib/dyeing/lab-dips";
 import { sampleStage } from "@/lib/dyeing/samples";
 
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
@@ -82,5 +82,26 @@ describe("what an approval releases", () => {
     expect(released(new Set(["body", "rib"]), [colour, { id: "d", items: ["body"] }], [lot]).lots).toEqual([lot]);
     expect(released(new Set(["body"]), [], [{ ...lot, waitsFor: [] }]).lots).toHaveLength(1);
     expect(released(new Set(["rib"]), [], [{ ...lot, waitsFor: [] }]).lots).toEqual([]);
+  });
+});
+
+describe("the two lists of the lab dip window", () => {
+  const l = (p: object = {}) => ({ itemId: A, basis: "pct_weight", amount: "2", step: "", ...p });
+  const name = (id: string) => (id === A ? "Navy" : id === B ? "Salt" : undefined);
+  it("goes by what the item is, and by how it is given when nobody said", () => {
+    expect([dipGroup("Dyes", "per_litre"), dipGroup("Chemicals", "pct_weight"), dipGroup(null, "pct_weight"), dipGroup("Other", "per_litre")]).toEqual(["dye", "chemical", "dye", "chemical"]);
+  });
+  it("says what is missing by name", () => {
+    expect(dipProblem([l({ itemId: "", amount: "" })], "", name)).toMatch(/at least one dye/);
+    expect(dipProblem([l({ itemId: "" })], "", name)).toMatch(/which dye or chemical the 2 is for/);
+    expect(dipProblem([l({ amount: "" })], "", name)).toBe("Navy: type how much.");
+    expect(dipProblem([l({ amount: "0" })], "", name)).toBe("Navy: type how much.");
+    expect(dipProblem([l(), l({ amount: "1" })], "", name)).toMatch(/Navy is on the list twice/);
+    expect(dipProblem([l(), l({ step: "Top up" })], "", name)).toBeNull();
+    expect(dipProblem([l(), l({ itemId: B, basis: "per_litre", amount: "60" })], "", name)).toMatch(/how much water/);
+    expect(dipProblem([l(), l({ itemId: B, basis: "per_litre", amount: "60" }), l({ itemId: "", amount: "" })], "20", name)).toBeNull();
+  });
+  it("adds up only what is given as a share of the fabric", () => {
+    expect(dyeTotal([l({ amount: "0.1" }), l({ amount: "0.2" }), l({ amount: "" }), l({ basis: "per_litre", amount: "60" })])).toBe(0.3);
   });
 });

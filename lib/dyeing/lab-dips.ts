@@ -61,6 +61,31 @@ export function readDip(raw: Raw): { dip: DipInput } | { error: string } {
   return { dip: { grams, ratio, startId: uuid(raw?.startId), lines, swatchPlace: text(raw?.swatchPlace), note: text(raw?.note), sentDate, newRound: raw?.newRound === true } };
 }
 
+/** A dip is shown as two lists: the dyes, and what goes into the water. The item's own category says which; without one, how it is given does. */
+export type DipGroup = "dye" | "chemical";
+export const dipGroup = (category: string | null | undefined, basis: string): DipGroup => (category === "Dyes" ? "dye" : category === "Chemicals" ? "chemical" : basis === "pct_weight" ? "dye" : "chemical");
+
+/** What is still wrong, said by name: the two lists have no line numbers to point at. */
+export function dipProblem(lines: { itemId: string; basis: string; amount: string; step?: string }[], ratio: string, nameOf: (id: string) => string | undefined): string | null {
+  const used = lines.filter(l => l.itemId || l.amount.trim());
+  if (!used.length) return "Add at least one dye.";
+  const seen = new Set<string>();
+  for (const l of used) {
+    const name = nameOf(l.itemId) ?? "One line";
+    if (!l.itemId) return `Choose which dye or chemical the ${l.amount} is for.`;
+    if (!(Number(l.amount) > 0)) return `${name}: type how much.`;
+    const k = `${l.itemId}|${l.basis}|${(l.step ?? "").trim().toLowerCase()}`;
+    if (seen.has(k)) return `${name} is on the list twice.`;
+    seen.add(k);
+  }
+  if (!given(ratio) && used.some(l => l.basis === "per_litre")) return "Type how much water: what is given per litre depends on it.";
+  return null;
+}
+
+/** Figures worth a second look. They never stop a save: a practice piece or a heavy black can be right. */
+export const USUAL_PIECE_G = 100, USUAL_DYE_PCT = 10;
+export const dyeTotal = (lines: { basis: string; amount: string }[]) => Number(lines.reduce((a, l) => a + (l.basis === "pct_weight" && Number(l.amount) > 0 ? Number(l.amount) : 0), 0).toFixed(6));
+
 export type DipAnswer = { decision: DipDecision; decidedOn: string; saidBy: string | null; reason: string | null; note: string | null; shadeId: string | null; itemId: string | null; covers: string[]; bulkRatio: number | null };
 
 export function readAnswer(raw: Raw): { answer: DipAnswer } | { error: string } {

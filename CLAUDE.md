@@ -7544,6 +7544,11 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Depth is `light | medium | dark | extra dark`. **Compare depths with `depthFits` / `runsDepth`, never `===`**: what is set for dark also holds for extra dark until it has its own. Fluorescent is a tick, not a depth, and is said by `colourRef`.
 - A QTX file only suggests (`suggestFrom`); a person's choice stays. `listShades` never returns the photo's address or the reading's curve. A repeated number is asked about (`same`), never refused. Check: `scripts/_e2e_colour_card.ts`.
 
+## The lab dip window (2027-01-01, no migration)
+
+- Two lists, dyes and chemicals (`dip-lines.tsx`), split by the item's category (`dipGroup`), never by asking. Sent date, customer email and photo belong to the sample's own screen: do not bring them back here.
+- A copied recipe keeps its units, steps and step order exactly, or approving it would make a needless new formula. Heavy or large figures are only pointed out, never refused.
+
 ## The fabric form (2027-01-01, no migration)
 
 - Taps, not dropdowns (`material-drawer.tsx`; rules in `material-spec.ts`). Elastane is read from the fibres; `spec.lycra` stays stored, and only records from before may hold a yes or no of their own.
