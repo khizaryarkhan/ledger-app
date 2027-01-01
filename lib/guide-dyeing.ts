@@ -18,7 +18,7 @@ export const DYEING_GUIDE: GuideContent = {
           "The lab opens the sample and presses <b>Test the fabric</b>: fibres, GSM, width.",
           "At the end of the test, confirm the fabric or choose the right one. What the store first chose stays visible.",
         ] },
-        { type: "callout", tone: "info", text: "A test is never changed after it is saved. Press Test again to record a new one." },
+        { type: "callout", tone: "info", text: "A test is never changed after it is saved. Press Record another test to add a new one." },
       ],
     },
     {

@@ -25,7 +25,7 @@ import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
 import { limitsFor } from "@/lib/dyeing/testing-server";
 import { limitsText, type SampleStart } from "@/lib/dyeing/sample-request";
-import { readFabricTest, readSample, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
+import { readFabricTest, readSample, sampleEnd, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -178,6 +178,11 @@ export async function setSampleStatus(orgId: string, id: string, status: unknown
   if (was.status === status) return { id, status };
   if (status === "Cancelled" && !reason) fail("Say why it is cancelled.");
   if (was.status !== "Open" && status !== "Open") fail(`${was.sampleNo} is ${was.status.toLowerCase()}. Reopen it first.`);
+  if (status === "Closed") {
+    const end = sampleEnd({ ...was, dips: was.labDips });
+    if (end.status !== "Closed") fail("Nothing was sent to the customer, so there is nothing to close. Cancel the sample instead.");
+    if (end.needsReason && !reason) fail("Say why it is closed without an approval.");
+  }
   const done = await db.update(dyeSamples).set({ status, statusReason: status === "Open" ? null : reason || null, updatedAt: new Date() })
     .where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, was.status))).returning({ id: dyeSamples.id });
   if (!done.length) fail("Someone else just changed this sample. Reload it.");

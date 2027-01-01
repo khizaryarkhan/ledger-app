@@ -22,6 +22,30 @@ export function sampleStage(s: { kind?: string; status: string; hasFabric: boole
   return s.kind === "test" ? "report" : dipStage(s.dips);
 }
 
+type Progress = { kind?: string; status: string; hasFabric: boolean; stage: SampleStage; dips: { decision: string; sentDate: string | null }[] };
+
+/** The steps this sample goes through, and how far it is. Nothing for a closed or cancelled one. */
+export function sampleSteps(s: Progress): { label: string; state: "done" | "now" | "later" }[] {
+  const steps: [SampleStage, string][] = [
+    ...(s.hasFabric ? [["test", "Test the fabric"] as [SampleStage, string]] : []),
+    ...(s.kind === "test" ? [["report", "Send the results"]] : [["formula", "Dye a lab dip"], ["send", "Send it"], ["answer", "Customer's answer"]]) as [SampleStage, string][],
+  ];
+  const at = steps.findIndex(([stage]) => stage === s.stage);
+  return at < 0 ? [] : steps.map(([, label], i) => ({ label, state: i < at ? "done" : i === at ? "now" : "later" }));
+}
+
+/**
+ * The ONE way this sample can be ended from here, in words that are true of it: results sent, colour approved, the customer saw a lab dip
+ * and approved none, or nothing ever went out and it is simply cancelled.
+ */
+export type SampleEnd = { status: "Closed" | "Cancelled"; why: "results" | "approved" | "none_approved" | "not_sent"; label: string; text: string; needsReason: boolean };
+export function sampleEnd(s: Progress): SampleEnd {
+  if (s.kind === "test" && s.stage === "report") return { status: "Closed", why: "results", label: "Results sent, close it", text: "The results went to the customer.", needsReason: false };
+  if (s.dips.some(d => d.decision === "Approved")) return { status: "Closed", why: "approved", label: "Close this sample", text: "The colour is approved and nothing more is to be dyed.", needsReason: false };
+  if (s.dips.some(d => d.sentDate || d.decision !== "Pending")) return { status: "Closed", why: "none_approved", label: "Close without an approval", text: "The customer approved none of the lab dips and no more will be dyed.", needsReason: true };
+  return { status: "Cancelled", why: "not_sent", label: "Cancel this sample", text: "The customer no longer wants it, or it was recorded by mistake.", needsReason: true };
+}
+
 const text = (v: unknown) => cleanText(v, 1000) || null;
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null);
 const given = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== "";

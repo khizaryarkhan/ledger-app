@@ -7549,6 +7549,12 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Two lists, dyes and chemicals (`dip-lines.tsx`), split by the item's category (`dipGroup`), never by asking. Sent date, customer email and photo belong to the sample's own screen: do not bring them back here.
 - A copied recipe keeps its units, steps and step order exactly, or approving it would make a needless new formula. Heavy or large figures are only pointed out, never refused.
 
+## The sample page (2027-01-01, no migration)
+
+- Order: where it stands with its steps, lab dips once there are any, then colour, fabric, tests, colour memory, customer's details. Headings are `Card` in `components/samples/detail-parts.tsx`; an empty fact is not drawn.
+- **A sample has ONE way to end from where it stands (`sampleEnd`), in words true of it**: cancel while nothing was sent, close without an approval only after the customer saw a lab dip, close when approved or when the results are out. The server refuses the others. Steps are derived (`sampleSteps`).
+- An action must never name something that has not happened. Nobody is offered "Record the answer" for a lab dip that was not sent.
+
 ## The fabric form (2027-01-01, no migration)
 
 - Taps, not dropdowns (`material-drawer.tsx`; rules in `material-spec.ts`). Elastane is read from the fibres; `spec.lycra` stays stored, and only records from before may hold a yes or no of their own.

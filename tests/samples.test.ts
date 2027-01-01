@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findingsText, fibreMismatch, readFabricTest, readSample, sampleStage } from "@/lib/dyeing/samples";
+import { findingsText, fibreMismatch, readFabricTest, readSample, sampleEnd, sampleStage, sampleSteps } from "@/lib/dyeing/samples";
 import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing } from "@/lib/dyeing/sample-request";
 import { NO_LIMITS } from "@/lib/dyeing/testing";
 import { BUILT_IN, parseFibres, parseSpec } from "@/lib/dyeing/material-spec";
@@ -130,5 +130,31 @@ describe("the buyer's tolerance list", () => {
     expect(["1", "1.0", "0.50"].map(isUsualTolerance)).toEqual([true, true, true]);
     expect(["", " ", "1.1", "abc"].map(isUsualTolerance)).toEqual([false, false, false, false]);
     expect([toleranceText(1), toleranceText("1.2"), toleranceText(2)]).toEqual(["1.0", "1.2", "2.0"]);
+  });
+});
+
+describe("how a sample is ended", () => {
+  const dip = (decision: string, sentDate: string | null = null) => ({ decision, sentDate });
+  const of = (dips: ReturnType<typeof dip>[], kind = "dip", tests = 1) => {
+    const s = { kind, status: "Open", hasFabric: true, tests, dips };
+    return { ...s, stage: sampleStage(s) };
+  };
+  it("speaks of an approval only when the customer has seen something", () => {
+    for (const s of [of([], "dip", 0), of([]), of([dip("Pending")])]) expect(sampleEnd(s)).toMatchObject({ status: "Cancelled", label: "Cancel this sample", needsReason: true });
+    for (const s of [of([dip("Pending", "2027-01-01")]), of([dip("Rejected")])]) expect(sampleEnd(s)).toMatchObject({ status: "Closed", why: "none_approved", needsReason: true });
+  });
+  it("closes without a question once approved, or once the results are out", () => {
+    expect(sampleEnd(of([dip("Rejected"), dip("Approved")]))).toMatchObject({ why: "approved", needsReason: false });
+    expect(sampleEnd(of([], "test"))).toMatchObject({ why: "results", needsReason: false });
+    expect(sampleEnd(of([], "test", 0)).status).toBe("Cancelled");
+  });
+  it("shows how far it is, and no steps once it is over", () => {
+    const states = (s: Parameters<typeof sampleSteps>[0]) => sampleSteps(s).map(x => x.state);
+    expect(states(of([], "dip", 0))).toEqual(["now", "later", "later", "later"]);
+    expect(states(of([dip("Pending", "2027-01-01")]))).toEqual(["done", "done", "done", "now"]);
+    expect(states(of([dip("Rejected", "2027-01-01")]))).toEqual(["done", "now", "later", "later"]);
+    expect(states(of([], "test"))).toEqual(["done", "now"]);
+    expect(sampleSteps({ ...of([]), hasFabric: false }).map(x => x.label)).toEqual(["Dye a lab dip", "Send it", "Customer's answer"]);
+    expect(sampleSteps({ ...of([]), stage: "closed" })).toEqual([]);
   });
 });

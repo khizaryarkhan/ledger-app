@@ -12,7 +12,7 @@ import { DECISION_LABEL, DIP_REASONS, dipName, labFigure } from "@/lib/dyeing/la
 import { replyText } from "@/lib/dyeing/customer-window";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
 
-const link = "inline-flex items-center gap-1 text-[12px] text-sky-400 hover:underline";
+const link = "whitespace-nowrap inline-flex items-center gap-1 text-[12px] text-sky-400 hover:underline";
 
 export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged }: { dips: DipRow[]; live: boolean; onAnswer: (d: DipRow) => void; onRemove: (d: DipRow) => void; onPhoto: (d: DipRow, file: File) => void; onChanged: (message: string) => void }) {
   const [reading, setReading] = useState<DipRow | null>(null);
@@ -29,7 +29,8 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged 
                   {waiting && !d.sentDate ? "Not sent yet" : DECISION_LABEL[d.decision]}{d.reason ? `: ${DIP_REASONS[d.reason]?.toLowerCase() ?? d.reason}` : ""}{d.approvalNo && d.decision === "Approved" ? ` as ${d.approvalNo}` : ""}
                 </span>
               </p>
-              {live && d.decision !== "Approved" && <Button size="sm" variant="secondary" onClick={() => onAnswer(d)}>{waiting ? "Record the answer" : "Change the answer"}</Button>}
+              {/* Nobody can answer a lab dip they have not been sent. */}
+              {live && d.decision !== "Approved" && (!waiting || d.sentDate || d.reply) && <Button size="sm" variant="secondary" onClick={() => onAnswer(d)}>{waiting ? "Record the answer" : "Change the answer"}</Button>}
             </div>
             <p className="text-stone-300">{d.recipe.lines.map(l => `${l.itemName} ${labFigure(l.amount)}${l.basis === "pct_weight" ? "%" : ` ${l.unit ?? l.uom ?? ""} per litre`}`).join(" · ")}</p>
             <p className="text-[12px] text-stone-400">
@@ -39,7 +40,7 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged 
             {d.reply && <p className="text-[13px] font-semibold text-sky-400">{replyText(d.reply)} on their page, {formatDateShort(new Date(d.reply.at))}{d.reply.note ? `: "${d.reply.note}"` : ""}</p>}
             {d.reading && <p className="text-[12px] text-stone-300 tabular-nums">Colour difference {d.reading.diff.de.toFixed(2)} from {d.reading.standard}: {diffWords(d.reading.diff)}</p>}
             {[d.note, d.answerNote].filter(Boolean).map((n, i) => <p key={i} className="text-[12px] text-stone-400">{n}</p>)}
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <a className={link} href={`/print/lab-dip/${d.id}`} target="_blank" rel="noopener noreferrer"><Printer size={12} /> Weighing sheet</a>
               {d.photoName ? <a className={link} href={`/api/customer-stock/lab-dips/${d.id}/photo`} target="_blank" rel="noopener noreferrer"><ImageIcon size={12} /> Photo</a>
                 : <label className={`${link} cursor-pointer`}><ImageIcon size={12} /> Add a photo<input type="file" accept="image/*,application/pdf" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(d, file); }} /></label>}

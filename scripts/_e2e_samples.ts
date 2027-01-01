@@ -69,8 +69,9 @@ async function main() {
     const after = await X.sampleDetail(orgId, id);
     check("two tests saved at once: only one stands", race.filter(r => r === "").length === 1 && after.history.length === 3, race.join(" | "));
     check("cancelling needs a reason", /Say why/.test(await refused(X.setSampleStatus(orgId, id, "Cancelled", ""))));
-    await X.setSampleStatus(orgId, id, "Closed", null);
-    check("a closed sample takes no test", /Reopen it/.test(await refused(X.testSample(orgId, id, found(rib), null))));
+    check("nothing was sent, so it is cancelled and never closed", /Cancel the sample instead/.test(await refused(X.setSampleStatus(orgId, id, "Closed", "done"))));
+    await X.setSampleStatus(orgId, id, "Cancelled", "E2E");
+    check("a cancelled sample takes no test", /Reopen it/.test(await refused(X.testSample(orgId, id, found(rib), null))));
     const ref = await X.createSample(orgId, { partyId, receivedDate: "2026-12-29", hasFabric: false, colour: "Swatch 12" }, null);
     check("a colour reference has nothing to test", (await X.sampleDetail(orgId, ref.id)).stage === "formula" && /no fabric to test/.test(await refused(X.testSample(orgId, ref.id, found(rib), null))));
     check("another organisation sees none of it", /not found/.test(await refused(X.sampleDetail(other.id, id))) && !(await X.listSamples(other.id)).some(x => x.id === id));
