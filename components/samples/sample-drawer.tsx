@@ -26,7 +26,7 @@ import { LIGHT_SOURCES } from "@/lib/dyeing/shades";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
 type Named = { id: string; name: string };
-type ShadeOption = Named & { lightSource?: string | null };
+type ShadeOption = Named & { lightSource?: string | null; lightSource2?: string | null };
 const link = "text-[12px] text-sky-400 hover:underline";
 const list = async <T,>(url: string): Promise<T[]> => { const r = await fetch(url), d = await r.json().catch(() => null); if (!r.ok || !Array.isArray(d)) throw new Error(); return d; };
 const same = (xs: readonly string[]) => xs.map(value => ({ value, label: value }));
@@ -94,9 +94,9 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
 
   const enough = f.hasStandard || qtx || !!f.repeatOfId;   // something else already says which colour
   const testing = f.kind === "test", hasFabric = testing || f.hasFabric, tested = !!sample?.tests;
-  function chooseShade(shadeId: string) {
-    const light = shades.find(s => s.id === shadeId)?.lightSource;
-    set({ shadeId, ...(light && !f.light1 ? { light1: light } : {}) });
+  function chooseShade(shadeId: string, added?: ShadeOption) {
+    const s = added ?? shades.find(x => x.id === shadeId);
+    set({ shadeId, ...(s?.lightSource && !f.light1 ? { light1: s.lightSource, light2: s.lightSource2 ?? "" } : {}) });
   }
   function chooseRepeat(id: string) {
     const e = start?.earlier.find(x => x.id === id);
@@ -237,7 +237,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
           </div>
         </div>
       </Drawer>
-      {adding === "shade" && <ShadesDrawer partyId={f.partyId} onClose={() => setAdding(null)} onCreated={id => { setAdding(null); setAgain(n => n + 1); set({ shadeId: id }); }} />}
+      {adding === "shade" && <ShadesDrawer partyId={f.partyId} onClose={() => setAdding(null)} onCreated={(id, colour) => { setAdding(null); setAgain(n => n + 1); chooseShade(id, colour); }} />}
       {adding === "fabric" && <MaterialDrawer onClose={() => setAdding(null)} onSaved={async id => { setAdding(null); await loadItems(); if (id) set({ itemId: id }); }} />}
     </>
   );

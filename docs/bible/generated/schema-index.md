@@ -219,7 +219,7 @@
 | scheduled_imports | 14 | organisations, users |  |
 | service_rates | 15 | organisations |  |
 | sessions | 5 | users |  |
-| shades | 14 | organisations | colour_approval_fabrics, colour_approvals, dye_lots, dye_order_colours, dye_samples, formulas, lot_receiving, rework_lines |
+| shades | 20 | organisations | colour_approval_fabrics, colour_approvals, dye_lots, dye_order_colours, dye_samples, formulas, lot_receiving, rework_lines |
 | shipment_lines | 16 | organisations, sales_shipments | shipment_package_lines |
 | shipment_package_lines | 5 | organisations, shipment_lines, shipment_packages |  |
 | shipment_packages | 9 | organisations, sales_shipments, shipment_packages | shipment_package_lines, shipment_packages |

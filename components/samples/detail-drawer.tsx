@@ -144,6 +144,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                 <a href={`/print/sample-tag/${s.id}`} target="_blank" rel="noopener noreferrer" className={linkButton}><Printer size={13} /> Print tag</a>
                 {s.history.length > 0 && <a href={`/print/sample-results/${s.id}`} target="_blank" rel="noopener noreferrer" className={linkButton}><Printer size={13} /> Print results</a>}
                 {live && <Button size="sm" variant="secondary" icon={PencilLine} onClick={() => setOpen("edit")}>Edit</Button>}
+                {s.shadePhoto && <a href={`/api/customer-stock/shades/${s.shadeId}/photo`} target="_blank" rel="noopener noreferrer" className={linkButton}><ImageIcon size={13} /> Swatch photo</a>}
                 {s.photoName && <a href={`/api/customer-stock/samples/${s.id}/photo`} target="_blank" rel="noopener noreferrer" className={linkButton}><ImageIcon size={13} /> Photo</a>}
                 {live && <Button size="sm" variant="secondary" icon={Trash2} onClick={() => setOpen(open === "cancel" ? null : "cancel")}>Cancel the sample</Button>}
               </div>

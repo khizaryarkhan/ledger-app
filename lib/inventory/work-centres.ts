@@ -1,4 +1,5 @@
 import { MACHINE_FORMS, STEPS } from "@/lib/dyeing/routes";
+import { DEPTHS } from "@/lib/dyeing/shades";
 export interface CapacityFields {
   kind?: string | null; maxLoad?: string | null; minLoad?: string | null; loadUom?: string | null;
   cycleHours?: string | null; parallelUnits?: number;
@@ -55,7 +56,7 @@ export function capacityFrom(b: any): { fields: CapacityFields } | { error: stri
   if (b?.shadeDepths !== undefined) {
     if (b.shadeDepths !== null && !Array.isArray(b.shadeDepths)) return { error: "Choose the depths." };
     const d = [...new Set((b.shadeDepths ?? []).map(String))] as string[];
-    if (d.some(x => !["light", "medium", "dark"].includes(x))) return { error: "Unknown depth." };
+    if (d.some(x => !(DEPTHS as readonly string[]).includes(x))) return { error: "Unknown depth." };
     f.shadeDepths = d.length && d.length < 3 ? d : null;
   }
   if (b?.hoursPerDay !== undefined) {

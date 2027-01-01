@@ -19,6 +19,7 @@ import { useIsAdmin } from "@/components/use-is-admin";
 import { matches } from "@/lib/dyeing/batch-list";
 import { Button, Toast } from "@/components/ui";
 import { Drawer, DrawerFooter, Field, SelectField, controlInset, t } from "@/components/form-kit";
+import { DEPTHS } from "@/lib/dyeing/shades";
 import { STEPS, STEP_LABELS } from "@/lib/dyeing/routes";
 import { fmt } from "@/lib/format";
 import { useData } from "@/components/data-provider";
@@ -190,9 +191,9 @@ function WorkCentreDrawer({ wc, machine, onClose, onSaved }: { wc: WC | null; ma
               </SelectField>
             </Field>
             <Field label="Cleaning before a lighter colour (minutes)" hint="The boil-out"><input inputMode="numeric" className={controlInset} value={f.changeoverMinutes} onChange={e => set("changeoverMinutes", e.target.value)} /></Field>
-            <Field label="Depths it may run" hint="None chosen means all">
+            <Field label="Depths it may run" hint="None chosen means all. Dark also takes extra dark">
               <div className="flex gap-1.5">
-                {["light", "medium", "dark"].map(d => (
+                {DEPTHS.map(d => (
                   <button key={d} type="button" aria-pressed={depths.includes(d)} onClick={() => setDepths(x => (x.includes(d) ? x.filter(y => y !== d) : [...x, d]))}
                     className={depths.includes(d) ? "rounded-md px-2 py-1 text-[12px] capitalize ring-1 ring-stone-500 bg-stone-700 text-stone-100" : "rounded-md px-2 py-1 text-[12px] capitalize ring-1 ring-stone-700 text-stone-400"}>{d}</button>
                 ))}

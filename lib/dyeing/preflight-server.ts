@@ -9,7 +9,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { dyeLotDetail } from "@/lib/dyeing/dye-lot-server";
 import { STEP_LABELS } from "@/lib/dyeing/routes";
-import { preflight, requiresLabDip, shortages, needsCleanDown, type Need } from "@/lib/dyeing/preflight";
+import { preflight, requiresLabDip, runsDepth, shortages, needsCleanDown, type Need } from "@/lib/dyeing/preflight";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -116,7 +116,7 @@ export async function preflightFor(orgId: string, batchId: string) {
     short: short.get(batchId) ?? [],
     previousDarker: darker ? before!.name : null,
     underMin: min != null && num(b.plannedQty) < min ? min : null,
-    depthNotAllowed: mine?.depth && w.shadeDepths?.length && !w.shadeDepths.includes(mine.depth) ? mine.depth : null,
+    depthNotAllowed: runsDepth(w.shadeDepths, mine?.depth) ? null : mine!.depth,
     preDyePending: preDye,
   });
   return { batchId, batchNo: b.batchNo, status: b.status, machineId: w.id, machine: w.name, cleanDown: !!darker, preDye: preDye.length > 0, ...got };

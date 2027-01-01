@@ -20,7 +20,7 @@ import { openOrderLines } from "@/lib/dyeing/orders-server";
 import { orderLinesById } from "@/lib/dyeing/order-links";
 import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
-import { QTX_MAX, readQtx, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
+import { QTX_MAX, readQtx, readingIn, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
 import { limitsFor } from "@/lib/dyeing/testing-server";
@@ -54,7 +54,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     const said = mine.filter(d => d.decision === "Pending" && d.r).sort((a, b) => Number(b.r!.decision === "Approved") - Number(a.r!.decision === "Approved") || +b.r!.createdAt - +a.r!.createdAt)[0];
     return {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
-    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? (s.kind === "test" ? "Testing only" : s.repeatOfId && !s.hasStandard ? "As before" : "As the swatch"), colourText: s.colour, colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, light1: s.light1 ?? shade?.lightSource ?? null, light2: s.light2,
+    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? (s.kind === "test" ? "Testing only" : s.repeatOfId && !s.hasStandard ? "As before" : "As the swatch"), colourText: s.colour, colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, light1: s.light1 ?? shade?.lightSource ?? null, light2: s.light1 ? s.light2 : shade?.lightSource2 ?? null, shadePhoto: !!shade?.photoName,
     kind: s.kind, repeatOfId: s.repeatOfId, optionsWanted: s.optionsWanted, tolerance: s.tolerance === null ? null : Number(s.tolerance), returnSwatch: s.returnSwatch, returnFabric: s.returnFabric, incomingState: s.incomingState,
     processes: s.processes, finishes: s.finishes, brand: s.brand, orderRef: s.orderRef, styleNo: s.styleNo, season: s.season, endUse: s.endUse, contact: s.contact, rush: s.rush, askedTests: s.tests, testStandard: s.testStandard, washTemp: s.washTemp,  statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
@@ -123,10 +123,8 @@ async function checkRepeat(orgId: string, partyId: string, repeatOfId: string | 
 }
 /** A spectrophotometer file that came with the sample, read here so that what is kept is what the file says. */
 function readingOf(raw: SampleInput): SwatchReading | null {
-  const q = raw?.qtx as { text?: unknown; reading?: unknown } | null | undefined;
-  if (!q || raw?.kind === "test") return null;
-  if (typeof q.text !== "string" || q.text.length > QTX_MAX) return fail("The colour file could not be read. Export only the reading you need.");
-  return swatchOf(readQtx(q.text).readings, Number(q.reading)) ?? fail("Choose which reading in the file is the colour wanted.");
+  const got = raw?.kind === "test" ? null : readingIn(raw?.qtx as Parameters<typeof readingIn>[0]);
+  return got && "error" in got ? fail(got.error) : got as SwatchReading | null;
 }
 const kept = (s: { grams: number | null; tolerance: number | null }) => ({ grams: s.grams === null ? null : String(s.grams), tolerance: s.tolerance === null ? null : String(s.tolerance) });
 

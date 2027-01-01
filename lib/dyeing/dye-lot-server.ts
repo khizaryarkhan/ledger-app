@@ -13,6 +13,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { WET_SHADE, qualityStatus } from "@/lib/dyeing/loss";
+import { lightsText } from "@/lib/dyeing/sample-request";
 import { colourRef } from "@/lib/dyeing/shades";
 import { checkLoads } from "@/lib/dyeing/split";
 import { limitsOf } from "@/lib/dyeing/batches-server";
@@ -481,7 +482,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
   const kg = kg2(allocs.reduce((s, a) => s + num(a.kg), 0));
   return {
     id: d.id, dyeLotNo: d.dyeLotNo, partyId: d.partyId, partyName: party?.name ?? "", shadeId: d.shadeId, shade: shade?.name ?? "",
-    pantone: shade?.pantoneCode ?? null, colourRef: shade ? colourRef(shade) : null, colour: shade?.colour ?? null, depth: shade?.depth ?? null, lightSource: shade?.lightSource ?? null, processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
+    pantone: shade?.pantoneCode ?? null, colourRef: shade ? colourRef(shade) : null, colour: shade?.colour ?? null, depth: shade?.depth ?? null, light: lightsText(shade?.lightSource, shade?.lightSource2), processes: d.processes, expectedDate: d.expectedDate, labDip: d.labDip, isSample: d.isSample,
     kg, rolls: allocs.reduce((s, a) => s + (a.rolls ?? 0), 0),
     dyed: batches.some(b => !!b.drainedAt),
     started: batches.some(b => b.status === "Running" || b.status === "Done"),

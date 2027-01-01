@@ -26,6 +26,7 @@ export const DYEING_GUIDE: GuideContent = {
       intro: "The customer says yes to a small dyed piece. That one yes prepares everything for the bulk.",
       blocks: [
         { type: "steps", items: [
+          "A new colour is added from the foot of any colour list, <b>+ Add new colour…</b>. Give its number, name, lights, basic colour and depth. A QTX file fills in the basic colour and depth, and a photo of the swatch can be kept with it. If the Pantone letters are missing, ask the buyer which card it is.",
           `Look at <b>Colour memory</b> in the sample first. It shows the nearest colours you have dyed, their formulas and how the bulk came out. Press <b>Read the swatch</b> to find them by reading, then <b>Start from this</b>. To look up any colour, open ${at(`${S}/colour-memory`, "Colour Memory")}.`,
           "Or press <b>Record a lab dip</b> to begin from blank. Enter each dye as % of fabric weight. The grams, and the ml of solution, are worked out for the piece.",
           "Print the <b>Weighing sheet</b>, dye the piece, and press <b>Mark as sent</b>. Tick the email box to tell the customer it waits for their approval.",

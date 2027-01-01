@@ -2415,13 +2415,20 @@ export const shades = pgTable("shades", {
   partyId:       uuid("party_id").notNull(),
   name:          varchar("name", { length: 80 }).notNull(),
   nameKey:       varchar("name_key", { length: 80 }).notNull(),
-  depth:         varchar("depth", { length: 8 }).notNull(),
+  depth:         varchar("depth", { length: 12 }).notNull(),  // light, medium, dark, extra dark (0202)
   colour:        varchar("colour", { length: 16 }),           // 0189: the plain colour (navy, green), apart from the customer's shade name
   pantoneCode:   varchar("pantone_code", { length: 7 }),
   pantoneSuffix: varchar("pantone_suffix", { length: 3 }),
   matchAgainst:  varchar("match_against", { length: 12 }),   // the colour standard (Pantone, Coloro, …, swatch, lab dip)
   colorRef:      varchar("color_ref", { length: 64 }),        // 0181: the number in that standard
   lightSource:   varchar("light_source", { length: 8 }),      // 0194: the light the match is judged under
+  // 0202: the second light, and the swatch itself: what the instrument read, and a photo.
+  lightSource2:  varchar("light_source2", { length: 8 }),
+  fluorescent:   boolean("fluorescent").notNull().default(false),
+  reading:       jsonb("reading"),
+  photoUrl:      text("photo_url"),
+  photoType:     varchar("photo_type", { length: 64 }),
+  photoName:     varchar("photo_name", { length: 255 }),
   createdBy:     uuid("created_by"),
   createdAt:     timestamp("created_at").notNull().defaultNow(),
 });
@@ -3130,7 +3137,7 @@ export const serviceRates = pgTable("service_rates", {
   goodsItemId:   uuid("goods_item_id"),                  // the goods processed; null = any goods
   serviceItemId: uuid("service_item_id").notNull(),      // the Service / non-stock item that is billed
   colour:        varchar("colour", { length: 16 }),      // 0189: the work the rate is for; null = any
-  depth:         varchar("depth", { length: 8 }),
+  depth:         varchar("depth", { length: 12 }),
   process:       varchar("process", { length: 16 }),
   basis:         varchar("basis", { length: 8 }).notNull().default("qty_out"),   // qty_out | qty_in
   rate:          numeric("rate", { precision: 18, scale: 6 }).notNull(),

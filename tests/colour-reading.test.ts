@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cmcDiff, compare, diffWords, labOf, likelyPair, readQtx, xyzOf } from "@/lib/dyeing/colour-reading";
+import { cmcDiff, compare, diffWords, labOf, likelyPair, readQtx, xyzOf, depthOf, familyOf, suggestFrom } from "@/lib/dyeing/colour-reading";
+import { COLOURS } from "@/lib/dyeing/shades";
+import { shadeTone } from "@/components/shade-name";
 
 // Curves and X, Y, Z written by a Datacolor SF600 (published test files of the color4j project).
 const PINK = "18.212408,18.599382,18.493675,18.410629,18.151512,17.575691,16.722080,15.740712,14.702967,13.760013,12.861615,12.112746,11.450596,10.965923,10.596536,10.398074,10.394653,10.593650,11.029016,11.728027,12.750763,14.067784,15.801454,18.032990,20.762903,23.944811,27.516090,31.185078,34.969078,38.717922,42.273384,45.566895,48.580486,50.336624,52.157593,";
@@ -56,4 +58,27 @@ describe("reading a QTX file", () => {
     expect(readings[0].r).toEqual(Array(43).fill(50));
   });
   it("one reading cannot be compared with itself", () => { const { readings } = readQtx(std("S", PINK)); expect(compare(readings, 0, 0)).toBeNull(); expect(compare(readings, 0, -1)).toBeNull(); });
+});
+
+describe("what a file suggests for the colour card", () => {
+  /** The plain colours as drawn on our own screens: what we call navy must be read as navy. */
+  const lab = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+    return { L: 116 * y - 16, a: 500 * (x - y), b: 200 * (y - z) };
+  };
+  it("names the basic colour we would draw it with", () => {
+    const wrong = COLOURS.flatMap(c => ["medium", "dark"].map(d => [c, d, familyOf(lab(shadeTone(c, d)!))])).filter(([c, , got]) => c !== got);
+    expect(wrong).toEqual([]);
+  });
+  const flat = (v: number) => Array(43).fill(v);
+  it("reads depth from how much light the cloth takes up", () => {
+    expect([60, 15, 4, 1.8].map(v => depthOf(flat(v)))).toEqual(["light", "medium", "dark", "extra dark"]);
+  });
+  it("calls cloth that sends back more light than it gets fluorescent, but not a brightened white", () => {
+    const glow = flat(10).map((v, i) => (i >= 20 && i < 26 ? 130 : v));
+    expect(suggestFrom({ r: glow, lab: { L: 80, a: -60, b: 70 } }).fluorescent).toBe(true);
+    expect(suggestFrom({ r: flat(95).map((v, i) => (i === 8 ? 120 : v)), lab: { L: 95, a: 2, b: -8 } })).toEqual({ colour: "white", depth: "light", fluorescent: false });
+  });
 });

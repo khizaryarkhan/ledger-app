@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { suggestBatches, type PlanLine } from "@/lib/dyeing/dye-lot";
 import type { Duty } from "@/lib/dyeing/job-duties";
+import { runsDepth } from "@/lib/dyeing/preflight";
 import { sayDay } from "@/lib/dyeing/morning";
 import type { PlainRequest } from "@/lib/pax/plain-request";
 
@@ -87,7 +88,7 @@ export function moveBatch(r: Of<"move_batch">, w: { batches: WorldBatch[]; machi
   }
   const notes = [
     ...(to.down ? [`${to.name} is stopped now, and nobody has said until when.`] : []), ...(to.minLoad != null && b.qty < to.minLoad - 1e-6 ? [`${b.no} is smaller than ${to.name} likes (${kg(to.minLoad)}).`] : []),
-    ...(to.depths?.length && b.depth && !to.depths.includes(b.depth) ? [`${to.name} is kept for ${to.depths.join(" and ")} colours, and this one is ${b.depth}.`] : []),
+    ...(!runsDepth(to.depths, b.depth) ? [`${to.name} is kept for ${to.depths!.join(" and ")} colours, and this one is ${b.depth}.`] : []),
   ];
   return one({
     method: "POST", path: "/api/production/schedule", body: { moves: [{ id: b.id, day: when, workCentreId: to.id, was: { day: b.day, workCentreId: b.machineId } }] }, notes,

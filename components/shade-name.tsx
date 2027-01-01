@@ -4,7 +4,9 @@
  */
 import { COLOURS } from "@/lib/dyeing/shades";
 
+/** Extra dark has no tone of its own here: it is the dark one, a shade deeper. */
 type Tones = [light: string, medium: string, dark: string];
+const deeper = (hex: string) => `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.6).toString(16).padStart(2, "0")).join("")}`;
 const TONES: Record<(typeof COLOURS)[number], Tones> = {
   white: ["#ffffff", "#f6f5f0", "#e9e7df"], black: ["#4a4a4d", "#2b2b2e", "#111113"], grey: ["#c9ccd1", "#8d9299", "#555a61"],
   navy: ["#4d6391", "#2b3f6b", "#16233f"], blue: ["#9cc3ee", "#3f7fd0", "#1d4a94"], turquoise: ["#96dcd9", "#2fa9ab", "#136c73"],
@@ -16,7 +18,7 @@ const AT: Record<string, 0 | 1 | 2> = { light: 0, medium: 1, dark: 2 };
 
 export function shadeTone(colour: string | null | undefined, depth: string | null | undefined): string | null {
   const tones = colour ? TONES[colour as keyof typeof TONES] : undefined;
-  return tones ? tones[AT[depth ?? "medium"] ?? 1] : null;
+  return tones ? depth === "extra dark" ? deeper(tones[2]) : tones[AT[depth ?? "medium"] ?? 1] : null;
 }
 
 export function ShadeDot({ colour, depth, size = 12 }: { colour?: string | null; depth?: string | null; size?: number }) {

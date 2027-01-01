@@ -12,7 +12,7 @@
 
 import { roundQty } from "@/lib/inventory/round";
 import { PROCESSES } from "@/lib/dyeing/receiving";
-import { COLOURS, DEPTHS } from "@/lib/dyeing/shades";
+import { COLOURS, DEPTHS, depthFits } from "@/lib/dyeing/shades";
 
 export const RATE_BASES = { qty_out: "Quantity delivered", qty_in: "Quantity received" } as const;
 export type RateBasis = keyof typeof RATE_BASES;
@@ -32,7 +32,8 @@ export const workLabel = (w: { colour?: string | null; depth?: string | null; pr
 
 /**
  * The most specific active rule for these goods, customer and work, or null. Customer counts most, then goods, dye method, colour and
- * depth. A blend dyed by two methods can meet two rules equally well: the dearer one applies.
+ * depth. A price for dark also covers extra dark, until extra dark has its own. A blend dyed by two methods can meet two rules equally
+ * well: the dearer one applies.
  */
 export function pickRule(rules: RateRule[], partyId: string | null, goodsItemId: string | null, work?: WorkFacts | null): RateRule | null {
   let best: { rule: RateRule; score: number } | null = null;
@@ -41,8 +42,8 @@ export function pickRule(rules: RateRule[], partyId: string | null, goodsItemId:
     if (r.goodsItemId && r.goodsItemId !== goodsItemId) continue;
     if (r.process && !work?.processes?.includes(r.process)) continue;
     if (r.colour && r.colour !== work?.colour) continue;
-    if (r.depth && r.depth !== work?.depth) continue;
-    const score = (r.partyId ? 16 : 0) + (r.goodsItemId ? 8 : 0) + (r.process ? 4 : 0) + (r.colour ? 2 : 0) + (r.depth ? 1 : 0);
+    if (r.depth && !depthFits(r.depth, work?.depth)) continue;
+    const score = (r.partyId ? 16 : 0) + (r.goodsItemId ? 8 : 0) + (r.process ? 4 : 0) + (r.colour ? 2 : 0) + (r.depth ? (r.depth === work?.depth ? 1 : 0.5) : 0);
     if (!best || score > best.score || (score === best.score && r.rate > best.rule.rate)) best = { rule: r, score };
   }
   return best?.rule ?? null;
@@ -112,7 +113,7 @@ const listed = (list: readonly string[], v: unknown) => v === null || v === unde
 /** Why the kind of work on a rule cannot be saved, or null. */
 export function workError(w: { colour?: unknown; depth?: unknown; process?: unknown }): string | null {
   if (!listed(COLOURS, w.colour)) return "Choose the colour from the list.";
-  if (!listed(DEPTHS, w.depth)) return "The depth is light, medium or dark.";
+  if (!listed(DEPTHS, w.depth)) return "Choose the depth from the list.";
   if (!listed(PROCESSES, w.process)) return "Choose the dye method from the list.";
   return null;
 }

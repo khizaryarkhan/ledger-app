@@ -8,18 +8,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { CustomerField, withCustomer } from "@/components/customer-field";
 import { useJob } from "@/components/use-job";
-import { CellSelect, Drawer, DrawerFooter, Field, SelectField, controlInset } from "@/components/form-kit";
+import { Drawer, DrawerFooter, Field, controlInset } from "@/components/form-kit";
+import { ChangeColour, ColourFields, blankColour, noFile, saveColourPhoto, type ColourRow } from "@/components/customer-stock/colour-card";
 import { askConfirm } from "@/lib/dialogs";
 import { ShadeDot } from "@/components/shade-name";
-import { COLOURS, COLOUR_STANDARDS, DEPTHS, LIGHT_SOURCES, SUFFIXES, SUFFIX_TEXT, colourRef, isNumbered, shadeFromForm } from "@/lib/dyeing/shades";
+import { lightsText } from "@/lib/dyeing/sample-request";
+import { colourRef, sameNumber, shadeFromForm } from "@/lib/dyeing/shades";
 
 type Party = { id: string; name: string };
-type Shade = { id: string; name: string; colour: string | null; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; matchAgainst: string | null; colorRef: string | null; lightSource: string | null };
 type Preview = { rows: { line: number; name: string; colour: string | null; depth: string; pantoneCode: string | null; pantoneSuffix: string | null; status: string; similar: string[] }[]; problems: { line: number; message: string }[] };
 
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const blank = { name: "", colour: "", depth: "", standard: "pantone", number: "", suffix: "", lightSource: "" };
-const chip = (on: boolean) => `inline-flex items-center gap-1.5 h-8 rounded-md px-2.5 text-[12px] font-medium ring-1 ${on ? "ring-stone-500 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100"}`;
+const link = "text-[12px] text-sky-400 hover:underline";
 const post = async (url: string, body: unknown, method = "POST") => {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -27,12 +27,14 @@ const post = async (url: string, body: unknown, method = "POST") => {
   return data;
 };
 
-export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?: string; onClose: () => void; onCreated?: (id: string) => void }) {
+export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?: string; onClose: () => void; onCreated?: (id: string, colour: ColourRow) => void }) {
   const { may } = useJob();
   const [parties, setParties] = useState<Party[]>([]);
   const [partyId, setPartyId] = useState(given ?? "");
-  const [shades, setShades] = useState<Shade[]>([]);
-  const [form, setForm] = useState(blank);
+  const [shades, setShades] = useState<ColourRow[]>([]);
+  const [form, setForm] = useState(blankColour);
+  const [file, setFile] = useState(noFile), [round, setRound] = useState(0);
+  const [editing, setEditing] = useState<ColourRow | null>(null);
   const [paste, setPaste] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,21 +60,17 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
     if ("error" in read) return setErr(read.error);
     setSaving(true); setErr(null); setDone("");
     try {
-      const d = await post("/api/customer-stock/shades", { partyId, ...read.shade, confirmSimilar });
+      const d = await post("/api/customer-stock/shades", { partyId, ...read.shade, confirmSimilar, ...(file.pick ? { qtx: { text: file.pick.text, reading: file.pick.at } } : {}) });
       if (!d.shade) {
         setSaving(false);
-        if (await askConfirm(`Did you mean ${d.similar.join(" or ")}?\n\nSave "${form.name}" as a different colour anyway?`)) return add(true);
+        const why = d.same?.length ? `This customer already has that number as ${d.same.join(" and ")}.` : `Did you mean ${d.similar.join(" or ")}?`;
+        if (await askConfirm(`${why}\n\nSave "${form.name}" as a different colour anyway?`)) return add(true);
         return;
       }
-      if (onCreated) return onCreated(d.shade.id);
-      setForm(blank); setDone(`${d.shade.name} added.`); await load();
+      await saveColourPhoto(d.shade, file.photo);
+      if (onCreated) return onCreated(d.shade.id, d.shade);
+      setForm(blankColour); setFile(noFile); setRound(n => n + 1); setDone(`${d.shade.name} added.`); await load();
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
-  }
-
-  async function correct(s: Shade, patch: { colour?: string; depth?: string; lightSource?: string }) {
-    setErr(null); setDone("");
-    try { await post(`/api/customer-stock/shades/${s.id}`, patch, "PATCH"); setShades(all => all.map(x => (x.id === s.id ? { ...x, ...patch } : x))); }
-    catch (e: any) { setErr(e.message); }
   }
 
   async function runImport(commit: boolean) {
@@ -85,8 +83,9 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
   }
 
   const toAdd = preview?.rows.filter(r => r.status === "new").length ?? 0;
-  const pantone = form.standard === "pantone", numbered = isNumbered(form.standard), standardLabel = COLOUR_STANDARDS.find(m => m.value === form.standard)?.label ?? "";
-  const set = (patch: Partial<typeof blank>) => setForm(f => ({ ...f, ...patch }));
+  const read = form.number.trim() ? shadeFromForm({ ...form, name: form.name || "x", colour: form.colour || "navy", depth: form.depth || "dark" }) : null;
+  const known = read && "shade" in read ? sameNumber(read.shade, shades)[0] ?? null : null;
+  const set = (patch: Partial<typeof blankColour>) => setForm(f => ({ ...f, ...patch }));
 
   return (
     <Drawer title={onCreated ? "New colour" : "Colours"} size="xl" onClose={onClose} subtitle="The colour a customer wants: what it is matched to, its number and its name."
@@ -95,39 +94,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
         {!given && (
           <CustomerField required parties={parties} value={partyId} onChange={id => { setPartyId(id); setPreview(null); }} onAdded={p => setParties(ps => withCustomer(ps, p))} />
         )}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Matched to" required className="col-span-2">
-            <div role="group" aria-label="Matched to" className="flex flex-wrap gap-1.5">
-              {COLOUR_STANDARDS.map(m => <button key={m.value} type="button" aria-pressed={form.standard === m.value} className={chip(form.standard === m.value)} onClick={() => set({ standard: m.value, number: "" })}>{m.label}</button>)}
-            </div>
-          </Field>
-          <Field label={pantone ? "Pantone number" : numbered ? `${standardLabel} number` : "Number written on it"} required={numbered} hint={pantone ? "From the Pantone card or the customer's order" : numbered ? undefined : "Leave it empty if it has none"}>
-            <input className={controlInset} placeholder={pantone ? "19-4024" : ""} value={form.number} onChange={e => set({ number: e.target.value })} />
-          </Field>
-          {pantone ? (
-            <Field label="Pantone card" hint="The letters after the number">
-              <SelectField inset value={form.suffix} onChange={e => set({ suffix: e.target.value })}>
-                <option value="">No letters given</option>{SUFFIXES.map(s => <option key={s} value={s}>{s} ({SUFFIX_TEXT[s]})</option>)}
-              </SelectField>
-            </Field>
-          ) : <span />}
-          <Field label="Colour name" required hint={pantone ? "The name printed on the Pantone card, e.g. Dress Blues" : "The name on the order or swatch, e.g. Midnight Navy"}><input className={controlInset} value={form.name} onChange={e => set({ name: e.target.value })} /></Field>
-          <Field label="Judge under" hint="The light the buyer asks for">
-            <SelectField inset value={form.lightSource} onChange={e => set({ lightSource: e.target.value })}>
-              <option value="">Not stated</option>{LIGHT_SOURCES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
-            </SelectField>
-          </Field>
-          <Field label="Basic colour" required className="col-span-2" hint="The nearest one. Prices and reports are grouped by it">
-            <div role="group" aria-label="Basic colour" className="flex flex-wrap gap-1.5">
-              {COLOURS.map(c => <button key={c} type="button" aria-pressed={form.colour === c} className={chip(form.colour === c)} onClick={() => set({ colour: c })}><ShadeDot colour={c} depth={form.depth || "medium"} size={14} />{title(c)}</button>)}
-            </div>
-          </Field>
-          <Field label="Depth" required className="col-span-2" hint="How much dye it takes. It decides the order on the machines and the price">
-            <div role="group" aria-label="Depth" className="flex gap-1.5">
-              {DEPTHS.map(d => <button key={d} type="button" aria-pressed={form.depth === d} className={chip(form.depth === d)} onClick={() => set({ depth: d })}><ShadeDot colour={form.colour || "blue"} depth={d} size={14} />{title(d)}</button>)}
-            </div>
-          </Field>
-        </div>
+        <ColourFields key={round} form={form} set={set} file={file} onFile={setFile} known={known} onUse={onCreated && (() => onCreated(known!.id, known!))} />
         {done && <p className="text-[13px] text-emerald-400">{done}</p>}
 
         {!onCreated && partyId && (
@@ -153,24 +120,18 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
             )}
             <ul className="divide-y divide-stone-800 text-[13px]">
               {shades.map(s => (
-                <li key={s.id} className="flex flex-wrap items-center gap-3 py-1.5 text-stone-300">
-                  <ShadeDot colour={s.colour} depth={s.depth} />
-                  <span className="min-w-[9rem] flex-1">{s.name}<span className="block text-[12px] text-stone-500">{colourRef(s) ?? "No number"}</span></span>
-                  <span className="w-28"><CellSelect aria-label={`Basic colour of ${s.name}`} value={s.colour ?? ""} disabled={!may("shade_edit")} onChange={e => correct(s, { colour: e.target.value })}>
-                    <option value="">Not set</option>{COLOURS.map(c => <option key={c} value={c}>{title(c)}</option>)}
-                  </CellSelect></span>
-                  <span className="w-24"><CellSelect aria-label={`Depth of ${s.name}`} value={s.depth} disabled={!may("shade_edit")} onChange={e => correct(s, { depth: e.target.value })}>
-                    {DEPTHS.map(d => <option key={d} value={d}>{title(d)}</option>)}
-                  </CellSelect></span>
-                  <span className="w-36"><CellSelect aria-label={`Light to judge ${s.name} under`} value={s.lightSource ?? ""} disabled={!may("shade_edit")} onChange={e => correct(s, { lightSource: e.target.value })}>
-                    <option value="">Light not stated</option>{LIGHT_SOURCES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
-                  </CellSelect></span>
+                <li key={s.id} className="flex items-center gap-3 py-1.5 text-stone-300">
+                  <ShadeDot colour={s.colour} depth={s.depth} size={16} />
+                  <span className="min-w-0 flex-1">{s.name}<span className="block text-[12px] text-stone-500">{[colourRef(s) ?? "No number", title([s.depth, s.colour ?? "basic colour not set"].join(" ")), lightsText(s.lightSource, s.lightSource2)].filter(Boolean).join(" · ")}</span></span>
+                  {s.photoName && <a href={`/api/customer-stock/shades/${s.id}/photo`} target="_blank" rel="noopener noreferrer" className={link}>Photo</a>}
+                  {may("shade_edit") && <button type="button" className={link} aria-label={`Change ${s.name}`} onClick={() => setEditing(s)}>Change</button>}
                 </li>
               ))}
               {!shades.length && <li className="py-2 text-stone-500">No colours yet.</li>}
             </ul>
           </>
         )}
+        {editing && <ChangeColour row={editing} onClose={() => setEditing(null)} onSaved={() => { setDone(`${editing.name} saved.`); setEditing(null); void load(); }} />}
       </div>
     </Drawer>
   );

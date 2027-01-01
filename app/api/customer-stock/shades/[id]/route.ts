@@ -1,4 +1,4 @@
-/** PATCH /api/customer-stock/shades/[id] { colour?, depth? } → correct a shade. Its name never changes. */
+/** PATCH /api/customer-stock/shades/[id] { colour?, depth?, lightSource?, lightSource2?, fluorescent?, pantoneSuffix?, qtx? } → correct a colour. Its name never changes. */
 
 import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";

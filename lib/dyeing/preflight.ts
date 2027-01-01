@@ -3,8 +3,9 @@
  * started, and which planned batches the chemical stock covers. Design: docs/lot-job-card-research.md.
  */
 
-export const DEPTH_LIST = ["light", "medium", "dark"] as const;
-const RANK: Record<string, number> = { light: 0, medium: 1, dark: 2 };
+import { DEPTHS, depthFits } from "@/lib/dyeing/shades";
+
+const RANK: Record<string, number> = Object.fromEntries(DEPTHS.map((d, i) => [d, i]));
 const rank = (d: string | null | undefined) => (d && d in RANK ? RANK[d] : null);
 
 /** True when a shade of depth `next` would follow a darker one, so the machine must be cleaned first. */
@@ -13,9 +14,9 @@ export function needsCleanDown(previous: string | null | undefined, next: string
   return a != null && b != null && b < a;
 }
 
-/** Light, then medium, then dark; inside a depth the earliest date first. An unknown depth goes last. */
+/** Light, then medium, dark and extra dark; inside a depth the earliest date first. An unknown depth goes last. */
 export function suggestOrder<T extends { depth: string | null; due: string | null; no?: string | null }>(items: T[]): T[] {
-  return [...items].sort((a, b) => (rank(a.depth) ?? 3) - (rank(b.depth) ?? 3)
+  return [...items].sort((a, b) => (rank(a.depth) ?? DEPTHS.length) - (rank(b.depth) ?? DEPTHS.length)
     || (a.due ?? "9999").localeCompare(b.due ?? "9999") || String(a.no ?? "").localeCompare(String(b.no ?? "")));
 }
 
@@ -34,6 +35,9 @@ export function cleanDownMinutes(previous: string | null, depths: (string | null
 export function requiresLabDip(processes: string[] | null, listed: string[] | null) {
   return (processes ?? []).some(p => (listed ? listed.includes(p) : p !== "Wash only"));
 }
+
+/** A machine set for some depths takes this one. None set means all; one that runs dark also runs extra dark. */
+export const runsDepth = (kept: string[] | null | undefined, depth: string | null | undefined) => !kept?.length || !depth || kept.some(k => depthFits(k, depth));
 
 export type PreflightFacts = {
   labDipBlocks: boolean;

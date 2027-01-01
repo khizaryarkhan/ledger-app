@@ -8,7 +8,7 @@
  */
 
 import { addDay, dayStart, downtimeHours, PUSH_HORIZON, pushForward, type SchedBatch, type SchedMachine, type Stoppage } from "@/lib/dyeing/schedule";
-import { needsCleanDown } from "@/lib/dyeing/preflight";
+import { needsCleanDown, runsDepth } from "@/lib/dyeing/preflight";
 
 export type LateMachine = SchedMachine & {
   dyes: boolean; maxLoad: number | null; minLoad: number | null; depths: string[] | null; form: string | null; changeoverMinutes: number | null;
@@ -136,7 +136,7 @@ export class Plan {
 /** Whether a machine may take this batch at all. A limit that is not set is not a limit. */
 export function takes(m: LateMachine, b: { qty: number; depth: string | null; form: string | null }): boolean {
   return m.dyes && (m.maxLoad == null || b.qty <= m.maxLoad + EPS) && (m.minLoad == null || b.qty >= m.minLoad - EPS)
-    && (!m.depths?.length || !b.depth || m.depths.includes(b.depth)) && (!m.form || m.form === "both" || !b.form || m.form === b.form);
+    && runsDepth(m.depths, b.depth) && (!m.form || m.form === "both" || !b.form || m.form === b.form);
 }
 
 /** Put goods with no batch yet where they fit soonest. Returns the day the last of them is dyed, or null when nothing takes them. */

@@ -3952,7 +3952,7 @@ What a customer is charged for the work done on goods they own (0164): a rate pe
 - goods_item_id: uuid — the goods processed; null = any goods
 - service_item_id: uuid NN — the Service / non-stock item that is billed
 - colour: varchar(16) — 0189: the work the rate is for; null = any
-- depth: varchar(8)
+- depth: varchar(12)
 - process: varchar(16)
 - basis: varchar(8) NN =qty_out — qty_out | qty_in
 - rate: numeric(18, 6) NN
@@ -3978,13 +3978,19 @@ Receiving (0174). Unique and partial indexes live in the SQL migration. Quantiti
 - party_id: uuid NN
 - name: varchar(80) NN
 - name_key: varchar(80) NN
-- depth: varchar(8) NN
+- depth: varchar(12) NN — light, medium, dark, extra dark (0202)
 - colour: varchar(16) — 0189: the plain colour (navy, green), apart from the customer's shade name
 - pantone_code: varchar(7)
 - pantone_suffix: varchar(3)
 - match_against: varchar(12) — the colour standard (Pantone, Coloro, …, swatch, lab dip)
 - color_ref: varchar(64) — 0181: the number in that standard
 - light_source: varchar(8) — 0194: the light the match is judged under
+- light_source2: varchar(8) — 0202: the second light, and the swatch itself: what the instrument read, and a photo.
+- fluorescent: boolean NN =false
+- reading: jsonb
+- photo_url: text
+- photo_type: varchar(64)
+- photo_name: varchar(255)
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id

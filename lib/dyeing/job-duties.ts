@@ -122,6 +122,8 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["POST customer-stock/samples/*/tests", "lab"],
   ["POST,PUT,PATCH customer-stock/samples/**", "sample_in"],
   ["POST customer-stock/shades", "shade"],
+  ["POST customer-stock/shades/*/photo", "shade"],                 // the photo of a colour just added
+  ["POST customer-stock/shades/*/photo/token", "shade"],
   ["POST,PATCH customer-stock/shades/**", "shade_edit"],
   ["PUT customer-stock/test-limits", "check"],
   ["POST customer-stock/testing-reports", "check"],

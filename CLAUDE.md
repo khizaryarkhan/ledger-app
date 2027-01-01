@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0201` at `when` `1800900000000`;
+  this silently dropped a table in prod once). Latest is `0202` at `when` `1801000000000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7537,3 +7537,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - `kind` = dip, repeat or test. A test sample keeps nothing about a colour, is refused a lab dip, and stands at "report" once tested. The buyer's tolerance is shown, never used to pass or fail.
 - Fabric test figures beyond GSM and width live in `figures.measured`, keyed by `SAMPLE_METRICS`. A new test = one line in `SAMPLE_TESTS`.
 - Approval of a bulk lot is not a sample: it starts from the dye lot. Check: `scripts/_e2e_sample_request.ts`.
+
+## The colour card (2027-01-01, migration `0202`)
+
+- One set of fields (`components/customer-stock/colour-card.tsx`) adds a colour and changes one. Name and number are its identity; letters, lights, basic colour, depth, file and photo may change.
+- Depth is `light | medium | dark | extra dark`. **Compare depths with `depthFits` / `runsDepth`, never `===`**: what is set for dark also holds for extra dark until it has its own. Fluorescent is a tick, not a depth, and is said by `colourRef`.
+- A QTX file only suggests (`suggestFrom`); a person's choice stays. `listShades` never returns the photo's address or the reading's curve. A repeated number is asked about (`same`), never refused. Check: `scripts/_e2e_colour_card.ts`.

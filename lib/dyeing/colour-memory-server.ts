@@ -151,11 +151,13 @@ export async function memoryForSample(orgId: string, id: string, admin: boolean)
   if (!row) return fail("Sample not found.");
   let lab: Lab | null = null, viewing: string | null = null;
   const swatch = row.s.reading as SwatchReading | null;
+  // The colour record may hold a reading of its own, from the buyer's file.
   if (swatch) { lab = swatch.lab; viewing = swatch.viewing; } else {
     // The swatch was read when a dip was: that is the same colour.
     const [d] = await db.select({ reading: labDips.reading }).from(labDips).where(and(eq(labDips.orgId, orgId), eq(labDips.sampleId, id), isNotNull(labDips.reading))).orderBy(desc(labDips.round), desc(labDips.option)).limit(1);
     const read = d?.reading as DipReading | undefined;
     if (read) { lab = read.standardLab; viewing = read.viewing; }
+    else if (row.shade?.reading) { const own = row.shade.reading as SwatchReading; lab = own.lab; viewing = own.viewing; }
   }
   return answer(orgId, {
     partyId: row.s.partyId, shadeId: row.s.shadeId, itemId: row.s.itemId, fibres: fibresOf(row.spec), colour: row.shade?.colour ?? null, depth: row.shade?.depth ?? null, number: row.shade ? numberOf(row.shade) : null, lab, viewing,

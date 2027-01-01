@@ -157,7 +157,7 @@ function groupDips(rows: Awaited<ReturnType<typeof waitingDips>>) {
     const mine = rows.filter(r => r.sampleId === id), r = mine[0];
     return {
       id, sampleNo: r.sampleNo, yourRef: r.yourRef, shade: r.shade?.name ?? r.words ?? "", colour: r.shade?.colour ?? null, depth: r.shade?.depth ?? null, colourRef: r.shade ? colourRef(r.shade) : null,
-      light: lightsText(r.light1 ?? r.shade?.lightSource, r.light2), fabric: r.fabric,
+      light: lightsText(r.light1 ?? r.shade?.lightSource, r.light1 ? r.light2 : r.shade?.lightSource2), fabric: r.fabric,
       options: mine.map(o => ({ id: o.id, round: o.round, option: o.option, sentOn: o.sentDate!, reply: o.reply ? { decision: o.reply.decision, reason: o.reply.reason, saidBy: o.reply.saidBy, note: o.reply.note } : null })),
     };
   });

@@ -7,7 +7,7 @@
 
 import { cmcDiff, diffWords, type Lab } from "@/lib/dyeing/colour-reading";
 import type { Fibre } from "@/lib/dyeing/material-spec";
-import { isNumbered } from "@/lib/dyeing/shades";
+import { depthFits, isNumbered } from "@/lib/dyeing/shades";
 
 export type ColourNumber = { standard: string; code: string };
 type Asked = { partyId: string | null; shadeId: string | null; itemId: string | null; fibres: Fibre[] | null; colour: string | null; depth: string | null; number: ColourNumber | null; lab: Lab | null; viewing: string | null };
@@ -74,7 +74,7 @@ function matchOne<E extends Remembered>(w: Wanted, e: E): ColourMatch<E> | null 
   if (usable && shade) return of("shade");
   if (shade || number) return of("guide");
   // Words only, so only when nothing was measured: a reading that says "far apart" is believed over two people both calling it navy.
-  if (usable && de === null && !!w.colour && w.colour === e.colour && !!w.depth && w.depth === e.depth) return of("family");
+  if (usable && de === null && !!w.colour && w.colour === e.colour && (depthFits(w.depth, e.depth) || depthFits(e.depth, w.depth))) return of("family");
   return null;
 }
 

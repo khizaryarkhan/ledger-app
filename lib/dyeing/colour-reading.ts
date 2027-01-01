@@ -6,6 +6,8 @@
  * Checked against the X, Y, Z a Datacolor SF600 wrote in its own files (tests/colour-reading.test.ts).
  */
 
+import type { COLOURS, Depth } from "@/lib/dyeing/shades";
+
 export type Reading = { kind: "standard" | "sample"; name: string; standardName: string | null; viewing: string | null; r: number[] };
 export type Lab = { L: number; a: number; b: number };
 export type ColourDiff = { de: number; dL: number; da: number; db: number; dC: number; dH: number };
@@ -112,3 +114,37 @@ export function likelyPair(readings: Reading[]): { standard: number; sample: num
   return { standard: named >= 0 ? named : readings.findIndex(r => r.kind === "standard"), sample };
 }
 export const QTX_MAX = 2_000_000;
+
+/** The nearest basic colour to a reading. A suggestion for a person to confirm: where pink ends and red begins is a matter of words. */
+export function familyOf({ L, a, b }: Lab): (typeof COLOURS)[number] {
+  const C = Math.hypot(a, b), h = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+  if (L > 90 && C < 9) return "white";
+  if (L < 20 && C < 7) return "black";
+  if (C < 6) return L < 27 ? "black" : L > 88 ? "white" : "grey";
+  if (h >= 235 && h < 298 && L < 32) return "navy";
+  if (h >= 30 && h < 108 && L >= 58 && C < 34) return "beige";
+  if (h >= 40 && h < 95 && L < 58 && C < 48) return "brown";
+  if (h < 42 || h >= 340) return (h < 20 || h >= 340) && L >= 40 ? "pink" : L >= 72 ? "pink" : "red";
+  if (h < 74) return "orange";
+  if (h < 105) return "yellow";
+  if (h < 185) return "green";
+  if (h < 235) return "turquoise";
+  return h < 298 ? "blue" : "purple";
+}
+/** How much dye a reading shows: Kubelka-Munk K/S where the cloth takes up the most light, 400 to 700 nm. Also a suggestion. */
+export function depthOf(r: number[]): Depth {
+  const low = r.slice(4, 35).sort((x, y) => x - y).slice(0, 3).reduce((s, v) => s + v, 0) / 300, R = Math.max(low, 0.001), ks = (1 - Math.min(R, 1)) ** 2 / (2 * R);
+  return ks < 1.2 ? "light" : ks < 9 ? "medium" : ks < 19 ? "dark" : "extra dark";
+}
+/** Basic colour, depth and glow as read off the swatch. Cloth that sends back more light than falls on it is fluorescent. */
+export function suggestFrom(s: Pick<SwatchReading, "lab" | "r">) {
+  const colour = familyOf(s.lab);
+  // Optical brightener also lifts a white above 100 in the blue: that is a white, not a fluorescent colour.
+  return { colour, depth: colour === "white" ? "light" as const : depthOf(s.r), fluorescent: colour !== "white" && s.r.slice(4, 35).some(v => v > 104) };
+}
+/** A file sent with a form, read again on the server so that what is kept is what the file says. */
+export function readingIn(q: { text?: unknown; reading?: unknown } | null | undefined): SwatchReading | { error: string } | null {
+  if (!q) return null;
+  if (typeof q.text !== "string" || q.text.length > QTX_MAX) return { error: "The colour file could not be read. Export only the reading you need." };
+  return swatchOf(readQtx(q.text).readings, Number(q.reading)) ?? { error: "Choose which reading in the file is the colour wanted." };
+}
