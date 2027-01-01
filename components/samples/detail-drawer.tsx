@@ -143,7 +143,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
             {/* The work in hand comes first. */}
             {s.labDips.length > 0 && (
               <Card icon={FlaskConical} title="Lab dips" right={live && lab && (s.stage === "send" || s.stage === "answer") && <Button size="sm" variant="secondary" icon={FlaskConical} onClick={() => setOpen("dip")}>Record another</Button>}>
-                <DipHistory dips={s.labDips} live={live && lab} onAnswer={d => setAnswering(d.id)} onPhoto={addPhoto} onChanged={changed}
+                <DipHistory judged={s} dips={s.labDips} live={live && lab} onAnswer={d => setAnswering(d.id)} onPhoto={addPhoto} onChanged={changed}
                   onRemove={async d => { if (await askConfirm("Remove this lab dip? It has not been sent to the customer.")) dipCall(`/api/customer-stock/lab-dips/${d.id}`, "DELETE", undefined, "Lab dip removed."); }} />
               </Card>
             )}

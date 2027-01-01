@@ -28,9 +28,11 @@ const WHITE = [X, Y, Z].map(m => K * sum(i => m[i] * D65[i]));
 /** X, Y, Z of a reflectance curve (percent, 360 to 780 nm). */
 export const xyzOf = (r: number[]) => [X, Y, Z].map(m => K * sum(i => m[i] * D65[i] * r[i] / 100));
 
-export function labOf(r: number[]): Lab {
+export const labOf = (r: number[]): Lab => labFrom(xyzOf(r), WHITE);
+/** L, a, b of X, Y, Z against the white of the light they were worked out for. */
+export function labFrom(xyz: number[], white: number[]): Lab {
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
-  const [x, y, z] = xyzOf(r).map((v, i) => f(v / WHITE[i]));
+  const [x, y, z] = xyz.map((v, i) => f(v / white[i]));
   return { L: 116 * y - 16, a: 500 * (x - y), b: 200 * (y - z) };
 }
 

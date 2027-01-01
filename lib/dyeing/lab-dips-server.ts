@@ -20,6 +20,7 @@ import { ordersOfLots } from "@/lib/dyeing/order-links";
 import { readPhoto, removeOldPhoto } from "@/lib/dyeing/receipt-photo-server";
 import { colourRef } from "@/lib/dyeing/shades";
 import { QTX_MAX, compare, readQtx, type DipReading } from "@/lib/dyeing/colour-reading";
+import { underLights } from "@/lib/dyeing/lights";
 import { dipName, nextPlace, readAnswer, readDip, released, sameRecipe, type DipAnswer, type LabRecipe } from "@/lib/dyeing/lab-dips";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -40,11 +41,11 @@ async function commit(steps: unknown[]) {
 
 // ── reading ──
 
-/** The figures without the two curves, which only a later calculation needs. */
+/** The figures, and the difference under every light. The two curves they come from stay here. */
 function readingOf(raw: unknown) {
   if (!raw) return null;
-  const { standardR: _s, sampleR: _p, ...rest } = raw as DipReading;
-  return rest;
+  const { standardR, sampleR, ...rest } = raw as DipReading;
+  return { ...rest, lights: underLights(standardR, sampleR) };
 }
 
 export async function dipsOf(orgId: string, where: SQL | undefined) {

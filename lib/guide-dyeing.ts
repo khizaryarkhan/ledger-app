@@ -36,7 +36,7 @@ export const DYEING_GUIDE: GuideContent = {
           `<b>Approved</b> creates the ${at(`${S}/colour-approvals`, "colour approval")} and its formula, and releases the orders and dye lots waiting for it.`,
         ] },
         { type: "bullets", items: [
-          "<b>Colour reading</b>: choose the QTX file from your spectrophotometer to see how far the lab dip is from the standard. Zero is the same colour. Decide on the swatch, not on the number alone.",
+          "<b>Colour reading</b>: choose the QTX file from your spectrophotometer to see how far the lab dip is from the standard. Zero is the same colour. It is worked out in daylight, shop light and home light, and warns when a match holds only in daylight. Decide on the swatch, not on the number alone.",
           "<b>Approval card</b>: open the approval and print its card. Keep it with the swatch, or send it to the customer to come back with the fabric.",
         ] },
         { type: "callout", tone: "warn", text: "Tick rib, collar or cuff under Also good for only if the customer approved the colour on them too. An order colour waits until all its fabrics are covered." },

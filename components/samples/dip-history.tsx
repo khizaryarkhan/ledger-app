@@ -5,8 +5,8 @@
 import { useState } from "react";
 import { Image as ImageIcon, Printer, ScanLine, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { LightCheck, type Judged } from "@/components/samples/light-check";
 import { ReadingDrawer } from "@/components/samples/reading-drawer";
-import { diffWords } from "@/lib/dyeing/colour-reading";
 import { formatDateShort } from "@/lib/format";
 import { DECISION_LABEL, DIP_REASONS, dipName, labFigure } from "@/lib/dyeing/lab-dips";
 import { replyText } from "@/lib/dyeing/customer-window";
@@ -14,7 +14,7 @@ import type { DipRow } from "@/lib/dyeing/lab-dips-server";
 
 const link = "whitespace-nowrap inline-flex items-center gap-1 text-[12px] text-sky-400 hover:underline";
 
-export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged }: { dips: DipRow[]; live: boolean; onAnswer: (d: DipRow) => void; onRemove: (d: DipRow) => void; onPhoto: (d: DipRow, file: File) => void; onChanged: (message: string) => void }) {
+export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged, judged }: { judged: Judged; dips: DipRow[]; live: boolean; onAnswer: (d: DipRow) => void; onRemove: (d: DipRow) => void; onPhoto: (d: DipRow, file: File) => void; onChanged: (message: string) => void }) {
   const [reading, setReading] = useState<DipRow | null>(null);
   return (
     <>
@@ -38,7 +38,7 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged 
                 d.recipe.startName && `from ${d.recipe.startName}`, d.formula && `formula ${d.formula}`, d.swatchPlace && `swatch in ${d.swatchPlace}`].filter(Boolean).join(" · ")}
             </p>
             {d.reply && <p className="text-[13px] font-semibold text-sky-400">{replyText(d.reply)} on their page, {formatDateShort(new Date(d.reply.at))}{d.reply.note ? `: "${d.reply.note}"` : ""}</p>}
-            {d.reading && <p className="text-[12px] text-stone-300 tabular-nums">Colour difference {d.reading.diff.de.toFixed(2)} from {d.reading.standard}: {diffWords(d.reading.diff)}</p>}
+            {d.reading && <div className="rounded-md border border-stone-800 px-3 py-2"><p className="mb-1 text-[12px] text-stone-400">Difference from {d.reading.standard}. Zero is the same colour.</p><LightCheck lights={d.reading.lights} judged={judged} /></div>}
             {[d.note, d.answerNote].filter(Boolean).map((n, i) => <p key={i} className="text-[12px] text-stone-400">{n}</p>)}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <a className={link} href={`/print/lab-dip/${d.id}`} target="_blank" rel="noopener noreferrer"><Printer size={12} /> Weighing sheet</a>
@@ -51,7 +51,7 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged 
         );
       })}
     </ul>
-    {reading && <ReadingDrawer dip={reading} onClose={() => setReading(null)} onDone={m => { setReading(null); onChanged(m); }} />}
+    {reading && <ReadingDrawer dip={reading} judged={judged} onClose={() => setReading(null)} onDone={m => { setReading(null); onChanged(m); }} />}
     </>
   );
 }

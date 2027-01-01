@@ -5,12 +5,14 @@
 import { useMemo, useState } from "react";
 import { Drawer, DrawerFooter, Field, SelectField, t } from "@/components/form-kit";
 import { QTX_MAX, compare, diffWords, likelyPair, readQtx, type Reading } from "@/lib/dyeing/colour-reading";
+import { LightCheck, type Judged } from "@/components/samples/light-check";
+import { underLights } from "@/lib/dyeing/lights";
 import { dipName } from "@/lib/dyeing/lab-dips";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
 
 const n = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(2)}`;
 
-export function ReadingDrawer({ dip, onClose, onDone }: { dip: DipRow; onClose: () => void; onDone: (message: string) => void }) {
+export function ReadingDrawer({ dip, judged, onClose, onDone }: { dip: DipRow; judged: Judged; onClose: () => void; onDone: (message: string) => void }) {
   const [text, setText] = useState("");
   const [pair, setPair] = useState({ standard: -1, sample: -1 });
   const [saving, setSaving] = useState(false);
@@ -55,15 +57,16 @@ export function ReadingDrawer({ dip, onClose, onDone }: { dip: DipRow; onClose: 
         {readings.length === 1 && <p className="text-[12px] text-amber-400">This file holds one reading. Choose the file with the standard and the one with the lab dip together.</p>}
         {result && (
           <div className="rounded-lg border border-stone-800 p-4">
-            <p className="text-[12px] text-stone-400">Colour difference</p>
+            <p className="text-[12px] text-stone-400">Colour difference in daylight</p>
             <p className="text-[20px] font-semibold tabular-nums text-stone-100">{result.diff.de.toFixed(2)}</p>
-            <p className="text-[13px] text-stone-200">The lab dip is {diffWords(result.diff)}{diffWords(result.diff).startsWith("no") ? "" : " than the standard"}.</p>
+            <p className="text-[13px] text-stone-200">{diffWords(result.diff).startsWith("no") ? "The difference is too small to see." : `The lab dip is ${diffWords(result.diff)} than the standard.`}</p>
             <p className="mt-2 text-[12px] text-stone-400 tabular-nums">Light to dark {n(result.diff.dL)} · red to green {n(result.diff.da)} · yellow to blue {n(result.diff.db)}</p>
+            <div className="mt-3 border-t border-stone-800 pt-2"><LightCheck lights={underLights(result.standardR, result.sampleR)} judged={judged} /></div>
             {!result.sameSetup && <p className="mt-2 text-[12px] text-amber-400">The two were measured with different instrument settings, so the difference may not be real.</p>}
           </div>
         )}
         {skipped.length > 0 && <p className={t.secondary}>Not used: {skipped.slice(0, 5).join("; ")}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ""}.</p>}
-        <p className={t.secondary}>Worked out for daylight (D65, 10 degree observer) as CMC 2:1. Zero is the same colour. Under other lights the two may still look different.</p>
+        <p className={t.secondary}>Worked out as CMC 2:1 for the 10 degree observer. Zero is the same colour. Real lamps differ a little, so the swatch under the lamp decides.</p>
       </div>
     </Drawer>
   );
