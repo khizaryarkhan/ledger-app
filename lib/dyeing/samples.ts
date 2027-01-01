@@ -4,6 +4,7 @@
  * Design: docs/prd-sample-to-bulk.md, slice 1.
  */
 
+import { fmt } from "@/lib/format";
 import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { dipStage, type DipStage } from "@/lib/dyeing/lab-dips";
 import { END_USES, INCOMING, MAX_OPTIONS, SAMPLE_KINDS, SAMPLE_METRICS, SAMPLE_TESTS, WASH_TEMPS, readMeasured, type SampleKind } from "@/lib/dyeing/sample-request";
@@ -45,6 +46,10 @@ export function sampleEnd(s: Progress): SampleEnd {
   if (s.dips.some(d => d.sentDate || d.decision !== "Pending")) return { status: "Closed", why: "none_approved", label: "Close without an approval", text: "The customer approved none of the lab dips and no more will be dyed.", needsReason: true };
   return { status: "Cancelled", why: "not_sent", label: "Cancel this sample", text: "The customer no longer wants it, or it was recorded by mistake.", needsReason: true };
 }
+
+/** How much fabric came: "10 g, A4 piece". Null when nobody said, or when only a colour came. */
+export const fabricReceived = (s: { hasFabric: boolean; grams: number | null; size: string | null }): string | null =>
+  (s.hasFabric && [s.grams != null ? `${fmt.qty(s.grams)} g` : "", s.size].filter(Boolean).join(", ")) || null;
 
 const text = (v: unknown) => cleanText(v, 1000) || null;
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null);

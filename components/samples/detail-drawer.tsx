@@ -21,8 +21,8 @@ import { SwatchDrawer } from "@/components/colour-memory/swatch-drawer";
 import { uploadDipPhoto } from "@/components/customer-stock/gate-pass-photo";
 import { askConfirm } from "@/lib/dialogs";
 import { TestHistory } from "@/components/samples/test-history";
-import { fmt, formatDateShort, localToday } from "@/lib/format";
-import { SAMPLE_STAGE, sampleEnd, sampleSteps } from "@/lib/dyeing/samples";
+import { formatDateShort, localToday } from "@/lib/format";
+import { SAMPLE_STAGE, fabricReceived, sampleEnd, sampleSteps } from "@/lib/dyeing/samples";
 import { dueState } from "@/lib/dyeing/job-card";
 import { whoHolds } from "@/lib/dyeing/job-duties";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
@@ -169,7 +169,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                 {s.statedFabric && <p className={t.secondary}>The customer&apos;s paper says &quot;{s.statedFabric}&quot;</p>}
               </div>
               <Facts>
-                <Fact label="Size">{[s.grams != null ? `${fmt.qty(s.grams)} g` : "", s.size].filter(Boolean).join(", ")}</Fact>
+                <Fact label="Fabric received">{s.hasFabric && (fabricReceived(s) ?? "Not noted")}</Fact>
                 <Fact label="Came as">{s.incomingState && incomingLabel(s.incomingState)}</Fact>
                 <Fact label="What it is for">{s.endUse && endUseLabel(s.endUse)}</Fact>
                 <Fact label="Dye method asked for">{s.processes?.join(", ")}</Fact>

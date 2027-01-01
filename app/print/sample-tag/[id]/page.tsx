@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import QRCode from "qrcode";
 import { formatDate } from "@/lib/format";
 import { kindLabel, lightsText, testLabel } from "@/lib/dyeing/sample-request";
+import { fabricReceived } from "@/lib/dyeing/samples";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
 const css = `
@@ -39,6 +40,7 @@ export default function SampleTag() {
   const lines = [
     s.kind !== "test" && [s.colourRef, lightsText(s.light1, s.light2) && `judge under ${lightsText(s.light1, s.light2)}`].filter(Boolean).join(" · "),
     s.hasFabric ? `Fabric: ${s.itemName ?? s.statedFabric ?? "to be tested"}` : "No fabric came with it",
+    fabricReceived(s) && `Received: ${fabricReceived(s)}`,
     !!s.askedTests?.length && `Tests: ${s.askedTests.map(testLabel).join(", ")}`,
     [s.brand, s.styleNo && `style ${s.styleNo}`, s.customerRef && `their no. ${s.customerRef}`].filter(Boolean).join(" · "),
   ].filter(Boolean) as string[];
