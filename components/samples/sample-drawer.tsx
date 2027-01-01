@@ -21,12 +21,14 @@ import { tell } from "@/lib/dialogs";
 import { formatDateShort, localToday } from "@/lib/format";
 import { FINISHES, PROCESSES } from "@/lib/dyeing/receiving";
 import { END_USES, INCOMING, MAX_OPTIONS, SAMPLE_KINDS, SAMPLE_TESTS, WASH_TEMPS, type SampleKind, type SampleStart } from "@/lib/dyeing/sample-request";
+import { ReadingNote } from "@/components/colour-memory/reading-note";
+import { suggestFrom } from "@/lib/dyeing/colour-reading";
 import { readSample, weightProblem } from "@/lib/dyeing/samples";
 import { LIGHT_SOURCES } from "@/lib/dyeing/shades";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
 type Named = { id: string; name: string };
-type ShadeOption = Named & { lightSource?: string | null; lightSource2?: string | null };
+type ShadeOption = Named & { colour?: string | null; lightSource?: string | null; lightSource2?: string | null };
 const link = "text-[12px] text-sky-400 hover:underline";
 const list = async <T,>(url: string): Promise<T[]> => { const r = await fetch(url), d = await r.json().catch(() => null); if (!r.ok || !Array.isArray(d)) throw new Error(); return d; };
 const same = (xs: readonly string[]) => xs.map(value => ({ value, label: value }));
@@ -183,6 +185,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
                   <ToleranceField value={f.tolerance} onChange={tolerance => setOwn({ tolerance })} />
                 </div>
                 {qtx && <SwatchFile onPick={p => { setErr(null); setPick(p); }} hint="Exported from the spectrophotometer, or sent by the buyer" />}
+                {qtx && pick && <ReadingNote name={pick.swatch.name} read={suggestFrom(pick.swatch)} wanted={shades.find(x => x.id === f.shadeId)} />}
                 {f.hasStandard && <div className="grid grid-cols-2 gap-3 items-end"><Field label="Where the swatch is kept">{text("standardPlace")}</Field><div className="pb-2"><Tick checked={f.returnSwatch} onChange={v => set({ returnSwatch: v })}>Return the swatch to the customer</Tick></div></div>}
               </div>
             </Section>

@@ -20,7 +20,7 @@ import { openOrderLines } from "@/lib/dyeing/orders-server";
 import { orderLinesById } from "@/lib/dyeing/order-links";
 import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
-import { QTX_MAX, readQtx, readingIn, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
+import { QTX_MAX, readQtx, readingIn, suggestFrom, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
 import { limitsFor } from "@/lib/dyeing/testing-server";
@@ -35,7 +35,7 @@ const code = (e: any) => e?.code ?? e?.cause?.code;
 
 const SAMPLE_LIMIT = 1000;
 /** The reading without its curve, which only a later calculation needs. */
-const swatchFigures = (raw: unknown) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab } : null; };
+const swatchFigures = (raw: unknown) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab, ...suggestFrom(x) } : null; };
 
 async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
   const received = alias(apItems, "received_item");
@@ -301,8 +301,18 @@ export async function testLot(orgId: string, lotId: string, raw: SampleInput, ac
 
 // ── photo ──
 
+/** Takes away a wrong file, unless it is the only thing that says which colour is wanted. */
+async function removeReading(orgId: string, id: string) {
+  const was = await sampleDetail(orgId, id);
+  if (was.status !== "Open") fail("That sample is not open.");
+  if (!was.shadeId && !was.colourText && !was.hasStandard && !was.repeatOfId) fail("This file is the only thing that says which colour is wanted. Choose the right file, or give the colour first.");
+  await db.update(dyeSamples).set({ reading: null, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open")));
+  return { id, name: null };
+}
+
 /** The colour asked for, read before anything is dyed. The file is read again here: what is kept is what it says, not what a browser says it says. */
 export async function saveSwatchReading(orgId: string, id: string, raw: Record<string, unknown> | null | undefined) {
+  if (raw?.remove === true) return removeReading(orgId, id);
   const text = raw?.text;
   if (typeof text !== "string" || !text.trim()) return fail("Choose the file from the spectrophotometer.");
   if (text.length > QTX_MAX) fail("This file is too big. Export only the reading you need.");

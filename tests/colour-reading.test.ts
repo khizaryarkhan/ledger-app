@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cmcDiff, compare, diffWords, labOf, likelyPair, readQtx, xyzOf, depthOf, familyOf, suggestFrom } from "@/lib/dyeing/colour-reading";
+import { cmcDiff, compare, diffWords, labOf, likelyPair, readQtx, xyzOf, depthOf, familyOf, suggestFrom, unlikeColour } from "@/lib/dyeing/colour-reading";
 import { COLOURS } from "@/lib/dyeing/shades";
 import { shadeTone } from "@/components/shade-name";
 
@@ -80,5 +80,15 @@ describe("what a file suggests for the colour card", () => {
     const glow = flat(10).map((v, i) => (i >= 20 && i < 26 ? 130 : v));
     expect(suggestFrom({ r: glow, lab: { L: 80, a: -60, b: 70 } }).fluorescent).toBe(true);
     expect(suggestFrom({ r: flat(95).map((v, i) => (i === 8 ? 120 : v)), lab: { L: 95, a: 2, b: -8 } })).toEqual({ colour: "white", depth: "light", fluorescent: false });
+  });
+});
+
+describe("a file for another colour", () => {
+  it("is questioned only when the two can hardly be the same", () => {
+    expect([unlikeColour("blue", "orange"), unlikeColour("navy", "red"), unlikeColour("white", "black")]).toEqual([true, true, true]);
+    expect([unlikeColour("blue", "navy"), unlikeColour("blue", "blue"), unlikeColour("red", "pink"), unlikeColour(null, "orange"), unlikeColour("blue", null)]).toEqual([false, false, false, false, false]);
+  });
+  it("is the same question both ways round", () => {
+    for (const a of COLOURS) for (const b of COLOURS) expect(unlikeColour(a, b), `${a} ${b}`).toBe(unlikeColour(b, a));
   });
 });

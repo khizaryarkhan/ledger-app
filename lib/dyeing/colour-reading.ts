@@ -131,6 +131,18 @@ export function familyOf({ L, a, b }: Lab): (typeof COLOURS)[number] {
   if (h < 235) return "turquoise";
   return h < 298 ? "blue" : "purple";
 }
+/** Basic colours a person could call the same thing. Every pair counts both ways. */
+const NEAR: Record<(typeof COLOURS)[number], readonly string[]> = {
+  white: ["beige", "grey"], black: ["grey", "navy", "brown"], grey: ["white", "black", "navy", "blue", "beige", "brown", "purple", "green"], navy: ["blue", "black", "grey", "purple", "turquoise"],
+  blue: ["navy", "turquoise", "purple", "grey"], turquoise: ["blue", "green", "navy"], green: ["turquoise", "yellow", "grey", "brown"], yellow: ["orange", "green", "beige", "brown"],
+  orange: ["yellow", "red", "brown", "pink", "beige"], red: ["orange", "pink", "brown", "purple"], pink: ["red", "purple", "orange", "beige"], purple: ["pink", "blue", "navy", "red", "grey"],
+  brown: ["orange", "red", "yellow", "beige", "black", "grey", "green"], beige: ["white", "grey", "yellow", "orange", "pink", "brown"],
+};
+/** True only when the two can hardly be the same colour, like a blue and an orange: most likely the wrong file. Never said when one is not known. */
+export function unlikeColour(wanted: string | null | undefined, read: string | null | undefined): boolean {
+  const a = NEAR[wanted as keyof typeof NEAR];
+  return !!a && !!read && read in NEAR && wanted !== read && !a.includes(read);
+}
 /** How much dye a reading shows: Kubelka-Munk K/S where the cloth takes up the most light, 400 to 700 nm. Also a suggestion. */
 export function depthOf(r: number[]): Depth {
   const low = r.slice(4, 35).sort((x, y) => x - y).slice(0, 3).reduce((s, v) => s + v, 0) / 300, R = Math.max(low, 0.001), ks = (1 - Math.min(R, 1)) ** 2 / (2 * R);

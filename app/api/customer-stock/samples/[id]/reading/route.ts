@@ -1,4 +1,4 @@
-/** PUT /api/customer-stock/samples/[id]/reading { text, reading } → keeps the reading of the colour asked for. `text` is the QTX file */
+/** PUT /api/customer-stock/samples/[id]/reading { text, reading } → keeps the reading of the colour asked for. `text` is the QTX file. { remove: true } takes a wrong one away */
 
 import { requireOrg, bad, canPostInventoryTxn } from "@/lib/api";
 import { requireModule } from "@/lib/modules-server";

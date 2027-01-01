@@ -4,9 +4,11 @@
 
 import { useState } from "react";
 import { Drawer, DrawerFooter, t } from "@/components/form-kit";
+import { ReadingNote } from "@/components/colour-memory/reading-note";
+import { suggestFrom } from "@/lib/dyeing/colour-reading";
 import { SwatchFile, type SwatchPick } from "@/components/colour-memory/swatch-file";
 
-export function SwatchDrawer({ sample, onClose, onDone }: { sample: { id: string; sampleNo: string }; onClose: () => void; onDone: (message: string) => void }) {
+export function SwatchDrawer({ sample, onClose, onDone }: { sample: { id: string; sampleNo: string; colour: string; colourFamily: string | null }; onClose: () => void; onDone: (message: string) => void }) {
   const [pick, setPick] = useState<SwatchPick | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function SwatchDrawer({ sample, onClose, onDone }: { sample: { id: string
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save reading" saveDisabled={!pick} err={err} />}>
       <div className="space-y-4">
         <SwatchFile onPick={setPick} hint="Measure the customer's swatch and export it as QTX." />
-        {pick && <p className="text-[13px] text-stone-200">Found: {pick.swatch.name}</p>}
+        {pick && <ReadingNote name={pick.swatch.name} read={suggestFrom(pick.swatch)} wanted={{ name: sample.colour, colour: sample.colourFamily }} />}
         <p className={t.secondary}>It is compared with every colour you have dyed. The customer still approves on the swatch.</p>
       </div>
     </Drawer>

@@ -87,6 +87,9 @@ async function main() {
     check("a file with no reading is refused", /Choose the reading/.test(await refused(X.saveSwatchReading(orgId, id, { text: "x", reading: 0 }))));
     check("another organisation cannot save one", /not open/.test(await refused(X.saveSwatchReading(other.id, id, { text: std("S", wanted), reading: 0 }))));
     await X.saveSwatchReading(orgId, id, { text: std("Buyer swatch", wanted), reading: 0 });
+    await X.saveSwatchReading(orgId, id, { remove: true });
+    check("a wrong file can be taken away", (await X.sampleDetail(orgId, id)).swatchReading === null);
+    await X.saveSwatchReading(orgId, id, { text: std("Buyer swatch", wanted), reading: 0 });
     const d = await X.sampleDetail(orgId, id);
     check("the sample keeps the figures, not the curve", d.swatchReading?.name === "Buyer swatch" && !("r" in d.swatchReading));
     const got = await M.memoryForSample(orgId, id, false), top = got.matches[0];

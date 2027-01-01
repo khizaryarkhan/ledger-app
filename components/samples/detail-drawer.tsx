@@ -17,6 +17,7 @@ import { DipDrawer } from "@/components/samples/dip-drawer";
 import { TellCustomer, mailNote } from "@/components/customer-window/tell-customer";
 import { DipHistory } from "@/components/samples/dip-history";
 import { MemoryMatches, type MemoryMatch } from "@/components/colour-memory/matches";
+import { ReadingNote } from "@/components/colour-memory/reading-note";
 import { SwatchDrawer } from "@/components/colour-memory/swatch-drawer";
 import { uploadDipPhoto } from "@/components/customer-stock/gate-pass-photo";
 import { askConfirm } from "@/lib/dialogs";
@@ -158,8 +159,20 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                   <Fact label="Lab dips to offer">{s.optionsWanted != null && <>{s.optionsWanted}{round > 0 && round < s.optionsWanted && live && <span className="text-amber-400"> · {round} dyed so far</span>}</>}</Fact>
                   <Fact label="Buyer's tolerance">{s.tolerance != null && `dE ${toleranceText(s.tolerance)} (CMC 2:1)`}</Fact>
                   <Fact label="Where their swatch is">{s.hasStandard ? <>{s.standardPlace ?? "Received, place not noted"}{s.returnSwatch && <span className="block text-amber-400">Return it to the customer</span>}</> : "No swatch came"}</Fact>
-                  <Fact label="Colour reading">{s.swatchReading?.name}</Fact>
                 </Facts>
+                {s.swatchReading && (
+                  <div className="space-y-2 border-t border-stone-800 pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="flex-1 text-[13px] font-semibold text-stone-100">Colour file (QTX)</p>
+                      {live && lab && <>
+                        <Button size="sm" variant="secondary" onClick={() => setOpen("swatch")}>Choose another file</Button>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { if (await askConfirm("Remove this colour file from the sample?")) dipCall(`/api/customer-stock/samples/${id}/reading`, "PUT", { remove: true }, "Colour file removed."); }}>Remove</Button>
+                      </>}
+                    </div>
+                    <ReadingNote name={s.swatchReading.name} read={s.swatchReading} wanted={{ name: s.colour, colour: s.colourFamily }} />
+                    <p className={t.secondary}>Colour memory uses this file to find the nearest colours you have dyed.</p>
+                  </div>
+                )}
               </Card>
             )}
 
