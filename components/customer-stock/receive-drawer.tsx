@@ -24,10 +24,11 @@ import {
 } from "@/lib/dyeing/receiving";
 import { receivingAgainst } from "@/lib/dyeing/orders";
 import type { OpenOrderLine } from "@/lib/dyeing/orders-server";
+import { usualProcesses, type MaterialSpec } from "@/lib/dyeing/material-spec";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
 
 type Party = { id: string; name: string };
-type Item = { id: string; name: string; code?: string | null; baseUom: string | null; productType: string; status?: string | null; materialSpec?: { type?: string } | null };
+type Item = { id: string; name: string; code?: string | null; baseUom: string | null; productType: string; status?: string | null; materialSpec?: MaterialSpec | null };
 type Options = {
   weightLimitPct: number; processes: Record<string, ProcessLimit>;
   shades: { id: string; name: string }[]; dyeLots: { no: string; shadeId: string }[]; orderLines: OpenOrderLine[];
@@ -381,7 +382,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
                   </div>
                   <div className="flex flex-wrap items-center gap-4 text-[12px]">
                     <span className="text-stone-500">Dye method, if the gate pass says it</span>
-                    <ProcessPicker value={l.processes} onChange={v => set(idx, { processes: v })} />
+                    <ProcessPicker usual={usualProcesses(items.find(x => x.id === l.itemId)?.materialSpec?.fibres)} value={l.processes} onChange={v => set(idx, { processes: v })} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="PDO number" hint="As printed on the gate pass"><input className={controlInset} value={l.pdoNo} onChange={e => set(idx, { pdoNo: e.target.value })} /></Field>
@@ -428,7 +429,7 @@ export function ReceiveDrawer({ against, card, top, onClose, onDone }: {
       </Drawer>
       {/* After the drawer in the DOM, so they open on top of it and confirmations still open above both. */}
       {newMaterialFor != null && (
-        <MaterialDrawer onClose={() => setNewMaterialFor(null)}
+        <MaterialDrawer picking onClose={() => setNewMaterialFor(null)}
           onSaved={async id => { const at = newMaterialFor; setNewMaterialFor(null); await loadItems(); if (id) choose(at, { itemId: id }); }} />
       )}
       {newShadeFor != null && head.partyId && (

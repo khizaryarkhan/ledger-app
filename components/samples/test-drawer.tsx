@@ -137,7 +137,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
           {history.length > 0 && <Section title="Earlier tests"><TestHistory tests={history} /></Section>}
         </div>
       </Drawer>
-      {creating && <MaterialDrawer tested={fibres.filter(r => r.fibre)} onClose={() => setCreating(false)} onSaved={async id => { setCreating(false); await loadItems(); if (id) set({ itemId: id, order: "" }); }} />}
+      {creating && <MaterialDrawer picking tested={fibres.filter(r => r.fibre)} onClose={() => setCreating(false)} onSaved={async id => { setCreating(false); await loadItems(); if (id) set({ itemId: id, order: "" }); }} />}
     </>
   );
 }

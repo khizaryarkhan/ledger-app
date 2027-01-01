@@ -1,27 +1,32 @@
 "use client";
 
 /**
- * New or existing customer material, described by picks (lib/dyeing/material-spec.ts). The name is built, never typed.
+ * New or existing fabric or trim, described by taps (lib/dyeing/material-spec.ts). The name is built, never typed; whether it has elastane is
+ * read from its fibres; GSM, width and shrinkage are not asked, because they belong to the goods that came, not to the fabric.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
 import { FibreRows, type FibreRow } from "@/components/customer-stock/fibre-rows";
+import { useIsAdmin } from "@/components/use-is-admin";
 import { askConfirm, tell } from "@/lib/dialogs";
 import {
-  BUILT_IN, COUNT_LIST, COUNT_SYSTEMS, POSITIONS, SPINNING, STYLES,
-  hasPositions, hasSize, isRib, parseSpec, specName, usesPly, cleanText,
+  BUILT_IN, COUNT_LIST, COUNT_SYSTEMS, POSITIONS, QUICK_BLENDS, QUICK_STRUCTURES, SPINNING, STRUCTURE_ALIASES, STYLES,
+  blendKey, blendLabel, compareSpecs, fibresUnknown, hasPositions, hasSize, isRib, mostUsed, parseSpec, specName, usesPly, usualProcesses, cleanText,
   type CountSystem, type ListKey, type Lists, type MaterialSpec, type MaterialType,
 } from "@/lib/dyeing/material-spec";
 
+type Known = { id: string; name: string; code: string | null; spec: MaterialSpec; uses: number };
 type YarnRow = { count: string; system: string; ply: string; position: string; spinning: string; style: string };
 const blankYarn = (): YarnRow => ({ count: "", system: "ne", ply: "1", position: "", spinning: "", style: "" });
 const ADD = "__add__";
 
 export type MaterialRow = { id: string; name: string; code?: string | null; status?: string; materialSpec?: MaterialSpec | null; aliases?: string[] };
 
-export function MaterialDrawer({ item, others = [], tested = [], onClose, onSaved }: {
+export function MaterialDrawer({ item, others = [], tested = [], picking, onClose, onSaved }: {
+  /** Opened from a form to choose a fabric: one that is already on file can then be used instead. */
+  picking?: boolean;
   /** Fibres the lab found: a new material starts with them. */
   item?: MaterialRow; others?: MaterialRow[]; tested?: FibreRow[]; onClose: () => void; onSaved: (id?: string) => void;
 }) {
@@ -30,7 +35,12 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
   const [type, setType] = useState<MaterialType>(was?.type ?? "fabric");
   const [structure, setStructure] = useState(was?.structure ?? "");
   const [ribRatio, setRibRatio] = useState(was?.ribRatio ?? "");
-  const [lycra, setLycra] = useState<boolean | null>(was?.lycra ?? (tested.some(f => f.fibre === "Elastane") ? true : null));
+  // Records from before the fibres answered it may say yes or no on their own. That stays until somebody names the fibres.
+  const [onFile, setOnFile] = useState<boolean | null>(was && !was.fibres.some(f => f.fibre === "Elastane") && (was.lycra === true || !was.fibres.length) ? was.lycra ?? null : null);
+  const [unknown, setUnknown] = useState(fibresUnknown(was));
+  const [known, setKnown] = useState<Known[]>([]);
+  const [otherKind, setOtherKind] = useState(false), [showNames, setShowNames] = useState(!!item?.aliases?.length);
+  const admin = useIsAdmin();
   const [sizeMm, setSizeMm] = useState(was?.sizeMm != null ? String(was.sizeMm) : "");
   const [fibres, setFibres] = useState<FibreRow[]>(was?.fibres.map(f => ({ fibre: f.fibre, pct: f.pct != null ? String(f.pct) : "" })) ?? tested);
   const [yarns, setYarns] = useState<YarnRow[]>(was?.yarns.map(y => ({
@@ -47,13 +57,26 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
 
   useEffect(() => {
     let live = true;
-    fetch("/api/inventory/materials").then(r => r.json()).then(d => { if (live && d?.lists) setLists(d.lists); }).catch(() => {});
+    fetch("/api/inventory/materials").then(r => r.json()).then(d => { if (!live) return; if (d?.lists) setLists(d.lists); if (Array.isArray(d?.known)) setKnown(d.known); }).catch(() => {});
     return () => { live = false; };
   }, []);
 
-  const body = { type, structure, ribRatio, lycra, sizeMm, fibres, yarns: yarns.filter(y => y.count !== ""), lycraDenier };
-  const parsed = useMemo(() => parseSpec(body, lists), [lists, type, structure, ribRatio, lycra, sizeMm, fibres, yarns, lycraDenier]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shape = { type, structure };
+  const named = fibres.filter(f => f.fibre), fabric = type === "fabric";
+  const lycra = named.some(f => f.fibre === "Elastane") || onFile === true ? true : named.length ? null : onFile;
+  const body = { type, structure, ribRatio, lycra, fibresUnknown: fabric && unknown && !named.length, sizeMm, fibres, yarns: yarns.filter(y => y.count !== ""), lycraDenier };
+  const parsed = useMemo(() => parseSpec(body, lists), [lists, type, structure, ribRatio, lycra, unknown, sizeMm, fibres, yarns, lycraDenier]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shape = { type, structure }, spec = "spec" in parsed ? parsed.spec : null;
+  // Said while tapping, not after Save.
+  const close = spec ? known.filter(k => k.id !== item?.id).map(k => ({ k, how: compareSpecs(spec, k.spec) })).filter(x => x.how !== "differs") : [];
+  const repeat = close.find(x => x.how === "same")?.k, alike = repeat ? [repeat] : close.slice(0, 3).map(x => x.k);
+  const count = (key: (m: MaterialSpec) => string | null) => { const n = new Map<string, number>(); for (const k of known) { const at = key(k.spec); if (at) n.set(at, (n.get(at) ?? 0) + k.uses); } return n; };
+  const kindList = lists[fabric ? "structure" : "trim"], kinds = mostUsed(fabric ? QUICK_STRUCTURES : lists.trim, count(m => (m.type === type ? m.structure : null)));
+  const blendOf = new Map([...QUICK_BLENDS.map(b => b.fibres), ...known.map(k => k.spec.fibres).filter(f => f.length && f.every(x => x.pct != null))].map(f => [blendKey(f), f]));
+  const blends = mostUsed(QUICK_BLENDS.map(b => blendKey(b.fibres)), count(m => (blendOf.has(blendKey(m.fibres)) ? blendKey(m.fibres) : null)), 7);
+  const chosenBlend = blendKey(named.map(f => ({ fibre: f.fibre, pct: f.pct === "" ? null : Number(f.pct) })));
+  const usual = usualProcesses(named.map(f => ({ fibre: f.fibre })));
+  const takeFibres = (rows: FibreRow[]) => { setFibres(rows); if (rows.length) setUnknown(false); };
+  const notSure = () => { setUnknown(u => !u); setFibres([]); setLycraDenier(""); };
   // A material typed before picks existed can be saved without picks, to change only its status or other names.
   const untouched = !!item && !was && !structure;
   const mergeChoices = others.filter(o => o.id !== item?.id && o.materialSpec && o.status !== "Inactive");
@@ -72,7 +95,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
     if (adding.list === "structure" || adding.list === "trim") setStructure(d.value);
     if (adding.list === "ribRatio") setRibRatio(d.value);
     if (adding.list === "lycraDenier") setLycraDenier(d.value);
-    if (adding.list === "fibre") setFibres(f => [...f, { fibre: d.value, pct: "" }]);
+    if (adding.list === "fibre") takeFibres([...fibres, { fibre: d.value, pct: "" }]);
     if (adding.row !== undefined) setYarn(adding.row, { count: d.value });
     setAdding(null); setErr("");
   }
@@ -114,7 +137,10 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
   }
 
   const setYarn = (i: number, patch: Partial<YarnRow>) => setYarns(y => y.map((r, x) => x === i ? { ...r, ...patch } : r));
-  const chip = (on: boolean) => `h-8 rounded-md px-4 text-[12px] font-medium ring-1 ${on ? "ring-stone-600 bg-stone-700 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-400 hover:text-stone-200"}`;
+  const chip = (on: boolean) => `min-h-8 rounded-md px-3 py-1.5 text-[12px] font-medium ${on ? "ring-2 ring-emerald-500 bg-stone-800 text-stone-100" : "ring-1 ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100"}`;
+  const tap = (label: string, on: boolean, onClick: () => void) => <button key={label} type="button" aria-pressed={on} className={chip(on)} onClick={onClick}>{label}</button>;
+  const withAlias = (v: string) => (STRUCTURE_ALIASES[v] ? `${v} (${STRUCTURE_ALIASES[v]})` : v);
+  const addOption = admin && <option value={ADD}>+ Add to the list…</option>;
   const textBtn = "inline-flex items-center gap-1 text-[12px] font-medium text-emerald-400 hover:text-emerald-300";
   const remove = (label: string, onClick: () => void) => (
     <button type="button" aria-label={label} onClick={onClick} className="h-9 w-8 flex items-center justify-center text-stone-500 hover:text-rose-400"><X size={13} /></button>
@@ -122,14 +148,25 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
 
   return (
     <Drawer title={item ? `Edit ${item.code || item.name}` : "New fabric or trim"} size="2xl" onClose={onClose}
-      subtitle={item && !was ? `Typed as "${item.name}". Details missing.` : "Pick what it is made of. The name writes itself."}
+      subtitle={item && !was ? `Typed as "${item.name}". Details missing.` : "Tap what it is and what it is made of. The name writes itself."}
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={mergeInto ? "Merge" : item ? "Save changes" : "Save"} err={err} />}>
       <div className="space-y-6">
-        <div className="rounded-lg border border-stone-700 px-3 py-2.5">
+        <div className="rounded-lg border border-stone-700 px-3 py-2.5 space-y-1">
           <div className="text-[11px] text-stone-500">Name</div>
-          {"spec" in parsed
-            ? <div className="text-[15px] font-semibold text-stone-100">{specName(parsed.spec)}</div>
-            : <div className="text-[13px] text-stone-500">{parsed.error}</div>}
+          {spec ? <div className="text-[15px] font-semibold text-stone-100">{specName(spec)}</div>
+            : <div className="text-[13px] text-stone-500">{!structure && !named.length ? `Tap what it is${fabric ? " and what it is made of" : ""}` : "error" in parsed ? parsed.error : ""}</div>}
+          {fabric && spec && (
+            <p className="text-[12px] text-stone-400">
+              {spec.lycra ? "With elastane, so it is usually heat-set first" : spec.lycra === false ? "No elastane" : "The lab finds the fibres when it tests the fabric"}
+              {usual && ` · usually dyed ${usual.join(" and ")}. The lab decides`}
+            </p>
+          )}
+          {!!alike.length && (
+            <div role="status" className="!mt-2 rounded-md border border-amber-500/40 px-3 py-2 text-[13px] text-stone-200 space-y-1">
+              <p>{repeat ? "Already on your list:" : "Close to what you have. Is it one of these?"}</p>
+              {alike.map(k => <p key={k.id} className="flex flex-wrap items-center gap-x-3">{k.code} {k.name}{picking && <button type="button" className="text-sky-400 hover:underline" onClick={() => onSaved(k.id)}>Use this one</button>}</p>)}
+            </div>
+          )}
         </div>
 
         {adding && (
@@ -143,56 +180,52 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
           </div>
         )}
 
-        <Section title="What it is">
-          <div className="grid grid-cols-[auto_minmax(0,2fr)_minmax(0,1fr)_auto] items-start gap-x-4">
-            <Field label="Type" required>
-              <div className="flex gap-2">
-                {(["fabric", "trim"] as const).map(t => (
-                  <button key={t} type="button" className={chip(type === t)} onClick={() => { if (t !== type) { setType(t); setStructure(""); } }}>{t === "fabric" ? "Fabric" : "Trim"}</button>
-                ))}
-              </div>
-            </Field>
-            <Field label={type === "fabric" ? "Construction" : "Kind of trim"} required>
-              <SelectField inset value={structure} onChange={e => pickOr(type === "fabric" ? "structure" : "trim", e.target.value, setStructure)}>
-                <option value="">Select…</option>
-                {lists[type === "fabric" ? "structure" : "trim"].map(v => <option key={v} value={v}>{v}</option>)}
-                <option value={ADD}>+ Add to the list…</option>
-              </SelectField>
-            </Field>
-            <div>
-            {isRib(shape) && (
-              <Field label="Rib ratio" required>
-                <SelectField inset value={ribRatio} onChange={e => pickOr("ribRatio", e.target.value, setRibRatio)}>
-                  <option value="">Select…</option>
-                  {lists.ribRatio.map(v => <option key={v} value={v}>{v}</option>)}
-                  <option value={ADD}>+ Add to the list…</option>
+        <Section title="What is it?">
+          <div className="space-y-3">
+            <div role="group" aria-label="Fabric or trim" className="flex gap-1.5">
+              {(["fabric", "trim"] as const).map(t => tap(t === "fabric" ? "Fabric" : "Trim", type === t, () => { if (t !== type) { setType(t); setStructure(""); setOtherKind(false); setUnknown(false); } }))}
+            </div>
+            <div role="group" aria-label={fabric ? "Construction" : "Kind of trim"} className="flex flex-wrap gap-1.5">
+              {kinds.map(v => tap(withAlias(v), structure === v, () => { setStructure(v); setOtherKind(false); }))}
+              {(admin || kindList.some(v => !kinds.includes(v))) && tap("Other…", otherKind || (!!structure && !kinds.includes(structure)), () => setOtherKind(o => !o))}
+            </div>
+            {(otherKind || (!!structure && !kinds.includes(structure))) && (
+              <Field label={fabric ? "Other construction" : "Other trim"} className="max-w-xs">
+                <SelectField inset value={kinds.includes(structure) ? "" : structure} onChange={e => pickOr(fabric ? "structure" : "trim", e.target.value, setStructure)}>
+                  <option value="">Choose…</option>
+                  {kindList.filter(v => !kinds.includes(v)).map(v => <option key={v} value={v}>{withAlias(v)}</option>)}
+                  {addOption}
                 </SelectField>
               </Field>
             )}
-            {hasSize(shape) && (
-              <Field label="Size (mm)" hint="Tape width or cord thickness, if known.">
-                <input type="number" className={controlInset} value={sizeMm} onChange={e => setSizeMm(e.target.value)} />
-              </Field>
-            )}
-            </div>
-            {type === "fabric" && (
-              <Field label="Elastane (Lycra)" required>
-                <div className="flex gap-2">
-                  <button type="button" className={chip(lycra === true)} onClick={() => setLycra(true)}>Yes</button>
-                  <button type="button" className={chip(lycra === false)} onClick={() => setLycra(false)}>No</button>
+            {isRib(shape) && (
+              <Field label="Rib ratio" required>
+                <div role="group" aria-label="Rib ratio" className="flex flex-wrap gap-1.5">
+                  {lists.ribRatio.map(v => tap(v, ribRatio === v, () => setRibRatio(v)))}
+                  {admin && tap("Add a ratio…", false, () => setAdding({ list: "ribRatio", value: "" }))}
                 </div>
               </Field>
             )}
+            {hasSize(shape) && <Field label="Size (mm)" hint="Tape width or cord thickness, if known" className="max-w-xs"><input inputMode="decimal" className={controlInset} value={sizeMm} onChange={e => setSizeMm(e.target.value)} /></Field>}
           </div>
         </Section>
 
-        <Section title="Fibre content" desc="Optional. Percentages add up to 100, or leave them all out.">
-          <FibreRows rows={fibres} list={lists.fibre} onChange={setFibres}>
-            <button type="button" className={textBtn} onClick={() => setAdding({ list: "fibre", value: "" })}>New fibre…</button>
-          </FibreRows>
+        <Section title="What is it made of?" desc={fabric ? "Tap a blend and correct it, or add the fibres. Percentages add up to 100, or leave them all out." : "Optional. Percentages add up to 100, or leave them all out."}>
+          <div className="space-y-3">
+            <div role="group" aria-label="Common blends" className="flex flex-wrap gap-1.5">
+              {blends.map(k => { const f = blendOf.get(k)!; return tap(blendLabel(f), chosenBlend === k, () => takeFibres(f.map(x => ({ fibre: x.fibre, pct: String(x.pct) })))); })}
+              {fabric && (!item || !was || unknown) && tap("Not sure yet", unknown && !named.length, notSure)}
+            </div>
+            {onFile === true && !named.some(f => f.fibre === "Elastane") && <p className="text-[12px] text-amber-400">On file as having elastane, with no share given. <button type="button" className="text-sky-400 hover:underline" onClick={() => setOnFile(null)}>It has none</button></p>}
+            <FibreRows rows={fibres} list={lists.fibre} onChange={takeFibres} blends={false}>
+              {fabric && !!named.length && !named.some(f => f.fibre === "Elastane") && <button type="button" className={textBtn} onClick={() => takeFibres([...fibres, { fibre: "Elastane", pct: "" }])}><Plus size={13} /> Add elastane (Lycra)</button>}
+              {admin && <button type="button" className={textBtn} onClick={() => setAdding({ list: "fibre", value: "" })}>New fibre…</button>}
+            </FibreRows>
+          </div>
         </Section>
 
-        <Section title="Yarn count" desc="Optional. One line per yarn.">
+        {!yarns.length && !lycraDenier && <div><button type="button" className={textBtn} onClick={() => setYarns([blankYarn()])}><Plus size={13} /> Add yarn count (optional)</button></div>}
+        {(!!yarns.length || !!lycraDenier) && <Section title="Yarn count" desc="Optional. One line per yarn.">
           <div className="space-y-2">
             {!!yarns.length && (
               <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_2rem] items-center gap-2 text-[11px] text-stone-500">
@@ -206,7 +239,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
                   <SelectField inset aria-label="Count" value={y.count} onChange={e => { if (e.target.value === ADD) setAdding({ list: countList, value: "", row: i }); else setYarn(i, { count: e.target.value }); }}>
                     <option value="">Select…</option>
                     {[...lists[countList]].sort((a, b) => Number(a) - Number(b)).map(v => <option key={v} value={v}>{v}</option>)}
-                    <option value={ADD}>+ Add to the list…</option>
+                    {addOption}
                   </SelectField>
                   {/* Each system has its own counts, so changing it clears a count the new list does not have. */}
                   <SelectField inset aria-label="System" value={y.system} onChange={e => setYarn(i, { system: e.target.value, count: lists[COUNT_LIST[e.target.value as CountSystem]].includes(y.count) ? y.count : "" })}>{COUNT_SYSTEMS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</SelectField>
@@ -224,16 +257,17 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
                 <SelectField inset value={lycraDenier} onChange={e => pickOr("lycraDenier", e.target.value, setLycraDenier)}>
                   <option value="">Not known</option>
                   {lists.lycraDenier.map(v => <option key={v} value={v}>{v}D</option>)}
-                  <option value={ADD}>+ Add to the list…</option>
+                  {addOption}
                 </SelectField>
               </Field>
             )}
           </div>
-        </Section>
+        </Section>}
 
-        <Section title="Search words" desc="Optional. Other names people search for, such as a mill code. They never print.">
+        {!showNames && <div><button type="button" className={textBtn} onClick={() => setShowNames(true)}><Plus size={13} /> Add other names or a mill code (optional)</button></div>}
+        {showNames && <Section title="Other names" desc="Optional. What people search for, such as a mill code. They never print.">
           <div className="flex gap-2">
-            <input className={controlInset} aria-label="Search words" value={alias} onChange={e => setAlias(e.target.value)}
+            <input className={controlInset} aria-label="Other name" value={alias} onChange={e => setAlias(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addAlias(); } }} />
             <button type="button" className={chip(false)} onClick={addAlias}>Add</button>
           </div>
@@ -246,7 +280,7 @@ export function MaterialDrawer({ item, others = [], tested = [], onClose, onSave
               ))}
             </div>
           )}
-        </Section>
+        </Section>}
 
         {item && (
           <Section title="Status" className="pt-2 border-t border-stone-800" desc="Once a material is in use, filled details cannot change. Blank ones can be filled once.">

@@ -3,8 +3,8 @@
  * neon-http has no transactions: everything is checked first, then one statement writes; a unique index stops an exact repeat.
  */
 import { db } from "@/db";
-import { apItems, materialListValues } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { apItems, inventoryLots, materialListValues } from "@/db/schema";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { itemNameTaken, duplicateNameMessage } from "@/lib/inventory/item-name";
 import { itemHasStockHistory, itemReferences } from "@/lib/inventory/references";
@@ -52,6 +52,14 @@ async function materials(orgId: string) {
     .from(apItems).where(and(eq(apItems.orgId, orgId), eq(apItems.customerMaterial, true)));
 }
 type Row = Awaited<ReturnType<typeof materials>>[number];
+
+/** The fabrics and trims in use, with how many lots came on each: what the form offers first, and what it warns is already on the list. */
+export async function materialsKnown(orgId: string) {
+  const [rows, lots] = await Promise.all([materials(orgId), db.select({ id: inventoryLots.itemId, n: sql<number>`count(*)::int` }).from(inventoryLots)
+    .innerJoin(apItems, and(eq(apItems.id, inventoryLots.itemId), eq(apItems.customerMaterial, true))).where(eq(inventoryLots.orgId, orgId)).groupBy(inventoryLots.itemId)]);
+  const uses = new Map(lots.map(l => [l.id, Number(l.n)]));
+  return rows.filter(r => r.spec && r.status !== "Inactive").map(r => ({ id: r.id, name: r.name, code: r.code, spec: r.spec as MaterialSpec, uses: uses.get(r.id) ?? 0 }));
+}
 
 /** The exact repeat (blocks) and the look-alikes (warn) of `spec` among the other materials. */
 function conflicts(all: Row[], spec: MaterialSpec, selfId: string | null) {

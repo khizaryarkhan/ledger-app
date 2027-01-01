@@ -13,6 +13,7 @@ import { LedgerValidationError } from "@/lib/ledger";
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { allocatedByLot } from "@/lib/inventory/valuation";
 import { WET_SHADE, qualityStatus } from "@/lib/dyeing/loss";
+import { fibresUnknown, type MaterialSpec } from "@/lib/dyeing/material-spec";
 import { lightsText } from "@/lib/dyeing/sample-request";
 import { colourRef } from "@/lib/dyeing/shades";
 import { checkLoads } from "@/lib/dyeing/split";
@@ -49,7 +50,7 @@ export type ReceivedLine = {
   greyGsm: number | null; greyWidth: number | null; greyWidthForm: string | null;
   reqGsm: number | null; reqWidth: number | null; reqWidthForm: string | null;
   finishes: string[] | null; pdoNo: string | null; styleNo: string | null; exporterRef: string | null;
-  fabricType: string | null; lycra: boolean;
+  fabricType: string | null; lycra: boolean; fibresUnknown: boolean;
   receivedKg: number; receivedRolls: number | null; gateKg: number | null;
   /** The customer order the goods came against, with the lab dip of this colour on it. */
   order: { id: string; no: string; customerRef: string | null; colourId: string; labDip: string | null } | null;
@@ -118,7 +119,7 @@ async function receivedLines(orgId: string, lotIds: string[] | null, partyId?: s
       greyGsm: orNull(r?.greyGsm), greyWidth: orNull(r?.greyWidth), greyWidthForm: r?.greyWidthForm ?? null,
       reqGsm: orNull(r?.reqGsm), reqWidth: orNull(r?.reqWidth), reqWidthForm: r?.reqWidthForm ?? null,
       finishes: r?.finishes ?? null, pdoNo: r?.pdoNo ?? null, styleNo: r?.styleNo ?? null, exporterRef: r?.exporterRef ?? null,
-      fabricType: (spec as { type?: string } | null)?.type ?? null, lycra: !!(spec as { lycra?: boolean } | null)?.lycra,
+      fabricType: (spec as { type?: string } | null)?.type ?? null, lycra: !!(spec as { lycra?: boolean } | null)?.lycra, fibresUnknown: fibresUnknown(spec as MaterialSpec | null),
       receivedKg, receivedRolls, gateKg: orNull(r?.weightGate),
       order: order ? { id: order.orderId, no: order.orderNo, customerRef: order.customerRef, colourId: order.colourId, labDip: order.labDip } : null,
       freeKg, freeRolls, rolls: listed.length ? freeList : null,
@@ -459,7 +460,7 @@ export async function dyeLotDetail(orgId: string, id: string) {
       ...info, takenKg: num(a.kg), takenRolls: a.rolls, gateShareKg: orNull(a.gateKg),
       ...(() => {
         const finishes = a.finishes ?? info.finishes ?? [];
-        const auto = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes });
+        const auto = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes, fibresUnknown: info.fibresUnknown });
         const ruleSteps = lineRoute(rules, { processes: d.processes, fabricType: info.fabricType, lycra: info.lycra, greyForm: info.greyWidthForm, reqForm: info.reqWidthForm, finishes: [] }).steps;
         // Draining stores every line's route, so a stored one counts as changed only when it differs from the rules.
         const route = (a.route as Step[] | null) ?? auto.steps;

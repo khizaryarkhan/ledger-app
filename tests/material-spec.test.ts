@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILT_IN, compareSpecs, lockViolation, normaliseAliases, normaliseListValue, parseSpec, specKey, specName, type MaterialSpec,
+  BUILT_IN, QUICK_BLENDS, QUICK_STRUCTURES, blendKey, blendLabel, compareSpecs, fibresUnknown, lockViolation, mostUsed, normaliseAliases, normaliseListValue, parseSpec, specKey, specName, usualProcesses, type MaterialSpec,
 } from "@/lib/dyeing/material-spec";
 
 const spec = (raw: any): MaterialSpec => {
@@ -22,8 +22,8 @@ describe("identity", () => {
     expect(errorOf({ type: "fabric", structure: "Rib", lycra: false })).toMatch(/ratio/);
     expect(sj({ ribRatio: "2x1" }).ribRatio).toBeNull();
   });
-  it("requires the Lycra answer for fabrics, not for trims", () => {
-    expect(errorOf({ type: "fabric", structure: "Single Jersey" })).toMatch(/Lycra/);
+  it("needs the fibres of a fabric, or that nobody knows them, but not of a trim", () => {
+    expect(errorOf({ type: "fabric", structure: "Single Jersey" })).toMatch(/made of/);
     expect(spec({ type: "trim", structure: "Twill Tape" }).lycra).toBeNull();
   });
   it("keeps a size for tapes and cords only", () => {
@@ -58,6 +58,45 @@ describe("fibres", () => {
     expect(errorOf(blend([{ fibre: "Cotton", pct: 100 }], true))).toMatch(/Elastane/);
     expect(specName(rib({ fibres: [{ fibre: "Cotton", pct: 95 }, { fibre: "Elastane", pct: 5 }] }))).toBe("Rib 1x1 · 95% Cotton 5% Elastane");
     expect(specName(sj({ fibres: [{ fibre: "Polyester" }, { fibre: "Cotton" }] }))).toBe("Single Jersey · Cotton / Polyester");
+  });
+});
+
+describe("the tap form", () => {
+  const jersey = (more: object) => spec({ type: "fabric", structure: "Single Jersey", ...more });
+  it("reads elastane from the fibres, so nobody is asked", () => {
+    expect(jersey({ fibres: [{ fibre: "Cotton", pct: 100 }] }).lycra).toBe(false);
+    expect(jersey({ fibres: [{ fibre: "Cotton", pct: 95 }, { fibre: "Elastane", pct: 5 }] }).lycra).toBe(true);
+  });
+  it("keeps a fabric nobody could name the fibres of apart, and never fills it in once goods stand on it", () => {
+    const u = jersey({ fibresUnknown: true }), cotton = jersey({ fibres: [{ fibre: "Cotton", pct: 100 }] });
+    expect([u.lycra, fibresUnknown(u), specName(u)]).toEqual([null, true, "Single Jersey · fibres not known"]);
+    expect(compareSpecs(u, cotton)).toBe("differs");
+    expect(lockViolation(u, cotton)).toMatch(/fabric test/);
+    expect(lockViolation(u, jersey({ fibresUnknown: true, yarns: [ne(30)] }))).toBeNull();
+    expect(fibresUnknown(jersey({ fibresUnknown: true, fibres: [{ fibre: "Cotton" }] }))).toBe(false);
+    expect(fibresUnknown(spec({ type: "trim", structure: "Twill Tape" }))).toBe(false);
+    expect(fibresUnknown(sj())).toBe(false);
+  });
+  it("offers only what can be saved", () => {
+    for (const b of QUICK_BLENDS) expect(errorOf({ type: "fabric", structure: "Pique", fibres: b.fibres }), b.label).toBeNull();
+    expect(QUICK_STRUCTURES.filter(s => !BUILT_IN.structure.includes(s))).toEqual([]);
+  });
+  it("puts what this company uses first, then the usual ones", () => {
+    expect(mostUsed(["a", "b", "c"], new Map([["z", 5], ["c", 2]]), 3)).toEqual(["z", "c", "a"]);
+    expect(mostUsed(["a", "b", "c"], new Map(), 2)).toEqual(["a", "b"]);
+  });
+  it("names a blend the same whatever order it was entered in", () => {
+    const cvc = [{ fibre: "Polyester", pct: 40 }, { fibre: "Cotton", pct: 60 }];
+    expect(blendLabel(cvc)).toBe("CVC (60/40)");
+    expect(blendKey(cvc)).toBe(blendKey([...cvc].reverse()));
+    expect(blendLabel([{ fibre: "Modal", pct: 100 }])).toBe("100% Modal");
+  });
+  it("suggests the usual dye method, and nothing where it would be a guess", () => {
+    const of = (...f: string[]) => usualProcesses(f.map(fibre => ({ fibre })));
+    expect(of("Cotton", "Elastane")).toEqual(["Reactive"]);
+    expect(of("Polyester", "Cotton")).toEqual(["Reactive", "Disperse"]);
+    expect(of("Polyamide")).toEqual(["Acid"]);
+    expect([of("Cotton", "Acrylic"), of("Hemp"), of("Elastane"), of()]).toEqual([null, null, null, null]);
   });
 });
 

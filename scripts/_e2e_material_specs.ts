@@ -63,6 +63,14 @@ async function main() {
     check("in use: a blank can still be filled", filled.ok === true && /24\/1/.test((filled as any).name), JSON.stringify(filled));
     check("another organisation cannot touch it", (await M.updateMaterial(otherOrg, a.id, { status: "Inactive" })).ok === false);
 
+    const unsure = keep(await M.createMaterial(orgId, { spec: { type: "fabric", structure: "Rib", ribRatio: ratio, fibresUnknown: true } }));
+    check("a fabric nobody knows the fibres of can be saved, without being called a look-alike", unsure.ok && /fibres not known/.test(unsure.name), JSON.stringify(unsure));
+    const known = await M.materialsKnown(orgId);
+    check("the form is told what is on file, this organisation's only", known.some(k => k.id === unsure.id && k.uses === 0) && !(await M.materialsKnown(otherOrg)).some(k => k.id === unsure.id));
+    const [f2] = await db.insert(S.formulas).values({ orgId, code: `E2EU-${Date.now()}`, version: 1, name: "e2e unknown lock", itemId: unsure.id } as any).returning(); formulaIds.push(f2.id);
+    const fill = await M.updateMaterial(orgId, unsure.id, { spec: { type: "fabric", structure: "Rib", ribRatio: ratio, fibres: [{ fibre: "Modal", pct: 100 }] }, confirmSimilar: true });
+    check("once used it is never filled in: the test moves the goods", fill.ok === false && /fabric test/.test((fill as any).error), JSON.stringify(fill));
+
     const [legacy] = await db.insert(S.apItems).values({ orgId, source: "native", name: `E2E typed rib ${Date.now()}`, code: "OLD-7", customerMaterial: true, productType: "RawMaterial", baseUom: "kg", status: "Active" } as any).returning();
     made.push(legacy.id);
     const blocked = await M.updateMaterial(orgId, legacy.id, rib({ fibres }));

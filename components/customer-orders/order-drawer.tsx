@@ -10,6 +10,7 @@ import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
 import { CREATE_NEW } from "@/components/create-new";
 import { CustomerField, withCustomer } from "@/components/customer-field";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
+import { usualProcesses, type MaterialSpec } from "@/lib/dyeing/material-spec";
 import { ProcessPicker } from "@/components/dye-lots/process-picker";
 import { fmt, localToday } from "@/lib/format";
 import { FINISHES } from "@/lib/dyeing/receiving";
@@ -30,7 +31,7 @@ const byName = (a: Named, b: Named) => a.name.localeCompare(b.name);
 
 export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder; onClose: () => void; onDone: (id: string, message: string) => void }) {
   const [parties, setParties] = useState<Named[]>([]);
-  const [items, setItems] = useState<Named[]>([]);
+  const [items, setItems] = useState<(Named & { materialSpec?: MaterialSpec | null })[]>([]);
   const [shades, setShades] = useState<Named[]>([]);
   const [head, setHead] = useState({
     partyId: order?.partyId ?? "", customerRef: order?.customerRef ?? "", orderDate: order?.orderDate ?? localToday(), expectedDate: order?.expectedDate ?? "", note: order?.note ?? "",
@@ -54,7 +55,7 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
   }, []);
   const loadItems = useCallback(async () => {
     const all = await list("/api/inventory/items?customerMaterial=only", "materials");
-    setItems(all.filter(i => i.status !== "Inactive" || order?.fabrics.some(f => f.itemId === i.id)).map(i => ({ id: i.id, name: i.name })).sort(byName));
+    setItems(all.filter(i => i.status !== "Inactive" || order?.fabrics.some(f => f.itemId === i.id)).map(i => ({ id: i.id, name: i.name, materialSpec: i.materialSpec })).sort(byName));
   }, [list, order]);
   const loadShades = useCallback(async (partyId: string) => {
     setShades(partyId ? (await list(`/api/customer-stock/shades?partyId=${partyId}`, "shades")).map(s => ({ id: s.id, name: s.name })) : []);
@@ -165,7 +166,7 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
                     </div>
                     {f.more && (
                       <div className="space-y-2 text-[12px]">
-                        <ProcessPicker value={f.processes} onChange={processes => setF(f.key, { processes })} />
+                        <ProcessPicker usual={usualProcesses(items.find(x => x.id === f.itemId)?.materialSpec?.fibres)} value={f.processes} onChange={processes => setF(f.key, { processes })} />
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-stone-300">
                           {FINISHES.map(x => (
                             <label key={x} className="flex items-center gap-1.5">
@@ -250,7 +251,7 @@ export function OrderDrawer({ order, onClose, onDone }: { order?: CustomerOrder;
       </Drawer>
       {/* After the drawer in the DOM, so they open on top of it. */}
       {materialFor && (
-        <MaterialDrawer onClose={() => setMaterialFor(null)}
+        <MaterialDrawer picking onClose={() => setMaterialFor(null)}
           onSaved={async id => { const at = materialFor; setMaterialFor(null); await loadItems(); if (id) setF(at, { itemId: id }); }} />
       )}
       {shadeFor && head.partyId && (

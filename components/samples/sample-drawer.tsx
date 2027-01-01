@@ -238,7 +238,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
         </div>
       </Drawer>
       {adding === "shade" && <ShadesDrawer partyId={f.partyId} onClose={() => setAdding(null)} onCreated={(id, colour) => { setAdding(null); setAgain(n => n + 1); chooseShade(id, colour); }} />}
-      {adding === "fabric" && <MaterialDrawer onClose={() => setAdding(null)} onSaved={async id => { setAdding(null); await loadItems(); if (id) set({ itemId: id }); }} />}
+      {adding === "fabric" && <MaterialDrawer picking onClose={() => setAdding(null)} onSaved={async id => { setAdding(null); await loadItems(); if (id) set({ itemId: id }); }} />}
     </>
   );
 }

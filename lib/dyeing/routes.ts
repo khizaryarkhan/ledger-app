@@ -39,6 +39,8 @@ const FALLBACK: Step[] = ["dye", "hydro", "dry"];
 export type LineFacts = {
   processes: string[] | null; fabricType: string | null; lycra: boolean;
   greyForm: string | null; reqForm: string | null; finishes: string[];
+  /** Nobody has recorded what this fabric is made of. */
+  fibresUnknown?: boolean;
 };
 
 const score = (r: RouteRule) => (r.process ? 8 : 0) + (r.lycra !== null ? 4 : 0) + (r.form ? 2 : 0) + (r.fabricType ? 1 : 0);
@@ -66,6 +68,7 @@ export function lineRoute(rules: RouteRule[], f: LineFacts): { name: string; ste
   const warnings: string[] = [];
   if (!(f.greyForm === "tube" && f.reqForm === "open")) steps = steps.filter(s => s !== "slit");
   if (f.greyForm === "open" && f.reqForm === "tube") warnings.push("Grey is open width but tube is required: a tube cannot be made again.");
+  if (f.fibresUnknown) warnings.push("Its fibres are not known, so heat-setting for elastane may be missing. Test the fabric first.");
   for (const finish of f.finishes) {
     const step = FINISH_STEP[finish];
     if (step) steps = withStep(steps, step);

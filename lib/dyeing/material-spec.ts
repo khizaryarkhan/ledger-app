@@ -52,10 +52,39 @@ export type Lists = Record<ListKey, string[]>;
 export const FIBRE_ALIASES: Record<string, string[]> = {
   Viscose: ["rayon", "bamboo viscose"], Lyocell: ["tencel"], Elastane: ["lycra", "spandex"], Polyamide: ["nylon"], Linen: ["flax"],
 };
+/** Another name the trade uses for a construction, shown beside it. The stored value is the one on the list. */
+export const STRUCTURE_ALIASES: Record<string, string> = { "Loop Terry": "French terry" };
+/** Offered first, until an organisation's own goods say what it really sees most. */
+export const QUICK_STRUCTURES = ["Single Jersey", "Pique", "Interlock", "Rib", "Two-Thread Fleece", "Three-Thread Fleece", "Loop Terry", "Single Lacoste"];
+const mix = (...f: [string, number][]): Fibre[] => f.map(([fibre, pct]) => ({ fibre, pct }));
 export const QUICK_BLENDS: { label: string; fibres: Fibre[] }[] = [
-  { label: "PC", fibres: [{ fibre: "Polyester", pct: 65 }, { fibre: "Cotton", pct: 35 }] },
-  { label: "CVC", fibres: [{ fibre: "Cotton", pct: 60 }, { fibre: "Polyester", pct: 40 }] },
+  { label: "100% Cotton", fibres: mix(["Cotton", 100]) },
+  { label: "Cotton / Elastane (95/5)", fibres: mix(["Cotton", 95], ["Elastane", 5]) },
+  { label: "CVC (60/40)", fibres: mix(["Cotton", 60], ["Polyester", 40]) },
+  { label: "PC (65/35)", fibres: mix(["Polyester", 65], ["Cotton", 35]) },
+  { label: "100% Polyester", fibres: mix(["Polyester", 100]) },
+  { label: "Polyester / Elastane (92/8)", fibres: mix(["Polyester", 92], ["Elastane", 8]) },
+  { label: "100% Viscose", fibres: mix(["Viscose", 100]) },
 ];
+export const blendKey = (f: Fibre[]) => f.map(x => `${x.fibre}:${x.pct ?? ""}`).sort().join("|");
+/** "Cotton / Elastane (95/5)", "100% Modal". */
+export const blendLabel = (f: Fibre[]) => QUICK_BLENDS.find(b => blendKey(b.fibres) === blendKey(f))?.label
+  ?? (f.length === 1 ? `${f[0].pct}% ${f[0].fibre}` : `${f.map(x => x.fibre).join(" / ")} (${f.map(x => x.pct).join("/")})`);
+/** What to offer as buttons: the ones used most, then the usual ones. One that is neither is found under Other. */
+export function mostUsed(usual: string[], used: Map<string, number>, max = 8): string[] {
+  const at = (v: string) => { const i = usual.indexOf(v); return i < 0 ? usual.length : i; };
+  return [...new Set([...usual, ...used.keys()])].sort((a, b) => (used.get(b) ?? 0) - (used.get(a) ?? 0) || at(a) - at(b)).slice(0, max);
+}
+
+/** The dye class each fibre usually takes. Acrylic needs one we do not list, so nothing is suggested for it. */
+const DYED_WITH: Record<string, string> = {
+  Cotton: "Reactive", Viscose: "Reactive", Modal: "Reactive", Lyocell: "Reactive", Linen: "Reactive", Polyester: "Disperse", Polyamide: "Acid", Wool: "Acid", Silk: "Acid",
+};
+/** How these fibres are usually dyed, for a person to confirm. Null when a fibre is not known or has no usual method on our list. Elastane is not dyed for. */
+export function usualProcesses(fibres: Fibre[] | null | undefined): string[] | null {
+  const found = (fibres ?? []).filter(f => f.fibre !== "Elastane").map(f => DYED_WITH[f.fibre]);
+  return found.length && found.every(Boolean) ? ["Reactive", "Disperse", "Acid"].filter(p => found.includes(p)) : null;
+}
 export const COUNT_SYSTEMS: { value: CountSystem; label: string }[] = [
   { value: "ne", label: "Ne" }, { value: "denier", label: "Denier" }, { value: "dtex", label: "dtex" }, { value: "nm", label: "Nm" },
 ];
@@ -101,6 +130,9 @@ export function normaliseListValue(list: ListKey, raw: unknown): string | null {
   if (!t || !/[a-z]/i.test(t)) return null;
   return t.replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
 }
+
+/** A fabric nobody could name the fibres of yet. Several customers' goods may stand on it, so it is never filled in later: the fabric test moves the goods. */
+export const fibresUnknown = (s: MaterialSpec | null | undefined) => !!s && s.type === "fabric" && s.lycra == null && !s.fibres.length;
 
 const pick = (list: string[], v: unknown) => list.find(x => lower(x) === lower(cleanText(v))) ?? null;
 
@@ -158,10 +190,10 @@ export function parseSpec(raw: any, lists: Lists): Parsed {
 
   if (type === "fabric") {
     const hasElastane = fibres.some(f => f.fibre === "Elastane");
-    const answered = typeof raw?.lycra === "boolean";
-    if (!answered && !hasElastane) return { error: "Say whether it has elastane (Lycra)." };
-    spec.lycra = hasElastane ? true : (raw.lycra as boolean);
-    if (spec.lycra && shares.length && !hasElastane) return { error: "Elastane is set to Yes, but the percentages have none." };
+    // The fibres answer it. Records from before they did may still say yes or no on their own.
+    if (!fibres.length && typeof raw?.lycra !== "boolean" && raw?.fibresUnknown !== true) return { error: "Pick what it is made of, or Not sure yet." };
+    spec.lycra = hasElastane || raw?.lycra === true ? true : fibres.length || raw?.lycra === false ? false : null;
+    if (spec.lycra && shares.length && !hasElastane) return { error: "This fabric is on file as having elastane. Add Elastane to the percentages." };
   }
 
   if (!blank(raw?.sizeMm) && hasSize(spec)) {
@@ -220,6 +252,7 @@ export function specName(s: MaterialSpec): string {
   if (s.fibres.length) {
     parts.push(s.fibres[0].pct != null ? s.fibres.map(f => `${f.pct}% ${f.fibre}`).join(" ") : s.fibres.map(f => f.fibre).join(" / "));
   }
+  if (fibresUnknown(s)) parts.push("fibres not known");
   const yarns = s.yarns.map(yarnText);
   if (s.lycraDenier != null) yarns.push(`${s.lycraDenier}D`);
   if (yarns.length) parts.push(yarns.join(" + "));
@@ -272,7 +305,8 @@ export function lockViolation(prev: MaterialSpec, next: MaterialSpec): string | 
   if (prev.type !== next.type) return locked("type");
   if (prev.structure !== next.structure) return locked("structure");
   if ((prev.ribRatio ?? "") !== (next.ribRatio ?? "")) return locked("rib ratio");
-  if ((prev.lycra ?? "") !== (next.lycra ?? "")) return locked("Lycra setting");
+  if (fibresUnknown(prev) && !fibresUnknown(next)) return "Goods already stand on this fabric, and they may not all be the same. Test each one: the fabric test moves it to the right fabric.";
+  if ((prev.lycra ?? "") !== (next.lycra ?? "")) return locked("elastane");
   if (prev.sizeMm != null && prev.sizeMm !== next.sizeMm) return locked("size");
   if (prev.lycraDenier != null && prev.lycraDenier !== next.lycraDenier) return locked("Lycra denier");
   if (prev.fibres.length) {

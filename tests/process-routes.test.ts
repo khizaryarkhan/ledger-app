@@ -41,3 +41,11 @@ describe("process routes", () => {
     expect(readSteps(["dye", "boil"])).toHaveProperty("error");
   });
 });
+
+describe("a fabric whose fibres nobody knows", () => {
+  const warnings = (more: object) => lineRoute(BUILT_IN_ROUTES, { processes: ["Reactive"], fabricType: "fabric", lycra: false, greyForm: "open", reqForm: "open", finishes: [], ...more }).warnings;
+  it("says that heat-setting may be missing", () => {
+    expect(warnings({ fibresUnknown: true }).join()).toMatch(/Test the fabric/);
+    expect(warnings({})).toEqual([]);
+  });
+});

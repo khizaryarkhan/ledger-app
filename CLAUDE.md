@@ -7543,3 +7543,9 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - One set of fields (`components/customer-stock/colour-card.tsx`) adds a colour and changes one. Name and number are its identity; letters, lights, basic colour, depth, file and photo may change.
 - Depth is `light | medium | dark | extra dark`. **Compare depths with `depthFits` / `runsDepth`, never `===`**: what is set for dark also holds for extra dark until it has its own. Fluorescent is a tick, not a depth, and is said by `colourRef`.
 - A QTX file only suggests (`suggestFrom`); a person's choice stays. `listShades` never returns the photo's address or the reading's curve. A repeated number is asked about (`same`), never refused. Check: `scripts/_e2e_colour_card.ts`.
+
+## The fabric form (2027-01-01, no migration)
+
+- Taps, not dropdowns (`material-drawer.tsx`; rules in `material-spec.ts`). Elastane is read from the fibres; `spec.lycra` stays stored, and only records from before may hold a yes or no of their own.
+- **"Not sure yet" (`fibresUnknown`) is a shared placeholder**: once goods stand on it, it is never filled in. The fabric test moves each lot or sample to the right fabric.
+- Buttons are ordered by what the company's own lots came on (`mostUsed`). `usualProcesses` only suggests. Never ask GSM, width or shrinkage here, and do not add wovens (poplin, twill) before metres are designed.

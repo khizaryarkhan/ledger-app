@@ -10,7 +10,8 @@ import { FIBRE_ALIASES, QUICK_BLENDS } from "@/lib/dyeing/material-spec";
 export type FibreRow = { fibre: string; pct: string };
 const textBtn = "inline-flex items-center gap-1 text-[12px] font-medium text-emerald-400 hover:text-emerald-300";
 
-export function FibreRows({ rows, list, onChange, children }: { rows: FibreRow[]; list: string[]; onChange: (rows: FibreRow[]) => void; children?: ReactNode }) {
+/** `blends` off: the caller offers the common blends itself. */
+export function FibreRows({ rows, list, onChange, blends = true, children }: { rows: FibreRow[]; list: string[]; onChange: (rows: FibreRow[]) => void; blends?: boolean; children?: ReactNode }) {
   const set = (i: number, patch: Partial<FibreRow>) => onChange(rows.map((r, x) => (x === i ? { ...r, ...patch } : r)));
   return (
     <div className="space-y-2">
@@ -26,9 +27,9 @@ export function FibreRows({ rows, list, onChange, children }: { rows: FibreRow[]
           <button type="button" aria-label="Remove fibre" onClick={() => onChange(rows.filter((_, x) => x !== i))} className="h-9 w-8 flex items-center justify-center text-stone-500 hover:text-rose-400"><X size={13} /></button>
         </div>
       ))}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <button type="button" className={textBtn} onClick={() => onChange([...rows, { fibre: "", pct: "" }])}><Plus size={13} /> Add fibre</button>
-        {QUICK_BLENDS.map(b => (
+        {blends && QUICK_BLENDS.map(b => (
           <button key={b.label} type="button" className={textBtn} onClick={() => onChange(b.fibres.map(f => ({ fibre: f.fibre, pct: String(f.pct) })))}>{b.label}</button>
         ))}
         {children}
