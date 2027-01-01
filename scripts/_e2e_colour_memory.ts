@@ -91,7 +91,7 @@ async function main() {
     check("a wrong file can be taken away", (await X.sampleDetail(orgId, id)).swatchReading === null);
     await X.saveSwatchReading(orgId, id, { text: std("Buyer swatch", wanted), reading: 0 });
     const d = await X.sampleDetail(orgId, id);
-    check("the sample keeps the figures, not the curve", d.swatchReading?.name === "Buyer swatch" && !("r" in d.swatchReading));
+    check("the curve comes with one sample, never with the list", (await X.sampleDetail(orgId, id)).swatchReading?.r?.length === 43 && (await X.listSamples(orgId)).find(x => x.id === id)?.swatchReading?.name === "Buyer swatch" && (await X.listSamples(orgId)).every(x => !x.swatchReading?.r));
     const got = await M.memoryForSample(orgId, id, false), top = got.matches[0];
     check("the nearest reading comes first, on cotton with elastane", top?.shade === "Harbour Navy" && top.kind === "reading" && top.fit === "alike" && top.de! < 1 && top.readFrom === "dip", `${top?.de} ${top?.words}`);
     check("the polyester that reads the same stays a guide", got.matches.find(m => m.shade === "Poly Navy")?.kind === "guide");

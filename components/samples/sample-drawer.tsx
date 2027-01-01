@@ -185,7 +185,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
                   <ToleranceField value={f.tolerance} onChange={tolerance => setOwn({ tolerance })} />
                 </div>
                 {qtx && <SwatchFile onPick={p => { setErr(null); setPick(p); }} hint="Exported from the spectrophotometer, or sent by the buyer" />}
-                {qtx && pick && <ReadingNote name={pick.swatch.name} read={suggestFrom(pick.swatch)} wanted={shades.find(x => x.id === f.shadeId)} />}
+                {qtx && pick && <ReadingNote read={{ ...pick.swatch, ...suggestFrom(pick.swatch) }} wanted={shades.find(x => x.id === f.shadeId)} />}
                 {f.hasStandard && <div className="grid grid-cols-2 gap-3 items-end"><Field label="Where the swatch is kept">{text("standardPlace")}</Field><div className="pb-2"><Tick checked={f.returnSwatch} onChange={v => set({ returnSwatch: v })}>Return the swatch to the customer</Tick></div></div>}
               </div>
             </Section>

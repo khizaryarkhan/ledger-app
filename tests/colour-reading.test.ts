@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cmcDiff, compare, diffWords, labOf, likelyPair, readQtx, xyzOf, depthOf, familyOf, suggestFrom, unlikeColour } from "@/lib/dyeing/colour-reading";
+import { cmcDiff, compare, diffWords, labOf, likelyPair, readQtx, xyzOf, depthOf, familyOf, suggestFrom, unlikeColour, readingWords, curvePoints } from "@/lib/dyeing/colour-reading";
 import { COLOURS } from "@/lib/dyeing/shades";
 import { shadeTone } from "@/components/shade-name";
 
@@ -80,6 +80,18 @@ describe("what a file suggests for the colour card", () => {
     const glow = flat(10).map((v, i) => (i >= 20 && i < 26 ? 130 : v));
     expect(suggestFrom({ r: glow, lab: { L: 80, a: -60, b: 70 } }).fluorescent).toBe(true);
     expect(suggestFrom({ r: flat(95).map((v, i) => (i === 8 ? 120 : v)), lab: { L: 95, a: 2, b: -8 } })).toEqual({ colour: "white", depth: "light", fluorescent: false });
+  });
+});
+
+describe("a reading in words", () => {
+  it("says which way a colour leans", () => {
+    const text = (L: number, a: number, b: number) => readingWords({ L, a, b }).map(x => x.text);
+    expect(text(55.4, 50, 61)).toEqual(["55 of 100 (0 is black)", "79, vivid", "50 towards red", "61 towards yellow"]);
+    expect(text(30, 0.4, -20)).toEqual(["30 of 100 (0 is black)", "20, soft", "neither", "20 towards blue"]);
+  });
+  it("shows only the light the eye sees", () => {
+    const p = curvePoints(Array.from({ length: 43 }, (_, i) => i));
+    expect([p.length, p[0].nm, p[0].hue, p.at(-1)!.nm, p.at(-1)!.hue]).toEqual([31, 400, "violet", 700, "red"]);
   });
 });
 

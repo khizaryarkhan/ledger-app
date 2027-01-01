@@ -7554,7 +7554,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - Order: where it stands with its steps, lab dips once there are any, then colour, fabric, tests, colour memory, customer's details. Headings are `Card` in `components/samples/detail-parts.tsx`; an empty fact is not drawn.
 - **A sample has ONE way to end from where it stands (`sampleEnd`), in words true of it**: cancel while nothing was sent, close without an approval only after the customer saw a lab dip, close when approved or when the results are out. The server refuses the others. Steps are derived (`sampleSteps`).
 - **Fabric comes with its weight** (`weightProblem`, form and server): required on a new sample, never on one recorded before the rule, and never taken away once given.
-- **A colour file is said in words, never as a bare name** (`ReadingNote`), and questioned when it can hardly be the colour wanted (`unlikeColour`: blue against orange, never blue against navy). It warns and never blocks; a wrong file can be replaced or removed, because colour memory searches by it.
+- **A colour file is shown in full and in words, never as a bare name** (`ReadingNote`; its curve is sent with one opened sample, never with the list), and questioned when it can hardly be the colour wanted (`unlikeColour`: blue against orange, never blue against navy). It warns and never blocks; a wrong file can be replaced or removed, because colour memory searches by it.
 - An action must never name something that has not happened. Nobody is offered "Record the answer" for a lab dip that was not sent.
 
 ## The fabric form (2027-01-01, no migration)

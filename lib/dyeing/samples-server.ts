@@ -34,8 +34,8 @@ const code = (e: any) => e?.code ?? e?.cause?.code;
 // ── reading ──
 
 const SAMPLE_LIMIT = 1000;
-/** The reading without its curve, which only a later calculation needs. */
-const swatchFigures = (raw: unknown) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab, ...suggestFrom(x) } : null; };
+/** The reading. Its curve only for one sample: a list has no use for it. */
+const swatchFigures = (raw: unknown, curve = false) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab, ...suggestFrom(x), r: curve ? x.r : undefined } : null; };
 
 async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
   const received = alias(apItems, "received_item");
@@ -58,7 +58,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     kind: s.kind, repeatOfId: s.repeatOfId, optionsWanted: s.optionsWanted, tolerance: s.tolerance === null ? null : Number(s.tolerance), returnSwatch: s.returnSwatch, returnFabric: s.returnFabric, incomingState: s.incomingState,
     processes: s.processes, finishes: s.finishes, brand: s.brand, orderRef: s.orderRef, styleNo: s.styleNo, season: s.season, endUse: s.endUse, contact: s.contact, rush: s.rush, askedTests: s.tests, testStandard: s.testStandard, washTemp: s.washTemp,  statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
-    grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace, swatchReading: swatchFigures(s.reading),
+    grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace, swatchReading: swatchFigures(s.reading, !!by.id),
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
     tests: tests.get(s.id) ?? 0, stage: sampleStage({ kind: s.kind, status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
     dips: mine.length, answered: mine.filter(d => d.decision === "Adjust" || d.decision === "Rejected").length, sentOn: out[0] ?? null,   // the longest wait

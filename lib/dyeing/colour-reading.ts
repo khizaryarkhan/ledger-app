@@ -131,6 +131,23 @@ export function familyOf({ L, a, b }: Lab): (typeof COLOURS)[number] {
   if (h < 235) return "turquoise";
   return h < 298 ? "blue" : "purple";
 }
+/** The measured figures in words a person can follow. Below this a figure is not visibly one way or the other. */
+const NEUTRAL = 1;
+const way = (v: number, up: string, down: string) => (Math.abs(v) < NEUTRAL ? "neither" : `${Math.abs(Math.round(v))} towards ${v > 0 ? up : down}`);
+export function readingWords({ L, a, b }: Lab): { label: string; text: string }[] {
+  const C = Math.hypot(a, b);
+  return [
+    { label: "Lightness", text: `${Math.round(L)} of 100 (0 is black)` },
+    { label: "Strength of colour", text: `${Math.round(C)}, ${C < 10 ? "greyish" : C < 30 ? "soft" : C < 55 ? "clear" : "vivid"}` },
+    { label: "Red or green", text: way(a, "red", "green") },
+    { label: "Yellow or blue", text: way(b, "yellow", "blue") },
+  ];
+}
+/** The part of the curve the eye sees, 400 to 700 nm, each point with the colour of its light. */
+export function curvePoints(r: number[]): { nm: number; pct: number; hue: string }[] {
+  const hue = (nm: number) => (nm < 440 ? "violet" : nm < 490 ? "blue" : nm < 560 ? "green" : nm < 590 ? "yellow" : nm < 620 ? "orange" : "red");
+  return r.map((pct, i) => ({ nm: FROM + i * STEP, pct, hue: hue(FROM + i * STEP) })).filter(p => p.nm >= 400 && p.nm <= 700);
+}
 /** Basic colours a person could call the same thing. Every pair counts both ways. */
 const NEAR: Record<(typeof COLOURS)[number], readonly string[]> = {
   white: ["beige", "grey"], black: ["grey", "navy", "brown"], grey: ["white", "black", "navy", "blue", "beige", "brown", "purple", "green"], navy: ["blue", "black", "grey", "purple", "turquoise"],

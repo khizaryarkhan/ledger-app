@@ -169,7 +169,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                         <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { if (await askConfirm("Remove this colour file from the sample?")) dipCall(`/api/customer-stock/samples/${id}/reading`, "PUT", { remove: true }, "Colour file removed."); }}>Remove</Button>
                       </>}
                     </div>
-                    <ReadingNote name={s.swatchReading.name} read={s.swatchReading} wanted={{ name: s.colour, colour: s.colourFamily }} />
+                    <ReadingNote read={s.swatchReading} wanted={{ name: s.colour, colour: s.colourFamily }} />
                     <p className={t.secondary}>Colour memory uses this file to find the nearest colours you have dyed.</p>
                   </div>
                 )}
