@@ -15,7 +15,7 @@ import { CustomerField, withCustomer } from "@/components/customer-field";
 import { MaterialDrawer } from "@/components/customer-stock/material-drawer";
 import { ShadesDrawer } from "@/components/customer-stock/shades-drawer";
 import { uploadSamplePhoto } from "@/components/customer-stock/gate-pass-photo";
-import { OneOf, Several, Tick } from "@/components/samples/sample-fields";
+import { OneOf, Several, Tick, ToleranceField } from "@/components/samples/sample-fields";
 import { useJob } from "@/components/use-job";
 import { tell } from "@/lib/dialogs";
 import { formatDateShort, localToday } from "@/lib/format";
@@ -178,7 +178,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
                   <Field label="Judge under" hint={filledFrom ? `As on ${filledFrom}. Change it if they asked for another` : "The light the buyer checks the colour in"}>{lights(f.light1, "Not stated", v => setOwn({ light1: v, ...(v ? {} : { light2: "" }) }), "First light")}</Field>
                   <Field label="Then under">{lights(f.light2, "No second light", v => setOwn({ light2: v }), "Second light", f.light1 || undefined)}</Field>
                   <Field label="Options wanted" hint="How many lab dips to choose from"><SelectField inset value={f.optionsWanted} onChange={e => setOwn({ optionsWanted: e.target.value })}><option value="">Not stated</option>{Array.from({ length: MAX_OPTIONS }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}{n > 1 ? ` (A to ${"ABCDEF"[n - 1]})` : ""}</option>)}</SelectField></Field>
-                  <Field label="Buyer's tolerance (dE CMC 2:1)" hint="Only if the buyer gives one"><input inputMode="decimal" className={controlInset} value={f.tolerance} onChange={e => setOwn({ tolerance: e.target.value })} /></Field>
+                  <ToleranceField value={f.tolerance} onChange={tolerance => setOwn({ tolerance })} />
                 </div>
                 {qtx && <SwatchFile onPick={p => { setErr(null); setPick(p); }} hint="Exported from the spectrophotometer, or sent by the buyer" />}
                 {f.hasStandard && <div className="grid grid-cols-2 gap-3 items-end"><Field label="Where the swatch is kept">{text("standardPlace")}</Field><div className="pb-2"><Tick checked={f.returnSwatch} onChange={v => set({ returnSwatch: v })}>Return the swatch to the customer</Tick></div></div>}

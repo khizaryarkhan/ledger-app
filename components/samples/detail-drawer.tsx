@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FlaskConical, Image as ImageIcon, PencilLine, Printer, RotateCcw, Send, TestTube, Trash2 } from "lucide-react";
 import { ShadeName } from "@/components/shade-name";
-import { endUseLabel, incomingLabel, kindLabel, lightsText, testLabel, testsMissing } from "@/lib/dyeing/sample-request";
+import { endUseLabel, incomingLabel, kindLabel, lightsText, testLabel, testsMissing, toleranceText } from "@/lib/dyeing/sample-request";
 import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { Drawer, Field, Section, controlInset, t } from "@/components/form-kit";
@@ -105,7 +105,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                 {s.kind !== "test" && <Fact label="Colour wanted"><ShadeName name={s.colour} colour={s.colourFamily} depth={s.depth} />{s.colourRef && <span className="block text-stone-400">{s.colourRef}</span>}</Fact>}
                 {s.swatchReading && <Fact label="Colour reading">{s.swatchReading.name}</Fact>}
                 {lightsText(s.light1, s.light2) && <Fact label="Judge under">{lightsText(s.light1, s.light2)}</Fact>}
-                {s.tolerance != null && <Fact label="Buyer's tolerance">dE {s.tolerance} (CMC 2:1)</Fact>}
+                {s.tolerance != null && <Fact label="Buyer's tolerance">dE {toleranceText(s.tolerance)} (CMC 2:1)</Fact>}
                 {s.optionsWanted != null && <Fact label="Options wanted">{s.optionsWanted}{round > 0 && round < s.optionsWanted && live ? <span className="text-amber-400"> · {round} dyed so far</span> : null}</Fact>}
                 {s.kind !== "test" && <Fact label="Colour swatch">{s.hasStandard ? s.standardPlace ? `Kept in ${s.standardPlace}` : "Received" : "None"}{s.returnSwatch && <span className="block text-amber-400">Return it to the customer</span>}</Fact>}
                 <Fact label="Size">{[s.grams != null ? `${fmt.qty(s.grams)} g` : "", s.size].filter(Boolean).join(", ") || "—"}{s.returnFabric && <span className="block text-amber-400">Return what is left</span>}</Fact>

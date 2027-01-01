@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findingsText, fibreMismatch, readFabricTest, readSample, sampleStage } from "@/lib/dyeing/samples";
-import { limitsText, lightsText, readMeasured, resultRows, testsMissing } from "@/lib/dyeing/sample-request";
+import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing } from "@/lib/dyeing/sample-request";
 import { NO_LIMITS } from "@/lib/dyeing/testing";
 import { BUILT_IN, parseFibres, parseSpec } from "@/lib/dyeing/material-spec";
 
@@ -114,5 +114,21 @@ describe("what the customer asks for", () => {
     expect(lightsText("D65", "TL84")).toBe("D65, daylight, then TL84, store light"); expect(lightsText(null)).toBeNull();
     expect(limitsText(NO_LIMITS)).toEqual([]);
     expect(limitsText({ ...NO_LIMITS, minFastness: 4, phMin: 4, phMax: 7.5 })).toEqual(["fastness at least grade 4", "pH 4 to 7.5"]);
+  });
+});
+
+describe("the buyer's tolerance list", () => {
+  it("offers limits the form accepts, strictest first, each with its meaning", () => {
+    const figures = TOLERANCES.map(x => Number(x.value));
+    expect(figures).toEqual([...figures].sort((a, b) => a - b));
+    for (const x of TOLERANCES) {
+      expect(x.meaning).not.toBe("");
+      expect(errorOf(sample({ tolerance: x.value })), x.value).toBe("");
+    }
+  });
+  it("knows a usual figure however it is written, and leaves others to be typed", () => {
+    expect(["1", "1.0", "0.50"].map(isUsualTolerance)).toEqual([true, true, true]);
+    expect(["", " ", "1.1", "abc"].map(isUsualTolerance)).toEqual([false, false, false, false]);
+    expect([toleranceText(1), toleranceText("1.2"), toleranceText(2)]).toEqual(["1.0", "1.2", "2.0"]);
   });
 });

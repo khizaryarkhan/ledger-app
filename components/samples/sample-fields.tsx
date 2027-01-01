@@ -2,7 +2,9 @@
 
 /** Small choices on the sample form: one of a few, any of several, and a tick with its own words. */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Field, SelectField, controlInset } from "@/components/form-kit";
+import { TOLERANCES, isUsualTolerance, toleranceText } from "@/lib/dyeing/sample-request";
 
 const chip = (on: boolean) => `inline-flex items-center gap-1.5 min-h-8 rounded-md px-2.5 py-1 text-[12px] font-medium ring-1 ${on ? "ring-emerald-500 bg-emerald-500/10 text-stone-100" : "ring-stone-700 bg-stone-800 text-stone-300 hover:text-stone-100"}`;
 
@@ -24,6 +26,23 @@ export function OneOf<T extends string>({ label, options, value, onChange }: { l
         </button>
       ))}
     </div>
+  );
+}
+
+const OTHER = "other";
+/** How far from the standard the buyer accepts: the usual limits with what each means, or a figure of their own. */
+export function ToleranceField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [own, setOwn] = useState(false);   // stays on while a figure is typed, so "1" on the way to "1.1" does not jump back to the list
+  const other = own || (value !== "" && !isUsualTolerance(value));
+  return (
+    <Field label="Buyer's tolerance (dE)" hint="Only if the buyer gives one. Smaller is stricter. Measured as dE CMC 2:1.">
+      <SelectField inset aria-label="Buyer's tolerance" value={other ? OTHER : value === "" ? "" : String(Number(value))} onChange={e => { const o = e.target.value === OTHER; setOwn(o); onChange(o ? "" : e.target.value); }}>
+        <option value="">Not stated</option>
+        {TOLERANCES.map(x => <option key={x.value} value={x.value}>{toleranceText(x.value)}: {x.meaning}</option>)}
+        <option value={OTHER}>Other figure…</option>
+      </SelectField>
+      {other && <input autoFocus={own} inputMode="decimal" aria-label="Buyer's tolerance, other figure" placeholder="For example 1.1" className={`${controlInset} mt-2`} value={value} onChange={e => { setOwn(true); onChange(e.target.value); }} />}
+    </Field>
   );
 }
 

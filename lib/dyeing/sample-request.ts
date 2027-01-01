@@ -21,6 +21,18 @@ export const END_USES: { value: string; label: string }[] = [
   { value: "bottoms", label: "Trousers and bottoms" }, { value: "outer", label: "Outerwear" }, { value: "swim", label: "Swimwear" }, { value: "work", label: "Workwear and uniforms" }, { value: "home", label: "Home textiles" }, { value: "other", label: "Other" },
 ];
 export const MAX_OPTIONS = 6;
+/** The buyer's limits met most often (dE, CMC 2:1), said in plain words. A guide to read by: nothing passes or fails on it. */
+export const TOLERANCES: { value: string; meaning: string }[] = [
+  { value: "0.5", meaning: "very strict, almost no visible difference" },
+  { value: "0.8", meaning: "strict, hard to see even side by side" },
+  { value: "1", meaning: "common, a slight difference allowed" },
+  { value: "1.2", meaning: "a little relaxed, slight difference side by side" },
+  { value: "1.5", meaning: "relaxed, difference can be seen side by side" },
+  { value: "2", meaning: "loose, difference is easy to see" },
+];
+/** "1" reads as "1.0", the way a buyer writes it. */
+export const toleranceText = (v: string | number) => (Number.isInteger(Number(v)) ? Number(v).toFixed(1) : String(Number(v)));
+export const isUsualTolerance = (v: string) => v.trim() !== "" && TOLERANCES.some(x => Number(x.value) === Number(v));
 export const WASH_TEMPS = [30, 40, 50, 60, 95] as const;
 
 export type Metric = { key: string; label: string; min: number; max: number; step?: number };
