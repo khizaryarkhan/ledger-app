@@ -7548,4 +7548,5 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 - Taps, not dropdowns (`material-drawer.tsx`; rules in `material-spec.ts`). Elastane is read from the fibres; `spec.lycra` stays stored, and only records from before may hold a yes or no of their own.
 - **"Not sure yet" (`fibresUnknown`) is a shared placeholder**: once goods stand on it, it is never filled in. The fabric test moves each lot or sample to the right fabric.
+- `withElastane`: the largest other fibre makes room for elastane (60/40 + 5 = 55/40/5). Never in the lab's test form, whose figures are measured.
 - Buttons are ordered by what the company's own lots came on (`mostUsed`). `usualProcesses` only suggests. Never ask GSM, width or shrinkage here, and do not add wovens (poplin, twill) before metres are designed.

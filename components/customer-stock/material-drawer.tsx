@@ -217,7 +217,7 @@ export function MaterialDrawer({ item, others = [], tested = [], picking, onClos
               {fabric && (!item || !was || unknown) && tap("Not sure yet", unknown && !named.length, notSure)}
             </div>
             {onFile === true && !named.some(f => f.fibre === "Elastane") && <p className="text-[12px] text-amber-400">On file as having elastane, with no share given. <button type="button" className="text-sky-400 hover:underline" onClick={() => setOnFile(null)}>It has none</button></p>}
-            <FibreRows rows={fibres} list={lists.fibre} onChange={takeFibres} blends={false}>
+            <FibreRows rows={fibres} list={lists.fibre} onChange={takeFibres} blends={false} adjust>
               {fabric && !!named.length && !named.some(f => f.fibre === "Elastane") && <button type="button" className={textBtn} onClick={() => takeFibres([...fibres, { fibre: "Elastane", pct: "" }])}><Plus size={13} /> Add elastane (Lycra)</button>}
               {admin && <button type="button" className={textBtn} onClick={() => setAdding({ list: "fibre", value: "" })}>New fibre…</button>}
             </FibreRows>

@@ -70,6 +70,22 @@ export const blendKey = (f: Fibre[]) => f.map(x => `${x.fibre}:${x.pct ?? ""}`).
 /** "Cotton / Elastane (95/5)", "100% Modal". */
 export const blendLabel = (f: Fibre[]) => QUICK_BLENDS.find(b => blendKey(b.fibres) === blendKey(f))?.label
   ?? (f.length === 1 ? `${f[0].pct}% ${f[0].fibre}` : `${f.map(x => x.fibre).join(" / ")} (${f.map(x => x.pct).join("/")})`);
+type Typed = { fibre: string; pct: string };
+/**
+ * Elastane is the small share added to a blend, so the largest other fibre makes room for it: 100% cotton with 5 becomes 95/5, and 60/40 becomes
+ * 55/40/5. `from` is the rows as they were before this edit, so half-typed figures never add up on each other. Only rows that were complete
+ * (100, with or without elastane's own share) are adjusted; anything else is a person still typing and is left alone.
+ */
+export function withElastane(from: Typed[], pct: string | null): Typed[] {
+  const at = from.findIndex(r => r.fibre === "Elastane"), others = from.filter((_, i) => i !== at);
+  const plain = pct === null ? others : from.map((r, i) => (i === at ? { ...r, pct } : r));
+  if (at < 0 || !others.length || others.some(r => !r.fibre || !(Number(r.pct) > 0))) return plain;
+  const rest = round1(others.reduce((a, r) => a + Number(r.pct), 0)), had = Number(from[at].pct) || 0, now = Number(pct ?? 0) || 0;
+  if (round1(rest + had) !== 100 || now < 0) return plain;
+  const largest = others.reduce((a, r) => (Number(r.pct) > Number(a.pct) ? r : a));
+  const left = round1(Number(largest.pct) + had - now);
+  return left > 0 ? plain.map(r => (r.fibre === largest.fibre ? { ...r, pct: String(left) } : r)) : plain;
+}
 /** What to offer as buttons: the ones used most, then the usual ones. One that is neither is found under Other. */
 export function mostUsed(usual: string[], used: Map<string, number>, max = 8): string[] {
   const at = (v: string) => { const i = usual.indexOf(v); return i < 0 ? usual.length : i; };

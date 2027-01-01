@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILT_IN, QUICK_BLENDS, QUICK_STRUCTURES, blendKey, blendLabel, compareSpecs, fibresUnknown, lockViolation, mostUsed, normaliseAliases, normaliseListValue, parseSpec, specKey, specName, usualProcesses, type MaterialSpec,
+  BUILT_IN, QUICK_BLENDS, QUICK_STRUCTURES, blendKey, blendLabel, compareSpecs, fibresUnknown, lockViolation, mostUsed, normaliseAliases, normaliseListValue, parseSpec, specKey, specName, usualProcesses, withElastane, type MaterialSpec,
 } from "@/lib/dyeing/material-spec";
 
 const spec = (raw: any): MaterialSpec => {
@@ -160,5 +160,26 @@ describe("locking once in use", () => {
 describe("also known as", () => {
   it("tidies and removes repeats whatever the capitals", () => {
     expect(normaliseAliases(["  Peach   Jersey ", "peach jersey", "", "PJ"])).toEqual(["Peach Jersey", "PJ"]);
+  });
+});
+
+describe("making room for elastane", () => {
+  const rows = (...r: [string, string][]) => r.map(([fibre, pct]) => ({ fibre, pct }));
+  const shares = (r: { pct: string }[]) => r.map(x => x.pct);
+  it("takes it from the largest fibre", () => {
+    expect(shares(withElastane(rows(["Cotton", "100"], ["Elastane", ""]), "5"))).toEqual(["95", "5"]);
+    expect(shares(withElastane(rows(["Polyester", "40"], ["Cotton", "60"], ["Elastane", ""]), "5"))).toEqual(["40", "55", "5"]);
+    expect(shares(withElastane(rows(["Cotton", "95"], ["Elastane", "5"]), "4.5"))).toEqual(["95.5", "4.5"]);
+  });
+  it("gives it back when elastane is cleared or removed", () => {
+    expect(shares(withElastane(rows(["Cotton", "95"], ["Elastane", "5"]), ""))).toEqual(["100", ""]);
+    expect(withElastane(rows(["Cotton", "55"], ["Polyester", "40"], ["Elastane", "5"]), null)).toEqual(rows(["Cotton", "60"], ["Polyester", "40"]));
+  });
+  it("leaves figures alone that were not complete, and never goes to zero or below", () => {
+    expect(shares(withElastane(rows(["Cotton", "95"], ["Elastane", ""]), "5"))).toEqual(["95", "5"]);
+    expect(shares(withElastane(rows(["Cotton", ""], ["Elastane", ""]), "5"))).toEqual(["", "5"]);
+    expect(shares(withElastane(rows(["Cotton", "100"], ["Elastane", ""]), "100"))).toEqual(["100", "100"]);
+    expect(shares(withElastane(rows(["Cotton", "100"], ["Elastane", ""]), "-5"))).toEqual(["100", "-5"]);
+    expect(withElastane(rows(["Cotton", "100"]), null)).toEqual(rows(["Cotton", "100"]));
   });
 });
