@@ -25,7 +25,7 @@ import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
 import { limitsFor } from "@/lib/dyeing/testing-server";
 import { limitsText, type SampleStart } from "@/lib/dyeing/sample-request";
-import { readFabricTest, readSample, sampleEnd, sampleStage, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
+import { readFabricTest, readSample, sampleEnd, sampleStage, weightProblem, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -139,7 +139,8 @@ async function customerFabric(orgId: string, itemId: string, same = false) {
 export async function createSample(orgId: string, raw: SampleInput, actorId: string | null) {
   const reading = readingOf(raw), got = readSample({ ...raw, hasReading: !!reading });
   if ("error" in got) return fail(got.error);
-  const s = got.sample;
+  const s = got.sample, light = weightProblem(s);
+  if (light) fail(light);
   const partyId = await requireExporter(orgId, raw?.partyId);
   await Promise.all([checkLinks(orgId, partyId, s.shadeId, s.itemId), checkRepeat(orgId, partyId, s.repeatOfId)]);
   const sampleNo = await nextDocNumber(orgId, "DyeSample");
@@ -154,7 +155,8 @@ export async function updateSample(orgId: string, id: string, raw: SampleInput) 
   if (was.status !== "Open") fail(`${was.sampleNo} is ${was.status.toLowerCase()}. Reopen it to change it.`);
   const reading = readingOf(raw), got = readSample({ ...raw, hasReading: !!reading || !!was.swatchReading });
   if ("error" in got) return fail(got.error);
-  const s = got.sample;
+  const s = got.sample, light = weightProblem(s, was);
+  if (light) fail(light);
   if (s.kind === "test" && was.dips) fail("A lab dip has been made for this sample, so it cannot become testing only.");
   await checkRepeat(orgId, was.partyId, s.repeatOfId, id);
   if (was.tests && !s.hasFabric) fail("This sample's fabric has been tested, so it cannot become a colour reference only.");

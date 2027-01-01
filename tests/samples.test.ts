@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fabricReceived, findingsText, fibreMismatch, readFabricTest, readSample, sampleEnd, sampleStage, sampleSteps } from "@/lib/dyeing/samples";
+import { fabricReceived, weightProblem, findingsText, fibreMismatch, readFabricTest, readSample, sampleEnd, sampleStage, sampleSteps } from "@/lib/dyeing/samples";
 import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing } from "@/lib/dyeing/sample-request";
 import { NO_LIMITS } from "@/lib/dyeing/testing";
 import { BUILT_IN, parseFibres, parseSpec } from "@/lib/dyeing/material-spec";
@@ -138,6 +138,12 @@ describe("how much fabric came", () => {
     const of = (grams: number | null, size: string | null, hasFabric = true) => fabricReceived({ hasFabric, grams, size });
     expect([of(10, null), of(null, "A4 piece"), of(12.5, "A4 piece")]).toEqual(["10 g", "A4 piece", "12.5 g, A4 piece"]);
     expect([of(null, null), of(10, null, false)]).toEqual([null, null]);
+  });
+  it("fabric comes with its weight, except on a sample from before it was asked", () => {
+    const none = { hasFabric: true, grams: null }, ten = { hasFabric: true, grams: 10 };
+    expect(weightProblem(none)).toMatch(/weight of the fabric/);
+    expect(weightProblem(none, ten)).toMatch(/weight of the fabric/);
+    expect([weightProblem(ten), weightProblem(none, none), weightProblem({ hasFabric: false, grams: null })]).toEqual([null, null, null]);
   });
 });
 

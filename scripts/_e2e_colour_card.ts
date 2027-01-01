@@ -38,7 +38,7 @@ async function main() {
     check("a bad file changes nothing", (await refused(H.updateShade(orgId, a.id, { depth: "light", qtx: { text: "no", reading: 0 } }))) !== "" && ((await H.listShades(orgId, mine)) as any[]).find(x => x.id === a.id).depth === "extra dark");
     check("another organisation is refused", (await refused(H.updateShade(other.id, a.id, { depth: "light" }))) !== "" && (await H.shadePhoto(other.id, a.id)) === null);
     check("only a photo in our own store, under this colour, is recorded", (await refused(H.saveShadePhoto(orgId, a.id, { blobUrl: "https://evil.example/x.png", contentType: "image/png" }))) !== "");
-    const s = await X.createSample(orgId, { partyId: mine, receivedDate: "2027-01-01", kind: "dip", shadeId: a.id }, null), d = await X.sampleDetail(orgId, s.id);
+    const s = await X.createSample(orgId, { grams: 10, partyId: mine, receivedDate: "2027-01-01", kind: "dip", shadeId: a.id }, null), d = await X.sampleDetail(orgId, s.id);
     check("a sample of it takes its light", d.light1 === "D65" && d.shadePhoto === false && /fluorescent/.test(d.colourRef ?? ""));
     check("Colour memory reads the swatch from the colour card", (await M.memoryForSample(orgId, s.id, true)).wanted.read);
   } finally { await clean(); }

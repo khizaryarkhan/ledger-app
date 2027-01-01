@@ -49,9 +49,9 @@ async function main() {
     const { id, sampleNo } = await X.createSample(orgId, { partyId, receivedDate: "2026-12-29", colour: "Bottle green", statedFabric: "cotton jersey?", grams: 40 }, null);
     let s = await X.sampleDetail(orgId, id);
     check("received with the fabric not known", s.stage === "test" && s.itemId === null && s.statedFabric === "cotton jersey?", sampleNo);
-    const wrong = await refused(X.createSample(orgId, { partyId, receivedDate: "2026-12-29", shadeId: foreign }, null));
+    const wrong = await refused(X.createSample(orgId, { grams: 10, partyId, receivedDate: "2026-12-29", shadeId: foreign }, null));
     check("another customer's shade is refused", /does not belong/.test(wrong), wrong);
-    await X.updateSample(orgId, id, { receivedDate: "2026-12-29", shadeId: navy, statedFabric: "cotton jersey?", itemId: jersey });
+    await X.updateSample(orgId, id, { grams: 10, receivedDate: "2026-12-29", shadeId: navy, statedFabric: "cotton jersey?", itemId: jersey });
     s = await X.sampleDetail(orgId, id);
     check("the store may still name the fabric and shade", s.itemId === jersey && s.receivedItemId === jersey && s.colour === "E2E S Navy");
     const inactive = await refused(X.testSample(orgId, id, found(off), null));
@@ -59,7 +59,7 @@ async function main() {
     const t1 = await X.testSample(orgId, id, found(rib), null);
     s = await X.sampleDetail(orgId, id);
     check("the lab corrects it, and what the store took it for stays", t1.changed && s.itemId === rib && s.receivedItemId === jersey && s.stage === "formula" && !!s.history[0].before);
-    await X.updateSample(orgId, id, { receivedDate: "2026-12-29", shadeId: navy, itemId: jersey, note: "edited" });
+    await X.updateSample(orgId, id, { grams: 10, receivedDate: "2026-12-29", shadeId: navy, itemId: jersey, note: "edited" });
     s = await X.sampleDetail(orgId, id);
     check("an edit after the test cannot change the tested fabric", s.itemId === rib && s.note === "edited");
     await X.testSample(orgId, id, found(rib, { gsm: 185 }), null);

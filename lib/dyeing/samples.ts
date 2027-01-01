@@ -119,6 +119,13 @@ export function readSample(raw: SampleInput): { sample: Sample } | { error: stri
   return { sample: s };
 }
 
+/**
+ * The lab must know whether there is enough to dye and test, so fabric comes with its weight. A sample recorded before this was asked
+ * may still be changed without one, but a weight once given is not taken away.
+ */
+export const weightProblem = (s: { hasFabric: boolean; grams: number | null }, before?: { grams: number | null }): string | null =>
+  s.hasFabric && s.grams === null && (!before || before.grams !== null) ? "Give the weight of the fabric in grams. The lab needs to know if there is enough to dye and test." : null;
+
 // ── the fabric test ──
 
 export type TestFigures = { fibres: Fibre[]; gsm: number | null; width: number | null; widthForm: "open" | "tube" | null; construction: string | null; /** 0201: fastness, shrinkage and the other tests asked for. */ measured?: Record<string, number> };

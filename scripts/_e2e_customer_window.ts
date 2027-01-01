@@ -61,7 +61,7 @@ async function main() {
     const [myLot, theirLot] = [await lot(mine, `EW${stamp}`.slice(0, 18)), await lot(theirs, `ER${stamp}`.slice(0, 18))];
 
     // Lab dips: two options sent, one not sent, and one of the other customer's
-    const sample = async (p: string, shadeId: string) => { const s = await X.createSample(orgId, { partyId: p, receivedDate: "2026-12-20", shadeId, itemId: jersey, customerRef: "SW-1" } as any, null); await X.testSample(orgId, s.id, { testDate: "2026-12-20", gsm: 180, itemId: jersey } as any, null); return s.id; };
+    const sample = async (p: string, shadeId: string) => { const s = await X.createSample(orgId, { grams: 10, partyId: p, receivedDate: "2026-12-20", shadeId, itemId: jersey, customerRef: "SW-1" } as any, null); await X.testSample(orgId, s.id, { testDate: "2026-12-20", gsm: 180, itemId: jersey } as any, null); return s.id; };
     const dip = async (id: string, more: object) => (await L.addDip(orgId, id, { grams: 10, ratio: 20, lines: [{ itemId: dye, basis: "pct_weight", amount: 2.5 }], ...more }, null)).id;
     const s1 = await sample(mine, navy), a = await dip(s1, { sentDate: "2026-12-21" }), b = await dip(s1, { sentDate: "2026-12-21" });
     const s2 = await sample(mine, red), unsent = await dip(s2, {});

@@ -47,7 +47,7 @@ async function main() {
     const shade = async (partyId: string, name: string, colour: string, depth: string, more = {}) => (await H.createShade(orgId, { partyId, name, colour, depth, confirmSimilar: true, ...more }, null)).shade!.id;
     const curve = (level: number, tilt: number) => Array.from({ length: 35 }, (_, i) => (level + i * tilt).toFixed(3)).join(",");
     const std = (n: string, r: string) => `[STANDARD_DATA 0]\nSTD_NAME=${n}\nSTD_REFLINTERVAL=10,\nSTD_REFLLOW=360,\nSTD_R=${r}\n`, bat = (n: string, r: string) => `[BATCH_DATA 0]\nSTD_NAME=x\nBAT_NAME=${n}\nBAT_REFLINTERVAL=10,\nBAT_REFLLOW=360,\nBAT_R=${r}\n`;
-    const sample = async (partyId: string, itemId: string, shadeId: string) => { const s = await X.createSample(orgId, { partyId, receivedDate: "2026-12-01", shadeId, itemId } as any, null); await X.testSample(orgId, s.id, { testDate: "2026-12-02", gsm: 180, itemId } as any, null); return s.id; };
+    const sample = async (partyId: string, itemId: string, shadeId: string) => { const s = await X.createSample(orgId, { grams: 10, partyId, receivedDate: "2026-12-01", shadeId, itemId } as any, null); await X.testSample(orgId, s.id, { testDate: "2026-12-02", gsm: 180, itemId } as any, null); return s.id; };
     const approve = async (partyId: string, itemId: string, shadeId: string, pct: number, reading: [string, string] | null, rounds = 1) => {
       const id = await sample(partyId, itemId, shadeId); let dip = "";
       for (let i = 1; i <= rounds; i++) {

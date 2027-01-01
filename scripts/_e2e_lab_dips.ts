@@ -44,7 +44,7 @@ async function main() {
     const navy = await shadeOf("E2E D Navy");
     const dip = (pct: number, more: object = {}) => ({ grams: 10, ratio: 20, lines: [{ itemId: red, basis: "pct_weight", amount: pct, stockPct: 1 }, { itemId: salt, basis: "per_litre", amount: 60, unit: "g" }], ...more });
     const sample = async (extra: object = {}, test = true) => {
-      const s = await X.createSample(orgId, { partyId, receivedDate: "2026-12-01", colour: "Navy like swatch", itemId: body, ...extra }, null);
+      const s = await X.createSample(orgId, { grams: 10, partyId, receivedDate: "2026-12-01", colour: "Navy like swatch", itemId: body, ...extra }, null);
       if (test) await X.testSample(orgId, s.id, { testDate: "2026-12-02", gsm: 180, itemId: body }, null);
       return s;
     };

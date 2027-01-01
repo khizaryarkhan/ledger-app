@@ -21,7 +21,7 @@ import { tell } from "@/lib/dialogs";
 import { formatDateShort, localToday } from "@/lib/format";
 import { FINISHES, PROCESSES } from "@/lib/dyeing/receiving";
 import { END_USES, INCOMING, MAX_OPTIONS, SAMPLE_KINDS, SAMPLE_TESTS, WASH_TEMPS, type SampleKind, type SampleStart } from "@/lib/dyeing/sample-request";
-import { readSample } from "@/lib/dyeing/samples";
+import { readSample, weightProblem } from "@/lib/dyeing/samples";
 import { LIGHT_SOURCES } from "@/lib/dyeing/shades";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
@@ -111,6 +111,8 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
     const reading = pick && qtx && !testing ? { text: pick.text, reading: pick.at } : null;
     const read = readSample({ ...f, hasReading: !!reading || !!sample?.swatchReading });
     if ("error" in read) return setErr(read.error);
+    const light = weightProblem(read.sample, sample);
+    if (light) return setErr(light);
     // Opened by the press itself, or the browser would block it; it waits for the number.
     const paper = tag ? window.open("", "_blank") : null;
     setSaving(true); setErr(null);
@@ -197,7 +199,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
                   <Field label="What the customer says it is" hint="Composition, GSM or yarn from their paper">{text("statedFabric")}</Field>
                   <Field label="State it came in"><SelectField inset value={f.incomingState} onChange={e => set({ incomingState: e.target.value })}><option value="">Not known</option>{INCOMING.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</SelectField></Field>
                   <div className="grid grid-cols-2 gap-3">
-                    <Field label="Weight (grams)"><input inputMode="decimal" className={controlInset} value={f.grams} onChange={e => set({ grams: e.target.value })} /></Field>
+                    <Field label="Weight (grams)" required={!sample || sample.grams != null}><input inputMode="decimal" className={controlInset} value={f.grams} onChange={e => set({ grams: e.target.value })} /></Field>
                     <Field label="Size">{text("size", { placeholder: "30 x 30 cm" })}</Field>
                   </div>
                 </div>
