@@ -5,12 +5,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
 import { DipLines, blankLine, lineOf, num, strengthFor, type Item, type Line } from "@/components/samples/dip-lines";
+import { StrengthsDrawer } from "@/components/chemical-sets/strengths-drawer";
 import { SetDrawer } from "@/components/chemical-sets/set-drawer";
 import { CREATE_NEW } from "@/components/create-new";
 import { DipGoal } from "@/components/samples/dip-goal";
 import { bandLabel, bandOf, linesFor, setFor, type ChemicalSet } from "@/lib/dyeing/chemical-sets";
 import { kindOf } from "@/lib/inventory/item-kinds";
-import { LAB_GRAMS, USUAL_DYE_PCT, USUAL_PIECE_G, bathMl, dipGroup, dipName, dipProblem, dyeTotal, labFigure, nextPlace, readDip, type DipGroup } from "@/lib/dyeing/lab-dips";
+import { DYE_OWN, LAB_GRAMS, USUAL_DYE_PCT, USUAL_PIECE_G, bathMl, dipGroup, dipName, dipProblem, dyeTotal, labFigure, nextPlace, readDip, strengthOf, type DipGroup } from "@/lib/dyeing/lab-dips";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
@@ -28,6 +29,8 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
   // The standard set the chemicals come from. null = typed by hand or copied; changing one figure makes them the lab's own.
   const [sets, setSets] = useState<ChemicalSet[] | null>(null);
   const [setId, setSetId] = useState<string | null>(null);
+  const [pickStrength, setPickStrength] = useState(false);
+  const [strengths, setStrengths] = useState(false);
   const [editing, setEditing] = useState<"new" | "edit" | null>(null);
   const [formulas, setFormulas] = useState<Formula[]>([]);
   const [more, setMore] = useState(false);
@@ -38,7 +41,7 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
   const [err, setErr] = useState<string | null>(null);
   const set = (p: Partial<typeof f>) => { setErr(null); setF(x => ({ ...x, ...p })); };
 
-  const loadItems = () => fetch("/api/inventory/items").then(r => (r.ok ? r.json() : Promise.reject())).then((d: any[]) => setItems(d.filter(i => kindOf(i.productType).tracked).map(i => ({ id: i.id, name: i.name, baseUom: i.baseUom ?? null, category: i.category ?? null })))).catch(() => setErr("Could not load the dyes and chemicals."));
+  const loadItems = () => fetch("/api/inventory/items").then(r => (r.ok ? r.json() : Promise.reject())).then((d: any[]) => setItems(d.filter(i => kindOf(i.productType).tracked).map(i => ({ id: i.id, name: i.name, baseUom: i.baseUom ?? null, category: i.category ?? null, labStrength: i.labStrength ?? null })))).catch(() => setErr("Could not load the dyes and chemicals."));
   useEffect(() => {
     void loadItems();
     // An empty lab dip starts from the one set for its dye method. A copied recipe keeps what it had.
@@ -76,18 +79,18 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
   const groupOf = (l: Line): DipGroup => l.group ?? dipGroup(items.find(i => i.id === l.itemId)?.category, l.basis);
   const own = (group: DipGroup) => lines.filter(l => groupOf(l) === group), total = dyeTotal(own("dye")), std = sets?.find(s => s.id === setId) ?? null;
   const filled: Line[] = std ? linesFor(std, total).map(l => ({ ...lineOf(l, ""), key: `set:${l.itemId}`, group: "chemical" })) : [];
-  const list = (group: DipGroup) => (std && group === "chemical" ? filled : own(group)), shown = [...list("dye"), ...list("chemical")];
+  const list = (group: DipGroup) => (std && group === "chemical" ? filled : own(group)).map(l => (l.stockPct === DYE_OWN ? { ...l, stockPct: strengthOf(items.find(i => i.id === l.itemId)) } : l)), shown = [...list("dye"), ...list("chemical")];
   /** A change to a chemical that came from a set: from now on they are this lab dip's own. */
   const change = (group: DipGroup, to: (rows: Line[]) => Line[]) => { setErr(null); if (group === "chemical") typed.current = true; if (std && group === "chemical") { setLines([...own("dye"), ...to(filled)]); setSetId(null); } else setLines(to); };
   const rows = (group: DipGroup) => (
-    <DipLines group={group} lines={list(group)} items={items} bath={bath} onChange={(k, p) => change(group, ls => ls.map(l => (l.key === k ? { ...l, ...p } : l)))} onAdd={() => change(group, ls => [...ls, blankLine(group)])} onRemove={k => change(group, ls => ls.filter(x => x.key !== k))} />
+    <DipLines group={group} lines={list(group)} items={items} bath={bath} pickStrength={pickStrength} onChange={(k, p) => change(group, ls => ls.map(l => (l.key === k ? { ...l, ...p } : l)))} onAdd={() => change(group, ls => [...ls, blankLine(group)])} onRemove={k => change(group, ls => ls.filter(x => x.key !== k))} />
   );
 
   async function save() {
     const problem = dipProblem(shown, f.ratio, id => items.find(i => i.id === id)?.name);
     if (problem) return setErr(problem);
     // Dyes first, as shown; a recipe written in steps keeps the order its steps are done in.
-    const ordered = !std && lines.some(l => l.step) ? lines : shown;
+    const ordered = !std && lines.some(l => l.step) ? lines.map(l => shown.find(x => x.key === l.key) ?? l) : shown;
     const body = { ...f, startId, lines: ordered.filter(l => l.itemId).map(({ key: _k, group: _g, ...l }) => l) };
     const read = readDip(body);
     if ("error" in read) return setErr(read.error);
@@ -131,6 +134,9 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
           {bath.grams > USUAL_PIECE_G && <p className="text-[12px] text-amber-400">{labFigure(bath.grams)} g is large for a lab piece. Most are 5 to 20 g.</p>}
           {rows("dye")}
           {total > 0 && <p className="text-[12px] text-stone-400">Total dye {labFigure(total)}%{total > USUAL_DYE_PCT && <span className="text-amber-400"> · That is very heavy. Check the figures.</span>}</p>}
+          {total > 0 && <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+            <button type="button" className="text-sky-400 hover:underline" onClick={() => setPickStrength(x => !x)}>{pickStrength ? "Done with the solutions" : "Use another solution this time"}</button>
+            <button type="button" className="text-sky-400 hover:underline" onClick={() => setStrengths(true)}>Set each dye's usual solution</button></p>}
         </Section>
 
         <Section title="2. Salt, soda and other chemicals" desc="What goes into the water. The bulk formula copies it."
@@ -155,6 +161,7 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
         ) : <button type="button" className="text-[12px] text-sky-400 hover:underline" onClick={() => setMore(true)}>Add a note{f.swatchPlace ? `. Your half is kept in ${f.swatchPlace}` : ", or where you keep your half"} (optional)</button>}
       </div>
     </Drawer>
+    {strengths && <StrengthsDrawer onClose={() => setStrengths(false)} onSaved={(id, pct) => setItems(x => x.map(i => (i.id === id ? { ...i, labStrength: pct } : i)))} />}
     {editing && <SetDrawer set={editing === "edit" ? std : null} process={sample.processes?.length === 1 ? sample.processes[0] : null} onClose={() => setEditing(null)}
       onSaved={s => { setSets(x => [...(x ?? []).filter(y => y.id !== (s?.id ?? std?.id)), ...(s ? [s] : [])].sort((a, b) => a.name.localeCompare(b.name))); setEditing(null); use(s, true); void loadItems(); }} />}
     </>

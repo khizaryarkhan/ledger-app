@@ -235,6 +235,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/lab-dips/[id]/photo", methods: ["GET","POST"] },
   { path: "/api/customer-stock/lab-dips/[id]/photo/token", methods: ["POST"] },
   { path: "/api/customer-stock/lab-dips/[id]/reading", methods: ["PUT"] },
+  { path: "/api/customer-stock/lab-strengths", methods: ["PUT"] },
   { path: "/api/customer-stock/my-work", methods: ["GET"], params: ["today","tz"] },
   { path: "/api/customer-stock/on-time", methods: ["GET"] },
   { path: "/api/customer-stock/orders", methods: ["GET","POST"] },

@@ -2,7 +2,7 @@
 
 import { db } from "@/db";
 import { and, asc, eq } from "drizzle-orm";
-import { chemicalSets } from "@/db/schema";
+import { apItems, chemicalSets } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { checkItems } from "@/lib/formulas/formula-server";
 import { readSet, type ChemicalSet } from "@/lib/dyeing/chemical-sets";
@@ -30,6 +30,15 @@ export async function saveSet(orgId: string, id: string | null, raw: Record<stri
     if (String(e?.code ?? e?.cause?.code ?? "") === "23505") fail(`You already have a set named ${rest.name}.`);
     throw e;
   }
+}
+
+/** What the lab makes one dye's bottle up at. Lab dips already saved keep the strength they were made with. */
+export async function saveStrength(orgId: string, itemId: unknown, pct: unknown) {
+  const value = pct === null || pct === undefined || pct === "" ? null : Number(pct);
+  if (value !== null && !(value >= 0 && value <= 100)) fail("The strength is a percentage up to 100.");
+  const done = isUuid(itemId) ? await db.update(apItems).set({ labStrength: value === null ? null : String(value) })
+    .where(and(eq(apItems.orgId, orgId), eq(apItems.id, itemId), eq(apItems.customerMaterial, false))).returning({ id: apItems.id }) : [];
+  return done.length ? { ok: true } : fail("That dye was not found.");
 }
 
 export async function removeSet(orgId: string, id: string) {

@@ -2053,6 +2053,7 @@ export const apItems = pgTable("ap_items", {
   // 0135: kilograms in ONE base unit (a litre, a case, a bar) so a BOM's weight check can
   // add up non-mass items; mass units need none. Allergens are a fixed picklist (bom-rules).
   weightPerUnitKg:   numeric("weight_per_unit_kg", { precision: 18, scale: 6 }),
+  labStrength:       numeric("lab_strength", { precision: 6, scale: 3 }),   // 0206: % of a dye's lab bottle; null = 1%, 0 = weighed dry
   allergens:         text("allergens").array(),
   // 0169: this item is a customer's goods (their fabric), held for them: never bought, sold, costed or used as an ingredient. Left out of
   // Products & Services and every item picker; listed under Dyeing > Customer Materials.

@@ -5,13 +5,13 @@
 export type FormulaTab = "all" | "Draft" | "Trial" | "Approved" | "Retired";
 export type FormulaStep = { action: "trials" | "approve"; label: string };
 
-/** A sample is sent and answered before a formula is approved; what the customer rejected is changed first. */
+/** A formula typed in is only to be approved. One that had lab dips recorded on it waits for the customer; what they rejected is changed first. */
 export function formulaStep(r: { status: string; latestTrial: string | null }): FormulaStep | null {
   if (r.status !== "Draft" && r.status !== "Trial") return null;
-  if (!r.latestTrial) return { action: "trials", label: "Record sample" };
+  if (!r.latestTrial) return { action: "approve", label: "Approve" };
   if (r.latestTrial === "Pending") return { action: "trials", label: "Record answer" };
   if (r.latestTrial === "Approved") return { action: "approve", label: "Approve" };
-  return { action: "trials", label: "Change and resample" };
+  return { action: "trials", label: "See what was wrong" };
 }
 
 // ── rework returns ──

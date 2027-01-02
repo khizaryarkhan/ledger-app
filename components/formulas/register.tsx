@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Formulas: the ingredient lists a load is treated with, every version of each, with the customer's trial answers.
- * Only an approved formula can be put on a machine load. Neutral by design: a dye recipe, a coating mix, a seasoning blend.
+ * Formulas: every version of each. A new colour gets its formula from an approved lab dip; an old recipe is typed in from paper.
+ * Only an approved formula can be put on a machine batch.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -25,14 +25,14 @@ import { kindOf } from "@/lib/inventory/item-kinds";
 
 type Row = {
   id: string; code: string; version: number; name: string; status: string; partyName: string | null; reference: string | null;
-  lineCount: number; trialCount: number; latestTrial: string | null; loadCount: number; approvedAt: string | null;
+  fromDip: boolean; lineCount: number; trialCount: number; latestTrial: string | null; loadCount: number; approvedAt: string | null;
 };
 const STATUS_TONE: Record<string, string> = { Draft: "text-stone-300", Trial: "text-sky-400", Approved: "text-emerald-400", Retired: "text-stone-500" };
-const TRIAL_TONE: Record<string, string> = { Pending: "text-stone-400", Approved: "text-emerald-400", Adjust: "text-amber-400", Rejected: "text-rose-400" };
+const cameFrom = (r: Row) => (r.fromDip ? "Lab dip" : "Typed in");
 
 export function FormulaRegister() {
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [items, setItems] = useState<{ id: string; name: string; baseUom: string | null }[]>([]);
+  const [items, setItems] = useState<{ id: string; name: string; baseUom: string | null; category: string | null }[]>([]);
   const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState<string | "new" | null>(null);
   // Admins, and the person whose job is the lab: it keeps the formulas.
@@ -53,7 +53,7 @@ export function FormulaRegister() {
     load();
     const asked = new URLSearchParams(window.location.search).get("open");   // linked from a colour approval
     if (asked) { window.history.replaceState(null, "", window.location.pathname); setOpen(asked); }
-    fetch("/api/inventory/items").then(r => r.json()).then(d => setItems(Array.isArray(d) ? d.filter((i: any) => kindOf(i.productType).tracked && i.status !== "Inactive").map((i: any) => ({ id: i.id, name: i.name, baseUom: i.baseUom ?? null })) : [])).catch(() => {});
+    fetch("/api/inventory/items").then(r => r.json()).then(d => setItems(Array.isArray(d) ? d.filter((i: any) => kindOf(i.productType).tracked && i.status !== "Inactive").map((i: any) => ({ id: i.id, name: i.name, baseUom: i.baseUom ?? null, category: i.category ?? null })) : [])).catch(() => {});
     fetch("/api/customers").then(r => r.json()).then(d => setParties(Array.isArray(d) ? d.map((p: any) => ({ id: p.id, name: p.name })).sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)) : [])).catch(() => {});
   }, []);
 
@@ -71,7 +71,7 @@ export function FormulaRegister() {
     post(`/api/production/formulas/${r.id}/status`, { status: "Approved" }, () => `${nameOf(r)} approved`);
   }
   async function retire(r: Row) {
-    if (!await askConfirm(`Retire ${nameOf(r)}? It can no longer be put on a batch.`)) return;
+    if (!await askConfirm(`Stop using ${nameOf(r)}? It can no longer be put on a batch.`)) return;
     post(`/api/production/formulas/${r.id}/status`, { status: "Retired" }, () => `${nameOf(r)} retired`);
   }
   async function newVersion(r: Row) {
@@ -90,7 +90,7 @@ export function FormulaRegister() {
     { key: "customer", label: "Customer", sort: r => r.partyName ?? "", filter: { kind: "multi", value: r => r.partyName ?? "Any customer" } },
     { key: "reference", label: "Reference", sort: r => r.reference ?? "", filter: { kind: "text", value: r => r.reference ?? "" } },
     { key: "lines", label: "Ingredients", align: "right", sort: r => r.lineCount },
-    { key: "trial", label: "Latest trial", sort: r => r.latestTrial ?? "", filter: { kind: "multi", value: r => r.latestTrial ?? "None" } },
+    { key: "from", label: "Came from", sort: r => cameFrom(r), filter: { kind: "multi", value: r => cameFrom(r) } },
     { key: "loads", label: "On batches", align: "right", sort: r => r.loadCount },
     { key: "status", label: "Status", sort: r => r.status, filter: { kind: "multi", value: r => r.status } },
   ], []);
@@ -98,10 +98,10 @@ export function FormulaRegister() {
 
   return (
     <ListPage>
-      <ListPageHeader title="Formulas" subtitle="The dyes and chemicals for each colour, as a % of the fabric weight or an amount per litre of bath. A customer approves a trial sample first; only an approved formula can go on a machine batch.">
+      <ListPageHeader title="Formulas" subtitle="When a customer approves a lab dip, its formula appears here by itself.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
-        {may("lab") && <Button variant="secondary" icon={FlaskConical} onClick={() => setSets(true)}>Standard chemicals</Button>}
-        {isAdmin && <Button icon={Plus} onClick={() => { setAtTrials(false); setOpen("new"); }}>New formula</Button>}
+        {may("lab") && <Button variant="secondary" icon={FlaskConical} onClick={() => setSets(true)}>Lab standards</Button>}
+        {isAdmin && <Button variant="secondary" icon={Plus} onClick={() => { setAtTrials(false); setOpen("new"); }}>Type in an old recipe</Button>}
       </ListPageHeader>
 
       {rows === null ? <p className="px-4 py-8 text-center text-[13px] text-stone-500">Loading…</p> : (
@@ -109,7 +109,7 @@ export function FormulaRegister() {
           <ListFilterBar label="Formulas to show" tabs={tabs} value={tab} onChange={setTab} q={q} onSearch={setQ} placeholder="Search formula, customer…" />
           <ListToolbar lv={lv} noun="formula" plural="formulas" filtered={!!q.trim()} />
           <ListChips lv={lv} />
-          <ListScroll lv={lv} empty={list.length === 0 ? "No formulas yet. Add one: its ingredients, how each amount is given, and the customer it is for." : "No formulas here. Try another tab, or clear the search and filters."}>
+          <ListScroll lv={lv} empty={list.length === 0 ? "No formulas yet. Dye a lab dip from a sample: when the customer approves it, its formula appears here. To bring in a recipe from paper, press Type in an old recipe." : "No formulas here. Try another tab, or clear the search and filters."}>
             <table className={listTable}>
               <ListHead lv={lv} trailing={1} />
               <tbody>
@@ -123,7 +123,7 @@ export function FormulaRegister() {
                     <td className="px-2 py-2 text-stone-400">{r.partyName ?? <span className="text-stone-600">Any customer</span>}</td>
                     <td className="px-2 py-2 text-stone-400">{r.reference ?? "—"}</td>
                     <td className="px-2 py-2 text-right tabular-nums text-stone-300">{r.lineCount}</td>
-                    <td className={`px-2 py-2 ${r.latestTrial ? TRIAL_TONE[r.latestTrial] : "text-stone-600"}`}>{r.latestTrial ?? "None"}</td>
+                    <td className="px-2 py-2 text-stone-400">{cameFrom(r)}</td>
                     <td className="px-2 py-2 text-right tabular-nums text-stone-400">{r.loadCount || "—"}</td>
                     <td className={`px-2 py-2 ${STATUS_TONE[r.status] ?? ""}`}>{r.status}{r.status === "Approved" && r.approvedAt ? <span className="text-stone-500"> · {formatDate(r.approvedAt.slice(0, 10))}</span> : null}</td>
                     <td className="px-2 py-2">
@@ -131,9 +131,9 @@ export function FormulaRegister() {
                         {step && <Button size="sm" variant="secondary" onClick={() => (step.action === "approve" ? approve(r) : show(r.id, true))}>{step.label}</Button>}
                         <RowMenu label={nameOf(r)} items={[
                           { label: isAdmin && (r.status === "Draft" || r.status === "Trial") ? "Edit formula" : "Open formula", icon: PencilLine, onClick: () => show(r.id) },
-                          { label: "Trials", icon: FlaskConical, onClick: () => show(r.id, true) },
+                          r.trialCount > 0 && { label: "Its lab dips", icon: FlaskConical, onClick: () => show(r.id, true) },
                           isAdmin && { label: "New version", icon: CopyPlus, onClick: () => newVersion(r) },
-                          isAdmin && r.status !== "Retired" && { label: "Retire", icon: Archive, danger: true, onClick: () => retire(r) },
+                          isAdmin && r.status !== "Retired" && { label: "Stop using it", icon: Archive, danger: true, onClick: () => retire(r) },
                         ]} />
                       </div>
                     </td>
@@ -147,7 +147,7 @@ export function FormulaRegister() {
         </>
       )}
 
-      {open && <FormulaDrawer id={open === "new" ? null : open} atTrials={atTrials} items={items} parties={parties} onClose={() => { setOpen(null); load(); }}
+      {open && <FormulaDrawer id={open === "new" ? null : open} atTrials={atTrials} mayEdit={isAdmin} items={items} parties={parties} onClose={() => { setOpen(null); load(); }}
         onChanged={(message, openId) => {
           load();
           if (message) setToast({ message, type: "success" });

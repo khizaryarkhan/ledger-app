@@ -1436,6 +1436,13 @@
       "when": 1801000300000,
       "tag": "0205_chemical_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "6",
+      "when": 1801000400000,
+      "tag": "0206_lab_strength",
+      "breakpoints": true
     }
   ]
 }

@@ -106,6 +106,7 @@ export async function listFormulas(orgId: string, f: { status?: string | null; p
     id: formulas.id, code: formulas.code, version: formulas.version, name: formulas.name, status: formulas.status,
     partyId: formulas.partyId, partyName: parties.name, itemId: formulas.itemId, baseMaterial: formulas.baseMaterial, reference: formulas.reference,
     mediumRatio: formulas.mediumRatio, approvedAt: formulas.approvedAt, updatedAt: formulas.updatedAt,
+    fromDip: sql<boolean>`exists(select 1 from lab_dips ld where ld.formula_id = ${formulas.id})`,
     lineCount: sql<number>`(select count(*)::int from formula_lines fl where fl.formula_id = ${formulas.id})`,
     trialCount: sql<number>`(select count(*)::int from formula_trials ft where ft.formula_id = ${formulas.id})`,
     latestTrial: sql<string | null>`(select ft.decision from formula_trials ft where ft.formula_id = ${formulas.id} order by ft.created_at desc limit 1)`,

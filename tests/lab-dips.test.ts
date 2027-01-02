@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dipGroup, dipProblem, dipStage, dyeTotal, labAmount, labFigure, nextPlace, readAnswer, readDip, released, rowChoices, sameRecipe, type LabLine } from "@/lib/dyeing/lab-dips";
+import { dipGroup, dipProblem, dipStage, dyeTotal, labAmount, labFigure, nextPlace, readAnswer, readDip, released, rowChoices, sameRecipe, strengthOf, type LabLine } from "@/lib/dyeing/lab-dips";
 import { sampleStage } from "@/lib/dyeing/samples";
 
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
 const line = (p: Partial<LabLine> = {}): LabLine => ({ itemId: A, itemName: "Red", uom: "kg", basis: "pct_weight", amount: 0.5, unit: null, step: null, stockPct: 1, ...p });
 
 describe("choosing a dye", () => {
+  it("a dye's own bottle is 1% until set; 0 is weighed dry", () => expect([undefined, {}, { labStrength: null }, { labStrength: 0.1 }, { labStrength: 0 }].map(strengthOf)).toEqual(["1", "1", "1", "0.1", ""]));
   const all = [{ id: A }, { id: B }], ids = (own: string, rows: string[]) => rowChoices(all, rows.map(itemId => ({ itemId })), own).map(c => c.id);
   it("a dye taken by one row is not offered to the others, and keeps its own place", () => {
     expect(ids("", [A, ""])).toEqual([B]);

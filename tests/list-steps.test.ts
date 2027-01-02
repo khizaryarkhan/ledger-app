@@ -3,14 +3,14 @@ import { claimStep, claimTab, formulaStep, reworkTab } from "@/lib/dyeing/list-s
 
 describe("the step offered on a formula", () => {
   const step = (status: string, latestTrial: string | null) => formulaStep({ status, latestTrial })?.label ?? null;
-  it("goes sample, answer, approval", () => {
-    expect(step("Draft", null)).toBe("Record sample");
+  it("is approved as it is, or after the customer's answer where a lab dip was recorded on it", () => {
+    expect(step("Draft", null)).toBe("Approve");
     expect(step("Trial", "Pending")).toBe("Record answer");
     expect(step("Trial", "Approved")).toBe("Approve");
   });
   it("never offers approval of what the customer turned down", () => {
-    expect(step("Trial", "Rejected")).toBe("Change and resample");
-    expect(step("Trial", "Adjust")).toBe("Change and resample");
+    expect(step("Trial", "Rejected")).toBe("See what was wrong");
+    expect(step("Trial", "Adjust")).toBe("See what was wrong");
   });
   it("offers nothing once approved or retired", () => {
     expect(step("Approved", "Approved")).toBeNull();

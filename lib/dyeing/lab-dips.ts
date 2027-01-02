@@ -13,6 +13,11 @@ import { lineErrors, type FormulaLineInput } from "@/lib/formulas/formula";
 const SCALE = 1e6;
 export const LAB_GRAMS = 10;
 export const LAB_STOCK_PCT = 1;
+export const LAB_STRENGTHS = ["0.1", "0.5", "1", "2", "5"];
+/** A line whose strength nobody chose for this lab dip: it follows the dye's own bottle. */
+export const DYE_OWN = "own";
+/** The strength of a dye's bottle as the form writes it: "" = weighed dry. */
+export const strengthOf = (dye: { labStrength?: number | null } | undefined): string => (dye?.labStrength === 0 ? "" : String(dye?.labStrength ?? LAB_STOCK_PCT));
 
 export type LabLine = { itemId: string; itemName: string; uom: string | null; basis: string; amount: number; unit: string | null; step: string | null; stockPct: number | null };
 export type LabRecipe = { grams: number; ratio: number | null; startId: string | null; startName: string | null; lines: LabLine[] };
