@@ -7547,6 +7547,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 ## The lab dip window (2027-01-01, no migration)
 
 - Two lists, dyes and chemicals (`dip-lines.tsx`), split by the item's category (`dipGroup`), never by asking. Sent date, customer email and photo belong to the sample's own screen: do not bring them back here.
+- It opens on the colour to match (`dip-goal.tsx`): nobody should type a recipe without seeing what it is for.
 - A copied recipe keeps its units, steps and step order exactly, or approving it would make a needless new formula. Heavy or large figures are only pointed out, never refused.
 
 ## The sample page (2027-01-01, no migration)

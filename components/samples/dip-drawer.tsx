@@ -5,13 +5,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Drawer, DrawerFooter, Field, Section, SelectField, controlInset } from "@/components/form-kit";
 import { DipLines, blankLine, lineOf, num, strengthFor, type Item, type Line } from "@/components/samples/dip-lines";
+import { DipGoal } from "@/components/samples/dip-goal";
 import { kindOf } from "@/lib/inventory/item-kinds";
 import { LAB_GRAMS, USUAL_DYE_PCT, USUAL_PIECE_G, bathMl, dipGroup, dipName, dipProblem, dyeTotal, labFigure, nextPlace, readDip, type DipGroup } from "@/lib/dyeing/lab-dips";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
+import type { SampleRow } from "@/lib/dyeing/samples-server";
 
 type Formula = { id: string; code: string; version: number; name: string; status: string; partyId: string | null };
 
-export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sample: { id: string; sampleNo: string; partyId: string }; dips: DipRow[]; /** A formula chosen from the colour memory to start from. */ from?: { id: string; name: string } | null; onClose: () => void; onDone: (message: string) => void }) {
+export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sample: SampleRow; dips: DipRow[]; /** A formula chosen from the colour memory to start from. */ from?: { id: string; name: string } | null; onClose: () => void; onDone: (message: string) => void }) {
   // Continue from what the customer wanted adjusted, else from the last one dyed.
   const from = dips.find(d => d.decision === "Adjust") ?? dips[0], waiting = dips.some(d => d.decision === "Pending");
   const fromDip = (d: DipRow): Line[] => d.recipe.lines.map(l => lineOf(l, l.stockPct == null ? "" : String(l.stockPct)));
@@ -83,6 +85,7 @@ export function DipDrawer({ sample, dips, from: memory, onClose, onDone }: { sam
     <Drawer title={`Lab dip for ${sample.sampleNo}`} size="2xl" onClose={onClose} subtitle="What goes into the small piece. When the customer approves it, this becomes the bulk formula."
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel={opening ? "Opening the formula…" : "Save lab dip"} saveDisabled={opening} err={err} />}>
       <div className="space-y-7">
+        <DipGoal s={sample} dips={dips} />
         {(canCopy || places.length > 0) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {canCopy && <Field label="Copy from">
