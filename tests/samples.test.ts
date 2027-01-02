@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fabricReceived, weightProblem, findingsText, fibreMismatch, readFabricTest, readSample, sampleEnd, sampleStage, sampleSteps } from "@/lib/dyeing/samples";
-import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing, foundBefore, resultLines, gradesOf, RESULT_PARTS, SAMPLE_METRICS } from "@/lib/dyeing/sample-request";
+import { fabricReceived, weightProblem, findingsText, fibreMismatch, readFabricTest, readSample, sampleEnd, sampleStage, sampleSteps, resultTable, standing } from "@/lib/dyeing/samples";
+import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing, foundBefore, resultLines, gradesOf, RESULT_PARTS, SAMPLE_METRICS, countFound, saveWords } from "@/lib/dyeing/sample-request";
 import { NO_LIMITS } from "@/lib/dyeing/testing";
 import { BUILT_IN, parseFibres, parseSpec } from "@/lib/dyeing/material-spec";
 
@@ -44,7 +44,7 @@ describe("a fabric test", () => {
     expect("test" in r && findingsText(r.test.figures)).toBe("95% Cotton 5% Elastane · 182 gsm · 60 in open");
   });
   it("is not a test without a finding, nor without a fabric", () => {
-    expect(errorOf(test({ gsm: "" }))).toMatch(/what the test found/);
+    expect(errorOf(test({ gsm: "" }))).toMatch(/at least one result/);
     expect(errorOf(test({ itemId: "" }))).toMatch(/fabric this is/);
   });
   it("shares add up to 100 or are left out", () => {
@@ -148,7 +148,43 @@ describe("the test form", () => {
     expect(resultLines({})).toEqual([]);
   });
   it("says what was found before, by the newest test that has it", () => {
-    expect(foundBefore([{ gsm: 180 }, { measured: { washChange: 4 } }, { measured: { washChange: 3, washStain: 3, ph: 7 } }])).toEqual({ washing: "4 / -", ph: "7" });
+    expect(foundBefore([{ gsm: 180 }, { measured: { washChange: 4 } }, { measured: { washChange: 3, washStain: 3, ph: 7 } }])).toEqual({ washing: "4 / 3", ph: "7" });
+  });
+});
+
+describe("tests done on different days", () => {
+  const entry = (testDate: string, testedBy: string | null, figures: object) => ({ testDate, testedBy, figures: { fibres: [], gsm: null, width: null, widthForm: null, construction: null, ...figures } });
+  it("stays in testing until all asked for are in, and a colour waits only for the fabric", () => {
+    const at = (kind: string, left: number, fabricKnown = true) => sampleStage({ kind, status: "Open", hasFabric: true, tests: 1, left, fabricKnown, dips: [] });
+    expect([at("test", 4), at("test", 0), at("test", 0, false), at("dip", 4), at("dip", 0, false)]).toEqual(["test", "report", "report", "formula", "test"]);
+  });
+  it("says how far it is", () => {
+    const s = { stage: "test" as const, tests: 1, askedTests: ["gsm", "ph"], testsLeft: ["pH"] };
+    expect([standing(s), standing({ ...s, tests: 0 }), standing({ ...s, testsLeft: [] }), standing({ ...s, stage: "formula" })]).toEqual(["Testing, 1 of 2 done", "To test", "Tested: say which fabric it is", "Ready to dye a lab dip"]);
+  });
+  it("puts two halves of one test together, each with who did it", () => {
+    const tests = [entry("2027-01-04", "Sara", { measured: { washStain: 4.5 } }), entry("2027-01-02", "Ali", { gsm: 180, measured: { washChange: 4 } })];
+    expect(testsMissing(["washing"], tests.map(x => x.figures))).toEqual([]);
+    const rows = resultTable(["gsm", "washing", "ph"], tests);
+    expect(rows.map(r => [r.key, r.value])).toEqual([["gsm", "180"], ["washing", "colour change 4, staining on white cloth 4.5"], ["ph", null]]);
+    expect(rows[1].by.map(b => b.testedBy)).toEqual(["Ali", "Sara"]);
+  });
+  it("shows the newest of a repeated test, a half-done one, and one nobody asked for", () => {
+    const rows = resultTable(["washing"], [entry("2027-01-04", null, { gsm: 185 }), entry("2027-01-02", "Ali", { gsm: 180, measured: { washChange: 4 } })]);
+    expect(rows[0]).toMatchObject({ key: "gsm", value: "185", asked: false, by: [{ testDate: "2027-01-04", testedBy: null }] });
+    expect(rows[1]).toMatchObject({ key: "washing", left: "staining on white cloth" });
+  });
+  it("saves without a fabric only while nobody knows it, and names it alone only after a result", () => {
+    const bare = { testDate: "2027-01-02", measured: { ph: 7 } }, only = { testDate: "2027-01-02", itemId: ID };
+    expect(errorOf(readFabricTest(bare, FIBRES))).toMatch(/Choose the fabric/);
+    const r = readFabricTest(bare, FIBRES, { unknown: true }); expect("test" in r && r.test.itemId).toBeNull();
+    expect(errorOf(readFabricTest({ ...bare, itemId: "x" }, FIBRES, { unknown: true }))).toMatch(/Choose the fabric/);
+    expect([errorOf(readFabricTest(only, FIBRES, { unknown: true })), errorOf(readFabricTest(only, FIBRES, { earlier: true }))]).toEqual(["Enter at least one result.", "Enter at least one result."]);
+    expect(errorOf(readFabricTest(only, FIBRES, { unknown: true, earlier: true }))).toBe("");
+  });
+  it("the button says what it will do", () => {
+    expect(countFound({ gsm: 180, construction: "", measured: { washChange: 4, washStain: 4, ph: 7 } })).toBe(3);
+    expect([saveWords(2, 5, 3), saveWords(1, 1, 0), saveWords(1, 0, 0), saveWords(0, 5, 5)]).toEqual(["Save 2 results, 3 still to do", "Save 1 result, all done", "Save 1 result", "Save"]);
   });
 });
 
@@ -180,6 +216,7 @@ describe("how a sample is ended", () => {
     expect(sampleEnd(of([dip("Rejected"), dip("Approved")]))).toMatchObject({ why: "approved", needsReason: false });
     expect(sampleEnd(of([], "test"))).toMatchObject({ why: "results", needsReason: false });
     expect(sampleEnd(of([], "test", 0)).status).toBe("Cancelled");
+    expect(sampleEnd({ kind: "test", status: "Open", hasFabric: true, tests: 1, stage: "test", dips: [] })).toMatchObject({ status: "Closed", why: "unfinished", needsReason: true });
   });
   it("shows how far it is, and no steps once it is over", () => {
     const states = (s: Parameters<typeof sampleSteps>[0]) => sampleSteps(s).map(x => x.state);

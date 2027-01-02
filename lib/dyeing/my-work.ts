@@ -22,7 +22,7 @@ export type WorkBatch = StationBatch & Tone & {
 export type WorkOrder = Tone & { id: string; orderId: string; orderNo: string; customerRef: string | null; partyId: string; partyName: string; shadeId?: string; shade: string; toCome: number; expectedDate: string | null; labDip: string | null };
 /** Received goods with no dye lot yet, one group per customer and shade. `lineIds` finds them again on the screen that makes the lot. */
 export type WorkGroup = Tone & { key: string; partyName: string; shade: string | null; kg: number; expectedDate: string | null; lab?: WaitingForLab | null };
-export type WorkSample = { id: string; sampleNo: string; partyId: string; partyName: string; shadeId: string | null; colour: string; answered: number; sentOn: string | null; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null; tone?: Tone | null; rush?: boolean; customerSaid?: { text: string } | null };
+export type WorkSample = { id: string; sampleNo: string; partyId: string; partyName: string; shadeId: string | null; colour: string; answered: number; sentOn: string | null; stage: SampleStage; statedFabric: string | null; fabric: string | null; neededBy: string | null; tone?: Tone | null; rush?: boolean; tests?: number; testsLeft?: string[]; customerSaid?: { text: string } | null };
 export type WorkFacts = {
   today: string; jobs: WorkJob[]; ordered: WorkOrder[]; waiting: WorkGroup[]; batches: WorkBatch[]; samples: WorkSample[];
   shortages: { itemId: string; name: string; uom: string | null; short: number; batches: string[]; supplierId: string | null; supplier: string | null }[];
@@ -81,7 +81,10 @@ export function workTasks(f: WorkFacts): WorkTask[] {
     // Asked for in a hurry: it comes before what is merely due, and says so.
     const at = s.rush && dueState(s.neededBy, f.today) !== "late" ? "soon" as const : undefined, rush = s.rush ? "Rush. " : "";
     const title = `${s.sampleNo} · ${s.colour} for ${s.partyName}`, href = `/supply-chain/samples?open=${s.id}`;
-    if (s.stage === "test") add("lab", `sample:${s.id}`, s.neededBy, title, rush + (s.fabric ? `Received as ${s.fabric}. Not tested yet.` : s.statedFabric ? `Their paper says "${s.statedFabric}". Not tested yet.` : "The fabric is not known yet."), "Test the fabric", { kind: "go", href: `${href}&test=1` }, at);
+    const left = s.tests && s.testsLeft?.length ? `Still to test: ${s.testsLeft.join(", ")}.` : "";
+    if (s.stage === "test" && s.tests) add("lab", `sample:${s.id}`, s.neededBy, title, rush + (left || "Tested. Say which fabric it is."), left ? "Record the other tests" : "Choose the fabric", { kind: "go", href: `${href}&test=1` }, at);
+    else if (left) add("lab", `tests:${s.id}`, s.neededBy, title, rush + left, "Record the other tests", { kind: "go", href: `${href}&test=1` }, at);
+    if (s.stage === "test" && !s.tests) add("lab", `sample:${s.id}`, s.neededBy, title, rush + (s.fabric ? `Received as ${s.fabric}. Not tested yet.` : s.statedFabric ? `Their paper says "${s.statedFabric}". Not tested yet.` : "The fabric is not known yet."), "Test the fabric", { kind: "go", href: `${href}&test=1` }, at);
     if (s.stage === "report") add("lab", `sample:${s.id}`, s.neededBy, title, `${rush}Tested. Send the customer the results, then close it.`, "Send the results", { kind: "go", href }, at);
     if (s.stage === "formula") add("lab", `sample:${s.id}`, s.neededBy, title, `${rush}${s.fabric ? `${s.fabric}. ` : ""}${s.answered ? "The customer said no to the last lab dip. Dye the next one." : "Dye a lab dip for the customer."}`, "Record a lab dip", { kind: "go", href }, at);
     if (s.stage === "send") add("lab", `sample:${s.id}`, s.neededBy, title, `${rush}The lab dip is dyed. Send it to the customer.`, "Send it", { kind: "go", href }, at);

@@ -93,6 +93,7 @@ export async function addDip(orgId: string, sampleId: string, raw: Raw, actorId:
   if (s.hasFabric) {
     const [tested] = await db.execute(sql`select 1 from fabric_tests where sample_id = ${sampleId} limit 1`).then(r => r.rows);
     if (!tested) fail("Test the fabric first: the formula depends on what it is made of.");
+    if (!s.itemId) fail("Say which fabric this is first: open the test and choose it. The formula depends on it.");
   }
   const items = await checkItems(orgId, lines.map(l => l.itemId));
   const [start] = startId ? await db.select({ code: formulas.code, version: formulas.version }).from(formulas).where(and(eq(formulas.orgId, orgId), eq(formulas.id, startId))).limit(1) : [];

@@ -61,12 +61,20 @@ export function gradesOf(m: Metric): { value: string; label: string }[] | null {
   if (m.step !== 0.5) return null;
   return Array.from({ length: (m.max - m.min) * 2 + 1 }, (_, i) => m.max - i / 2).map(g => ({ value: String(g), label: g === m.max ? `${g}, best` : g === m.min ? `${g}, worst` : String(g) }));
 }
-/** What the newest test found for each test, in words: { washing: "4 / 4.5" }. */
+/** The newest figure of everything measured. Tests come newest first, and the parts of one test may be found on different days. */
+export const newestMeasured = (tests: Found[]): Record<string, number> => Object.assign({}, ...[...tests].reverse().map(f => f.measured ?? {}));
+/** What was found last for each test, in words: { washing: "4 / 4.5" }. */
 export function foundBefore(tests: Found[]): Record<string, string> {
-  return Object.fromEntries(SAMPLE_TESTS.filter(x => x.metrics.length).flatMap(x => {
-    const t = tests.find(f => x.metrics.some(m => f.measured?.[m.key] != null));
-    return t ? [[x.key, x.metrics.map(m => t.measured?.[m.key] ?? "-").join(" / ")]] : [];
-  }));
+  const last = newestMeasured(tests);
+  return Object.fromEntries(SAMPLE_TESTS.filter(x => x.metrics.some(m => last[m.key] != null)).map(x => [x.key, x.metrics.map(m => last[m.key] ?? "-").join(" / ")]));
+}
+/** How many results are in one test: fastness to washing is one, however many grades it has. */
+export const countFound = (f: Found & { construction?: string | null }): number =>
+  [f.fibres?.length, f.gsm != null, f.width != null, f.construction].filter(Boolean).length + SAMPLE_TESTS.filter(x => x.metrics.some(m => f.measured?.[m.key] != null)).length;
+/** What the button will do: "Save 2 results, 3 still to do". */
+export function saveWords(now: number, asked: number, left: number): string {
+  if (!now) return "Save";
+  return `Save ${now} ${now === 1 ? "result" : "results"}${!asked ? "" : left ? `, ${left} still to do` : ", all done"}`;
 }
 /** The laboratory results of one test, a line for each: { label: "Shrinkage", value: "length -3%, width -2%" }. */
 export function resultLines(f: Found): { label: string; value: string }[] {
@@ -98,7 +106,8 @@ export function readMeasured(raw: unknown): { measured: Record<string, number> }
 type Found = { fibres?: unknown[]; gsm?: number | null; width?: number | null; measured?: Record<string, number> };
 /** Asked for and not recorded in any test yet. */
 export function testsMissing(asked: readonly string[] | null | undefined, tests: Found[]): string[] {
-  const done = (key: string) => tests.some(f => (key === "composition" ? !!f.fibres?.length : key === "gsm" ? f.gsm != null : key === "width" ? f.width != null : metricsOf([key]).every(m => f.measured?.[m.key] != null)));
+  const last = newestMeasured(tests);
+  const done = (key: string) => tests.some(f => (key === "composition" ? !!f.fibres?.length : key === "gsm" ? f.gsm != null : key === "width" ? f.width != null : false)) || (!!metricsOf([key]).length && metricsOf([key]).every(m => last[m.key] != null));
   return (asked ?? []).filter(k => !done(k)).map(testLabel);
 }
 

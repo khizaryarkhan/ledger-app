@@ -1463,7 +1463,7 @@ EXPECTED DELIVERIES (0144): what a supplier says is coming, from an ASN (856 / D
 - note: varchar(500)
 - figures: jsonb NN
 - item_before: uuid
-- item_after: uuid NN
+- item_after: uuid — 0204: null while nobody knows which fabric it is
 - created_by: uuid
 - created_at: timestamp NN
 - fk org_id → organisations.id

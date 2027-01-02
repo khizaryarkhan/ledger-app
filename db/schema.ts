@@ -2706,7 +2706,7 @@ export const fabricTests = pgTable("fabric_tests", {
   note:       varchar("note", { length: 500 }),
   figures:    jsonb("figures").notNull(),
   itemBefore: uuid("item_before"),
-  itemAfter:  uuid("item_after").notNull(),
+  itemAfter:  uuid("item_after"),   // 0204: null while nobody knows which fabric it is
   createdBy:  uuid("created_by"),
   createdAt:  timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({

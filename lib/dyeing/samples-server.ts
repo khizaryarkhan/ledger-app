@@ -3,7 +3,7 @@
  * a test that finds a received LOT to be another fabric moves that lot to the right one, while it is still exactly as received.
  *
  * Each write is one db.batch, which Neon runs as a single transaction. The guarded UPDATE decides; the test row then takes its
- * `item_after` from what the UPDATE left behind, so if the guard refused, that value is null and the whole transaction fails.
+ * `revision` only if the UPDATE left the fabric it names, so if the guard refused, that value is null and the whole transaction fails.
  */
 
 import { db } from "@/db";
@@ -26,7 +26,7 @@ import { QTX_MAX, readQtx, readingIn, suggestFrom, swatchOf, type SwatchReading 
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
 import { limitsFor } from "@/lib/dyeing/testing-server";
-import { limitsText, type SampleStart } from "@/lib/dyeing/sample-request";
+import { limitsText, testsMissing, type SampleStart } from "@/lib/dyeing/sample-request";
 import { readFabricTest, readSample, sampleEnd, sampleStage, weightProblem, type SampleInput, type TestFigures } from "@/lib/dyeing/samples";
 
 const fail = (m: string): never => { throw new LedgerValidationError(m); };
@@ -47,10 +47,11 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     .where(and(eq(dyeSamples.orgId, orgId), by.id ? eq(dyeSamples.id, by.id) : undefined, by.open ? eq(dyeSamples.status, "Open") : undefined)).orderBy(desc(dyeSamples.createdAt)).limit(SAMPLE_LIMIT);
   const dips = rows.length ? await db.select({ id: labDips.id, sampleId: labDips.sampleId, decision: labDips.decision, sentDate: labDips.sentDate, option: labDips.option, r: labDipReplies }).from(labDips).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
     .where(and(eq(labDips.orgId, orgId), inArray(labDips.sampleId, rows.map(r => r.s.id)))) : [];
-  const counted = rows.length ? await db.select({ id: fabricTests.sampleId, n: sql<number>`count(*)::int` }).from(fabricTests)
-    .where(and(eq(fabricTests.orgId, orgId), inArray(fabricTests.sampleId, rows.map(r => r.s.id)))).groupBy(fabricTests.sampleId) : [];
-  const tests = new Map(counted.map(c => [c.id, Number(c.n)]));
+  const found = new Map<string, TestFigures[]>();
+  if (rows.length) for (const x of await db.select({ id: fabricTests.sampleId, f: fabricTests.figures }).from(fabricTests)
+    .where(and(eq(fabricTests.orgId, orgId), inArray(fabricTests.sampleId, rows.map(r => r.s.id))))) found.set(x.id!, [...(found.get(x.id!) ?? []), x.f as TestFigures]);
   return rows.map(({ s, partyName, shade, itemName, receivedName }) => {
+    const tested = found.get(s.id) ?? [], testsLeft = testsMissing(s.tests, tested);
     const mine = dips.filter(d => d.sampleId === s.id), out = mine.filter(d => d.decision === "Pending" && d.sentDate).map(d => d.sentDate!).sort();
     // Their yes is what matters when they said something about more than one option.
     const said = mine.filter(d => d.decision === "Pending" && d.r).sort((a, b) => Number(b.r!.decision === "Approved") - Number(a.r!.decision === "Approved") || +b.r!.createdAt - +a.r!.createdAt)[0];
@@ -62,7 +63,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
     grams: s.grams === null ? null : Number(s.grams), size: s.size, hasStandard: s.hasStandard, standardPlace: s.standardPlace, swatchReading: swatchFigures(s.reading, !!by.id),
     customerRef: s.customerRef, neededBy: s.neededBy, note: s.note, photoName: s.photoName, status: s.status, statusReason: s.statusReason,
-    tests: tests.get(s.id) ?? 0, stage: sampleStage({ kind: s.kind, status: s.status, hasFabric: s.hasFabric, tests: tests.get(s.id) ?? 0, dips: mine }),
+    tests: tested.length, testsLeft, stage: sampleStage({ kind: s.kind, status: s.status, hasFabric: s.hasFabric, tests: tested.length, left: testsLeft.length, fabricKnown: !!s.itemId, dips: mine }),
     dips: mine.length, answered: mine.filter(d => d.decision === "Adjust" || d.decision === "Rejected").length, sentOn: out[0] ?? null,   // the longest wait
     customerSaid: said ? { text: replyText(said.r!, said.option), dipId: said.id } : null,
   }; });
@@ -188,7 +189,7 @@ export async function setSampleStatus(orgId: string, id: string, status: unknown
   if (status === "Closed") {
     const end = sampleEnd({ ...was, dips: was.labDips });
     if (end.status !== "Closed") fail("Nothing was sent to the customer, so there is nothing to close. Cancel the sample instead.");
-    if (end.needsReason && !reason) fail("Say why it is closed without an approval.");
+    if (end.needsReason && !reason) fail(end.why === "unfinished" ? "Say why the other tests are not needed." : "Say why it is closed without an approval.");
   }
   const done = await db.update(dyeSamples).set({ status, statusReason: status === "Open" ? null : reason || null, updatedAt: new Date() })
     .where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, was.status))).returning({ id: dyeSamples.id });
@@ -198,15 +199,15 @@ export async function setSampleStatus(orgId: string, id: string, status: unknown
 
 // ── testing ──
 
-async function readTest(orgId: string, raw: SampleInput, current: string | null) {
-  const got = readFabricTest(raw, (await listsFor(orgId)).fibre);
+async function readTest(orgId: string, raw: SampleInput, current: string | null, earlier = false) {
+  const got = readFabricTest(raw, (await listsFor(orgId)).fibre, { unknown: !current, earlier });
   if ("error" in got) return fail(got.error);
-  const item = await customerFabric(orgId, got.test.itemId, got.test.itemId === current);
+  const item = got.test.itemId ? await customerFabric(orgId, got.test.itemId, got.test.itemId === current) : null;
   return { test: got.test, item };
 }
 
 const LATER = "Someone else changed this while you were testing. Reload it and try again; nothing was saved.";
-/** 23502: the guard refused, so item_after came back null. 23505: someone saved the same revision first. */
+/** 23502: the guard refused, so the revision came back null. 23505: someone saved the same revision first. */
 async function commit(steps: unknown[]) {
   try { await db.batch(steps as any); }
   catch (e) { if (["23502", "23505"].includes(code(e))) fail(LATER); throw e; }
@@ -216,17 +217,17 @@ export async function testSample(orgId: string, id: string, raw: SampleInput, ac
   const was = await sampleDetail(orgId, id);
   if (was.status !== "Open") fail(`${was.sampleNo} is ${was.status.toLowerCase()}. Reopen it first.`);
   if (!was.hasFabric) fail("Only a colour reference came with this sample, so there is no fabric to test.");
-  const { test, item } = await readTest(orgId, raw, was.itemId);
+  const { test, item } = await readTest(orgId, raw, was.itemId, was.history.length > 0);
   const { itemId, ...rest } = test;
   const mine = and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"));
   await commit([
     db.update(dyeSamples).set({ itemId, updatedAt: new Date() }).where(and(mine, sql`${dyeSamples.itemId} is not distinct from ${was.itemId}::uuid`)),
     db.insert(fabricTests).values({
-      orgId, sampleId: id, revision: (was.history[0]?.revision ?? 0) + 1, ...rest, itemBefore: was.itemId, createdBy: actorId,
-      itemAfter: sql`(select s.item_id from dye_samples s where s.id = ${id} and s.status = 'Open' and s.item_id = ${itemId})`,
+      orgId, sampleId: id, ...rest, itemBefore: was.itemId, itemAfter: itemId, createdBy: actorId,
+      revision: sql`(select ${(was.history[0]?.revision ?? 0) + 1}::int from dye_samples s where s.id = ${id} and s.status = 'Open' and s.item_id is not distinct from ${itemId}::uuid)`,
     }),
   ]);
-  return { id, fabric: item.name, changed: was.itemId !== itemId };
+  return { id, fabric: item?.name ?? null, changed: was.itemId !== itemId };
 }
 
 /** A received lot as the test screen needs it: what it is, why its fabric can no longer change, and the order it came against. */
@@ -270,6 +271,7 @@ export async function testLot(orgId: string, lotId: string, raw: SampleInput, ac
   const was = await lotTestState(orgId, lotId);
   const { test, item } = await readTest(orgId, raw, was.itemId);
   const { itemId, ...rest } = test;
+  if (!item || !itemId) return fail("Choose the fabric this is.");   // goods in the store always have one
   const changed = itemId !== was.itemId;
   // On another order line, the goods take what THAT line asks for: the old line's GSM, width and style were for the other fabric.
   let asked: Partial<typeof lotReceiving.$inferInsert> = { orderLineId: null };
@@ -298,8 +300,8 @@ export async function testLot(orgId: string, lotId: string, raw: SampleInput, ac
     ...(was.order ? [db.update(lotReceiving).set(asked).where(and(eq(lotReceiving.orgId, orgId), eq(lotReceiving.lotId, lotId), now))] : []),
   ];
   await commit([...steps, db.insert(fabricTests).values({
-    orgId, lotId, revision: (was.history[0]?.revision ?? 0) + 1, ...rest, itemBefore: was.itemId, createdBy: actorId,
-    itemAfter: sql`(select l.item_id from inventory_lots l where l.id = ${lotId} and l.item_id = ${itemId})`,
+    orgId, lotId, ...rest, itemBefore: was.itemId, itemAfter: itemId, createdBy: actorId,
+    revision: sql`(select ${(was.history[0]?.revision ?? 0) + 1}::int from inventory_lots l where l.id = ${lotId} and l.item_id = ${itemId})`,
   })]);
   return { id: lotId, lotNo: was.lotNo, fabric: item.name, before: was.itemName, changed };
 }

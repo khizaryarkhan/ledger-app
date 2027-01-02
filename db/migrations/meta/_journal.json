@@ -1422,6 +1422,13 @@
       "when": 1801000100000,
       "tag": "0203_colour_files",
       "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "6",
+      "when": 1801000200000,
+      "tag": "0204_test_step_by_step",
+      "breakpoints": true
     }
   ]
 }

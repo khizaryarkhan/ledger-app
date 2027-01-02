@@ -17,7 +17,7 @@ import { formatDateShort, localToday } from "@/lib/format";
 import { matches } from "@/lib/dyeing/batch-list";
 import { dueState } from "@/lib/dyeing/job-card";
 import { kindLabel } from "@/lib/dyeing/sample-request";
-import { SAMPLE_STAGE, fabricReceived, type SampleStage } from "@/lib/dyeing/samples";
+import { SAMPLE_STAGE, fabricReceived, standing, type SampleStage } from "@/lib/dyeing/samples";
 import type { SampleRow } from "@/lib/dyeing/samples-server";
 
 type Tab = SampleStage | "all";
@@ -100,10 +100,10 @@ export function Samples() {
                     <td className="px-2 py-2 font-semibold text-stone-100 tabular-nums">{fabricReceived(s) ?? <span className={`font-normal ${s.hasFabric && s.status === "Open" ? "text-amber-400" : "text-stone-400"}`}>{s.hasFabric ? "Not noted" : "None"}</span>}</td>
                     <td className="px-2 py-2 text-stone-400 whitespace-nowrap">{formatDateShort(s.receivedDate)}</td>
                     <td className={`px-2 py-2 whitespace-nowrap ${s.status === "Open" ? DUE[dueState(s.neededBy, today)] : "text-stone-500"}`}>{s.neededBy ? formatDateShort(s.neededBy) : "—"}{s.rush && s.status === "Open" && <div className="text-[11px] font-semibold text-amber-400">Rush</div>}</td>
-                    <td className="px-2 py-2 text-stone-300">{SAMPLE_STAGE[s.stage]}{s.stage === "answer" && s.customerSaid && <div className="text-[12px] font-semibold text-sky-400">{s.customerSaid.text}</div>}{s.stage === "answer" && s.sentOn && <div className="text-[11px] text-stone-500">sent {formatDateShort(s.sentOn)}</div>}</td>
+                    <td className="px-2 py-2 text-stone-300">{standing(s)}{s.status === "Open" && s.stage !== "test" && s.tests > 0 && s.testsLeft.length > 0 && <div className="text-[12px] text-amber-400">{s.testsLeft.length} {s.testsLeft.length === 1 ? "test" : "tests"} still to do</div>}{s.stage === "answer" && s.customerSaid && <div className="text-[12px] font-semibold text-sky-400">{s.customerSaid.text}</div>}{s.stage === "answer" && s.sentOn && <div className="text-[11px] text-stone-500">sent {formatDateShort(s.sentOn)}</div>}</td>
                     <td className="px-2 py-2">
                       <div className="flex justify-end items-center gap-1.5 whitespace-nowrap">
-                        {s.stage === "test" && may("lab") && <Button size="sm" variant="secondary" onClick={() => show(s.id, true)}>Test the fabric</Button>}
+                        {s.stage === "test" && may("lab") && <Button size="sm" variant="secondary" onClick={() => show(s.id, true)}>{s.testsLeft.length && s.tests ? "Record the other tests" : s.tests ? "Choose the fabric" : "Test the fabric"}</Button>}
                         <RowMenu label={s.sampleNo} items={[{ label: "Open sample", icon: ExternalLink, onClick: () => show(s.id) }]} />
                       </div>
                     </td>

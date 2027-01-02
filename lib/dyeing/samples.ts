@@ -7,7 +7,7 @@
 import { fmt } from "@/lib/format";
 import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { dipStage, type DipStage } from "@/lib/dyeing/lab-dips";
-import { END_USES, INCOMING, MAX_OPTIONS, SAMPLE_KINDS, SAMPLE_METRICS, SAMPLE_TESTS, WASH_TEMPS, readMeasured, type SampleKind } from "@/lib/dyeing/sample-request";
+import { END_USES, INCOMING, MAX_OPTIONS, SAMPLE_KINDS, SAMPLE_METRICS, RESULT_PARTS, SAMPLE_TESTS, WASH_TEMPS, newestMeasured, readMeasured, resultLines, type SampleKind } from "@/lib/dyeing/sample-request";
 import { FINISHES, PROCESSES } from "@/lib/dyeing/receiving";
 import { LIGHT_SOURCES } from "@/lib/dyeing/shades";
 import { cleanText, parseFibres, type Fibre } from "@/lib/dyeing/material-spec";
@@ -15,15 +15,25 @@ import { cleanText, parseFibres, type Fibre } from "@/lib/dyeing/material-spec";
 export type SampleStage = "test" | "report" | DipStage | "closed" | "cancelled";
 export const SAMPLE_STAGE: Record<SampleStage, string> = { test: "To test", formula: "Ready to dye a lab dip", send: "Lab dip to send", answer: "Waiting for the customer", report: "Tested: send the results", closed: "Closed", cancelled: "Cancelled" };
 
-/** Where a sample stands. A colour reference with no fabric has nothing to test. */
-export function sampleStage(s: { kind?: string; status: string; hasFabric: boolean; tests: number; dips: { decision: string; sentDate: string | null }[] }): SampleStage {
+/**
+ * Where a sample stands. A colour reference with no fabric has nothing to test. Tests may be saved over several days: one sent only to be
+ * tested stays in testing until every test asked for is in, and a colour waits only until the fabric is known, not for the slow tests.
+ */
+export function sampleStage(s: { kind?: string; status: string; hasFabric: boolean; tests: number; /** Asked for and not recorded yet. */ left?: number; fabricKnown?: boolean; dips: { decision: string; sentDate: string | null }[] }): SampleStage {
   if (s.status === "Cancelled") return "cancelled";
   if (s.status === "Closed") return "closed";
-  if (s.hasFabric && s.tests === 0) return "test";
+  if (s.hasFabric && (s.tests === 0 || (s.kind === "test" ? !!s.left : s.fabricKnown === false))) return "test";
   return s.kind === "test" ? "report" : dipStage(s.dips);
 }
 
-type Progress = { kind?: string; status: string; hasFabric: boolean; stage: SampleStage; dips: { decision: string; sentDate: string | null }[] };
+/** Where it stands, in the words the screens show: "Testing, 1 of 5 done" once some results are in. */
+export function standing(s: { stage: SampleStage; tests: number; askedTests: string[] | null; testsLeft: string[] }): string {
+  if (s.stage !== "test" || !s.tests) return SAMPLE_STAGE[s.stage];
+  const asked = s.askedTests?.length ?? 0;
+  return s.testsLeft.length ? `Testing, ${asked - s.testsLeft.length} of ${asked} done` : "Tested: say which fabric it is";
+}
+
+type Progress = { tests?: number;  kind?: string; status: string; hasFabric: boolean; stage: SampleStage; dips: { decision: string; sentDate: string | null }[] };
 
 /** The steps this sample goes through, and how far it is. Nothing for a closed or cancelled one. */
 export function sampleSteps(s: Progress): { label: string; state: "done" | "now" | "later" }[] {
@@ -39,9 +49,10 @@ export function sampleSteps(s: Progress): { label: string; state: "done" | "now"
  * The ONE way this sample can be ended from here, in words that are true of it: results sent, colour approved, the customer saw a lab dip
  * and approved none, or nothing ever went out and it is simply cancelled.
  */
-export type SampleEnd = { status: "Closed" | "Cancelled"; why: "results" | "approved" | "none_approved" | "not_sent"; label: string; text: string; needsReason: boolean };
+export type SampleEnd = { status: "Closed" | "Cancelled"; why: "results" | "unfinished" | "approved" | "none_approved" | "not_sent"; label: string; text: string; needsReason: boolean };
 export function sampleEnd(s: Progress): SampleEnd {
   if (s.kind === "test" && s.stage === "report") return { status: "Closed", why: "results", label: "Results sent, close it", text: "The results went to the customer.", needsReason: false };
+  if (s.kind === "test" && s.tests) return { status: "Closed", why: "unfinished", label: "Close without the other tests", text: "The other tests are not needed any more.", needsReason: true };
   if (s.dips.some(d => d.decision === "Approved")) return { status: "Closed", why: "approved", label: "Close this sample", text: "The colour is approved and nothing more is to be dyed.", needsReason: false };
   if (s.dips.some(d => d.sentDate || d.decision !== "Pending")) return { status: "Closed", why: "none_approved", label: "Close without an approval", text: "The customer approved none of the lab dips and no more will be dyed.", needsReason: true };
   return { status: "Cancelled", why: "not_sent", label: "Cancel this sample", text: "The customer no longer wants it, or it was recorded by mistake.", needsReason: true };
@@ -129,10 +140,13 @@ export const weightProblem = (s: { hasFabric: boolean; grams: number | null }, b
 // ── the fabric test ──
 
 export type TestFigures = { fibres: Fibre[]; gsm: number | null; width: number | null; widthForm: "open" | "tube" | null; construction: string | null; /** 0201: fastness, shrinkage and the other tests asked for. */ measured?: Record<string, number> };
-export type FabricTest = { testDate: string; testedBy: string | null; method: string | null; note: string | null; itemId: string; figures: TestFigures };
+export type FabricTest = { testDate: string; testedBy: string | null; method: string | null; note: string | null; /** Null while nobody knows which fabric it is. */ itemId: string | null; figures: TestFigures };
 
-/** What the lab found, and the fabric it says this is. At least one finding is needed: choosing a fabric with nothing behind it is not a test. */
-export function readFabricTest(raw: SampleInput, fibreList: string[]): { test: FabricTest } | { error: string } {
+/**
+ * What the lab found, and the fabric it says this is. At least one finding is needed: choosing a fabric with nothing behind it is not a test.
+ * While the fabric is `unknown` it may stay so, and with `earlier` findings on record it may also be named on its own.
+ */
+export function readFabricTest(raw: SampleInput, fibreList: string[], { unknown = false, earlier = false }: { unknown?: boolean; earlier?: boolean } = {}): { test: FabricTest } | { error: string } {
   const testDate = String(raw?.testDate ?? "");
   if (!isCalendarDay(testDate)) return { error: "Give the day it was tested." };
   const parsed = parseFibres(raw?.fibres, fibreList);
@@ -147,9 +161,9 @@ export function readFabricTest(raw: SampleInput, fibreList: string[]): { test: F
   const more = readMeasured(raw?.measured);
   if ("error" in more) return more;
   const measured = Object.keys(more.measured).length ? { measured: more.measured } : {};
-  if (!parsed.fibres.length && gsm === null && width === null && !construction && !measured.measured) return { error: "Enter what the test found: the composition, the GSM, the width or the construction." };
-  const itemId = uuid(raw?.itemId);
-  if (!itemId) return { error: "Choose the fabric this is." };
+  const itemId = uuid(raw?.itemId), found = parsed.fibres.length || gsm !== null || width !== null || construction || measured.measured;
+  if (!found && !(unknown && earlier && itemId)) return { error: "Enter at least one result." };
+  if (!itemId && !(unknown && !given(raw?.itemId))) return { error: "Choose the fabric this is." };
   return { test: {
     testDate, testedBy: text(raw?.testedBy), method: text(raw?.method), note: text(raw?.note), itemId,
     figures: { fibres: parsed.fibres, gsm, width, widthForm: width === null ? null : raw?.widthForm === "tube" ? "tube" : "open", construction, ...measured },
@@ -163,6 +177,28 @@ export const fabricLines = (f: TestFigures): { label: string; value: string }[] 
   { label: "Composition", value: fibreText(f.fibres) }, { label: "GSM", value: f.gsm != null ? String(f.gsm) : "" },
   { label: "Width", value: f.width != null ? `${f.width} in, ${f.widthForm ?? "open"}` : "" }, { label: "Construction and yarn", value: f.construction ?? "" },
 ].filter(l => l.value);
+
+export type ResultRow = { key: string; label: string; asked: boolean; /** Null while it is still to do. */ value: string | null; /** The parts of it nobody has found yet. */ left: string | null; by: { testDate: string; testedBy: string | null }[] };
+/** Every result in one list, the newest figure of each with who found it and when, and what was asked for and is still to do. Tests come newest first. */
+export function resultTable(asked: readonly string[] | null | undefined, tests: { figures: TestFigures; testDate: string; testedBy: string | null }[]): ResultRow[] {
+  const last = newestMeasured(tests.map(x => x.figures));
+  const row = (key: string, label: string, value: string | null, from: (f: TestFigures) => boolean, left: string | null = null, parts: ((f: TestFigures) => boolean)[] = [from]): ResultRow => {
+    const by = [...new Set(parts.map(p => tests.find(x => p(x.figures))).filter(x => !!x))].map(x => ({ testDate: x!.testDate, testedBy: x!.testedBy }));
+    return { key, label, asked: !!asked?.includes(key), value, left, by: by.filter((x, i) => by.findIndex(y => y.testDate === x.testDate && y.testedBy === x.testedBy) === i) };
+  };
+  const cloth = (key: string, label: string) => {
+    const has = (f: TestFigures) => fabricLines(f).some(l => l.label === label), t = tests.find(x => has(x.figures));
+    return row(key, label, t ? fabricLines(t.figures).find(l => l.label === label)!.value : null, has);
+  };
+  return [
+    cloth("composition", "Composition"), cloth("gsm", "GSM"), cloth("width", "Width"), cloth("construction", "Construction and yarn"),
+    ...SAMPLE_TESTS.filter(x => x.metrics.length).map(x => {
+      const got = x.metrics.filter(m => last[m.key] != null), not = x.metrics.filter(m => last[m.key] == null);
+      return row(x.key, x.label, resultLines({ measured: last }).find(l => l.label === x.label)?.value ?? null, () => false,
+        got.length && not.length ? not.map(m => (RESULT_PARTS[m.key]?.label ?? m.label).toLowerCase()).join(", ") : null, got.map(m => (f: TestFigures) => f.measured?.[m.key] != null));
+    }),
+  ].filter(r => r.asked || r.value);
+}
 
 /** One line of findings: "95% Cotton 5% Elastane · 182 gsm · 60 in open". */
 export const findingsText = (f: TestFigures) => [

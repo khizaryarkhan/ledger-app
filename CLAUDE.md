@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0203` at `when` `1801000100000`;
+  this silently dropped a table in prod once). Latest is `0204` at `when` `1801000200000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7558,6 +7558,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 - **A lab dip is compared under daylight, TL84, CWF and a home bulb** (`lib/dyeing/lights.ts`; tables in `light-tables.ts` are generated from the published CIE data, never edited by hand). It warns when a match holds only in daylight, by the buyer's tolerance or 1. UV is never worked out. Worked out when read from the stored curves, so older readings have it too.
 - **The QTX file is kept whole** (`colour_files`, 0203; one per sample, lab dip or colour, written in the same `db.batch` as the reading). There is no published rulebook for QTX: `lib/dyeing/qtx-file.ts` names the fields real files carry and shows any other under its own name; never give a meaning to one that is not known (`BAT_PF_JUDGE`, the tolerance layout). A machine's own X, Y, Z are for a light the file does not name, so `machineCheck` looks for the light that fits; none fitting proves nothing wrong. Checked on 967 published readings: 923 fit within 0.5.
 - The fabric test form is four numbered cards (the fabric itself, results, which fabric, about the test). Results are one row per TEST, grades are picked not typed, and it opens on the asked tests still to do; a figure's wording inside its test is `RESULT_PARTS`.
+- **Tests are saved over several days** (0204). Each save is its own row with its own day and tester; `resultTable` shows the newest figure of each, and two halves of one test may come from two saves. A testing-only sample stays in testing until every test asked for is in; a colour waits only for the fabric, which may be unknown (`item_after` null) until then. The guard on a test is its `revision`, not `item_after`. A later test without a GSM must never blank an earlier one.
 - An action must never name something that has not happened. Nobody is offered "Record the answer" for a lab dip that was not sent.
 
 ## The fabric form (2027-01-01, no migration)

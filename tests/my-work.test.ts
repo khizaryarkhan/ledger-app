@@ -125,5 +125,11 @@ describe("a sample asked for in a hurry, or only to be tested", () => {
     expect([t.state, t.detail.startsWith("Rush. ")]).toEqual(["soon", true]);
     expect(workTasks(facts({ samples: [s] }))[0].state).toBe("ok");
   });
+  it("slow tests stay on the lab's list beside the colour work", () => {
+    const open = { ...s, tests: 1, testsLeft: ["pH"] };
+    expect(workTasks(facts({ samples: [open] })).map(t => t.button).sort()).toEqual(["Record a lab dip", "Record the other tests"]);
+    expect(workTasks(facts({ samples: [{ ...open, stage: "test" }] })).map(t => t.button)).toEqual(["Record the other tests"]);
+    expect(workTasks(facts({ samples: [{ ...open, stage: "test", testsLeft: [] }] })).map(t => t.button)).toEqual(["Choose the fabric"]);
+  });
   it("a tested piece asks for its results to be sent", () => expect(workTasks(facts({ samples: [{ ...s, stage: "report" }] }))[0].button).toBe("Send the results"));
 });

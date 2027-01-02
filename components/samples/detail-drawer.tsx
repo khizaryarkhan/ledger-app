@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ClipboardList, FlaskConical, History, Image as ImageIcon, Palette, PencilLine, Printer, RotateCcw, Send, Shirt, TestTube } from "lucide-react";
 import { ShadeDot } from "@/components/shade-name";
-import { endUseLabel, incomingLabel, kindLabel, lightsText, testLabel, testsMissing, toleranceText } from "@/lib/dyeing/sample-request";
+import { endUseLabel, incomingLabel, kindLabel, lightsText, toleranceText } from "@/lib/dyeing/sample-request";
 import { useJob } from "@/components/use-job";
 import { Button } from "@/components/ui";
 import { Drawer, Field, controlInset, t } from "@/components/form-kit";
@@ -21,9 +21,9 @@ import { ReadingNote } from "@/components/colour-memory/reading-note";
 import { SwatchDrawer } from "@/components/colour-memory/swatch-drawer";
 import { uploadDipPhoto } from "@/components/customer-stock/gate-pass-photo";
 import { askConfirm } from "@/lib/dialogs";
-import { TestHistory } from "@/components/samples/test-history";
+import { ResultsTable, TestHistory } from "@/components/samples/test-history";
 import { formatDateShort, localToday } from "@/lib/format";
-import { SAMPLE_STAGE, fabricReceived, sampleEnd, sampleSteps } from "@/lib/dyeing/samples";
+import { fabricReceived, sampleEnd, sampleSteps, standing } from "@/lib/dyeing/samples";
 import { dueState } from "@/lib/dyeing/job-card";
 import { whoHolds } from "@/lib/dyeing/job-duties";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
@@ -83,16 +83,16 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
     try { await uploadDipPhoto(d.id, file); changed("Photo saved."); } catch (e: any) { setErr(e.message); }
   }
 
-  const missing = s ? testsMissing(s.askedTests, s.history.map(h => h.figures)) : [], newest = Math.max(0, ...(s?.labDips.map(d => d.round) ?? [])), round = s?.labDips.filter(d => d.round === newest).length ?? 0;
+  const missing = s?.testsLeft ?? [], newest = Math.max(0, ...(s?.labDips.map(d => d.round) ?? [])), round = s?.labDips.filter(d => d.round === newest).length ?? 0;
   const live = s?.status === "Open", waiting = s?.labDips.filter(d => d.decision === "Pending") ?? [], approved = s?.labDips.find(d => d.decision === "Approved");
   const lab = may("lab"), mine = may("sample_in"), end = s && live ? sampleEnd({ ...s, dips: s.labDips }) : null,
-    mayEnd = end?.status === "Cancelled" || end?.why === "results" ? mine : lab,   // once a lab dip went out, ending it is the lab's to decide
+    mayEnd = end?.status === "Cancelled" || end?.why === "results" || end?.why === "unfinished" ? mine : lab,   // once a lab dip went out, ending it is the lab's to decide
     sendNow = live && s!.stage === "send";
-  const finish = end?.why === "results" && !missing.length;   // the last step of a sample that was only tested
+  const finish = end?.why === "results";   // the last step of a sample that was only tested
 
-  const headline = !s ? "" : !live && approved ? "Approved" : SAMPLE_STAGE[s.stage];
+  const headline = !s ? "" : !live && approved ? "Approved" : standing(s);
   const next = !s ? "" : !live ? s.statusReason ?? "" : s.stage === "formula" && approved ? `Already approved${approved.approvalNo ? ` as ${approved.approvalNo}` : ""}. Dye another lab dip, or close the sample.`
-    : s.stage === "formula" && newest > 0 ? `Round ${newest} was not approved. Dye the next one.` : s.stage === "report" && missing.length ? `Still to test: ${missing.join(", ")}.` : WHAT_NEXT[s.stage] ?? "";
+    : s.stage === "formula" && newest > 0 ? `Round ${newest} was not approved. Dye the next one.` : s.stage === "test" && s.tests ? [missing.length ? `Still to test: ${missing.join(", ")}.` : "", !s.itemId && s.kind !== "test" ? "Choose the fabric before a lab dip is dyed." : ""].filter(Boolean).join(" ") : WHAT_NEXT[s.stage] ?? "";
 
   const memory = live && lab && s!.kind !== "test" && (
     <Card icon={History} title="Colour memory" desc="Colours you have dyed before that are near this one.">
@@ -107,7 +107,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
             {err && <p role="alert" className="mr-auto text-[12px] text-rose-400">{err}</p>}
             {live && !lab && !finish && <p className="mr-auto text-[12px] text-stone-400">Waiting for: {whoHolds("lab")}</p>}
             <Button variant="ghost" onClick={onClose}>Close window</Button>
-            {live && lab && (s!.stage === "test" || (s!.stage === "report" && missing.length > 0)) && <Button icon={TestTube} onClick={() => setOpen("test")}>{s!.stage === "test" ? "Test the fabric" : "Record the other tests"}</Button>}
+            {live && lab && s!.stage === "test" && <Button icon={TestTube} onClick={() => setOpen("test")}>{!s!.tests ? "Test the fabric" : missing.length ? "Record the other tests" : "Choose the fabric"}</Button>}
             {live && lab && s!.stage === "formula" && <Button icon={FlaskConical} onClick={() => setOpen("dip")}>{newest ? "Record the next lab dip" : "Record a lab dip"}</Button>}
             {sendNow && lab && <>
               <label className="flex items-center gap-2 text-[12px] text-stone-400">Sent on <input type="date" max={localToday()} className={`${controlInset} !w-36`} value={sentOn} onChange={e => setSentOn(e.target.value)} /></label>
@@ -193,15 +193,14 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
 
             {s.hasFabric && (
               <Card icon={TestTube} title="Fabric tests" desc={[s.testStandard, s.washTemp != null && `washed at ${s.washTemp} °C`].filter(Boolean).join(", ") || undefined}
-                right={live && lab && s.history.length > 0 && <Button size="sm" variant="secondary" icon={TestTube} onClick={() => setOpen("test")}>{missing.length ? "Record the other tests" : "Record another test"}</Button>}>
-                {!!s.askedTests?.length && (
-                  <ul aria-label="Tests the customer asked for" className="flex flex-wrap gap-2 text-[12px]">
-                    {s.askedTests.map(testLabel).map(label => missing.includes(label)
-                      ? <li key={label} className={`rounded-md px-2 py-1 ring-1 ring-stone-700 ${live ? "text-amber-400" : "text-stone-400"}`}>{label}: {live ? "to do" : "not done"}</li>
-                      : <li key={label} className="inline-flex items-center gap-1 rounded-md px-2 py-1 ring-1 ring-stone-700 text-emerald-400"><CheckCircle2 size={12} aria-hidden /> {label}: done</li>)}
-                  </ul>
+                right={live && lab && s.history.length > 0 && s.stage !== "test" && <Button size="sm" variant="secondary" icon={TestTube} onClick={() => setOpen("test")}>{missing.length ? "Record the other tests" : "Record another test"}</Button>}>
+                {(s.history.length > 0 || !!s.askedTests?.length) ? <ResultsTable asked={s.askedTests} tests={s.history} live={live} /> : <p className={t.secondary}>Not tested yet.</p>}
+                {s.history.length > 0 && (
+                  <details className="text-[13px]">
+                    <summary className="cursor-pointer text-sky-400 hover:underline">{s.history.length === 1 ? "Saved once: see it in full" : `Saved ${s.history.length} times: see each one`}</summary>
+                    <div className="mt-2"><TestHistory tests={s.history} /></div>
+                  </details>
                 )}
-                {s.history.length ? <TestHistory tests={s.history} /> : <p className={t.secondary}>Not tested yet.</p>}
               </Card>
             )}
 
@@ -225,7 +224,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                 {open !== "end" ? (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className={t.secondary}>{end.text}</p>
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { if (end.needsReason) return setOpen("end"); if (await askConfirm(`${missing.length ? `Not tested yet: ${missing.join(", ")}. ` : ""}Close ${s.sampleNo}? It leaves the lab's list and can be reopened.`)) status(end.status); }}>{end.label}</Button>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { if (end.needsReason) return setOpen("end"); if (await askConfirm(`Close ${s.sampleNo}? It leaves the lab's list and can be reopened.`)) status(end.status); }}>{end.label}</Button>
                   </div>
                 ) : (
                   <div ref={intoView} className="flex flex-wrap items-end gap-2">

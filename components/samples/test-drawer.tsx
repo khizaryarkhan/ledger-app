@@ -16,7 +16,7 @@ import { TestHistory } from "@/components/samples/test-history";
 import { askConfirm } from "@/lib/dialogs";
 import { fmt, localToday } from "@/lib/format";
 import { BUILT_IN, parseFibres, type MaterialSpec } from "@/lib/dyeing/material-spec";
-import { SAMPLE_TESTS, foundBefore, testLabel, testsMissing } from "@/lib/dyeing/sample-request";
+import { SAMPLE_TESTS, countFound, foundBefore, saveWords, testLabel, testsMissing } from "@/lib/dyeing/sample-request";
 import { fibreMismatch, findingsText, readFabricTest } from "@/lib/dyeing/samples";
 import type { LotTestState, TestRow } from "@/lib/dyeing/samples-server";
 
@@ -67,7 +67,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
 
   async function save() {
     const body = { ...f, fibres, measured, ...(asksOrder ? (f.order === OFF ? { offOrder: true } : { orderLineId: f.order }) : {}) };
-    const read = readFabricTest(body, fibreList);
+    const read = readFabricTest(body, fibreList, { unknown: subject.kind === "sample" && !now.id, earlier: history.length > 0 });
     if ("error" in read) return setErr(read.error);
     if (asksOrder && !f.order) return setErr("Say where these goods belong on the customer's order now.");
     if (doubt && !await askConfirm(`${doubt}\n\nSave the test with this fabric anyway?`)) return;
@@ -77,13 +77,15 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await res.json().catch(() => null);
       if (!res.ok || !d?.id) throw new Error(d?.error || "Could not save the test");
-      onDone(d.changed && now.name ? `Test saved. The fabric is now ${d.fabric}, not ${now.name}.` : `Test saved: ${d.fabric}.`);
+      onDone(!d.fabric ? "Results saved. The fabric is not known yet." : d.changed && now.name ? `Test saved. The fabric is now ${d.fabric}, not ${now.name}.` : `Test saved: ${d.fabric}.`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   }
 
   const figure = (v: string) => (v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
   const typed = { fibres: tested, gsm: figure(f.gsm), width: figure(f.width), measured: Object.fromEntries(Object.entries(measured).flatMap(([k, v]) => { const n = figure(v); return n === null ? [] : [[k, n]]; })) };
   const earlier = history.map(h => h.figures), stillOpen = testsMissing(asked, [typed, ...earlier]), openBefore = testsMissing(asked, earlier);
+  const count = countFound({ ...typed, construction: f.construction.trim() });
+  async function leave() { if (!count || await askConfirm(`${count === 1 ? "1 result is" : `${count} results are`} not saved yet. Close without saving?`)) onClose(); }
   const total = fibres.reduce((a, r) => a + (figure(r.pct) ?? 0), 0), shares = fibres.some(r => r.pct.trim());
   const wants = (key: string) => asked.includes(key) && <span className="ml-1.5 font-normal text-sky-400">asked for</span>;
   /** Fabrics on the list that fit what was found, offered when the one chosen does not. */
@@ -91,9 +93,9 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
 
   return (
     <>
-      <Drawer title={subject.kind === "sample" ? `Test ${subject.title}` : `Test lot ${lot?.lotNo ?? ""}`} size="xl" onClose={onClose}
+      <Drawer title={subject.kind === "sample" ? `Test ${subject.title}` : `Test lot ${lot?.lotNo ?? ""}`} size="xl" onClose={leave}
         subtitle={now.name ? `Recorded as ${now.name}` : subject.kind === "sample" && subject.stated ? `Their paper says "${subject.stated}"` : "The fabric is not known yet"}
-        footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save test" saveDisabled={!!lotId && !lot} err={err} />}>
+        footer={<DrawerFooter saving={saving} onClose={leave} onSave={save} saveLabel={saveWords(count, asked.length, stillOpen.length)} saveDisabled={!!lotId && !lot} err={err} />}>
         <div className="space-y-5">
           {asked.length > 0 && (
             <div className="space-y-2">
@@ -103,7 +105,7 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
                   ? <li key={label} className="rounded-md px-2 py-1 ring-1 ring-stone-700 text-amber-400">{label}: to do</li>
                   : <li key={label} className="inline-flex items-center gap-1 rounded-md px-2 py-1 ring-1 ring-stone-700 text-emerald-400"><CheckCircle2 size={12} aria-hidden /> {label}: {openBefore.includes(label) ? "filled in" : "done before"}</li>)}
               </ul>
-              <p className={t.secondary}>You can save with some still to do, and record the others later.</p>
+              <p className={t.secondary}>Save what you have now and come back for the rest. Each save keeps its own day and tester.</p>
             </div>
           )}
 
@@ -130,10 +132,10 @@ export function TestDrawer({ subject, onClose, onDone }: { subject: Subject; onC
             <TestResults shown={shown} asked={asked} before={foundBefore(earlier)} values={measured} onValues={setMeasured} onShown={setShown} />
           </Card>
 
-          <Card icon={Tag} title="3. Which fabric is it?" desc={now.name ? "Change it only if the test shows it is another fabric." : "Choose the fabric the test shows."}>
-            <Field label="Fabric" required hint={locked ? `It cannot be changed because ${lot!.fixed}. The test is still recorded.` : <button type="button" className={link} onClick={() => setCreating(true)}>Not in the list: create it from this test</button>}>
+          <Card icon={Tag} title="3. Which fabric is it?" desc={now.name ? "Change it only if the test shows it is another fabric." : "Choose the fabric the test shows, or leave it until you are sure."}>
+            <Field label="Fabric" required={!!now.id || subject.kind === "lot"} hint={locked ? `It cannot be changed because ${lot!.fixed}. The test is still recorded.` : <button type="button" className={link} onClick={() => setCreating(true)}>Not in the list: create it from this test</button>}>
               <SelectField inset value={f.itemId} disabled={locked} onChange={e => set({ itemId: e.target.value, order: "" })}>
-                <option value="">Choose…</option>
+                <option value="">{now.id || subject.kind === "lot" ? "Choose…" : "Not known yet"}</option>
                 {(choices as Item[]).filter(i => i.status !== "Inactive" || i.id === now.id).map(i => <option key={i.id} value={i.id}>{i.name}{i.id === now.id ? " (as recorded)" : ""}</option>)}
               </SelectField>
             </Field>

@@ -19,7 +19,7 @@ export async function approvedFabrics(orgId: string, partyId: string) {
   const samples = [...new Set(rows.map(r => r.sampleId).filter(Boolean))] as string[];
   const tests = samples.length ? await db.select({ sampleId: fabricTests.sampleId, figures: fabricTests.figures }).from(fabricTests)
     .where(and(eq(fabricTests.orgId, orgId), inArray(fabricTests.sampleId, samples))).orderBy(fabricTests.revision) : [];
-  const gsm = new Map(tests.map(t => [t.sampleId, Number((t.figures as { gsm?: unknown } | null)?.gsm) || null]));   // the last test wins
+  const gsm = new Map(tests.flatMap(t => { const g = Number((t.figures as { gsm?: unknown } | null)?.gsm); return g ? [[t.sampleId, g] as const] : []; }));   // the last one weighed wins: a later test may be of something else
   return rows.map(r => ({ approvalId: r.approvalId, approvalNo: r.approvalNo, shadeId: r.shadeId, itemId: r.itemId, gsm: r.itemId === r.mainId ? gsm.get(r.sampleId) ?? null : null }));
 }
 export type ApprovedFabric = Awaited<ReturnType<typeof approvedFabrics>>[number];
