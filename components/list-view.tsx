@@ -91,7 +91,7 @@ export type ListColumn<T> = {
 };
 
 type FilterValue = string | string[] | { min?: string; max?: string };
-type Filters = Record<string, FilterValue>;
+export type Filters = Record<string, FilterValue>;
 
 export type ListViewState<T> = {
   /** Filtered + sorted rows — render these. */
@@ -107,6 +107,8 @@ export type ListViewState<T> = {
   clearAll: () => void;
   anyFilter: boolean;
   chips: { key: string; label: string }[];
+  /** Put a saved view back: its filters and its sort. */
+  restore: (v: { filters: Filters; sortCol: string | null; sortDir: "asc" | "desc" }) => void;
   /** Distinct values for a multi filter, from the unfiltered rows. */
   optionsFor: (key: string) => string[];
   /** Per-currency total of the `summary` column over the filtered rows. */
@@ -190,6 +192,7 @@ export function useListView<T>(data: T[], columns: ListColumn<T>[], opts: {
     return n;
   });
   const clearAll = () => setFilters({});
+  const restore: ListViewState<T>["restore"] = v => { setFilters(v.filters); setSortCol(v.sortCol); setSortDir(v.sortDir); };
 
   // A stored filter for a column this screen no longer has (renamed/removed)
   // must not silently hide rows with no chip to clear it — ignore it.
@@ -272,7 +275,7 @@ export function useListView<T>(data: T[], columns: ListColumn<T>[], opts: {
 
   return {
     rows, allRows: data, columns: cols, sortCol, sortDir, handleSort,
-    filters: activeFilters, setFilter, clearAll, anyFilter: chips.length > 0, chips,
+    filters: activeFilters, setFilter, clearAll, restore, anyFilter: chips.length > 0, chips,
     optionsFor, summary, summaryKey: summaryCol?.key ?? null, openFilter, setOpenFilter,
   };
 }

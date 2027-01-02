@@ -84,7 +84,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/customer-stock/rework/search` — query: partyId, q
 - `GET,PUT /api/customer-stock/rolls/[lotId]` — body: reason, rolls
 - `GET,PUT /api/customer-stock/routes`
-- `GET,POST /api/customer-stock/samples`
+- `GET,PATCH,POST /api/customer-stock/samples`
 - `GET,PATCH,PUT /api/customer-stock/samples/[id]`
 - `PATCH,POST /api/customer-stock/samples/[id]/dips` — body: email, sentDate
 - `GET,POST /api/customer-stock/samples/[id]/photo`

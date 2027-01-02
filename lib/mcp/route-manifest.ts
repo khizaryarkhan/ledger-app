@@ -249,7 +249,7 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/rework/search", methods: ["GET"], params: ["partyId","q"] },
   { path: "/api/customer-stock/rolls/[lotId]", methods: ["GET","PUT"], body: ["reason","rolls"] },
   { path: "/api/customer-stock/routes", methods: ["GET","PUT"] },
-  { path: "/api/customer-stock/samples", methods: ["GET","POST"] },
+  { path: "/api/customer-stock/samples", methods: ["GET","PATCH","POST"] },
   { path: "/api/customer-stock/samples/[id]", methods: ["GET","PATCH","PUT"] },
   { path: "/api/customer-stock/samples/[id]/dips", methods: ["PATCH","POST"], body: ["email","sentDate"] },
   { path: "/api/customer-stock/samples/[id]/photo", methods: ["GET","POST"] },

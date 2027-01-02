@@ -22,7 +22,8 @@ import { orderLinesById } from "@/lib/dyeing/order-links";
 import { dropFile, fileNames, keepFile } from "@/lib/dyeing/colour-files-server";
 import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
-import { QTX_MAX, readQtx, readingIn, suggestFrom, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
+import { isCalendarDay } from "@/lib/dyeing/job-card";
+import { QTX_MAX, familyOf, screenColour, unlikeColour, readQtx, readingIn, suggestFrom, swatchOf, type Lab, type SwatchReading } from "@/lib/dyeing/colour-reading";
 import { requireExporter } from "@/lib/dyeing/shades-server";
 import { replyText } from "@/lib/dyeing/customer-window";
 import { limitsFor } from "@/lib/dyeing/testing-server";
@@ -45,7 +46,7 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     .innerJoin(parties, and(eq(parties.id, dyeSamples.partyId), eq(parties.orgId, orgId)))
     .leftJoin(shades, eq(shades.id, dyeSamples.shadeId)).leftJoin(apItems, eq(apItems.id, dyeSamples.itemId)).leftJoin(received, eq(received.id, dyeSamples.receivedItemId))
     .where(and(eq(dyeSamples.orgId, orgId), by.id ? eq(dyeSamples.id, by.id) : undefined, by.open ? eq(dyeSamples.status, "Open") : undefined)).orderBy(desc(dyeSamples.createdAt)).limit(SAMPLE_LIMIT);
-  const dips = rows.length ? await db.select({ id: labDips.id, sampleId: labDips.sampleId, decision: labDips.decision, sentDate: labDips.sentDate, option: labDips.option, r: labDipReplies }).from(labDips).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
+  const dips = rows.length ? await db.select({ id: labDips.id, sampleId: labDips.sampleId, decision: labDips.decision, sentDate: labDips.sentDate, option: labDips.option, round: labDips.round, measured: sql<Lab | null>`${labDips.reading}->'sampleLab'`, against: sql<Lab | null>`${labDips.reading}->'standardLab'`, r: labDipReplies }).from(labDips).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
     .where(and(eq(labDips.orgId, orgId), inArray(labDips.sampleId, rows.map(r => r.s.id)))) : [];
   const found = new Map<string, TestFigures[]>();
   if (rows.length) for (const x of await db.select({ id: fabricTests.sampleId, f: fabricTests.figures }).from(fabricTests)
@@ -54,10 +55,14 @@ async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
     const tested = found.get(s.id) ?? [], testsLeft = testsMissing(s.tests, tested);
     const mine = dips.filter(d => d.sampleId === s.id), out = mine.filter(d => d.decision === "Pending" && d.sentDate).map(d => d.sentDate!).sort();
     // Their yes is what matters when they said something about more than one option.
+    // The newest lab dips beside the colour wanted. A file that can hardly be this colour is never shown as it.
+    const round = Math.max(0, ...mine.map(d => d.round)), newest = mine.filter(d => d.round === round).sort((a, b) => a.option.localeCompare(b.option));
+    const wantedLab = [(s.reading as SwatchReading | null)?.lab, (shade?.reading as SwatchReading | null)?.lab, ...newest.map(d => d.against)].find(x => x && !unlikeColour(shade?.colour, familyOf(x)));
     const said = mine.filter(d => d.decision === "Pending" && d.r).sort((a, b) => Number(b.r!.decision === "Approved") - Number(a.r!.decision === "Approved") || +b.r!.createdAt - +a.r!.createdAt)[0];
     return {
     id: s.id, sampleNo: s.sampleNo, partyId: s.partyId, partyName, receivedDate: s.receivedDate, hasFabric: s.hasFabric,
-    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? (s.kind === "test" ? "Testing only" : s.repeatOfId && !s.hasStandard ? "As before" : "As the swatch"), colourText: s.colour, colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, light1: s.light1 ?? shade?.lightSource ?? null, light2: s.light1 ? s.light2 : shade?.lightSource2 ?? null, shadePhoto: !!shade?.photoName,
+    shadeId: s.shadeId, colour: shade?.name ?? s.colour ?? (s.kind === "test" ? "Testing only" : s.repeatOfId && !s.hasStandard ? "As before" : "As the swatch"), colourText: s.colour, colourRef: shade ? colourRef(shade) : null, colourFamily: shade?.colour ?? null, depth: shade?.depth ?? null, light1: s.light1 ?? shade?.lightSource ?? null, light2: s.light1 ? s.light2 : shade?.lightSource2 ?? null, shadePhoto: !!shade?.photoName, shadeImage: !!shade?.photoName && !!shade.photoType?.startsWith("image/"), wantedHex: wantedLab ? screenColour(wantedLab) : null,
+    round, options: newest.map(d => ({ option: d.option, hex: d.measured ? screenColour(d.measured) : null, decision: d.decision })),
     kind: s.kind, repeatOfId: s.repeatOfId, optionsWanted: s.optionsWanted, tolerance: s.tolerance === null ? null : Number(s.tolerance), returnSwatch: s.returnSwatch, returnFabric: s.returnFabric, incomingState: s.incomingState,
     processes: s.processes, finishes: s.finishes, brand: s.brand, orderRef: s.orderRef, styleNo: s.styleNo, season: s.season, endUse: s.endUse, contact: s.contact, rush: s.rush, askedTests: s.tests, testStandard: s.testStandard, washTemp: s.washTemp,  statedFabric: s.statedFabric,
     itemId: s.itemId, itemName: itemName ?? null, receivedItemId: s.receivedItemId, receivedName: receivedName ?? null,
@@ -195,6 +200,22 @@ export async function setSampleStatus(orgId: string, id: string, status: unknown
     .where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, was.status))).returning({ id: dyeSamples.id });
   if (!done.length) fail("Someone else just changed this sample. Reload it.");
   return { id, status };
+}
+
+/** Bring several open samples forward at once: a rush, or the day they are needed by. All of them, or none. */
+export async function planSamples(orgId: string, raw: Record<string, unknown> | null | undefined) {
+  const ids = [...new Set(Array.isArray(raw?.ids) ? raw.ids : [])].filter(isUuid), day = raw?.neededBy;
+  if (!ids.length || ids.length > SAMPLE_LIMIT) return fail("Tick the samples first.");
+  if (typeof raw?.rush !== "boolean" && day === undefined) return fail("Say what to change.");
+  if (day !== undefined && day !== null && !isCalendarDay(day)) return fail("Give the day they are needed by.");
+  const mine = await db.select({ no: dyeSamples.sampleNo, status: dyeSamples.status, received: dyeSamples.receivedDate }).from(dyeSamples).where(and(eq(dyeSamples.orgId, orgId), inArray(dyeSamples.id, ids)));
+  if (mine.length !== ids.length) fail("Some of these samples were not found. Reload the page.");
+  const over = mine.filter(s => s.status !== "Open"), early = typeof day === "string" ? mine.filter(s => day < s.received) : [];
+  if (over.length) fail(`${over.map(s => s.no).join(", ")} ${over.length === 1 ? "is" : "are"} not open.`);
+  if (early.length) fail(`${early.map(s => s.no).join(", ")} ${early.length === 1 ? "was" : "were"} received after that day.`);
+  const done = await db.update(dyeSamples).set({ ...(typeof raw?.rush === "boolean" ? { rush: raw.rush } : {}), ...(day !== undefined ? { neededBy: day as string | null } : {}), updatedAt: new Date() })
+    .where(and(eq(dyeSamples.orgId, orgId), inArray(dyeSamples.id, ids), eq(dyeSamples.status, "Open"))).returning({ id: dyeSamples.id });
+  return { changed: done.length };
 }
 
 // ── testing ──

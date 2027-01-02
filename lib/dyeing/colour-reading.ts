@@ -37,6 +37,15 @@ export function labFrom(xyz: number[], white: number[]): Lab {
   return { L: 116 * y - 16, a: 500 * (x - y), b: 200 * (y - z) };
 }
 
+/** A measured colour as a screen can show it nearest. For finding a colour by eye: never to match a swatch by. */
+export function screenColour({ L, a, b }: Lab): string {
+  const fy = (L + 16) / 116, back = (t: number) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) * 27 / 24389);
+  // Against the white of the screen, so that a white cloth is shown white.
+  const x = back(fy + a / 500) * 0.95047, y = back(fy), z = back(fy - b / 200) * 1.08883;
+  const rgb = [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z];
+  return `#${rgb.map(v => { const c = Math.min(Math.max(v, 0), 1); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)).toString(16).padStart(2, "0"); }).join("")}`;
+}
+
 /** Difference of a sample from its standard, CMC with l = 2 and c = 1. Not symmetric: the standard sets the tolerance. */
 export function cmcDiff(std: Lab, smp: Lab): ColourDiff {
   const rad = (d: number) => d * Math.PI / 180;

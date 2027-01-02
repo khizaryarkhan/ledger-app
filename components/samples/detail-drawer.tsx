@@ -39,11 +39,11 @@ const WHAT_NEXT: Partial<Record<SampleRow["stage"], string>> = {
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 const DUE: Record<string, string> = { late: "font-semibold text-rose-400", soon: "font-semibold text-amber-400", ok: "text-stone-300" };
 
-export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /** Open straight on the fabric test. */ test?: boolean; onClose: () => void; onChanged: (message: string) => void }) {
+export function SampleDetail({ id, start = null, onClose, onChanged }: { id: string; /** Open straight on the fabric test or on a new lab dip. */ start?: "test" | "dip" | null; onClose: () => void; onChanged: (message: string) => void }) {
   const { may } = useJob();
   const [s, setS] = useState<Detail | null>(null);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<"edit" | "test" | "dip" | "swatch" | "end" | null>(test ? "test" : null);
+  const [open, setOpen] = useState<"edit" | "test" | "dip" | "swatch" | "end" | null>(start);
   const [from, setFrom] = useState<MemoryMatch | null>(null);
   const [reads, setReads] = useState(0);
   const [answering, setAnswering] = useState<string | null>(null);

@@ -45,6 +45,10 @@ async function main() {
     check("it is not ready for its results to be sent, and closing it asks why", /Say why the other tests/.test(await refused(X.setSampleStatus(orgId, t.id, "Closed", ""))));
     const races = await Promise.allSettled([1, 2].map(() => X.testSample(orgId, t.id, { testDate: "2027-01-03", testedBy: "Sara", itemId: cloth.id, gsm: "180" }, null)));
     check("two people saving at once: one is kept, the other is told", races.filter(r => r.status === "fulfilled").length === 1 && (await X.sampleDetail(orgId, t.id)).history.length === 2, races.map(r => r.status).join());
+    const row0 = (await X.listSamples(orgId)).find(r => r.id === t.id)!;
+    check("the list knows its tests and has no lab dips to show", row0.tests === 2 && row0.options.length === 0 && row0.round === 0 && row0.wantedHex === null);
+    check("several samples are brought forward at once", (await X.planSamples(orgId, { ids: [t.id, a.id], rush: true, neededBy: "2027-01-08" })).changed === 2 && (await X.sampleDetail(orgId, t.id)).rush && (await X.sampleDetail(orgId, a.id)).neededBy === "2027-01-08");
+    check("not with a day before one was received, nor another organisation's", /received after/.test(await refused(X.planSamples(orgId, { ids: [t.id, a.id], neededBy: "2026-12-01" }))) && /not found/.test(await refused(X.planSamples(other.id, { ids: [t.id], rush: false }))) && /Say what/.test(await refused(X.planSamples(orgId, { ids: [t.id] }))));
     check("once known, the fabric cannot be left out", /Choose the fabric/.test(await refused(X.testSample(orgId, t.id, { testDate: "2027-01-03", gsm: "181" }, null))));
     const d = await X.createSample(orgId, { grams: 10, partyId: mine, receivedDate: "2027-01-02", colour: "Navy", tests: ["ph"] }, null);
     await X.testSample(orgId, d.id, { testDate: "2027-01-02", measured: { ph: "7" } }, null);

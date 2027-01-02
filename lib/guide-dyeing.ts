@@ -15,6 +15,7 @@ export const DYEING_GUIDE: GuideContent = {
       blocks: [
         { type: "steps", items: [
           `Open ${at(`${S}/samples`, "Samples")} and press <b>Receive a sample</b>. Give the customer, the request type (New lab dip, Repeat or Testing only), the colour wanted and the weight of the fabric. Their lights and number of options are filled in from last time. Press <b>Record and print tag</b> to label the piece. If you are not sure what the fabric is, leave Fabric as <b>Not known yet</b>.`,
+          "<b>Board</b> shows every open sample as a colour card, in the column of the work it waits for, with its next step on a button. Press a figure on top, such as <b>Rush</b>, to see only those. <b>List</b> is for sorting, grouping and working on many at once: tick samples to print their tags, mark a rush or change the date. Save a list you use often under <b>Views</b>.",
           "The lab opens the sample and presses <b>Test the fabric</b>: fibres, GSM, width.",
           "Tests may take several days. Save what you have and press <b>Record the other tests</b> later: each save keeps its own day and tester, and the sample shows every result in one list with what is still to do.",
           "Confirm the fabric or choose the right one. If you are not sure yet, leave it as <b>Not known yet</b> and choose it later. A lab dip needs it. What the store first chose stays visible.",
