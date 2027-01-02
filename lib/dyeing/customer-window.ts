@@ -78,6 +78,9 @@ export function waitingText(colours: number, named: boolean): string {
   return `${colours} ${colours === 1 ? "colour waits" : "colours wait"} for your approval on your page${named ? ", this one included" : ""}.`;
 }
 
+/** The button of an email about a lab dip: it opens the customer's whole page, never one lab dip, and must read that way. */
+export const DIP_BUTTON = "Open your page to approve";
+
 export const MAIL_SUBJECT_MAX = 150, MAIL_TEXT_MAX = 2000;
 /** What we first write to a customer about a lab dip that is on its way, or still waits for them. The person sending it may change every word. */
 export function dipMail(colour: string, ref: string | null, options: string[], again: boolean): { subject: string; message: string } {
@@ -85,6 +88,6 @@ export function dipMail(colour: string, ref: string | null, options: string[], a
   return {
     subject: `${again ? "Reminder: please" : "Please"} approve the lab dip for ${colour}`,
     message: [again ? `${what[0].toUpperCase()}${what.slice(1)} ${many ? "are" : "is"} waiting for your approval.` : `We have sent you ${what}.`,
-      `Please check the colour on the dyed piece itself, then use the button below to approve ${it} or ask for a change. We dye only after you approve.`].join("\n\n"),
+      `Please check the colour on the dyed piece itself, then open your page to approve ${it} or ask for a change. We dye only after you approve.`].join("\n\n"),
   };
 }

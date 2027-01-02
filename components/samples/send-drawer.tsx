@@ -7,7 +7,7 @@ import { AlertTriangle, Printer } from "lucide-react";
 import { Drawer, DrawerFooter, Field, Section, controlInset, controlMultiline } from "@/components/form-kit";
 import { linkButton } from "@/components/samples/detail-parts";
 import { mailNote } from "@/components/customer-window/tell-customer";
-import { MAIL_SUBJECT_MAX, MAIL_TEXT_MAX, dipMail } from "@/lib/dyeing/customer-window";
+import { DIP_BUTTON, MAIL_SUBJECT_MAX, MAIL_TEXT_MAX, dipMail } from "@/lib/dyeing/customer-window";
 import { dipName } from "@/lib/dyeing/lab-dips";
 import { formatDateShort, localToday } from "@/lib/format";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
@@ -74,7 +74,7 @@ export function SendDrawer({ sample, dips, again, onClose, onDone }: { sample: S
               <Field label="To" required hint="More than one: put a comma between them"><input className={controlInset} value={f.to} onChange={e => set({ to: e.target.value })} placeholder="name@company.com" /></Field>
               <Field label="Subject"><input className={controlInset} maxLength={MAIL_SUBJECT_MAX} value={f.subject} onChange={e => set({ subject: e.target.value })} /></Field>
               <Field label="Message"><textarea className={`${controlMultiline} !min-h-[150px]`} maxLength={MAIL_TEXT_MAX} value={f.message} onChange={e => set({ message: e.target.value })} /></Field>
-              <p className="text-[12px] text-stone-400">The email begins with &quot;Hello {sample.partyName}&quot; and ends with a button, <b className="text-stone-200">Approve or ask for a change</b>. It opens their own page, by the same link every time, and their answer comes back to this sample.</p>
+              <p className="text-[12px] text-stone-400">The email begins with &quot;Hello {sample.partyName}&quot; and ends with a button, <b className="text-stone-200">{DIP_BUTTON}</b>. It opens {sample.partyName}&apos;s main page, with everything that waits for them, by the same link in every email. Their answer comes back to this sample.</p>
               {!mail?.window?.live && <p className="text-[12px] text-amber-400">This also opens their private page, where they see all their orders with you.</p>}
             </div>
           )}

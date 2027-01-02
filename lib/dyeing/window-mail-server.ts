@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/mailer";
 import { letterhead } from "@/lib/dyeing/letterhead";
 import { coloursToAnswer, openWindow } from "@/lib/dyeing/customer-window-server";
-import { MAIL_SUBJECT_MAX, MAIL_TEXT_MAX, dipMail, waitingText } from "@/lib/dyeing/customer-window";
+import { DIP_BUTTON, MAIL_SUBJECT_MAX, MAIL_TEXT_MAX, dipMail, waitingText } from "@/lib/dyeing/customer-window";
 
 const ADDRESS = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/, MAX_TO = 5, PER_HOUR = 60;
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -36,7 +36,8 @@ export async function mailWindow(orgId: string, partyId: unknown, to: string[], 
       <p>Hello ${esc(state.partyName)},</p>${letter.lines.filter(Boolean).map(l => `<p>${esc(l).replace(/\n/g, "<br>")}</p>`).join("")}
       <p><a href="${esc(url)}" style="display:inline-block;background:#047857;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:6px">${esc(letter.button)}</a></p>
       ${waiting ? `<p><b>${esc(waiting)}</b></p>` : ""}
-      <p style="font-size:12px;color:#78716c">This is your own page with us. We send you the same link each time, so you can save it. Anyone with this link can open it, so please share it only with people who should see your orders.</p>
+      <p>Your page shows everything you have with us: lab dips, orders, test reports and delivery papers. We send you the same link each time, so you can save it.</p>
+      <p style="font-size:12px;color:#78716c">Anyone with this link can open your page, so please share it only with people who should see your orders.</p>
       <p>${esc(from.name)}</p></div>`,
   });
   logEvent({ orgId, eventType: "customer_window_shared", customerId: state.partyId, actorId: by.id, actorName: by.name, meta: { to: to.join(", ") } }).catch(e => console.error("[audit] window sent:", e));
@@ -55,5 +56,5 @@ export async function tellCustomer(...args: Parameters<typeof mailWindow>): Prom
 /** The words of the person sending it, else our own. */
 export function dipLetter(colour: string, ref: string | null, own: { subject?: unknown; message?: unknown } = {}): Letter {
   const usual = dipMail(colour, ref, [], false), subject = String(own.subject ?? "").replace(/\s+/g, " ").trim().slice(0, MAIL_SUBJECT_MAX) || usual.subject, message = String(own.message ?? "").trim().slice(0, MAIL_TEXT_MAX) || usual.message;
-  return { subject: from => `${subject} · ${from}`, asks: true, button: "Approve or ask for a change", lines: message.split(/\n\s*\n/) };
+  return { subject: from => `${subject} · ${from}`, asks: true, button: DIP_BUTTON, lines: message.split(/\n\s*\n/) };
 }
