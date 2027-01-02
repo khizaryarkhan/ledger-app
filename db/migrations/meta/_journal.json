@@ -1429,6 +1429,13 @@
       "when": 1801000200000,
       "tag": "0204_test_step_by_step",
       "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "6",
+      "when": 1801000300000,
+      "tag": "0205_chemical_sets",
+      "breakpoints": true
     }
   ]
 }

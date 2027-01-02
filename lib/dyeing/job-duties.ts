@@ -88,6 +88,7 @@ const RULES: readonly (readonly [string, ...Duty[]])[] = [
   ["GET customer-stock/on-time", "plan", "deliver"],
   ["GET customer-stock/test-limits", "check"],
   ["GET customer-stock/colour-memory", "lab"],                     // formulas of every customer
+  ["GET,POST,PUT,DELETE customer-stock/chemical-sets/**", "lab"],
   ["GET production/load-reports", "check"],
   ["GET production/batches/loss", "plan", "bath", "check"],
   ["GET production/dyehouse", "setup"],

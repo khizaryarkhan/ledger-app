@@ -46,7 +46,7 @@ describe("each job does its own work and not the next person's", () => {
   const own: [WorkRole, string, string][] = [
     ["store", "POST", S], ["store", "POST", `${S}/rework`], ["store", "POST", "/api/inventory/adjustments"], ["store", "POST", "/api/inventory/receiving"],
     ["planner", "POST", `${S}/orders`], ["planner", "POST", `${S}/dye-lots`], ["planner", "POST", `${S}/dye-lots/x/batches`], ["planner", "POST", `${P}/schedule`],
-    ["lab", "POST", `${S}/samples/x/tests`], ["lab", "PATCH", `${S}/lab-dips/x`], ["lab", "PATCH", `${S}/colour-approvals/x`], ["lab", "POST", `${P}/formulas`],
+    ["lab", "POST", `${S}/samples/x/tests`], ["lab", "PATCH", `${S}/lab-dips/x`], ["lab", "PATCH", `${S}/colour-approvals/x`], ["lab", "POST", `${P}/formulas`], ["lab", "POST", `${S}/chemical-sets`],
     ["buyer", "POST", "/api/trade-documents/purchase-orders"], ["kitchen", "PUT", `${P}/batches/x/ingredients`], ["machine", "PATCH", `${P}/batches/x`],
     ["dyemaster", "POST", `${P}/batches/x/finishing`], ["finishing", "POST", `${P}/batches/x/finishing`], ["quality", "POST", `${S}/testing-reports`],
     ["quality", "POST", `${P}/batches/x/checks`], ["dispatch", "POST", `${S}/deliveries`], ["accounts", "POST", `${S}/deliveries/invoice`],

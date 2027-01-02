@@ -2433,6 +2433,20 @@ export const shades = pgTable("shades", {
   createdAt:     timestamp("created_at").notNull().defaultNow(),
 });
 
+/** 0205: standard chemicals for a dye type, by total dye. Unique per organisation on lower(name), in SQL only. */
+export const chemicalSets = pgTable("chemical_sets", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  name:      varchar("name", { length: 60 }).notNull(),
+  process:   varchar("process", { length: 20 }),
+  ratio:     numeric("ratio", { precision: 8, scale: 2 }),
+  limits:    jsonb("limits").$type<number[]>().notNull(),
+  lines:     jsonb("lines").$type<{ itemId: string; unit: string; amounts: (number | null)[] }[]>().notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const dyeLots = pgTable("dye_lots", {
   id:        uuid("id").defaultRandom().primaryKey(),
   orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),

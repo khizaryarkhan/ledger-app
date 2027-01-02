@@ -210,6 +210,8 @@ export const API_ROUTES: readonly { path: string; methods: readonly string[]; pa
   { path: "/api/customer-stock/[id]/photo", methods: ["GET","POST"] },
   { path: "/api/customer-stock/[id]/photo/token", methods: ["POST"] },
   { path: "/api/customer-stock/approval-card", methods: ["GET"], params: ["card","id"] },
+  { path: "/api/customer-stock/chemical-sets", methods: ["GET","POST"] },
+  { path: "/api/customer-stock/chemical-sets/[id]", methods: ["DELETE","PUT"] },
   { path: "/api/customer-stock/claims", methods: ["GET","POST"], params: ["candidates","partyId","status"] },
   { path: "/api/customer-stock/claims/[id]", methods: ["PATCH"], body: ["amount","note"] },
   { path: "/api/customer-stock/claims/[id]/credit", methods: ["POST"], body: ["serviceItemId"] },

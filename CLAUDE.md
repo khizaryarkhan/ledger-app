@@ -2741,7 +2741,7 @@ than depend on it, **we stamp the button on ourselves**:
 - **Hand-written migrations** in `db/migrations/` need `--> statement-breakpoint`
   between statements, and the `meta/_journal.json` entry's `when` must be
   GREATER than the previous (drizzle skips entries with an older/equal `when` —
-  this silently dropped a table in prod once). Latest is `0204` at `when` `1801000200000`;
+  this silently dropped a table in prod once). Latest is `0205` at `when` `1801000300000`;
   keep incrementing. (Keep this line current — it sat at
   "0025" for 50 migrations once already, which is worse than no note.)
   **Each chunk between breakpoints must be exactly ONE command** — neon-http
@@ -7548,6 +7548,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 - Two lists, dyes and chemicals (`dip-lines.tsx`), split by the item's category (`dipGroup`), never by asking. Sent date, customer email and photo belong to the sample's own screen: do not bring them back here.
 - It opens on the colour to match (`dip-goal.tsx`): nobody should type a recipe without seeing what it is for.
+- **Salt, soda and water come from a standard set** (`chemical_sets`, 0205; rules in `lib/dyeing/chemical-sets.ts`): amounts by total dye, typed once by the company. Never ship figures: they come from the dye supplier. A set is filled in by itself only when exactly one fits the sample's single dye method, never over a copied recipe or typed chemicals, and changing a set never changes a lab dip. Changing one filled figure makes all of them that lab dip's own. Check: `scripts/_e2e_chemical_sets.ts`.
 - A copied recipe keeps its units, steps and step order exactly, or approving it would make a needless new formula. Heavy or large figures are only pointed out, never refused.
 
 ## The sample page (2027-01-01, no migration)

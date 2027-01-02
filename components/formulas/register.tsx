@@ -18,6 +18,7 @@ import { formulaStep, type FormulaTab } from "@/lib/dyeing/list-steps";
 import { askConfirm } from "@/lib/dialogs";
 import { useJob } from "@/components/use-job";
 import { Button, Toast } from "@/components/ui";
+import { SetsDrawer } from "@/components/chemical-sets/sets-drawer";
 import { FormulaDrawer } from "@/components/formulas/formula-drawer";
 import { formatDate } from "@/lib/format";
 import { kindOf } from "@/lib/inventory/item-kinds";
@@ -35,12 +36,13 @@ export function FormulaRegister() {
   const [parties, setParties] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState<string | "new" | null>(null);
   // Admins, and the person whose job is the lab: it keeps the formulas.
-  const { job } = useJob();
+  const { job, may } = useJob();
   const admin = useIsAdmin(), isAdmin = admin || !!job?.includes("lab");
   const [atTrials, setAtTrials] = useState(false);   // the drawer opens at its trials
   const [tab, setTab] = useState<FormulaTab>("all");
   const [q, setQ] = useState("");
   const [toast, setToast] = useState<any>(null);
+  const [sets, setSets] = useState(false);
 
   async function load() {
     const r = await fetch("/api/production/formulas");
@@ -98,6 +100,7 @@ export function FormulaRegister() {
     <ListPage>
       <ListPageHeader title="Formulas" subtitle="The dyes and chemicals for each colour, as a % of the fabric weight or an amount per litre of bath. A customer approves a trial sample first; only an approved formula can go on a machine batch.">
         <button onClick={load} className="p-2 rounded-lg hover:bg-stone-800 text-stone-500" title="Refresh"><RefreshCw size={15} className={rows === null ? "animate-spin" : ""} /></button>
+        {may("lab") && <Button variant="secondary" icon={FlaskConical} onClick={() => setSets(true)}>Standard chemicals</Button>}
         {isAdmin && <Button icon={Plus} onClick={() => { setAtTrials(false); setOpen("new"); }}>New formula</Button>}
       </ListPageHeader>
 
@@ -150,6 +153,7 @@ export function FormulaRegister() {
           if (message) setToast({ message, type: "success" });
           setAtTrials(false); setOpen(openId ?? null);
         }} />}
+      {sets && <SetsDrawer onClose={() => setSets(false)} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </ListPage>
   );

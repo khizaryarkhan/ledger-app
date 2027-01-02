@@ -627,6 +627,19 @@ CATALOG ITEMS (reusable products/services for invoices — admin portal)
 - updated_at: timestamp NN
 - fk created_by → users.id
 
+### chemical_sets
+- id: uuid pk NN
+- org_id: uuid NN
+- name: varchar(60) NN
+- process: varchar(20)
+- ratio: numeric(8, 2)
+- limits: jsonb NN
+- lines: jsonb NN
+- created_by: uuid
+- created_at: timestamp NN
+- updated_at: timestamp NN
+- fk org_id → organisations.id
+
 ### client_receipts
 Goods a client sent to be processed (0159). A document of its own: it moves quantity and place, never money — nothing here posts a journal entry. Its lots are inventory_lots rows with owner_party_id set and source_id = this row's id. Voiding is allowed only while none of its lots has been touched.
 - id: uuid pk NN
