@@ -122,6 +122,13 @@ export async function sendDips(orgId: string, sampleId: string, sentDate: unknow
   return { sent: done.length, partyId: s.partyId };
 }
 
+/** The customer has a lab dip of this sample and has not answered it. */
+export async function needsAnswer(orgId: string, sampleId: string) {
+  await openSample(orgId, sampleId);
+  const [one] = await db.select({ id: labDips.id }).from(labDips).where(and(eq(labDips.orgId, orgId), eq(labDips.sampleId, sampleId), eq(labDips.decision, "Pending"), sql`${labDips.sentDate} is not null`)).limit(1);
+  if (!one) fail("No lab dip waits for this customer's answer.");
+}
+
 /** What to call this sample's colour when we write to its customer. */
 export async function sampleNews(orgId: string, sampleId: string) {
   const s = await sampleOf(orgId, sampleId), [shade] = s.shadeId ? await db.select({ name: shades.name }).from(shades).where(and(eq(shades.orgId, orgId), eq(shades.id, s.shadeId))).limit(1) : [];

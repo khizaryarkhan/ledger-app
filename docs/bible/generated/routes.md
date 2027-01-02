@@ -89,7 +89,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET,PUT /api/customer-stock/routes`
 - `GET,PATCH,POST /api/customer-stock/samples`
 - `GET,PATCH,PUT /api/customer-stock/samples/[id]`
-- `PATCH,POST /api/customer-stock/samples/[id]/dips` — body: email, sentDate
+- `PATCH,POST /api/customer-stock/samples/[id]/dips` — body: again, email, sentDate
 - `GET,POST /api/customer-stock/samples/[id]/photo`
 - `POST /api/customer-stock/samples/[id]/photo/token`
 - `PUT /api/customer-stock/samples/[id]/reading`
@@ -104,7 +104,7 @@ Names only: a listed query parameter or body field is something the route reads,
 - `GET /api/customer-stock/statement` — query: from, partyId, to
 - `GET,PUT /api/customer-stock/test-limits` — query: partyId
 - `GET,POST /api/customer-stock/testing-reports` — query: dyeLotId, history, id
-- `GET /api/customer-stock/windows` — query: partyId
+- `GET /api/customer-stock/windows` — query: mail, partyId
 - `DELETE,POST /api/customer-stock/windows/[partyId]`
 - `GET,POST /api/customer-stock/windows/[partyId]/messages` — body: done, email
 - `POST /api/customer-stock/windows/[partyId]/send` — body: note, to

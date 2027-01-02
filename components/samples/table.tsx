@@ -158,7 +158,7 @@ export function SampleTable({ rows, filtered, today, may, onOpen, onChanged, onE
               )}
             </>}
             <button type="button" className={barBtn} onClick={exportThese}><Download size={13} /> Export Excel</button>
-            {toSend.length > 0 && may("lab") && <Button size="sm" icon={Send} disabled={busy} onClick={markSent}>Mark {toSend.length} as sent</Button>}
+            {toSend.length > 0 && may("lab") && <Button size="sm" icon={Send} disabled={busy} onClick={markSent}>Mark {toSend.length} as sent, no email</Button>}
           </>
         ) : (
           <>

@@ -7547,6 +7547,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 ## The lab dip window (2027-01-01, no migration)
 
 - Two lists, dyes and chemicals (`dip-lines.tsx`), split by the item's category (`dipGroup`), never by asking. Sent date, customer email and photo belong to the sample's own screen: do not bring them back here.
+- **Sending is one step with the email first** (`send-drawer.tsx`): marking it as sent without an email is the exception. Same mail as everything else to a customer (`mailWindow`); a dye house with no mailbox is told so before, not after.
 - It opens on the colour to match (`dip-goal.tsx`): nobody should type a recipe without seeing what it is for.
 - **Salt, soda and water come from a standard set** (`chemical_sets`, 0205; rules in `lib/dyeing/chemical-sets.ts`): amounts by total dye, typed once by the company. Never ship figures: they come from the dye supplier. A set is filled in by itself only when exactly one fits the sample's single dye method, never over a copied recipe or typed chemicals, and changing a set never changes a lab dip. Changing one filled figure makes all of them that lab dip's own. Check: `scripts/_e2e_chemical_sets.ts`.
 - **The solution of a dye belongs to the dye** (`ap_items.lab_strength`, 0206; null = 1%, 0 = weighed dry), set under Formulas > Lab standards. A line holds `DYE_OWN` until somebody picks another for that lab dip. Saved lab dips keep theirs.

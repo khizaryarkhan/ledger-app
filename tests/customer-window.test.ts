@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { colourStep, expected, latestDate, readReply, replyText, stepOf, stepText, withApproval } from "@/lib/dyeing/customer-window";
+import { colourStep, dipMail, expected, latestDate, readReply, replyText, stepOf, stepText, withApproval } from "@/lib/dyeing/customer-window";
 import { readAuthor, readMessage } from "@/lib/dyeing/customer-messages";
 import { JOB_STAGES } from "@/lib/dyeing/job-flow";
 import { withoutPrivateLinks } from "@/lib/sentry-scrub";
@@ -115,5 +115,21 @@ describe("the private link", () => {
   it("is taken out of error reports", () => {
     expect(withoutPrivateLinks({ u: `/customer-window/${"a".repeat(43)}/paper/x`, v: `/api/portal/${"b".repeat(40)}` })).toEqual({ u: "/customer-window/[link]/paper/x", v: "/api/portal/[link]" });
     for (const f of ["instrumentation-client.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) expect(src(f), f).toMatch(/beforeSend: [\s\S]*beforeSendTransaction: /);
+  });
+});
+
+describe("the email about a lab dip", () => {
+  it("names the colour and the customer's own number, and asks for the approval", () => {
+    const m = dipMail("Dress Blues", "150", ["Round 1, option A"], false);
+    expect(m.subject).toBe("Please approve the lab dip for Dress Blues");
+    expect(m.message).toMatch(/^We have sent you the lab dip for Dress Blues \(your number 150\)\./);
+    expect(m.message).toMatch(/approve it or ask for a change/);
+  });
+  it("speaks of several, and of one still waiting", () => {
+    expect(dipMail("Navy", null, ["a", "b"], false).message).toMatch(/^We have sent you 2 lab dips for Navy\./);
+    const again = dipMail("Navy", null, ["a"], true);
+    expect(again.subject).toMatch(/^Reminder: please approve/);
+    expect(again.message).toMatch(/^The lab dip for Navy is waiting for your approval\./);
+    expect(dipMail("Navy", null, ["a", "b"], true).message).toMatch(/^2 lab dips for Navy are waiting/);
   });
 });

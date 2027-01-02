@@ -14,7 +14,8 @@ import { SampleDrawer } from "@/components/samples/sample-drawer";
 import { TestDrawer } from "@/components/samples/test-drawer";
 import { AnswerDrawer } from "@/components/samples/answer-drawer";
 import { DipDrawer } from "@/components/samples/dip-drawer";
-import { TellCustomer, mailNote } from "@/components/customer-window/tell-customer";
+import { SendDrawer } from "@/components/samples/send-drawer";
+import { mailNote } from "@/components/customer-window/tell-customer";
 import { DipHistory } from "@/components/samples/dip-history";
 import { MemoryMatches, type MemoryMatch } from "@/components/colour-memory/matches";
 import { ReadingNote } from "@/components/colour-memory/reading-note";
@@ -31,7 +32,7 @@ import type { SampleRow, TestRow } from "@/lib/dyeing/samples-server";
 
 type Detail = SampleRow & { repeatOfNo: string | null; history: TestRow[]; labDips: DipRow[]; colourFile: string | null };
 const WHAT_NEXT: Partial<Record<SampleRow["stage"], string>> = {
-  test: "The lab tests the fabric and says what it is.", formula: "Dye a small piece and record what went into it.", send: "Send it to the customer and mark the day it went.",
+  test: "The lab tests the fabric and says what it is.", formula: "Dye a small piece and record what went into it.", send: "Send the dyed piece, and email the customer to approve it.",
   report: "Print the results and send them to the customer, then close the sample.",
   answer: "Record what the customer says. A yes becomes the approval and its formula.",
 };
@@ -39,16 +40,14 @@ const WHAT_NEXT: Partial<Record<SampleRow["stage"], string>> = {
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 const DUE: Record<string, string> = { late: "font-semibold text-rose-400", soon: "font-semibold text-amber-400", ok: "text-stone-300" };
 
-export function SampleDetail({ id, start = null, onClose, onChanged }: { id: string; /** Open straight on the fabric test or on a new lab dip. */ start?: "test" | "dip" | null; onClose: () => void; onChanged: (message: string) => void }) {
+export function SampleDetail({ id, start = null, onClose, onChanged }: { id: string; /** Open straight on the fabric test, a new lab dip or sending it. */ start?: "test" | "dip" | "send" | null; onClose: () => void; onChanged: (message: string) => void }) {
   const { may } = useJob();
   const [s, setS] = useState<Detail | null>(null);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<"edit" | "test" | "dip" | "swatch" | "end" | null>(start);
+  const [open, setOpen] = useState<"edit" | "test" | "dip" | "swatch" | "end" | "send" | "again" | null>(start);
   const [from, setFrom] = useState<MemoryMatch | null>(null);
   const [reads, setReads] = useState(0);
   const [answering, setAnswering] = useState<string | null>(null);
-  const [sentOn, setSentOn] = useState(localToday());
-  const [mailTo, setMailTo] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -109,10 +108,7 @@ export function SampleDetail({ id, start = null, onClose, onChanged }: { id: str
             <Button variant="ghost" onClick={onClose}>Close window</Button>
             {live && lab && s!.stage === "test" && <Button icon={TestTube} onClick={() => setOpen("test")}>{!s!.tests ? "Test the fabric" : missing.length ? "Record the other tests" : "Choose the fabric"}</Button>}
             {live && lab && s!.stage === "formula" && <Button icon={FlaskConical} onClick={() => setOpen("dip")}>{newest ? "Record the next lab dip" : "Record a lab dip"}</Button>}
-            {sendNow && lab && <>
-              <label className="flex items-center gap-2 text-[12px] text-stone-400">Sent on <input type="date" max={localToday()} className={`${controlInset} !w-36`} value={sentOn} onChange={e => setSentOn(e.target.value)} /></label>
-              <Button icon={Send} disabled={busy || mailTo === ""} onClick={() => dipCall(`/api/customer-stock/samples/${id}/dips`, "PATCH", { sentDate: sentOn, email: mailTo }, `${s!.sampleNo}: lab dip marked as sent.`)}>Mark as sent</Button>
-            </>}
+            {sendNow && lab && <Button icon={Send} onClick={() => setOpen("send")}>Send to the customer</Button>}
             {live && lab && s!.stage === "answer" && (waiting.length === 1 || !!s!.customerSaid) && <Button onClick={() => setAnswering(s!.customerSaid?.dipId ?? waiting[0].id)}>Record the answer</Button>}
             {finish && mine && <Button icon={CheckCircle2} disabled={busy} onClick={() => status("Closed")}>{end!.label}</Button>}
             {s && !live && mine && <Button variant="secondary" icon={RotateCcw} disabled={busy} onClick={() => status("Open")}>Reopen</Button>}
@@ -137,12 +133,11 @@ export function SampleDetail({ id, start = null, onClose, onChanged }: { id: str
                 {s.history.length > 0 && <a href={`/print/sample-results/${s.id}`} target="_blank" rel="noopener noreferrer" className={linkButton}><Printer size={13} /> Print test results</a>}
                 {live && mine && <Button size="sm" variant="secondary" icon={PencilLine} onClick={() => setOpen("edit")}>Edit details</Button>}
               </div>
-              {sendNow && lab && <div className="max-w-md"><TellCustomer partyId={s.partyId} value={mailTo} onChange={setMailTo} label="Email the customer that the lab dip waits for their approval" /></div>}
             </div>
 
             {/* The work in hand comes first. */}
             {s.labDips.length > 0 && (
-              <Card icon={FlaskConical} title="Lab dips" right={live && lab && (s.stage === "send" || s.stage === "answer") && <Button size="sm" variant="secondary" icon={FlaskConical} onClick={() => setOpen("dip")}>Record another</Button>}>
+              <Card icon={FlaskConical} title="Lab dips" right={live && lab && (s.stage === "send" || s.stage === "answer") && <div className="flex flex-wrap gap-2">{s.stage === "answer" && !s.customerSaid && <Button size="sm" variant="secondary" icon={Send} onClick={() => setOpen("again")}>Email the customer again</Button>}<Button size="sm" variant="secondary" icon={FlaskConical} onClick={() => setOpen("dip")}>Record another</Button></div>}>
                 <DipHistory judged={s} dips={s.labDips} live={live && lab} onAnswer={d => setAnswering(d.id)} onPhoto={addPhoto} onChanged={changed}
                   onRemove={async d => { if (await askConfirm("Remove this lab dip? It has not been sent to the customer.")) dipCall(`/api/customer-stock/lab-dips/${d.id}`, "DELETE", undefined, "Lab dip removed."); }} />
               </Card>
@@ -240,6 +235,7 @@ export function SampleDetail({ id, start = null, onClose, onChanged }: { id: str
       </Drawer>
       {open === "edit" && s && <SampleDrawer sample={s} onClose={() => setOpen(null)} onDone={changed} />}
       {open === "dip" && s && <DipDrawer sample={s} dips={s.labDips} from={from && { id: from.formulaId, name: `${from.formula} · ${from.shade}` }} onClose={() => { setOpen(null); setFrom(null); }} onDone={changed} />}
+      {s && lab && ((open === "send" && sendNow) || (open === "again" && live && s.stage === "answer")) && <SendDrawer sample={s} again={open === "again"} dips={waiting.filter(d => !!d.sentDate === (open === "again"))} onClose={() => setOpen(null)} onDone={changed} />}
       {open === "swatch" && s && <SwatchDrawer sample={s} onClose={() => setOpen(null)} onDone={changed} />}
       {answering && <AnswerDrawer dipId={answering} onClose={() => setAnswering(null)} onDone={changed} />}
       {open === "test" && live && s!.hasFabric && s && <TestDrawer subject={{ kind: "sample", id: s.id, title: s.sampleNo, itemId: s.itemId, itemName: s.itemName, stated: s.statedFabric, asked: s.askedTests, how: [s.testStandard, s.washTemp != null && `washed at ${s.washTemp} °C`].filter(Boolean).join(", "), history: s.history }} onClose={() => setOpen(null)} onDone={changed} />}

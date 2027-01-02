@@ -65,7 +65,9 @@ async function main() {
     const { id } = await sample();
     const d1 = await L.addDip(orgId, id, dip(1), null);
     check("a dyed dip waits to be sent", (await X.sampleDetail(orgId, id)).stage === "send", d1.name);
+    check("nobody is reminded of what was not sent", /No lab dip waits/.test(await refused(L.needsAnswer(orgId, id))));
     await L.sendDips(orgId, id, "2026-12-05");
+    check("once sent, the customer may be written to again, and only by us", (await refused(L.needsAnswer(orgId, id))) === "" && (await refused(L.needsAnswer(other.id, id))) !== "");
     check("then for the customer", (await X.sampleDetail(orgId, id)).stage === "answer");
     check("a sent dip cannot be removed", /is kept/.test(await refused(L.removeDip(orgId, d1.id))));
     await L.answerDip(orgId, d1.id, { decision: "Rejected", decidedOn: "2026-12-07", reason: "light" }, null);

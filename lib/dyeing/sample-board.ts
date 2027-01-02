@@ -50,11 +50,11 @@ export const firstFirst = (today: string) => (a: BoardSample, b: BoardSample) =>
   Number(isDue(b, today)) - Number(isDue(a, today)) || Number(b.rush) - Number(a.rush) || (a.neededBy ?? "9999").localeCompare(b.neededBy ?? "9999") || a.receivedDate.localeCompare(b.receivedDate);
 
 /** The one step a card offers, whose work it is, and the form it opens. */
-export type Step = { label: string; duty: "lab" | "sample_in"; start: "test" | "dip" | null };
+export type Step = { label: string; duty: "lab" | "sample_in"; start: "test" | "dip" | "send" | null };
 export function nextStep(s: Pick<BoardSample, "stage" | "tests" | "testsLeft">): Step | null {
   if (s.stage === "test") return { label: !s.tests ? "Test the fabric" : s.testsLeft.length ? "Record the other tests" : "Choose the fabric", duty: "lab", start: "test" };
   if (s.stage === "formula") return { label: "Record a lab dip", duty: "lab", start: "dip" };
-  if (s.stage === "send") return { label: "Send the lab dip", duty: "lab", start: null };
+  if (s.stage === "send") return { label: "Send the lab dip", duty: "lab", start: "send" };
   if (s.stage === "answer") return { label: "Record the answer", duty: "lab", start: null };
   return s.stage === "report" ? { label: "Send the results", duty: "sample_in", start: null } : null;
 }

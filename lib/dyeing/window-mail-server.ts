@@ -10,6 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/mailer";
 import { letterhead } from "@/lib/dyeing/letterhead";
 import { openWindow } from "@/lib/dyeing/customer-window-server";
+import { MAIL_SUBJECT_MAX, MAIL_TEXT_MAX, dipMail } from "@/lib/dyeing/customer-window";
 
 const ADDRESS = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/, MAX_TO = 5, PER_HOUR = 60;
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -49,7 +50,8 @@ export async function tellCustomer(...args: Parameters<typeof mailWindow>): Prom
   }
 }
 
-export const dipLetter = (colour: string, ref: string | null): Letter => ({
-  subject: from => `Please approve the lab dip for ${colour} · ${from}`, button: "Approve or ask for a change",
-  lines: [`We have sent you the lab dip for ${colour}${ref ? ` (your number ${ref})` : ""}. Please check the colour on the lab dip itself, then tell us on your page if we may dye to it.`, "We dye only after you approve."],
-});
+/** The words of the person sending it, else our own. */
+export function dipLetter(colour: string, ref: string | null, own: { subject?: unknown; message?: unknown } = {}): Letter {
+  const usual = dipMail(colour, ref, [], false), subject = String(own.subject ?? "").replace(/\s+/g, " ").trim().slice(0, MAIL_SUBJECT_MAX) || usual.subject, message = String(own.message ?? "").trim().slice(0, MAIL_TEXT_MAX) || usual.message;
+  return { subject: from => `${subject} · ${from}`, button: "Approve or ask for a change", lines: message.split(/\n\s*\n/) };
+}
