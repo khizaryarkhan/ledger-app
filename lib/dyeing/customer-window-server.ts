@@ -163,6 +163,9 @@ function groupDips(rows: Awaited<ReturnType<typeof waitingDips>>) {
   });
 }
 
+/** Colours this customer still has to answer, counted as their page counts them. */
+export const coloursToAnswer = async (orgId: string, partyId: string): Promise<number> => groupDips(await waitingDips(orgId, partyId)).filter(d => !d.options.some(o => o.reply)).length;
+
 /** Keep the customer's answer. One statement checks that the dip is theirs, was sent and is still open, and writes. */
 export async function answerFromWindow(key: WindowKey, raw: unknown): Promise<{ saved: true; reply: WindowReply; sampleId: string }> {
   const got = readReply(raw);

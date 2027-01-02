@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { colourStep, dipMail, expected, latestDate, readReply, replyText, stepOf, stepText, withApproval } from "@/lib/dyeing/customer-window";
+import { colourStep, dipMail, expected, waitingText, latestDate, readReply, replyText, stepOf, stepText, withApproval } from "@/lib/dyeing/customer-window";
 import { readAuthor, readMessage } from "@/lib/dyeing/customer-messages";
 import { JOB_STAGES } from "@/lib/dyeing/job-flow";
 import { withoutPrivateLinks } from "@/lib/sentry-scrub";
@@ -119,6 +119,12 @@ describe("the private link", () => {
 });
 
 describe("the email about a lab dip", () => {
+  it("says how much waits only when the email does not say it already", () => {
+    expect([0, 1].map(n => waitingText(n, true))).toEqual(["", ""]);
+    expect(waitingText(3, true)).toBe("3 colours wait for your approval on your page, this one included.");
+    expect([0, 1, 2].map(n => waitingText(n, false))).toEqual(["", "1 colour waits for your approval on your page.", "2 colours wait for your approval on your page."]);
+  });
+  it("says the link stays the same", () => expect(src("lib/dyeing/window-mail-server.ts")).toMatch(/the same link each time[\s\S]*Anyone with/));
   it("names the colour and the customer's own number, and asks for the approval", () => {
     const m = dipMail("Dress Blues", "150", ["Round 1, option A"], false);
     expect(m.subject).toBe("Please approve the lab dip for Dress Blues");

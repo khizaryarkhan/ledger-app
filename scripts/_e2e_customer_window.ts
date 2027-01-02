@@ -108,9 +108,12 @@ async function main() {
     await db.delete(S.testReports).where(eq(S.testReports.id, failedAgain));
 
     // Answers
+    const toAnswer = async () => (await W.windowView(key)).dips.filter(d => !d.options.some(o => o.reply)).length, waited = await toAnswer();
+    check("an email counts what waits as the page does, for this customer only", waited > 0 && (await W.coloursToAnswer(key.orgId, key.partyId)) === waited && (await W.coloursToAnswer(key.orgId, "00000000-0000-4000-8000-000000000000")) === 0);
     const say = (dipId: string, more: object = {}) => W.answerFromWindow(key, { dipId, decision: "Approved", saidBy: "Ali", ...more });
     check("another customer's dip, or one not sent, cannot be answered", /no longer waits/.test(await refused(say(foreign))) && /no longer waits/.test(await refused(say(unsent))));
     await say(a); await say(b, { note: "Go ahead" });
+    check("an answered colour is no longer counted", (await W.coloursToAnswer(key.orgId, key.partyId)) === (await toAnswer()) && (await toAnswer()) < waited);
     const after = (await W.windowView(key)).dips[0].options;
     check("a second yes replaces the first", after.filter(o => o.reply?.decision === "Approved").length === 1 && after.find(o => o.id === b)?.reply?.saidBy === "Ali");
     const [d2] = await db.select().from(S.labDips).where(eq(S.labDips.id, b)), before = (await O.customerOrders(orgId, mine))[0].colours[0].labDip;

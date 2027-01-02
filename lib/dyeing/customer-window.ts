@@ -72,6 +72,12 @@ export function replyText(r: { decision: string; saidBy: string; reason: string 
 
 export const WINDOW_DAYS = 180;
 
+/** How much waits on their page, when an email does not already say it: `named` = the colour this email is about is one of them. */
+export function waitingText(colours: number, named: boolean): string {
+  if (colours <= (named ? 1 : 0)) return "";
+  return `${colours} ${colours === 1 ? "colour waits" : "colours wait"} for your approval on your page${named ? ", this one included" : ""}.`;
+}
+
 export const MAIL_SUBJECT_MAX = 150, MAIL_TEXT_MAX = 2000;
 /** What we first write to a customer about a lab dip that is on its way, or still waits for them. The person sending it may change every word. */
 export function dipMail(colour: string, ref: string | null, options: string[], again: boolean): { subject: string; message: string } {

@@ -55,7 +55,7 @@ export function AnswerCard({ token, dip, onSaved }: { token: string; dip: Dip; o
             {o.reply && !here && <p className="cw-said">{SAID[o.reply.decision]} this{o.reply.reason ? `: ${DIP_REASONS[o.reply.reason]?.toLowerCase()}` : ""}. {o.reply.saidBy}</p>}
             <div className="cw-btns" role="group" aria-label={`Your answer to ${dipName(o)}`}>
               {o.reply && !here ? <button className="cw-btn cw-quiet" onClick={() => open(o, o.reply!.decision as DipDecision)}>Change my answer</button> : (
-                (["Approved", "Adjust", "Rejected"] as const).map(d => <button key={d} className={`cw-btn ${here === d ? "picked" : ""}`} aria-pressed={here === d} onClick={() => open(o, d)}>{{ Approved: "Approve", Adjust: "Nearly right", Rejected: "Reject" }[d]}</button>)
+                (["Approved", "Adjust", "Rejected"] as const).map(d => <button key={d} className={`cw-btn ${here === d ? "picked" : !here && d === "Approved" ? "go" : ""}`} aria-pressed={here === d} onClick={() => open(o, d)}>{{ Approved: "Approve", Adjust: "Nearly right", Rejected: "Reject" }[d]}</button>)
               )}
             </div>
             {here && (

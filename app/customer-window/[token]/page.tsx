@@ -17,7 +17,7 @@ import type { ChatMessage } from "@/lib/dyeing/customer-messages";
 import type { WindowView } from "@/lib/dyeing/customer-window-server";
 
 type Order = WindowView["orders"][number];
-type Talk = { token: string; all: ChatMessage[]; onSent: () => Promise<void> };
+type Talk = { token: string; all: ChatMessage[]; /** A lab dip waits for their answer. */ waiting: boolean; onSent: () => Promise<void> };
 const MESSAGES_EVERY_MS = 30_000;
 
 export default function CustomerWindowPage() {
@@ -52,10 +52,10 @@ export default function CustomerWindowPage() {
 
   const done = (o: Order) => o.colours.length > 0 && o.colours.every(c => c.step === "delivered");
   const open = view.orders.filter(o => !done(o)), finished = view.orders.filter(done);
-  const talk: Talk = { token, all, onSent: loadMessages };
   // An order that has left the page keeps its conversation here.
   const gone = [...new Set(all.map(m => m.orderId).filter((id): id is string => !!id && !view.orders.some(o => o.id === id)))];
   const toAnswer = view.dips.filter(d => !d.options.some(o => o.reply)).length;
+  const talk: Talk = { token, all, waiting: toAnswer > 0, onSent: loadMessages };
   return (
     <div className="cw">
       {css}
@@ -75,9 +75,9 @@ export default function CustomerWindowPage() {
           {view.dips.map(d => <AnswerCard key={d.id} token={token} dip={d} onSaved={load} />)}
         </section>
 
-        <section>
+        {/* A part of the page with nothing in it is left out: what there is to do must not be one heading among empty ones. */}
+        {(open.length > 0 || view.loose.length > 0) && <section>
           <h2>Your orders</h2>
-          {!open.length && !view.loose.length && <p className="cw-empty">Nothing is in work right now.</p>}
           {open.map(o => <OrderCard key={o.id} o={o} talk={talk} />)}
           {view.loose.length > 0 && (
             <article className="cw-card">
@@ -90,20 +90,16 @@ export default function CustomerWindowPage() {
               ))}
             </article>
           )}
-        </section>
+        </section>}
 
-        <section>
-          <h2>Write to us</h2>
-          <p className="cw-sub">About one order, please write under that order.</p>
-          <article className="cw-card">
-            <Chat {...talk} orderId={null} title="Ask about anything else" />
-            {gone.map(id => <Chat key={id} {...talk} orderId={id} title="An earlier order" />)}
-          </article>
+        <section className="cw-write">
+          <Chat {...talk} orderId={null} title="Write to us" button hint={open.length ? "About one order, please write under that order." : undefined} />
+          {gone.map(id => <Chat key={id} {...talk} orderId={id} title="An earlier order" button />)}
         </section>
 
         {finished.length > 0 && <details className="cw-fold"><summary>Delivered orders ({finished.length})</summary>{finished.map(o => <OrderCard key={o.id} o={o} talk={talk} />)}</details>}
-        <Papers title="Delivery papers" empty="Nothing has been delivered yet." rows={view.deliveries.map(d => ({ id: d.id, main: d.no ?? "Delivery", sub: `${formatDateShort(d.on)} · ${fmt.weight(d.qty)} ${d.uom ?? ""}`, href: `/customer-window/${token}/paper/delivery/${d.id}` }))} />
-        <Papers title="Test reports" empty="A report appears here once your goods have passed." rows={view.reports.map(r => ({ id: r.id, main: `${r.no} · ${r.shade}`, sub: `${formatDateShort(r.on)} · Lot ${r.lot} · Passed`, href: `/customer-window/${token}/paper/report/${r.id}` }))} />
+        <Papers title="Delivery papers" rows={view.deliveries.map(d => ({ id: d.id, main: d.no ?? "Delivery", sub: `${formatDateShort(d.on)} · ${fmt.weight(d.qty)} ${d.uom ?? ""}`, href: `/customer-window/${token}/paper/delivery/${d.id}` }))} />
+        <Papers title="Test reports" rows={view.reports.map(r => ({ id: r.id, main: `${r.no} · ${r.shade}`, sub: `${formatDateShort(r.on)} · Lot ${r.lot} · Passed`, href: `/customer-window/${token}/paper/report/${r.id}` }))} />
         {view.approved.length > 0 && (
           <details className="cw-fold"><summary>Colours you approved ({view.approved.length})</summary>
             <div className="cw-card">{view.approved.map(a => (
@@ -164,12 +160,13 @@ function Track({ step, dip, colourOk }: { step: WindowStep; dip: DipState; colou
   );
 }
 
-function Papers({ title, rows, empty }: { title: string; empty: string; rows: { id: string; main: string; sub: string; href: string }[] }) {
+function Papers({ title, rows }: { title: string; rows: { id: string; main: string; sub: string; href: string }[] }) {
+  if (!rows.length) return null;
   return (
     <details className="cw-fold"><summary>{title} ({rows.length})</summary>
-      {rows.length ? <div className="cw-card">{rows.map(r => (
+      <div className="cw-card">{rows.map(r => (
         <a key={r.id} className="cw-row cw-line" href={r.href} target="_blank" rel="noopener noreferrer"><div className="cw-grow"><p className="cw-shade">{r.main}</p><p className="cw-sub">{r.sub}</p></div><span className="cw-open">Open</span></a>
-      ))}</div> : <p className="cw-sub">{empty}</p>}
+      ))}</div>
     </details>
   );
 }

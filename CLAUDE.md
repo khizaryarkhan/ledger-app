@@ -7480,6 +7480,7 @@ Found by doing all 13 dye house jobs on MSQ: nobody had a screen showing *their*
 
 - A private page per dyeing customer at `/customer-window/[token]`, no login. Rules pure in `lib/dyeing/customer-window.ts`, everything else in `customer-window-server.ts`.
 - **Every field that leaves is listed by hand** in `windowView` / `windowPaper`, and every query takes the organisation AND customer from the window, never from the request. Never spread a row or reuse a staff response there. Never shown: formulas, prices, machines, notes, failed or conceded reports, other customers.
+- **One link per customer, the same in every email** (it changes only when it ran out, was renewed or closed), and an email says how much waits there (`waitingText`). A part of the page with nothing in it is not drawn.
 - **A customer's answer (`lab_dip_replies`) changes nothing until the lab saves it.** The answer form sends `replyAt`; a reply changed since is refused. A pre-filled form takes the customer's name only when it records the same decision.
 - The token is looked up by SHA-256 and kept encrypted. GET about a window never returns the address; only opening it (POST) does, because rep, view-only and "Sign in as" logins can GET. An expired window always gets a new address. AI connections are blocked from both route trees.
 - Private links are scrubbed from Sentry (`lib/sentry-scrub.ts`): add a new keyed path there.
