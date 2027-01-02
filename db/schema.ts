@@ -2675,6 +2675,24 @@ export const labDips = pgTable("lab_dips", {
   orgIdx:  index("lab_dips_org_idx").on(t.orgId, t.decision),
 }));
 
+// 0203: the colour file as it came, with the one sample, lab dip or colour its reading was taken from (a CHECK in the migration). lib/dyeing/colour-files-server.ts
+export const colourFiles = pgTable("colour_files", {
+  id:        uuid("id").defaultRandom().primaryKey(),
+  orgId:     uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  sampleId:  uuid("sample_id").references(() => dyeSamples.id, { onDelete: "cascade" }),
+  dipId:     uuid("dip_id").references(() => labDips.id, { onDelete: "cascade" }),
+  shadeId:   uuid("shade_id").references(() => shades.id, { onDelete: "cascade" }),
+  fileName:  varchar("file_name", { length: 255 }).notNull(),
+  content:   text("content").notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  sampleUq: uniqueIndex("colour_files_sample_unique").on(t.sampleId),
+  dipUq:    uniqueIndex("colour_files_dip_unique").on(t.dipId),
+  shadeUq:  uniqueIndex("colour_files_shade_unique").on(t.shadeId),
+  orgIdx:   index("colour_files_org_idx").on(t.orgId),
+}));
+
 // 0187: what the lab found, of one sample or one received lot (never both). Never edited: a new test is a new revision.
 export const fabricTests = pgTable("fabric_tests", {
   id:         uuid("id").defaultRandom().primaryKey(),

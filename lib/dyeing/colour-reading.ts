@@ -6,13 +6,14 @@
  * Checked against the X, Y, Z a Datacolor SF600 wrote in its own files (tests/colour-reading.test.ts).
  */
 
+import { infoOf, type FileInfo } from "@/lib/dyeing/qtx-file";
 import type { COLOURS, Depth } from "@/lib/dyeing/shades";
 
-export type Reading = { kind: "standard" | "sample"; name: string; standardName: string | null; viewing: string | null; r: number[] };
+export type Reading = { kind: "standard" | "sample"; name: string; standardName: string | null; viewing: string | null; r: number[]; info: FileInfo };
 export type Lab = { L: number; a: number; b: number };
 export type ColourDiff = { de: number; dL: number; da: number; db: number; dC: number; dH: number };
 /** What is kept with a lab dip. `r` is reflectance in % at 360, 370 ... 780 nm. */
-export type DipReading = { standard: string; sample: string; viewing: string | null; sameSetup: boolean; diff: ColourDiff; standardLab: Lab; sampleLab: Lab; standardR: number[]; sampleR: number[] };
+export type DipReading = { standard: string; sample: string; viewing: string | null; sameSetup: boolean; diff: ColourDiff; standardLab: Lab; sampleLab: Lab; standardR: number[]; sampleR: number[]; /** 0203. Not on readings kept before it. */ standardInfo?: FileInfo; sampleInfo?: FileInfo };
 
 const FROM = 360, STEP = 10, COUNT = 43;
 // CIE 1964 observer and CIE D65, every 10 nm from 360 to 780.
@@ -80,7 +81,7 @@ export function readQtx(text: string): { readings: Reading[]; skipped: string[] 
     if (!(step >= 1 && step <= 20) || !(low >= 300 && low <= 400) || !(high >= 700 && high <= 1100) || r.some(v => !(v >= 0 && v <= 200)) || (get(`${p}_REFLPOINTS`) && Number(get(`${p}_REFLPOINTS`)) !== r.length)) {
       skipped.push(`${name}: its curve is not a complete one from 400 to 700 nm`); continue;
     }
-    readings.push({ kind: p === "STD" ? "standard" : "sample", name, standardName: p === "BAT" ? get("STD_NAME").slice(0, 120) || null : null, viewing, r: onSteps(r, low, step) });
+    readings.push({ kind: p === "STD" ? "standard" : "sample", name, standardName: p === "BAT" ? get("STD_NAME").slice(0, 120) || null : null, viewing, r: onSteps(r, low, step), info: infoOf(field => get(`${p}_${field}`)) });
   }
   return { readings, skipped };
 }
@@ -95,15 +96,15 @@ export function compare(readings: Reading[], standard: number, sample: number): 
   const a = labOf(s.r), b = labOf(p.r);
   return {
     standard: s.name, sample: p.name, viewing: p.viewing, sameSetup: (s.viewing ?? "").toLowerCase() === (p.viewing ?? "").toLowerCase(),
-    diff: roundAll(cmcDiff(a, b), 2), standardLab: roundAll(a, 2), sampleLab: roundAll(b, 2), standardR: s.r.map(v => round(v, 4)), sampleR: p.r.map(v => round(v, 4)),
+    diff: roundAll(cmcDiff(a, b), 2), standardLab: roundAll(a, 2), sampleLab: roundAll(b, 2), standardR: s.r.map(v => round(v, 4)), sampleR: p.r.map(v => round(v, 4)), standardInfo: s.info, sampleInfo: p.info,
   };
 }
 
 /** The reading of the colour a customer asks for, kept with its sample before anything is dyed. */
-export type SwatchReading = { name: string; viewing: string | null; lab: Lab; r: number[] };
+export type SwatchReading = { name: string; viewing: string | null; lab: Lab; r: number[]; /** 0203. Not on readings kept before it. */ info?: FileInfo };
 export function swatchOf(readings: Reading[], at: number): SwatchReading | null {
   const x = readings[at];
-  return x ? { name: x.name, viewing: x.viewing, lab: roundAll(labOf(x.r), 2), r: x.r.map(v => round(v, 4)) } : null;
+  return x ? { name: x.name, viewing: x.viewing, lab: roundAll(labOf(x.r), 2), r: x.r.map(v => round(v, 4)), info: x.info } : null;
 }
 /** The one reading a file of a swatch most likely means: its first standard, else its first reading. */
 export const likelySwatch = (readings: Reading[]) => Math.max(readings.findIndex(r => r.kind === "standard"), readings.length ? 0 : -1);

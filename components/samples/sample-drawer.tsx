@@ -110,7 +110,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
   async function save(tag = false) {
     if (!f.partyId) return setErr("Choose the customer.");
     if (qtx && !testing && !pick) return setErr("Choose the QTX file, or untick it.");
-    const reading = pick && qtx && !testing ? { text: pick.text, reading: pick.at } : null;
+    const reading = pick && qtx && !testing ? { text: pick.text, reading: pick.at, fileName: pick.fileName } : null;
     const read = readSample({ ...f, hasReading: !!reading || !!sample?.swatchReading });
     if ("error" in read) return setErr(read.error);
     const light = weightProblem(read.sample, sample);
@@ -185,7 +185,7 @@ export function SampleDrawer({ sample, cutting, top, onClose, onDone }: { sample
                   <ToleranceField value={f.tolerance} onChange={tolerance => setOwn({ tolerance })} />
                 </div>
                 {qtx && <SwatchFile onPick={p => { setErr(null); setPick(p); }} hint="Exported from the spectrophotometer, or sent by the buyer" />}
-                {qtx && pick && <ReadingNote read={{ ...pick.swatch, ...suggestFrom(pick.swatch) }} wanted={shades.find(x => x.id === f.shadeId)} />}
+                {qtx && pick && <ReadingNote text={pick.text} read={{ ...pick.swatch, ...suggestFrom(pick.swatch) }} wanted={shades.find(x => x.id === f.shadeId)} />}
                 {f.hasStandard && <div className="grid grid-cols-2 gap-3 items-end"><Field label="Where the swatch is kept">{text("standardPlace")}</Field><div className="pb-2"><Tick checked={f.returnSwatch} onChange={v => set({ returnSwatch: v })}>Return the swatch to the customer</Tick></div></div>}
               </div>
             </Section>

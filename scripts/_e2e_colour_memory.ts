@@ -87,7 +87,15 @@ async function main() {
     check("a file with no reading is refused", /Choose the reading/.test(await refused(X.saveSwatchReading(orgId, id, { text: "x", reading: 0 }))));
     check("another organisation cannot save one", /not open/.test(await refused(X.saveSwatchReading(other.id, id, { text: std("S", wanted), reading: 0 }))));
     await X.saveSwatchReading(orgId, id, { text: std("Buyer swatch", wanted), reading: 0 });
+    const Q = await import("../lib/dyeing/colour-files-server"), sent = std("Buyer swatch", wanted);
+    await X.saveSwatchReading(orgId, id, { text: sent + "MILL_LOT=77\r\n\u0000", reading: 0, fileName: "buyer.qtx" });
+    const f1 = await Q.colourFile(orgId, "sample", id);
+    check("the whole file is kept as it came, with its name", f1?.name === "buyer.qtx" && f1.content === sent + "MILL_LOT=77\r\n" && (await X.sampleDetail(orgId, id)).colourFile === "buyer.qtx");
+    await X.saveSwatchReading(orgId, id, { text: sent, reading: 0, fileName: "second.qtx" });
+    check("a new file takes its place", (await Q.colourFile(orgId, "sample", id))?.name === "second.qtx" && (await Q.fileNames(orgId, "sample", [id])).size === 1);
+    check("another organisation cannot have it", (await Q.colourFile(other.id, "sample", id)) === null);
     await X.saveSwatchReading(orgId, id, { remove: true });
+    check("removing the reading removes the file", (await Q.colourFile(orgId, "sample", id)) === null);
     check("a wrong file can be taken away", (await X.sampleDetail(orgId, id)).swatchReading === null);
     await X.saveSwatchReading(orgId, id, { text: std("Buyer swatch", wanted), reading: 0 });
     const d = await X.sampleDetail(orgId, id);

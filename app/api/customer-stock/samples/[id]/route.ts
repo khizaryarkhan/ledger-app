@@ -31,10 +31,10 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 export async function PUT(req: Request, { params }: Ctx) {
-  const { error, orgId } = await gate(true);
+  const { error, orgId, actor } = await gate(true);
   if (error) return error;
   const body = await readJson(req);
-  return run("change sample", () => updateSample(orgId, params.id, body));
+  return run("change sample", () => updateSample(orgId, params.id, body, actor));
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {

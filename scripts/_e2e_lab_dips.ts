@@ -120,6 +120,8 @@ async function main() {
     await L.saveDipReading(orgId, d1.id, { text: qtx, standard: 0, sample: 1 });
     const read = (await L.dipsOf(orgId, eq(S.labDips.id, d1.id)))[0].reading;
     check("a colour reading is kept with its dip", read?.standard === "Swatch" && read.diff.de > 0 && !("sampleR" in read), String(read?.diff.de));
+    const Q = await import("../lib/dyeing/colour-files-server");
+    check("the file is kept with the dip, and only for this organisation", (await Q.colourFile(orgId, "dip", d1.id))?.content === qtx && (await Q.colourFile(other.id, "dip", d1.id)) === null);
     check("another organisation cannot write one", /not found/.test(await refused(L.saveDipReading(other.id, d1.id, { text: qtx, standard: 0, sample: 1 }))));
     check("a file with no reading is refused", /Choose the standard/.test(await refused(L.saveDipReading(orgId, d1.id, { text: "nothing", standard: 0, sample: 1 }))));
 

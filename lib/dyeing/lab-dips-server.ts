@@ -15,6 +15,7 @@ import {
 import { nextDocNumber } from "@/lib/accounting/numbering";
 import { LedgerValidationError } from "@/lib/ledger";
 import { checkItems } from "@/lib/formulas/formula-server";
+import { fileNames, keepFile } from "@/lib/dyeing/colour-files-server";
 import { isCalendarDay } from "@/lib/dyeing/job-card";
 import { ordersOfLots } from "@/lib/dyeing/order-links";
 import { readPhoto, removeOldPhoto } from "@/lib/dyeing/receipt-photo-server";
@@ -52,7 +53,9 @@ export async function dipsOf(orgId: string, where: SQL | undefined) {
   const rows = await db.select({ d: labDips, formulaCode: formulas.code, formulaVersion: formulas.version, approvalNo: colourApprovals.approvalNo, r: labDipReplies }).from(labDips)
     .leftJoin(formulas, eq(formulas.id, labDips.formulaId)).leftJoin(colourApprovals, eq(colourApprovals.id, labDips.approvalId)).leftJoin(labDipReplies, eq(labDipReplies.dipId, labDips.id))
     .where(and(eq(labDips.orgId, orgId), where)).orderBy(desc(labDips.round), asc(labDips.option));
+  const files = await fileNames(orgId, "dip", rows.filter(x => x.d.reading).map(x => x.d.id));
   return rows.map(({ d, formulaCode, formulaVersion, approvalNo, r }) => ({
+    colourFile: files.get(d.id) ?? null,
     id: d.id, sampleId: d.sampleId, round: d.round, option: d.option, recipe: d.recipe as LabRecipe, swatchPlace: d.swatchPlace, note: d.note, sentDate: d.sentDate,
     decision: d.decision, decidedOn: d.decidedOn, saidBy: d.saidBy, reason: d.reason, answerNote: d.answerNote, reading: readingOf(d.reading), photoName: d.photoName,
     formula: formulaCode ? `${formulaCode} v${formulaVersion}` : null, approvalNo,
@@ -356,13 +359,13 @@ export async function dipPhoto(orgId: string, id: string) {
   return row ?? null;
 }
 /** The file is read again here: what is kept is what it says, not what a browser says it says. */
-export async function saveDipReading(orgId: string, id: string, raw: Raw) {
+export async function saveDipReading(orgId: string, id: string, raw: Raw, actorId: string | null = null) {
   const text = raw?.text;
   if (typeof text !== "string" || !text.trim()) return fail("Choose the file from the spectrophotometer.");
   if (text.length > QTX_MAX) fail("This file is too big. Export only the readings you need.");
   const reading = compare(readQtx(text).readings, Number(raw?.standard), Number(raw?.sample));
   if (!reading) return fail("Choose the standard and the lab dip's reading.");
-  const done = isUuid(id) ? await db.update(labDips).set({ reading }).where(and(eq(labDips.orgId, orgId), eq(labDips.id, id))).returning({ id: labDips.id }) : [];
+  const [done] = isUuid(id) ? await db.batch([db.update(labDips).set({ reading }).where(and(eq(labDips.orgId, orgId), eq(labDips.id, id))).returning({ id: labDips.id }), keepFile(orgId, "dip", id, text, raw?.fileName, actorId)]) : [[]];
   if (!done.length) fail("Lab dip not found.");
   return { id, de: reading.diff.de };
 }

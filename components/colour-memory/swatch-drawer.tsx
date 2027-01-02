@@ -15,7 +15,7 @@ export function SwatchDrawer({ sample, onClose, onDone }: { sample: { id: string
   async function save() {
     if (!pick) return setErr("Choose the file first.");
     setSaving(true); setErr(null);
-    const res = await fetch(`/api/customer-stock/samples/${sample.id}/reading`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: pick.text, reading: pick.at }) }).catch(() => null);
+    const res = await fetch(`/api/customer-stock/samples/${sample.id}/reading`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: pick.text, reading: pick.at, fileName: pick.fileName }) }).catch(() => null);
     const d = await res?.json().catch(() => null);
     setSaving(false);
     if (!res?.ok) return setErr(d?.error || "Could not save the reading.");
@@ -26,7 +26,7 @@ export function SwatchDrawer({ sample, onClose, onDone }: { sample: { id: string
       footer={<DrawerFooter saving={saving} onClose={onClose} onSave={save} saveLabel="Save reading" saveDisabled={!pick} err={err} />}>
       <div className="space-y-4">
         <SwatchFile onPick={setPick} hint="Measure the customer's swatch and export it as QTX." />
-        {pick && <ReadingNote read={{ ...pick.swatch, ...suggestFrom(pick.swatch) }} wanted={{ name: sample.colour, colour: sample.colourFamily }} />}
+        {pick && <ReadingNote text={pick.text} read={{ ...pick.swatch, ...suggestFrom(pick.swatch) }} wanted={{ name: sample.colour, colour: sample.colourFamily }} />}
         <p className={t.secondary}>It is compared with every colour you have dyed. The customer still approves on the swatch.</p>
       </div>
     </Drawer>

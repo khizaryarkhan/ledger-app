@@ -60,7 +60,7 @@ export function ShadesDrawer({ partyId: given, onClose, onCreated }: { partyId?:
     if ("error" in read) return setErr(read.error);
     setSaving(true); setErr(null); setDone("");
     try {
-      const d = await post("/api/customer-stock/shades", { partyId, ...read.shade, confirmSimilar, ...(file.pick ? { qtx: { text: file.pick.text, reading: file.pick.at } } : {}) });
+      const d = await post("/api/customer-stock/shades", { partyId, ...read.shade, confirmSimilar, ...(file.pick ? { qtx: { text: file.pick.text, reading: file.pick.at, fileName: file.pick.fileName } } : {}) });
       if (!d.shade) {
         setSaving(false);
         const why = d.same?.length ? `This customer already has that number as ${d.same.join(" and ")}.` : `Did you mean ${d.similar.join(" or ")}?`;

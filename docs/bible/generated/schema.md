@@ -687,6 +687,23 @@ Every fabric a live approval covers, its main one included. A shade is approved 
 - fk formula_id → formulas.id
 - unique indexes: colour_approvals_no_unique, colour_approvals_card_unique
 
+### colour_files
+0203: the colour file as it came, with the one sample, lab dip or colour its reading was taken from (a CHECK in the migration). lib/dyeing/colour-files-server.ts
+- id: uuid pk NN
+- org_id: uuid NN
+- sample_id: uuid
+- dip_id: uuid
+- shade_id: uuid
+- file_name: varchar(255) NN
+- content: text NN
+- created_by: uuid
+- created_at: timestamp NN
+- fk org_id → organisations.id
+- fk sample_id → dye_samples.id
+- fk dip_id → lab_dips.id
+- fk shade_id → shades.id
+- unique indexes: colour_files_sample_unique, colour_files_dip_unique, colour_files_shade_unique
+
 ### communications
 COMMUNICATIONS (emails + notes)
 - id: uuid pk NN

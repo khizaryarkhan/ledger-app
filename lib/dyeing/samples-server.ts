@@ -7,6 +7,7 @@
  */
 
 import { db } from "@/db";
+import { randomUUID } from "crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { apItems, dyeSamples, fabricTests, inventoryLots, inventoryMovements, labDipReplies, labDips, lotReceiving, lotRelots, parties, reworkLines, shades } from "@/db/schema";
@@ -18,6 +19,7 @@ import { listsFor } from "@/lib/dyeing/material-spec-server";
 import { readPhoto, removeOldPhoto } from "@/lib/dyeing/receipt-photo-server";
 import { openOrderLines } from "@/lib/dyeing/orders-server";
 import { orderLinesById } from "@/lib/dyeing/order-links";
+import { dropFile, fileNames, keepFile } from "@/lib/dyeing/colour-files-server";
 import { dipsOf } from "@/lib/dyeing/lab-dips-server";
 import { colourRef } from "@/lib/dyeing/shades";
 import { QTX_MAX, readQtx, readingIn, suggestFrom, swatchOf, type SwatchReading } from "@/lib/dyeing/colour-reading";
@@ -35,7 +37,7 @@ const code = (e: any) => e?.code ?? e?.cause?.code;
 
 const SAMPLE_LIMIT = 1000;
 /** The reading. Its curve only for one sample: a list has no use for it. */
-const swatchFigures = (raw: unknown, curve = false) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab, ...suggestFrom(x), r: curve ? x.r : undefined } : null; };
+const swatchFigures = (raw: unknown, curve = false) => { const x = raw as SwatchReading | null; return x ? { name: x.name, viewing: x.viewing, lab: x.lab, ...suggestFrom(x), info: x.info, r: curve ? x.r : undefined } : null; };
 
 async function read(orgId: string, by: { id?: string; open?: boolean } = {}) {
   const received = alias(apItems, "received_item");
@@ -85,9 +87,9 @@ export type TestRow = Awaited<ReturnType<typeof testsOf>>[number];
 export async function sampleDetail(orgId: string, id: string) {
   const [row] = isUuid(id) ? await read(orgId, { id }) : [];
   if (!row) return fail("Sample not found.");
-  const [history, labDipRows] = await Promise.all([testsOf(orgId, eq(fabricTests.sampleId, id)), dipsOf(orgId, eq(labDips.sampleId, id))]);
+  const [history, labDipRows, files] = await Promise.all([testsOf(orgId, eq(fabricTests.sampleId, id)), dipsOf(orgId, eq(labDips.sampleId, id)), fileNames(orgId, "sample", [id])]);
   const [again] = row.repeatOfId ? await db.select({ no: dyeSamples.sampleNo }).from(dyeSamples).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, row.repeatOfId))).limit(1) : [];
-  return { ...row, repeatOfNo: again?.no ?? null, history, labDips: labDipRows };
+  return { ...row, repeatOfNo: again?.no ?? null, history, labDips: labDipRows, colourFile: files.get(id) ?? null };
 }
 
 // ── samples ──
@@ -121,6 +123,7 @@ async function checkRepeat(orgId: string, partyId: string, repeatOfId: string | 
   const [r] = await db.select({ id: dyeSamples.id }).from(dyeSamples).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, repeatOfId), eq(dyeSamples.partyId, partyId))).limit(1);
   if (!r || r.id === self) fail("Choose the earlier sample from this customer's list.");
 }
+const qtxOf = (raw: SampleInput) => raw?.qtx as { text: string; fileName?: unknown };
 /** A spectrophotometer file that came with the sample, read here so that what is kept is what the file says. */
 function readingOf(raw: SampleInput): SwatchReading | null {
   const got = raw?.kind === "test" ? null : readingIn(raw?.qtx as Parameters<typeof readingIn>[0]);
@@ -144,13 +147,14 @@ export async function createSample(orgId: string, raw: SampleInput, actorId: str
   const partyId = await requireExporter(orgId, raw?.partyId);
   await Promise.all([checkLinks(orgId, partyId, s.shadeId, s.itemId), checkRepeat(orgId, partyId, s.repeatOfId)]);
   const sampleNo = await nextDocNumber(orgId, "DyeSample");
-  const [row] = await db.insert(dyeSamples).values({ orgId, sampleNo, partyId, ...s, ...kept(s), reading, receivedItemId: s.itemId, createdBy: actorId })
-    .returning({ id: dyeSamples.id });
-  return { id: row.id, sampleNo };
+  const id = randomUUID();
+  const add = db.insert(dyeSamples).values({ id, orgId, sampleNo, partyId, ...s, ...kept(s), reading, receivedItemId: s.itemId, createdBy: actorId });
+  if (reading) await db.batch([add, keepFile(orgId, "sample", id, qtxOf(raw).text, qtxOf(raw).fileName, actorId)]); else await add;
+  return { id, sampleNo };
 }
 
 /** Change an open sample. Its customer never changes, and once it has been tested only a new test may say what fabric it is. */
-export async function updateSample(orgId: string, id: string, raw: SampleInput) {
+export async function updateSample(orgId: string, id: string, raw: SampleInput, actorId: string | null = null) {
   const was = await sampleDetail(orgId, id);
   if (was.status !== "Open") fail(`${was.sampleNo} is ${was.status.toLowerCase()}. Reopen it to change it.`);
   const reading = readingOf(raw), got = readSample({ ...raw, hasReading: !!reading || !!was.swatchReading });
@@ -164,11 +168,12 @@ export async function updateSample(orgId: string, id: string, raw: SampleInput) 
   const { itemId, ...rest } = s;
   // The fabric is written only while no test exists, checked in the statement itself: a test saved meanwhile is never overwritten.
   const untested = sql`not exists (select 1 from fabric_tests t where t.sample_id = ${id})`;
-  const done = await db.update(dyeSamples).set({
+  const change = db.update(dyeSamples).set({
     ...rest, ...kept(s), ...(reading ? { reading } : {}), updatedAt: new Date(),
     itemId: sql`case when ${untested} then ${itemId}::uuid else ${dyeSamples.itemId} end`,
     receivedItemId: sql`case when ${untested} then ${itemId}::uuid else ${dyeSamples.receivedItemId} end`,
   }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"))).returning({ id: dyeSamples.id });
+  const done = reading ? (await db.batch([change, keepFile(orgId, "sample", id, qtxOf(raw).text, qtxOf(raw).fileName, actorId)]))[0] : await change;
   if (!done.length) fail("That sample was just closed by someone else. Reload it.");
   return { id };
 }
@@ -306,19 +311,19 @@ async function removeReading(orgId: string, id: string) {
   const was = await sampleDetail(orgId, id);
   if (was.status !== "Open") fail("That sample is not open.");
   if (!was.shadeId && !was.colourText && !was.hasStandard && !was.repeatOfId) fail("This file is the only thing that says which colour is wanted. Choose the right file, or give the colour first.");
-  await db.update(dyeSamples).set({ reading: null, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open")));
+  await db.batch([db.update(dyeSamples).set({ reading: null, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"))), dropFile(orgId, "sample", id)]);
   return { id, name: null };
 }
 
 /** The colour asked for, read before anything is dyed. The file is read again here: what is kept is what it says, not what a browser says it says. */
-export async function saveSwatchReading(orgId: string, id: string, raw: Record<string, unknown> | null | undefined) {
+export async function saveSwatchReading(orgId: string, id: string, raw: Record<string, unknown> | null | undefined, actorId: string | null = null) {
   if (raw?.remove === true) return removeReading(orgId, id);
   const text = raw?.text;
   if (typeof text !== "string" || !text.trim()) return fail("Choose the file from the spectrophotometer.");
   if (text.length > QTX_MAX) fail("This file is too big. Export only the reading you need.");
   const reading = swatchOf(readQtx(text).readings, Number(raw?.reading));
   if (!reading) return fail("Choose the reading of the customer's swatch.");
-  const done = isUuid(id) ? await db.update(dyeSamples).set({ reading, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"))).returning({ id: dyeSamples.id }) : [];
+  const [done] = isUuid(id) ? await db.batch([db.update(dyeSamples).set({ reading, updatedAt: new Date() }).where(and(eq(dyeSamples.orgId, orgId), eq(dyeSamples.id, id), eq(dyeSamples.status, "Open"))).returning({ id: dyeSamples.id }), keepFile(orgId, "sample", id, text, raw?.fileName, actorId)]) : [[]];
   if (!done.length) fail("That sample is not open.");
   return { id, name: reading.name };
 }

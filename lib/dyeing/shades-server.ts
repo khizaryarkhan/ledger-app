@@ -4,10 +4,12 @@
  */
 
 import { db } from "@/db";
+import { randomUUID } from "crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { parties, shades } from "@/db/schema";
 import { LedgerValidationError } from "@/lib/ledger";
 import { readingIn, type SwatchReading } from "@/lib/dyeing/colour-reading";
+import { fileNames, keepFile } from "@/lib/dyeing/colour-files-server";
 import { readPhoto, removeOldPhoto } from "@/lib/dyeing/receipt-photo-server";
 import { nearShades, parseShadeList, readShade, sameNumber, shadeError, shadeKey, type Shade } from "@/lib/dyeing/shades";
 
@@ -25,7 +27,8 @@ export async function requireExporter(orgId: string, partyId: unknown): Promise<
 export async function listShades(orgId: string, partyId: string) {
   if (!isUuid(partyId)) return [];
   const rows = await db.select().from(shades).where(and(eq(shades.orgId, orgId), eq(shades.partyId, partyId))).orderBy(asc(shades.name));
-  return rows.map(shown);
+  const files = await fileNames(orgId, "shade", rows.filter(r => r.reading).map(r => r.id));
+  return rows.map(r => ({ ...shown(r), colourFile: files.get(r.id) ?? null }));
 }
 /** A colour as a screen may have it: where its photo is stored and the curve of its reading stay on the server. */
 const shown = ({ photoUrl, photoType, reading, ...s }: typeof shades.$inferSelect) => ({ ...s, readingName: (reading as SwatchReading | null)?.name ?? null });
@@ -34,8 +37,9 @@ function fileIn(body: Record<string, unknown>): SwatchReading | null {
   return got && "error" in got ? fail(got.error) : got as SwatchReading | null;
 }
 
-const insert = (orgId: string, partyId: string, s: Shade, actorId: string | null, reading: SwatchReading | null = null) =>
-  db.insert(shades).values({ orgId, partyId, ...s, nameKey: shadeKey(s.name), reading, createdBy: actorId })
+const qtxOf = (body: Record<string, unknown>) => body.qtx as { text: string; fileName?: unknown };
+const insert = (orgId: string, partyId: string, s: Shade, actorId: string | null, reading: SwatchReading | null = null, id: string = randomUUID()) =>
+  db.insert(shades).values({ id, orgId, partyId, ...s, nameKey: shadeKey(s.name), reading, createdBy: actorId })
     .onConflictDoNothing().returning();
 
 /** `similar` (a name close to another) or `same` (a number already on the list) comes back instead of a record until `confirmSimilar` is set. */
@@ -49,21 +53,24 @@ export async function createShade(orgId: string, body: Record<string, unknown>, 
   if (same) fail(`This customer already has a colour called ${same.name}.`);
   const names = (list: { name: string }[]) => list.map(x => x.name), sameNo = names(sameNumber(s, all)), similar = names(nearShades(s.name, all));
   if ((similar.length || sameNo.length) && body.confirmSimilar !== true) return { shade: null, similar, same: sameNo };
-  const [row] = await insert(orgId, partyId, s, actorId, reading);
+  const id = randomUUID(), add = insert(orgId, partyId, s, actorId, reading, id);
+  // A name taken meanwhile adds no colour, and then the file finds nothing to belong to.
+  const [row] = reading ? (await db.batch([add, keepFile(orgId, "shade", id, qtxOf(body).text, qtxOf(body).fileName, actorId)]))[0] : await add;
   if (!row) fail(`This customer already has a colour called ${s.name}.`);
   return { shade: shown(row), similar: [] as string[], same: [] as string[] };
 }
 
 /** Correct a colour, or add what was not known: its card letters, lights, file. Its name and number are its identity and stay. Invoices already made keep what they charged. */
 const MAY_CHANGE = ["colour", "depth", "lightSource", "lightSource2", "fluorescent", "pantoneSuffix"] as const;
-export async function updateShade(orgId: string, id: string, body: Record<string, unknown>) {
+export async function updateShade(orgId: string, id: string, body: Record<string, unknown>, actorId: string | null = null) {
   const [cur] = isUuid(id) ? await db.select().from(shades).where(and(eq(shades.id, id), eq(shades.orgId, orgId))).limit(1) : [];
   if (!cur) return fail("That colour was not found.");
   const s = readShade({ ...cur, ...Object.fromEntries(MAY_CHANGE.filter(k => k in body).map(k => [k, body[k]])) });
   const why = shadeError(s);
   if (why) fail(why);
   const reading = fileIn(body);
-  const [row] = await db.update(shades).set({ ...Object.fromEntries(MAY_CHANGE.map(k => [k, s[k]])), ...(reading ? { reading } : {}) }).where(and(eq(shades.id, id), eq(shades.orgId, orgId))).returning();
+  const change = db.update(shades).set({ ...Object.fromEntries(MAY_CHANGE.map(k => [k, s[k]])), ...(reading ? { reading } : {}) }).where(and(eq(shades.id, id), eq(shades.orgId, orgId))).returning();
+  const [row] = reading ? (await db.batch([change, keepFile(orgId, "shade", id, qtxOf(body).text, qtxOf(body).fileName, actorId)]))[0] : await change;
   return shown(row);
 }
 

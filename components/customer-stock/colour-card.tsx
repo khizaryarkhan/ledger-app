@@ -12,10 +12,12 @@ import { Tick } from "@/components/samples/sample-fields";
 import { uploadColourPhoto } from "@/components/customer-stock/gate-pass-photo";
 import type { SwatchPick } from "@/components/colour-memory/swatch-file";
 import { tell } from "@/lib/dialogs";
+import { textOf } from "@/lib/dyeing/qtx-file";
+import { FileDetails } from "@/components/colour-memory/file-details";
 import { QTX_MAX, likelySwatch, readQtx, suggestFrom, swatchOf } from "@/lib/dyeing/colour-reading";
 import { COLOURS, COLOUR_STANDARDS, DEPTHS, LIGHT_SOURCES, SUFFIXES, SUFFIX_TEXT, colourRef, isNumbered, pantoneTyped, type Shade } from "@/lib/dyeing/shades";
 
-export type ColourRow = Shade & { id: string; photoName?: string | null; readingName?: string | null };
+export type ColourRow = Shade & { id: string; photoName?: string | null; readingName?: string | null; /** Name of the QTX file kept with it. */ colourFile?: string | null };
 export const blankColour = { name: "", colour: "", depth: "", standard: "pantone", number: "", suffix: "", lightSource: "", lightSource2: "", fluorescent: false };
 export type ColourForm = typeof blankColour;
 export type ColourFile = { pick: SwatchPick | null; photo: File | null };
@@ -30,20 +32,20 @@ export const saveColourPhoto = async (s: { id: string; name: string }, photo: Fi
 };
 
 /** One box for both: a reading from the instrument (QTX) and a photo of the swatch. */
-function SwatchBox({ file, onFile, has }: { file: ColourFile; onFile: (f: ColourFile) => void; has?: string | null }) {
+function SwatchBox({ file, onFile, has, kept }: { file: ColourFile; onFile: (f: ColourFile) => void; has?: string | null; kept?: { href: string; name: string } }) {
   const [text, setText] = useState(""), [at, setAt] = useState(-1), [err, setErr] = useState("");
   const readings = useMemo(() => readQtx(text).readings, [text]);
-  const pickAt = (all: string, i: number): SwatchPick | null => { const swatch = swatchOf(readQtx(all).readings, i); return swatch ? { text: all, at: i, swatch } : null; };
+  const pickAt = (all: string, i: number, fileName: string): SwatchPick | null => { const swatch = swatchOf(readQtx(all).readings, i); return swatch ? { text: all, at: i, swatch, fileName } : null; };
   async function open(list: FileList | null) {
     setErr(""); setText(""); setAt(-1);
     const got: ColourFile = { pick: null, photo: null };
     for (const f of [...(list ?? [])]) {
       if (/^image\/|pdf$/.test(f.type)) { got.photo = f; continue; }
       if (f.size > QTX_MAX) { setErr("This file is too big. Export only the reading you need."); continue; }
-      const all = await f.text(), found = readQtx(all).readings;
+      const all = textOf(await f.arrayBuffer()), found = readQtx(all).readings;
       if (!found.length) { setErr(`There is no colour reading in ${f.name}. Choose a QTX file or a photo.`); continue; }
       const i = likelySwatch(found);
-      setText(all); setAt(i); got.pick = pickAt(all, i);
+      setText(all); setAt(i); got.pick = pickAt(all, i, f.name);
     }
     onFile(got);
   }
@@ -54,9 +56,10 @@ function SwatchBox({ file, onFile, has }: { file: ColourFile; onFile: (f: Colour
       </Field>
       {readings.length > 1 && (
         <Field label="Which reading is this colour?" required>
-          <SelectField inset value={String(at)} onChange={e => { const i = Number(e.target.value); setAt(i); onFile({ ...file, pick: pickAt(text, i) }); }}>{readings.map((r, i) => <option key={i} value={i}>{r.name}{r.kind === "standard" ? " (standard)" : ""}</option>)}</SelectField>
+          <SelectField inset value={String(at)} onChange={e => { const i = Number(e.target.value); setAt(i); onFile({ ...file, pick: pickAt(text, i, file.pick?.fileName ?? "") }); }}>{readings.map((r, i) => <option key={i} value={i}>{r.name}{r.kind === "standard" ? " (standard)" : ""}</option>)}</SelectField>
         </Field>
       )}
+      {(file.pick || kept) && <FileDetails key={file.pick?.fileName ?? "kept"} text={file.pick?.text} kept={file.pick ? undefined : kept} />}
     </div>
   );
 }
@@ -107,7 +110,7 @@ export function ColourFields({ form, set, file, onFile, known, onUse, saved }: {
         </p>
       )}
       {!saved && <Field label="Colour name" required className="col-span-2" hint={pantone ? "The name printed on the Pantone card, e.g. Dress Blues" : "The name on the order or swatch, e.g. Midnight Navy"}><input className={controlInset} value={form.name} onChange={e => set({ name: e.target.value })} /></Field>}
-      <SwatchBox file={file} onFile={take} has={saved && [saved.readingName && `Reading on file: ${saved.readingName}`, saved.photoName && "a photo is on file"].filter(Boolean).join(", ")} />
+      <SwatchBox file={file} onFile={take} kept={saved?.colourFile ? { href: `/api/customer-stock/colour-files?shade=${saved.id}`, name: saved.colourFile } : undefined} has={saved && [saved.readingName && `Reading on file: ${saved.readingName}`, saved.photoName && "a photo is on file"].filter(Boolean).join(", ")} />
       <Field label="Judge under" hint="The main light the buyer checks it in">
         <SelectField inset value={form.lightSource} onChange={e => set({ lightSource: e.target.value, ...(e.target.value && e.target.value !== form.lightSource2 ? {} : { lightSource2: "" }) })}>
           <option value="">Not stated</option>{LIGHT_SOURCES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
@@ -142,7 +145,7 @@ export function ChangeColour({ row, onClose, onSaved }: { row: ColourRow; onClos
     setSaving(true); setErr(null);
     const { colour, depth, lightSource, lightSource2, fluorescent, suffix } = form;
     const res = await fetch(`/api/customer-stock/shades/${row.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ colour, depth, lightSource, lightSource2, fluorescent, ...(row.pantoneCode ? { pantoneSuffix: suffix } : {}), ...(file.pick ? { qtx: { text: file.pick.text, reading: file.pick.at } } : {}) }) }).catch(() => null);
+      body: JSON.stringify({ colour, depth, lightSource, lightSource2, fluorescent, ...(row.pantoneCode ? { pantoneSuffix: suffix } : {}), ...(file.pick ? { qtx: { text: file.pick.text, reading: file.pick.at, fileName: file.pick.fileName } } : {}) }) }).catch(() => null);
     const d = await res?.json().catch(() => null);
     if (!res?.ok) { setSaving(false); return setErr(d?.error || "Could not save"); }
     await saveColourPhoto(row, file.photo);

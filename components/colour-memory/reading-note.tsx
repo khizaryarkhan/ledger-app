@@ -5,11 +5,19 @@
 import { useState, type PointerEvent, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { ShadeDot } from "@/components/shade-name";
-import { curvePoints, readingWords, unlikeColour, type SwatchReading, type suggestFrom } from "@/lib/dyeing/colour-reading";
+import { FileDetails } from "@/components/colour-memory/file-details";
+import { formatDateShort } from "@/lib/format";
+import { lightLabel } from "@/lib/dyeing/lights";
+import { machineCheck, machineText } from "@/lib/dyeing/qtx-file";
+import { curvePoints, readingWords, xyzOf, unlikeColour, type SwatchReading, type suggestFrom } from "@/lib/dyeing/colour-reading";
 
-type Read = ReturnType<typeof suggestFrom> & Pick<SwatchReading, "name" | "viewing" | "lab"> & { r?: number[] };
+type Read = ReturnType<typeof suggestFrom> & Pick<SwatchReading, "name" | "viewing" | "lab" | "info"> & { r?: number[] };
 
-export function ReadingNote({ read, wanted }: { read: Read; wanted?: { name: string; colour?: string | null } | null }) {
+export function ReadingNote({ read, wanted, text, kept }: {
+  read: Read; wanted?: { name: string; colour?: string | null } | null;
+  /** The file just chosen, or the one that is kept. */ text?: string; kept?: { href: string; name: string };
+}) {
+  const info = read.info, check = read.r ? machineCheck(info?.xyz, xyzOf(read.r), read.r) : null;
   const unlike = !!wanted && unlikeColour(wanted.colour, read.colour);
   return (
     <div className="space-y-3">
@@ -24,9 +32,16 @@ export function ReadingNote({ read, wanted }: { read: Read; wanted?: { name: str
         <Item label="It measures as"><span className="inline-flex items-center gap-1.5"><ShadeDot colour={read.colour} depth={read.depth} size={16} />{read.colour}{read.fluorescent ? ", fluorescent" : ""}</span></Item>
         <Item label="How much dye it takes">{read.depth}</Item>
         {readingWords(read.lab).map(x => <Item key={x.label} label={x.label}>{x.text}</Item>)}
-        {read.viewing && <Item label="Measured with">{read.viewing}</Item>}
+        {info?.at && <Item label="Measured on">{formatDateShort(new Date(info.at * 1000))}</Item>}
+        {machineText(info) && <Item label="Machine">{machineText(info)}</Item>}
+        {read.viewing && <Item label="Machine settings">{read.viewing}</Item>}
+        {info?.tolerance && <Item label="Tolerance in the file">{info.tolerance}</Item>}
       </dl>
       {read.r && <Curve r={read.r} />}
+      {check && <p className="text-[12px] text-stone-400">{check.light
+        ? `Checked: our figures agree with the machine's own, which it worked out for ${lightLabel(check.light).replace(/^./, c => c.toLowerCase())}.`
+        : "The machine's own figures are for a light we do not have, so ours could not be checked against them."}</p>}
+      {(text !== undefined || kept) && <FileDetails text={text} kept={kept} />}
     </div>
   );
 }

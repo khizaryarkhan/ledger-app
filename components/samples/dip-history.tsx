@@ -6,6 +6,8 @@ import { useState } from "react";
 import { Image as ImageIcon, Printer, ScanLine, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { LightCheck, type Judged } from "@/components/samples/light-check";
+import { FileDetails } from "@/components/colour-memory/file-details";
+import { machineText, otherMachine } from "@/lib/dyeing/qtx-file";
 import { ReadingDrawer } from "@/components/samples/reading-drawer";
 import { formatDateShort } from "@/lib/format";
 import { DECISION_LABEL, DIP_REASONS, dipName, labFigure } from "@/lib/dyeing/lab-dips";
@@ -38,7 +40,7 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged,
                 d.recipe.startName && `from ${d.recipe.startName}`, d.formula && `formula ${d.formula}`, d.swatchPlace && `swatch in ${d.swatchPlace}`].filter(Boolean).join(" · ")}
             </p>
             {d.reply && <p className="text-[13px] font-semibold text-sky-400">{replyText(d.reply)} on their page, {formatDateShort(new Date(d.reply.at))}{d.reply.note ? `: "${d.reply.note}"` : ""}</p>}
-            {d.reading && <div className="rounded-md border border-stone-800 px-3 py-2"><p className="mb-1 text-[12px] text-stone-400">Difference from {d.reading.standard}. Zero is the same colour.</p><LightCheck lights={d.reading.lights} judged={judged} /></div>}
+            {d.reading && <div className="rounded-md border border-stone-800 px-3 py-2"><p className="mb-1 text-[12px] text-stone-400">Difference from {d.reading.standard}. Zero is the same colour.</p><LightCheck lights={d.reading.lights} judged={judged} /><div className="mt-2 space-y-1"><DipFile d={d} /></div></div>}
             {[d.note, d.answerNote].filter(Boolean).map((n, i) => <p key={i} className="text-[12px] text-stone-400">{n}</p>)}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <a className={link} href={`/print/lab-dip/${d.id}`} target="_blank" rel="noopener noreferrer"><Printer size={12} /> Weighing sheet</a>
@@ -52,6 +54,17 @@ export function DipHistory({ dips, live, onAnswer, onRemove, onPhoto, onChanged,
       })}
     </ul>
     {reading && <ReadingDrawer dip={reading} judged={judged} onClose={() => setReading(null)} onDone={m => { setReading(null); onChanged(m); }} />}
+    </>
+  );
+}
+
+/** When and on what the lab dip was measured, and the file itself when it is kept. */
+function DipFile({ d }: { d: DipRow }) {
+  const own = d.reading?.sampleInfo, std = d.reading?.standardInfo, when = [own?.at && formatDateShort(new Date(own.at * 1000)), machineText(own)].filter(Boolean).join(" on ");
+  return (
+    <>
+      {when && <p className="text-[12px] text-stone-400">Measured {when}{otherMachine(std, own) ? `. The standard was measured on another machine, ${machineText(std)}` : ""}.</p>}
+      {d.colourFile && <FileDetails kept={{ href: `/api/customer-stock/colour-files?dip=${d.id}`, name: d.colourFile }} />}
     </>
   );
 }

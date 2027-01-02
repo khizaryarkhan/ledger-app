@@ -29,7 +29,7 @@ import { whoHolds } from "@/lib/dyeing/job-duties";
 import type { DipRow } from "@/lib/dyeing/lab-dips-server";
 import type { SampleRow, TestRow } from "@/lib/dyeing/samples-server";
 
-type Detail = SampleRow & { repeatOfNo: string | null; history: TestRow[]; labDips: DipRow[] };
+type Detail = SampleRow & { repeatOfNo: string | null; history: TestRow[]; labDips: DipRow[]; colourFile: string | null };
 const WHAT_NEXT: Partial<Record<SampleRow["stage"], string>> = {
   test: "The lab tests the fabric and says what it is.", formula: "Dye a small piece and record what went into it.", send: "Send it to the customer and mark the day it went.",
   report: "Print the results and send them to the customer, then close the sample.",
@@ -169,7 +169,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
                         <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { if (await askConfirm("Remove this colour file from the sample?")) dipCall(`/api/customer-stock/samples/${id}/reading`, "PUT", { remove: true }, "Colour file removed."); }}>Remove</Button>
                       </>}
                     </div>
-                    <ReadingNote read={s.swatchReading} wanted={{ name: s.colour, colour: s.colourFamily }} />
+                    <ReadingNote kept={s.colourFile ? { href: `/api/customer-stock/colour-files?sample=${s.id}`, name: s.colourFile } : undefined} read={s.swatchReading} wanted={{ name: s.colour, colour: s.colourFamily }} />
                     <p className={t.secondary}>Colour memory uses this file to find the nearest colours you have dyed.</p>
                   </div>
                 )}
