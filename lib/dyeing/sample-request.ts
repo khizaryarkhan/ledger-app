@@ -50,6 +50,32 @@ export const SAMPLE_TESTS: { key: string; label: string; metrics: Metric[] }[] =
 ];
 export const SAMPLE_METRICS: Metric[] = SAMPLE_TESTS.flatMap(t => t.metrics);
 export const metricsOf = (tests: readonly string[] | null | undefined): Metric[] => SAMPLE_TESTS.filter(t => tests?.includes(t.key)).flatMap(t => t.metrics);
+/** How one figure is asked for inside its test, where the test's own name already stands beside it. */
+export const RESULT_PARTS: Record<string, { label: string; unit?: string; hint?: string }> = {
+  shrinkL: { label: "Length", unit: "%", hint: "-3 when it shrank 3%" }, shrinkW: { label: "Width", unit: "%", hint: "-3 when it shrank 3%" }, torque: { label: "Twist", unit: "%" },
+  washChange: { label: "Colour change" }, washStain: { label: "Staining on white cloth" }, rubDry: { label: "Dry" }, rubWet: { label: "Wet" }, sweatChange: { label: "Colour change" }, sweatStain: { label: "Staining on white cloth" },
+  waterStain: { label: "Staining on white cloth" }, light: { label: "Grade on the blue scale" }, pilling: { label: "Grade" }, ph: { label: "pH", hint: "7 is neutral" },
+};
+/** The half grades of a scale, best first. Null for a figure that is measured, not graded. */
+export function gradesOf(m: Metric): { value: string; label: string }[] | null {
+  if (m.step !== 0.5) return null;
+  return Array.from({ length: (m.max - m.min) * 2 + 1 }, (_, i) => m.max - i / 2).map(g => ({ value: String(g), label: g === m.max ? `${g}, best` : g === m.min ? `${g}, worst` : String(g) }));
+}
+/** What the newest test found for each test, in words: { washing: "4 / 4.5" }. */
+export function foundBefore(tests: Found[]): Record<string, string> {
+  return Object.fromEntries(SAMPLE_TESTS.filter(x => x.metrics.length).flatMap(x => {
+    const t = tests.find(f => x.metrics.some(m => f.measured?.[m.key] != null));
+    return t ? [[x.key, x.metrics.map(m => t.measured?.[m.key] ?? "-").join(" / ")]] : [];
+  }));
+}
+/** The laboratory results of one test, a line for each: { label: "Shrinkage", value: "length -3%, width -2%" }. */
+export function resultLines(f: Found): { label: string; value: string }[] {
+  return SAMPLE_TESTS.flatMap(x => {
+    const got = x.metrics.filter(m => f.measured?.[m.key] != null);
+    const one = (m: Metric) => { const p = RESULT_PARTS[m.key], v = `${f.measured![m.key]}${p?.unit ?? ""}`; return x.metrics.length > 1 && p ? `${p.label.toLowerCase()} ${v}` : v; };
+    return got.length ? [{ label: x.label, value: got.map(one).join(", ") }] : [];
+  });
+}
 export const testLabel = (key: string) => SAMPLE_TESTS.find(t => t.key === key)?.label ?? key;
 const labelOf = (list: { value: string; label: string }[]) => (v: string | null | undefined) => list.find(x => x.value === v)?.label ?? null;
 export const kindLabel = labelOf(SAMPLE_KINDS), incomingLabel = labelOf(INCOMING), endUseLabel = labelOf(END_USES), lightLabel = labelOf(LIGHT_SOURCES);

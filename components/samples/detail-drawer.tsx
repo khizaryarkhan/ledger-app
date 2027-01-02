@@ -243,7 +243,7 @@ export function SampleDetail({ id, test, onClose, onChanged }: { id: string; /**
       {open === "dip" && s && <DipDrawer sample={s} dips={s.labDips} from={from && { id: from.formulaId, name: `${from.formula} · ${from.shade}` }} onClose={() => { setOpen(null); setFrom(null); }} onDone={changed} />}
       {open === "swatch" && s && <SwatchDrawer sample={s} onClose={() => setOpen(null)} onDone={changed} />}
       {answering && <AnswerDrawer dipId={answering} onClose={() => setAnswering(null)} onDone={changed} />}
-      {open === "test" && live && s!.hasFabric && s && <TestDrawer subject={{ kind: "sample", id: s.id, title: s.sampleNo, itemId: s.itemId, itemName: s.itemName, stated: s.statedFabric, asked: s.askedTests, history: s.history }} onClose={() => setOpen(null)} onDone={changed} />}
+      {open === "test" && live && s!.hasFabric && s && <TestDrawer subject={{ kind: "sample", id: s.id, title: s.sampleNo, itemId: s.itemId, itemName: s.itemName, stated: s.statedFabric, asked: s.askedTests, how: [s.testStandard, s.washTemp != null && `washed at ${s.washTemp} °C`].filter(Boolean).join(", "), history: s.history }} onClose={() => setOpen(null)} onDone={changed} />}
     </>
   );
 }

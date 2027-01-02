@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fabricReceived, weightProblem, findingsText, fibreMismatch, readFabricTest, readSample, sampleEnd, sampleStage, sampleSteps } from "@/lib/dyeing/samples";
-import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing } from "@/lib/dyeing/sample-request";
+import { TOLERANCES, isUsualTolerance, toleranceText, limitsText, lightsText, readMeasured, resultRows, testsMissing, foundBefore, resultLines, gradesOf, RESULT_PARTS, SAMPLE_METRICS } from "@/lib/dyeing/sample-request";
 import { NO_LIMITS } from "@/lib/dyeing/testing";
 import { BUILT_IN, parseFibres, parseSpec } from "@/lib/dyeing/material-spec";
 
@@ -130,6 +130,25 @@ describe("the buyer's tolerance list", () => {
     expect(["1", "1.0", "0.50"].map(isUsualTolerance)).toEqual([true, true, true]);
     expect(["", " ", "1.1", "abc"].map(isUsualTolerance)).toEqual([false, false, false, false]);
     expect([toleranceText(1), toleranceText("1.2"), toleranceText(2)]).toEqual(["1.0", "1.2", "2.0"]);
+  });
+});
+
+describe("the test form", () => {
+  it("offers every graded figure as half grades, best first, and each one the server takes", () => {
+    for (const m of SAMPLE_METRICS) {
+      expect(RESULT_PARTS[m.key], m.key).toBeTruthy();
+      for (const g of gradesOf(m) ?? []) expect("error" in readMeasured({ [m.key]: g.value }), `${m.key} ${g.value}`).toBe(false);
+    }
+    const g = gradesOf(SAMPLE_METRICS.find(m => m.key === "washChange")!)!;
+    expect([g.length, g[0].label, g[1].label, g.at(-1)!.label]).toEqual([9, "5, best", "4.5", "1, worst"]);
+    expect(gradesOf(SAMPLE_METRICS.find(m => m.key === "ph")!)).toBeNull();
+  });
+  it("writes results one test to a line, half a test included", () => {
+    expect(resultLines({ measured: { shrinkL: -3, shrinkW: -2, washStain: 4, ph: 6.8 } })).toEqual([{ label: "Shrinkage", value: "length -3%, width -2%" }, { label: "Fastness to washing", value: "staining on white cloth 4" }, { label: "pH", value: "6.8" }]);
+    expect(resultLines({})).toEqual([]);
+  });
+  it("says what was found before, by the newest test that has it", () => {
+    expect(foundBefore([{ gsm: 180 }, { measured: { washChange: 4 } }, { measured: { washChange: 3, washStain: 3, ph: 7 } }])).toEqual({ washing: "4 / -", ph: "7" });
   });
 });
 

@@ -158,6 +158,12 @@ export function readFabricTest(raw: SampleInput, fibreList: string[]): { test: F
 
 export const fibreText = (f: Fibre[]) => f.map(x => `${x.pct != null ? `${x.pct}% ` : ""}${x.fibre}`).join(" ");
 
+/** What a test found of the cloth itself, a line for each. */
+export const fabricLines = (f: TestFigures): { label: string; value: string }[] => [
+  { label: "Composition", value: fibreText(f.fibres) }, { label: "GSM", value: f.gsm != null ? String(f.gsm) : "" },
+  { label: "Width", value: f.width != null ? `${f.width} in, ${f.widthForm ?? "open"}` : "" }, { label: "Construction and yarn", value: f.construction ?? "" },
+].filter(l => l.value);
+
 /** One line of findings: "95% Cotton 5% Elastane · 182 gsm · 60 in open". */
 export const findingsText = (f: TestFigures) => [
   fibreText(f.fibres), f.gsm != null ? `${f.gsm} gsm` : "", f.width != null ? `${f.width} in ${f.widthForm ?? "open"}` : "", f.construction ?? "",
