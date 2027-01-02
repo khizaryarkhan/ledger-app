@@ -4,7 +4,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { CellSelect, cell } from "@/components/form-kit";
-import { LAB_STOCK_PCT, labAmount, labFigure, type DipGroup } from "@/lib/dyeing/lab-dips";
+import { LAB_STOCK_PCT, labAmount, labFigure, rowChoices, type DipGroup } from "@/lib/dyeing/lab-dips";
 
 export type Item = { id: string; name: string; baseUom: string | null; category: string | null };
 export type Line = { key: string; group: DipGroup | null; itemId: string; basis: string; amount: string; unit: string; step: string; stockPct: string };
@@ -24,7 +24,9 @@ export function DipLines({ group, lines, items, bath, onChange, onAdd, onRemove 
   const dye = group === "dye", noun = dye ? "dye" : "chemical";
   // The other list's items are left out, unless nobody has said what they are.
   const choices = items.filter(i => i.category !== (dye ? "Chemicals" : "Dyes"));
-  const choicesFor = (id: string) => (id && !choices.some(i => i.id === id) ? [...items.filter(i => i.id === id), ...choices] : choices);
+  const choicesFor = (id: string) => rowChoices(id && !choices.some(i => i.id === id) ? [...items.filter(i => i.id === id), ...choices] : choices, lines, id);
+  // A row that could choose nothing is not offered.
+  const allUsed = choices.length > 0 && choicesFor("").length === 0;
 
   function measure(l: Line) {
     const amount = num(l.amount), item = items.find(i => i.id === l.itemId);
@@ -69,7 +71,7 @@ export function DipLines({ group, lines, items, bath, onChange, onAdd, onRemove 
           );
         })}
       </ul>
-      <button type="button" onClick={onAdd} className="flex w-full items-center gap-1.5 px-3 py-2.5 font-medium text-emerald-400 hover:text-emerald-300"><Plus size={13} /> Add a {noun}</button>
+      {allUsed ? <p className="px-3 py-2.5 text-stone-400">Every {noun} you have set up is on the list.</p> : <button type="button" onClick={onAdd} className="flex w-full items-center gap-1.5 px-3 py-2.5 font-medium text-emerald-400 hover:text-emerald-300"><Plus size={13} /> Add a {noun}</button>}
     </div>
   );
 }

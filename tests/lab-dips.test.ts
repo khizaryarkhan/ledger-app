@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { dipGroup, dipProblem, dipStage, dyeTotal, labAmount, labFigure, nextPlace, readAnswer, readDip, released, sameRecipe, type LabLine } from "@/lib/dyeing/lab-dips";
+import { dipGroup, dipProblem, dipStage, dyeTotal, labAmount, labFigure, nextPlace, readAnswer, readDip, released, rowChoices, sameRecipe, type LabLine } from "@/lib/dyeing/lab-dips";
 import { sampleStage } from "@/lib/dyeing/samples";
 
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
 const line = (p: Partial<LabLine> = {}): LabLine => ({ itemId: A, itemName: "Red", uom: "kg", basis: "pct_weight", amount: 0.5, unit: null, step: null, stockPct: 1, ...p });
+
+describe("choosing a dye", () => {
+  const all = [{ id: A }, { id: B }], ids = (own: string, rows: string[]) => rowChoices(all, rows.map(itemId => ({ itemId })), own).map(c => c.id);
+  it("a dye taken by one row is not offered to the others, and keeps its own place", () => {
+    expect(ids("", [A, ""])).toEqual([B]);
+    expect(ids(A, [A, ""])).toEqual([A, B]);
+    expect(ids("", ["", ""])).toEqual([A, B]);   // empty rows take nothing
+    expect(ids("", [A, B, ""])).toEqual([]);
+  });
+  it("a copied recipe that lists one chemical in two steps keeps both", () => expect(ids(A, [A, A])).toEqual([A, B]));
+});
 
 describe("weighing a lab dip", () => {
   it("half a percent on 10 g is 0.05 g, or 5 ml of a 1% solution", () => {

@@ -65,6 +65,12 @@ export function readDip(raw: Raw): { dip: DipInput } | { error: string } {
 export type DipGroup = "dye" | "chemical";
 export const dipGroup = (category: string | null | undefined, basis: string): DipGroup => (category === "Dyes" ? "dye" : category === "Chemicals" ? "chemical" : basis === "pct_weight" ? "dye" : "chemical");
 
+/** What one row may choose from: its own item, and those no other row of the same list has taken. */
+export const rowChoices = <T extends { id: string }>(choices: T[], rows: { itemId: string }[], own: string): T[] => {
+  const taken = new Set(rows.map(r => r.itemId));
+  return choices.filter(c => c.id === own || !taken.has(c.id));
+};
+
 /** What is still wrong, said by name: the two lists have no line numbers to point at. */
 export function dipProblem(lines: { itemId: string; basis: string; amount: string; step?: string }[], ratio: string, nameOf: (id: string) => string | undefined): string | null {
   const used = lines.filter(l => l.itemId || l.amount.trim());
